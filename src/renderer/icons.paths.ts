@@ -5,7 +5,7 @@
  * - orb-overlay.ts（无 React 的独立 vite entry，字符串模板 DOM 内联）
  * 路径按 Lucide v1 设计规范手写（24 网格），描边默认 @shared UI_ICON_STROKE_WIDTH。
  */
-import { UI_ICON_STROKE_WIDTH } from '@shared/constants'
+import { UI_ICON_STROKE_WIDTH } from '@shared/window/chrome'
 
 /** 统一描边：精致线性 chrome（勿再各处写死 strokeWidth=2） */
 export const ICON_STROKE_WIDTH = UI_ICON_STROKE_WIDTH

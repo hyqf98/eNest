@@ -5,14 +5,16 @@
  * 动画档位 / 主题：URL query 首帧 + orb-state 载荷（主进程 settingsStore 为唯一事实来源）
  * 同步到 root[data-anim] / root[data-theme] + token 变量；CSS 动效与配色按档位、主题缩放。
  */
-import type { AnimationLevel } from '@shared/types/plugin'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import type { ThemeChromeSnapshot as OrbState } from '@shared/types/themeChrome'
-import { LUCIDE_PATHS, lucideSvgMarkup } from '@renderer/icons.paths'
 import { applyLevelToDefaults } from '@renderer/gsap/marketMotion'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import '@renderer/styles/appearance.css'
 import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/services/pluginWindowDrag'
 import { createDefaultChromeApi } from './api'
+import { projectOrbDepth } from './orbDepth'
+import { createOrbCaption } from './orbCaption'
+import { ACCOUNT_ICON, createOrbItem, orbMarkup, type OrbItemSpec } from './orbMarkup'
 import './orb.css'
 import '@renderer/styles/plugin-window-drag.css'
 
@@ -134,8 +136,9 @@ function itemStaggerMs(index: number): number {
 // 避免视图变大导致 pointerout 未触发时浮层残留。
 const chrome = createDefaultChromeApi(PART, {
   isCurrent: () => !disposed,
-  captionClose: () => { hideCaption() }
+  captionClose: () => { caption.hide() }
 })
+const caption = createOrbCaption(open => chrome.dispatch({ type: 'caption', open }))
 const rootEl = document.getElementById('orb-root')
 if (!rootEl) throw new Error('#orb-root missing')
 const root: HTMLElement = rootEl
@@ -279,36 +282,6 @@ function setExpanded(v: boolean): void {
   dropTarget?.refresh()
 }
 
-const ACCOUNT_ICON = lucideSvgMarkup(LUCIDE_PATHS.user)
-const ACCOUNT_PORTRAIT = `<span class="orb-account-portrait" aria-hidden="true">
-  <img class="orb-account-image" data-account-image alt="" draggable="false" referrerpolicy="no-referrer" />
-  <span class="orb-account-fallback" data-account-fallback>${ACCOUNT_ICON}</span>
-</span>`
-
-function buildChrome(): void {
-  root.innerHTML =
-    PART === 'rail'
-      ? `
-    <div class="orb-tabs-zone" id="orb-tabs-zone">
-      <button type="button" class="orb-handle" id="orb-handle" aria-label="展开标签" aria-controls="orb-panel" aria-expanded="false">
-        <span class="orb-handle-grip"></span>
-        <span class="orb-handle-dots" id="orb-dots"></span>
-      </button>
-      <div class="orb-panel" id="orb-panel" inert aria-hidden="true"></div>
-    </div>
-    <span class="orb-caption" id="orb-caption" role="tooltip" aria-hidden="true"></span>
-  `
-      : `
-    <div class="orb-dock" id="orb-dock">
-      <button type="button" class="orb-face orb-settings" data-settings="1" aria-label="账号与设置" aria-describedby="orb-settings-hint">
-        ${ACCOUNT_PORTRAIT}
-      </button>
-      <span class="orb-dock-caption" id="orb-settings-hint" role="tooltip">设置</span>
-    </div>
-    <span class="orb-dock-grip" aria-hidden="true"></span>
-  `
-}
-
 function syncAccountAvatar(): void {
   const profile = state.profile
   const name = profile?.name?.trim() ?? ''
@@ -346,79 +319,17 @@ function syncAccountAvatar(): void {
   loader.src = source
 }
 
-interface OrbItemSpec {
-  key: string
-  kind: 'home' | 'tab' | 'contrib' | 'separator' | 'settings' | 'overflow'
-  title?: string
-  color?: string
-  glyph?: string
-  icon?: string | null
-  badge?: string
-  active?: boolean
-  tabId?: string
-  pluginId?: string
-  contributionId?: string
-  /** 聚合圈上显示的剩余数量（kind === 'overflow' 时使用） */
-  count?: number
-}
-
 const panelItems = new Map<string, HTMLElement>()
 let previousDots = ''
 /** 轨道聚合：超过阈值后只列前 N 个，其余收进「+N」圈；点开后临时全量显示。 */
 const RAIL_VISIBLE_TABS = 4
 let railTabsExpanded = false
 
-/** 景深衰减的最大距离（条目数）：超过这个距离统一按最大值处理 */
-const ORB_DEPTH_MAX = 4
-
-/**
- * 清晰带判定阈值（单位：条目间距）。
- *
- * 取 0.6：带内恰好 1~2 个条目，且视觉上"两个一组的节奏"稳定。
- *
- * 为什么不是 1.0+：阈值 ≥1 时，指针停在某个 icon 正中，它的**两侧**邻居各距 1.0
- * 都进带 → 一次清晰 3 个，与"两个 icon"的要求冲突。
- *
- * 为什么不是 0.75：指针落在 icon 正中时只有它自己距 0 进带 → 只有 1 个清晰。
- *
- * 真正的解法是**把焦点从悬停项中心偏移到与下一项的中点**（见 syncDepth）：
- * 这样两个 icon 各距 0.5，阈值 0.6 正好只覆盖这两个，第三项在 1.5 处被排除。
- * 指针在条目边缘移动时焦点平滑过渡，不跳变。
- */
-/**
- * 清晰带判定阈值（单位：条目间距，基准是**真实相邻中心距**）。
- *
- * 取 1.05：只有焦点项与**上下各 1 个邻居**保持全清晰（共 3 个），
- * 再往外立刻进入衰减。用户明确要求「高亮某个图标后上下临近的 2~3 个不要模糊」，
- * 但也反馈 ±2（5 个）在实际轨道上「还是显示了一大片」——3 个是刚好能看清邻居
- * 又不至于让整列都实的平衡点。
- *
- * 为什么正好是 1.05：|Δ|≤1 进带、|Δ|=2 开始衰减，留 0.05 吸收亚像素误差，
- * 避免临界值抖动导致带在 1/3 个之间跳。
- */
-const ORB_FOCUS_BAND_UNITS = 1.05
 /** 展开/滚动/激活变化后重算景深的 rAF 句柄（同一帧内多次触发合并为一次） */
 let depthFrame = 0
 /** 鼠标当前悬停的条目序号；-1 表示未悬停（回落中线焦点） */
 let depthPointerIndex = -1
 
-/**
- * 给每个条目写入 `--orb-depth`（离焦点多少档），CSS 据此做 blur/scale/opacity 衰减。
- *
- * 焦点优先级：
- * 1. **鼠标悬停的条目** —— 指针移到哪，清晰带就跟到哪。这是用户明确要求的行为：
- *    「鼠标移动的模糊效果要跟随着走」。
- * 2. 未悬停时回落到**轨道可视中线** —— 静止状态有一条不动的清晰带，不会整列全糊。
- *
- * 清晰带宽度：0.75 个条目间距以内都是 depth 0。
- * 停在某个 icon 正中时它自己进带、两侧邻居各在 1.0 处不进带；
- * 停在两个 icon 之间时两者各距 0.5、一起进带。这样"一次看到 1~2 个"是稳定的，
- * 不会因为半像素差跳到 3 个（那是 0.5 阈值 + round 造成的问题）。
- *
- * 距离用**像素距离 ÷ 平均条目高度**换算成"档"，而不是序号差：
- * 序号差只有整数档，两个条目中心的中点位置没法表达"各占半档"；
- * 像素距离能给出连续衰减，滚动和悬停切换都平滑。
- */
 function syncDepth(): void {
   if (PART !== 'rail' || disposed) return
   const panel = document.getElementById('orb-panel')
@@ -430,51 +341,9 @@ function syncDepth(): void {
   // 统一先读进数组，后续计算只用内存里的数字。
   const panelRect = panel.getBoundingClientRect()
   const rects = items.map(item => item.getBoundingClientRect())
-  let total = 0
-  for (const rect of rects) total += rect.height
-  const unit = Math.max(1, total / items.length)
-  // 真实相邻中心距：条目有 margin-top:-10px 重叠，中心距 ≠ 条目高度。
-  // 用相邻两项中心的实际差值做"一档"的基准，阈值才和"上下各 N 个"对得上。
-  let pitch = unit
-  if (rects.length > 1) {
-    const c0 = rects[0].top + rects[0].height / 2
-    const c1 = rects[1].top + rects[1].height / 2
-    const diff = Math.abs(c1 - c0)
-    if (diff > 1) pitch = diff
-  }
-
-  // 焦点位置，优先级从高到低：
-  // 1. 鼠标悬停的条目 —— 指针移到哪，清晰带就跟到哪（临时预览别的插件）。
-  // 2. 当前激活项 —— 用户正在用的那个插件/首页。轨道静止时清晰带必须落在它身上，
-  //    而不是落在"屏幕中间"：用中线会让视觉重心跑到与"我在哪"无关的地方。
-  // 3. 都没有时（理论上不会发生）才回落可视中线。
   const activeIndex = items.findIndex(item => item.classList.contains('active'))
-  const pointerOnRail = depthPointerIndex >= 0 && depthPointerIndex < rects.length
-  let focusCenter = panelRect.top + panelRect.height / 2
-  if (pointerOnRail) {
-    focusCenter = rects[depthPointerIndex].top + rects[depthPointerIndex].height / 2
-  } else if (activeIndex >= 0) {
-    focusCenter = rects[activeIndex].top + rects[activeIndex].height / 2
-  }
-
-  items.forEach((item, index) => {
-    const r = rects[index]
-    const center = r.top + r.height / 2
-    // 距焦点多少"档"（连续值）：用真实相邻中心距做基准，|Δ|=1 就是一个邻居。
-    const distanceUnits = Math.abs(center - focusCenter) / pitch
-    // 清晰带内 depth 0；带外按「超出带边缘多少档」衰减，起点连续。
-    const inBand = distanceUnits <= ORB_FOCUS_BAND_UNITS
-    // 激活项豁免只在**鼠标不在轨道上**时生效：
-    // 静止时它是「我在哪」的权威标记，必须清晰；一旦指针去悬停别的条目，
-    // 用户在看那个条目，激活项也该跟着虚化——否则首页永远亮着、看不出焦点已经移走。
-    // 点击切换后 activeIndex 会更新到新插件，松手（指针仍在轨道上）时新激活项
-    // 由 inBand 覆盖（它就在指针下），旧激活项自然虚化。
-    const isActive = !pointerOnRail && index === activeIndex
-    // 衰减梯度：带外第 n 个邻居 = depth n（Δ=2 → 1，Δ=3 → 2 …）。
-    // 用 distanceUnits - BAND 的连续值取整，保证滑动时平滑过渡、静止时整数档稳定。
-    const depth = inBand || isActive
-      ? 0
-      : Math.min(ORB_DEPTH_MAX, Math.max(1, Math.round(distanceUnits - ORB_FOCUS_BAND_UNITS + 1)))
+  projectOrbDepth(panelRect, rects, depthPointerIndex, activeIndex).forEach(({ depth, inBand }, index) => {
+    const item = items[index]
     const value = String(depth)
     if (item.style.getPropertyValue('--orb-depth') !== value) item.style.setProperty('--orb-depth', value)
     if (inBand) {
@@ -608,64 +477,14 @@ function syncPanel(): void {
   items.forEach((item, index) => {
     let node = panelItems.get(item.key)
     if (!node) {
-      node = document.createElement('div')
-      node.className = `orb-item orb-${item.kind === 'separator' ? 'contrib-sep' : item.kind}`
-      if (item.kind === 'separator') {
-        node.appendChild(document.createElement('span'))
-        node.setAttribute('aria-hidden', 'true')
-      } else {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'orb-face'
-        if (item.kind === 'home') {
-          button.dataset.home = '1'
-          button.innerHTML = lucideSvgMarkup(LUCIDE_PATHS.house)
-        } else if (item.kind === 'settings') {
-          button.dataset.settings = '1'
-          button.innerHTML = ACCOUNT_PORTRAIT
-        } else if (item.kind === 'overflow') {
-          button.dataset.overflow = '1'
-          const count = document.createElement('span')
-          count.className = 'orb-overflow-count'
-          button.appendChild(count)
-        } else {
-          const glyph = document.createElement('span')
-          glyph.className = 'orb-glyph'
-          button.appendChild(glyph)
-          if (item.kind === 'tab') {
-            const image = document.createElement('img')
-            image.className = 'orb-icon'
-            image.alt = ''
-            image.draggable = false
-            image.hidden = true
-            image.onload = () => { const loaded = Boolean(image.getAttribute('src') && image.naturalWidth); image.hidden = !loaded; glyph.hidden = loaded }
-            image.onerror = () => { image.hidden = true; glyph.hidden = false }
-            button.appendChild(image)
-            const badge = document.createElement('span')
-            badge.className = 'orb-badge'
-            badge.hidden = true
-            button.appendChild(badge)
-          }
-          if (item.kind === 'tab') button.dataset.activate = item.tabId
-          else button.dataset.contrib = item.contributionId
-        }
-        node.appendChild(button)
-        if (item.kind === 'tab') {
-          const close = document.createElement('button')
-          close.type = 'button'
-          close.className = 'orb-close'
-          close.dataset.close = item.tabId
-          close.innerHTML = lucideSvgMarkup(LUCIDE_PATHS.x, 8, 1.7)
-          node.appendChild(close)
-        }
-      }
+      node = createOrbItem(item)
       panelItems.set(item.key, node)
     }
     node.classList.toggle('active', item.active === true)
     if (item.kind === 'tab' && item.pluginId) node.dataset.pluginId = item.pluginId
     const face = node.querySelector<HTMLButtonElement>('.orb-face')
     if (face) {
-      if (face !== captionTarget) face.title = item.title ?? ''
+      if (face !== caption.target) face.title = item.title ?? ''
       face.setAttribute('aria-label', item.title ?? '')
       if (item.active) face.setAttribute('aria-current', 'page')
       else face.removeAttribute('aria-current')
@@ -778,10 +597,7 @@ function syncPointerOverItem(reposition = false): void {
     if (depthPointerIndex !== index) { depthPointerIndex = index; scheduleDepthSync() }
   }
   const face = hovered?.querySelector<HTMLElement>('.orb-face'), title = face?.getAttribute('aria-label')
-  if (face && title) {
-    if (face !== captionTarget || captionEl?.textContent !== title) showCaption(face, title)
-    else if (reposition && !captionFrame) positionCaption(face)
-  } else if (captionTarget) hideCaption()
+  caption.update(face, title, reposition)
 }
 
 function schedulePointerSync(layoutChanged = false): void {
@@ -841,145 +657,6 @@ function disposeDrag(): void {
 /** 拖拽换边的最小横向位移（px）：小于此值仍按点击处理 */
 const DOCK_DRAG_THRESHOLD = 12/** 换边拖拽进行中：抑制随后的 click（否则松手会顺带展开轨道） */
 let dockDragSuppressClick = false
-
-/* ---------------- 悬停名称浮层 ---------------- */
-
-/**
- * 插件名提示：原生 `title` 的弹出延迟由操作系统决定（约 0.5s 起，无法配置），
- * 圆轨上悬停找插件时体感很迟滞。这里改用一个共享浮层，pointerenter 立即显示。
- *
- * 关键约束：WebContentsView 里的 DOM **画不出视图边界**，即便 position:fixed 也一样。
- * 轨道视图只有 84px 宽，所以浮层不能"溢出到轨道右边"——那样会被原生视图裁掉，
- * 表现为名称横向铺满轨道、右侧出现一条硬切边。
- *
- * 解法：悬停时先请主进程把轨道视图临时拓宽（+ORB_RAIL_CAPTION_EXTRA_W），
- * 浮层画在这块**拓宽出来的视图内部**；离开时还原宽度。
- * 因为视图变宽有 IPC 往返，显示顺序是「先请求拓宽 → 下一帧再定位显示」，
- * 避免浮层先按 84px 宽度定位、拓宽后再跳一次。
- *
- * `title` 仍然保留在无障碍路径上（读屏与键盘），但悬停瞬间就移除，
- * 避免原生提示在 ~0.5s 后又叠一层；离开时恢复。
- */
-let captionEl: HTMLElement | null = null
-let captionTarget: HTMLElement | null = null
-/** 主进程当前是否已把视图拓宽（避免重复往返） */
-let captionWidened = false
-/** 延后显示的 rAF 句柄：拓宽未完成前不定位 */
-let captionFrame = 0
-/** 请求拓宽那一刻的视口宽度：用来判定"视图真的变宽了没有" */
-let captionBaseWidth = 0
-
-function requestCaptionWidth(open: boolean): void {
-  if (captionWidened === open) return
-  captionWidened = open
-  captionBaseWidth = open ? window.innerWidth : 0
-  void chrome.dispatch({ type: 'caption', open }).catch(() => {
-    // 宿主不可用（浏览器预览）时保持本地状态一致，浮层仍按当前视口定位。
-    captionWidened = false
-  })
-}
-
-/** 视图是否已按拓宽请求变宽（Chromium 收到新 setBounds 后 innerWidth 会增大） */
-function captionViewWidened(): boolean {
-  // 浏览器预览（无原生宿主）不会有 setBounds，直接放行避免永远等不到。
-  if (!captionWidened) return true
-  const expected = captionBaseWidth + 120 // 部分拓宽即可定位，不必等满额
-  return window.innerWidth >= expected
-}
-
-function hideCaption(): void {
-  if (captionFrame) { cancelAnimationFrame(captionFrame); captionFrame = 0 }
-  if (captionEl) {
-    captionEl.classList.remove('is-visible')
-    captionEl.setAttribute('aria-hidden', 'true')
-  }
-  if (captionTarget?.isConnected) captionTarget.title = captionTarget.getAttribute('aria-label') ?? ''
-  captionTarget = null
-  requestCaptionWidth(false)
-}
-
-function showCaption(target: HTMLElement, text: string): void {
-  if (!captionEl || !text) return
-  captionEl.textContent = text
-  // 先移除原生 title，防止 OS 提示稍后弹出与浮层重叠。
-  if (captionTarget && captionTarget !== target && captionTarget.isConnected) captionTarget.title = captionTarget.getAttribute('aria-label') ?? ''
-  if (target.title) target.removeAttribute('title')
-  captionTarget = target
-  // 先请求拓宽，等视图真的变宽再定位+显示：
-  // 否则浮层会按旧视口（84px）定位，被 clamp 压回轨道内——名称压在 icon 正中间。
-  requestCaptionWidth(true)
-  if (captionFrame) cancelAnimationFrame(captionFrame)
-  let attempts = 0
-  const paint = (): void => {
-    captionFrame = 0
-    if (!captionEl || captionTarget !== target) return
-    // setBounds 是 IPC 往返，Chromium 的 innerWidth 更新可能落后几帧。
-    // 最多等 8 帧（约 130ms）；超时后按当前视口兜底显示，不无限等。
-    if (!captionViewWidened() && attempts < 8) {
-      attempts++
-      captionFrame = requestAnimationFrame(paint)
-      return
-    }
-    captionEl.classList.add('is-visible')
-    captionEl.setAttribute('aria-hidden', 'false')
-    positionCaption(target)
-  }
-  captionFrame = requestAnimationFrame(paint)
-}
-
-/**
- * 浮层定位：左停靠落在圆球右侧，右停靠落在左侧，纵向对齐圆球中线。
- *
- * 视图拓宽后（悬浮期间主进程把轨道加宽到 320px），`rect.right + gap` 右侧
- * 有足够空间，浮层完整落在视图内部。
- *
- * 关键兜底：**如果可用空间不够（视图没拓宽成功，或名称极长），就把浮层收到
- * 圆球下方的窄行里，而不是横向压到 icon 上**。
- * 之前 clamp 只做 min/max，空间不足时会把浮层压回轨道内、盖住 icon 正中间——
- * 那正是用户多次反馈的问题。这里改成「宁可小字换行在不挡 icon 的位置」。
- */
-function positionCaption(target: HTMLElement): void {
-  if (!captionEl) return
-  const face = target.querySelector<HTMLElement>('.orb-face') ?? target
-  const rect = face.getBoundingClientRect()
-  const dock = document.documentElement.dataset.orbDock === 'right' ? 'right' : 'left'
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  const gap = 8
-  const margin = 4
-  // 侧向可用空间（浮层要落的那一侧）。
-  const sideRoom = dock === 'right' ? rect.left - gap - margin : vw - rect.right - gap - margin
-  // 名称自然宽度（先测量一次，max-width 已在 CSS 限到 200）。
-  captionEl.style.maxWidth = ''
-  const natural = captionEl.offsetWidth
-  const height = captionEl.offsetHeight
-
-  if (sideRoom >= Math.min(natural, 90)) {
-    // 侧向空间够：正常右侧/左侧显示，宽度取「可用空间」与自然宽度较小者。
-    captionEl.style.maxWidth = `${Math.max(60, Math.min(natural, sideRoom))}px`
-    const width = captionEl.offsetWidth
-    const left = dock === 'right' ? rect.left - width - gap : rect.right + gap
-    const top = rect.top + rect.height / 2 - height / 2
-    captionEl.style.left = `${Math.round(Math.max(margin, left))}px`
-    captionEl.style.top = `${Math.round(Math.min(Math.max(margin, top), Math.max(margin, vh - height - margin)))}px`
-    captionEl.dataset.side = '1'
-    return
-  }
-
-  // 侧向空间不足（视图没拓宽）：退化为圆球下方的小字行，宽度限制在轨道内，
-  // 纵向放到圆球下方，**绝不覆盖圆球**。
-  // 下方放不下就放上方；上下都放不下就贴视口下缘。
-  captionEl.style.maxWidth = `${Math.max(48, Math.min(natural, vw - margin * 2))}px`
-  const width = captionEl.offsetWidth
-  const h = captionEl.offsetHeight
-  const below = rect.bottom + 2
-  const above = rect.top - h - 2
-  const top = below + h <= vh - margin ? below : Math.max(margin, above)
-  const left = dock === 'right' ? rect.right - width : rect.left
-  captionEl.style.left = `${Math.round(Math.min(Math.max(margin, left), Math.max(margin, vw - width - margin)))}px`
-  captionEl.style.top = `${Math.round(Math.max(margin, top))}px`
-  delete captionEl.dataset.side
-}
 
 /**
  * 把把手绑成「点击展开 / 横向拖动换边」双用途手势。
@@ -1213,8 +890,8 @@ function bindEvents(): void {
     root.removeEventListener('focusin', focusIn)
     root.removeEventListener('focusout', focusOut)
     window.removeEventListener('blur', blur)
-    hideCaption()
-    captionEl = null
+    caption.hide()
+    caption.attach(null)
   })
 }
 
@@ -1254,8 +931,8 @@ async function boot(): Promise<void> {
   if (urlDock) document.documentElement.dataset.orbDock = urlDock
 
   root.className = 'orb-rail'
-  buildChrome()
-  captionEl = document.getElementById('orb-caption')
+  root.innerHTML = orbMarkup(PART)
+  caption.attach(document.getElementById('orb-caption'))
   bindEvents()
   bindDockDrag()
   bindDrag()

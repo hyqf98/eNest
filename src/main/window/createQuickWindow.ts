@@ -15,15 +15,8 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { app, BaseWindow, screen, View, WebContentsView } from 'electron'
-import {
-  QUICK_BAR_AREA_H,
-  QUICK_BORDER_WIDTH,
-  QUICK_CORNER_RADIUS,
-  QUICK_HEIGHT,
-  QUICK_HOME_HEIGHT,
-  QUICK_WIDTH,
-  SHELL_PARTITION
-} from '@shared/constants'
+import { QUICK_BAR_AREA_H, QUICK_BORDER_WIDTH, QUICK_CORNER_RADIUS, QUICK_HEIGHT, QUICK_HOME_HEIGHT, QUICK_WIDTH } from '@shared/quick/geometry'
+import { SHELL_PARTITION } from '@shared/shell/application'
 import { IpcChannels } from '@shared/types/ipc'
 import { ensureShellSessionProtocol } from '@main/plugin/pluginProtocol'
 import { registerQuickThemeWebContentsPolicy } from '@main/theme/quickThemeProtocol'

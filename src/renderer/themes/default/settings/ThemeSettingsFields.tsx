@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { BackgroundConfig, CustomFontMeta } from '@shared/types/plugin'
+import type { BackgroundConfig, CustomFontMeta } from '@shared/types/appearanceRegistration'
 import type { ResolvedAppearance, ThemeBackgroundPaletteDeclaration, ThemeFieldCondition, ThemeSettingValue, ThemeSettingsField, ThemeSettingsSchema } from '@shared/types/appearance'
 import { themeSettingsPresentation } from '@shared/theme/settingsPresentation'
 import { themeFieldHelp, themeFieldLabel, themeGroupDescription, themeGroupTitle, themeOptionDescription, themeOptionLabel } from '@shared/theme/themeLabels'

@@ -1,4 +1,4 @@
-import type { PluginLaunchSettings } from '@shared/types/plugin'
+import type { PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
 import type { PluginShortcutBinding } from '@shared/types/shortcuts'
 
 /** Idempotent migration; failed/absent plugins remain visible for the user to repair. */

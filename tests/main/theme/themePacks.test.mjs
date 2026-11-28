@@ -18,14 +18,14 @@ function load(file, mocks = {}) {
   return module.exports
 }
 const builtinThemes = load('../../shared/theme/builtinThemes.ts')
-const contract = load('../../shared/pluginContract.ts')
-const backgroundEffects = load('../../shared/backgroundEffects.ts', { '@shared/pluginContract': contract })
+const contract = load('../../shared/plugin/contract.ts')
+const backgroundEffects = load('../../shared/theme/backgroundEffects.ts', { '@shared/plugin/contract': contract })
 const appearance = load('../../shared/theme/appearance.ts', {
   '@shared/types/appearance': {},
   '@shared/theme/presets': load('../../shared/theme/presets.ts', { '@shared/theme/colors': load('../../shared/theme/colors.ts') }),
   '@shared/theme/colors': load('../../shared/theme/colors.ts'),
-  '@shared/backgroundEffects': backgroundEffects,
-  '@shared/pluginContract': contract
+  '@shared/theme/backgroundEffects': backgroundEffects,
+  '@shared/plugin/contract': contract
 })
 const validV2 = (id = 'v2-theme') => ({
   schemaVersion: 2,
@@ -73,7 +73,7 @@ test('plugin theme tokens cannot inject selectors or non-token root properties, 
   const mocks = {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
     '@main/logs/logService': { logWarn() {} },
-    '@shared/backgroundEffects': backgroundEffects, '@shared/pluginContract': contract, '@shared/theme/appearance': appearance,
+    '@shared/theme/backgroundEffects': backgroundEffects, '@shared/plugin/contract': contract, '@shared/theme/appearance': appearance,
     '@shared/theme/builtinThemes': builtinThemes,
   }
   const js = ts.transpileModule(readFileSync(new URL('../../../src/main/theme/themePacks.ts', import.meta.url), 'utf8'), {
@@ -107,7 +107,7 @@ test('concurrent theme sources serialize atomic registry writes and leave valid 
   const mocks = {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
     '@main/logs/logService': { logWarn() {} },
-    '@shared/backgroundEffects': backgroundEffects, '@shared/pluginContract': contract, '@shared/theme/appearance': appearance,
+    '@shared/theme/backgroundEffects': backgroundEffects, '@shared/plugin/contract': contract, '@shared/theme/appearance': appearance,
     '@shared/theme/builtinThemes': builtinThemes,
     'node:fs/promises': { ...fs, writeFile: async (...args) => {
       active++; maximum = Math.max(maximum, active)
@@ -136,7 +136,7 @@ test('plugin themes cannot use shell backgrounds for remote, local-file or cross
   const directory = await mkdtemp(join(tmpdir(), 'enest-theme-background-'))
   const { ThemePackRegistry } = load('./themePacks.ts', {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
-    '@main/logs/logService': { logWarn() {} }, '@shared/backgroundEffects': backgroundEffects, '@shared/pluginContract': contract, '@shared/theme/appearance': appearance
+    '@main/logs/logService': { logWarn() {} }, '@shared/theme/backgroundEffects': backgroundEffects, '@shared/plugin/contract': contract, '@shared/theme/appearance': appearance
   })
   const source = 'com.test.theme', pack = { id: 'background', name: 'Background', source, tokens: { '--accent': '#fff' } }
   const bad = [
@@ -177,7 +177,7 @@ test('plugin theme sources cannot impersonate built-ins or bypass per-source quo
   const directory = await mkdtemp(join(tmpdir(), 'enest-theme-owner-'))
   const { ThemePackRegistry } = load('./themePacks.ts', {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
-    '@main/logs/logService': { logWarn() {} }, '@shared/backgroundEffects': backgroundEffects, '@shared/pluginContract': contract, '@shared/theme/appearance': appearance
+    '@main/logs/logService': { logWarn() {} }, '@shared/theme/backgroundEffects': backgroundEffects, '@shared/plugin/contract': contract, '@shared/theme/appearance': appearance
   })
   try {
     const registry = new ThemePackRegistry(), pack = { id: 'default', name: 'Fixture', source: 'enest.builtin', tokens: {} }
@@ -197,8 +197,8 @@ test('host startup restores only the single compiled default and keeps retired t
   const directory = await mkdtemp(join(tmpdir(), 'enest-theme-builtin-boot-'))
   const { ThemePackRegistry } = load('./themePacks.ts', {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
-    '@main/logs/logService': { logWarn() {} }, '@shared/backgroundEffects': backgroundEffects,
-    '@shared/pluginContract': contract, '@shared/theme/appearance': appearance,
+    '@main/logs/logService': { logWarn() {} }, '@shared/theme/backgroundEffects': backgroundEffects,
+    '@shared/plugin/contract': contract, '@shared/theme/appearance': appearance,
   })
   try {
     const registry = new ThemePackRegistry()
@@ -242,8 +242,8 @@ test('V2 theme packs register without activation and retain strict source and qu
   const { ThemePackRegistry } = load('./themePacks.ts', {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
     '@main/logs/logService': { logWarn() {} },
-    '@shared/backgroundEffects': backgroundEffects,
-    '@shared/pluginContract': contract,
+    '@shared/theme/backgroundEffects': backgroundEffects,
+    '@shared/plugin/contract': contract,
     '@shared/theme/appearance': appearance
   })
   try {
@@ -283,8 +283,8 @@ test('V2 registration and reload preserve official mixed-case source ownership',
   const directory = await mkdtemp(join(tmpdir(), 'enest-theme-official-source-'))
   const { ThemePackRegistry } = load('./themePacks.ts', {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
-    '@main/logs/logService': { logWarn() {} }, '@shared/backgroundEffects': backgroundEffects,
-    '@shared/pluginContract': contract, '@shared/theme/appearance': appearance
+    '@main/logs/logService': { logWarn() {} }, '@shared/theme/backgroundEffects': backgroundEffects,
+    '@shared/plugin/contract': contract, '@shared/theme/appearance': appearance
   })
   const source = 'com.github.eNest.theme'
   try {
@@ -305,7 +305,7 @@ test('background effects register with bound ownership, survive reload, and disa
   const directory = await mkdtemp(join(tmpdir(), 'enest-theme-effects-'))
   const { ThemePackRegistry } = load('./themePacks.ts', {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
-    '@main/logs/logService': { logWarn() {} }, '@shared/pluginContract': contract, '@shared/backgroundEffects': backgroundEffects,
+    '@main/logs/logService': { logWarn() {} }, '@shared/plugin/contract': contract, '@shared/theme/backgroundEffects': backgroundEffects,
     '@shared/theme/appearance': appearance
   })
   const source = 'com.test.effects'
@@ -346,7 +346,7 @@ test('persisted background definitions are revalidated and do not bypass owner o
   const directory = await mkdtemp(join(tmpdir(), 'enest-theme-effects-disk-'))
   const { ThemePackRegistry } = load('./themePacks.ts', {
     '@main/paths/pathsService': { getAppPaths: () => ({ themes: directory }) },
-    '@main/logs/logService': { logWarn() {} }, '@shared/pluginContract': contract, '@shared/backgroundEffects': backgroundEffects,
+    '@main/logs/logService': { logWarn() {} }, '@shared/plugin/contract': contract, '@shared/theme/backgroundEffects': backgroundEffects,
     '@shared/theme/appearance': appearance
   })
   const source = 'com.test.effects'

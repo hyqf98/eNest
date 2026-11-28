@@ -1,6 +1,6 @@
 /** A brief logo assembly, then a quiet dissolve into the workspace. */
 import gsap from 'gsap'
-import type { AnimationLevel, BackgroundEffectPreset } from '@shared/types/plugin'
+import type { AnimationLevel, BackgroundEffectPreset } from '@shared/types/appearanceRegistration'
 import { d, dy, ease } from '@renderer/gsap/marketMotion'
 import { createLogoAssembly } from '@renderer/themes/default/motion/logoAssembly'
 

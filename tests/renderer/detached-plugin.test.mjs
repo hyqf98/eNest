@@ -20,16 +20,16 @@ function loadShared(path, mocks = {}, document, window) {
   new Function('require', 'module', 'exports', 'document', 'window', js)(id => mocks[id] ?? moduleRequire(id), module, module.exports, document, window)
   return module.exports
 }
-const pluginContract = loadShared('../shared/pluginContract.ts')
-const backgroundEffects = loadShared('../shared/backgroundEffects.ts', { '@shared/pluginContract': pluginContract })
+const pluginContract = loadShared('../shared/plugin/contract.ts')
+const backgroundEffects = loadShared('../shared/theme/backgroundEffects.ts', { '@shared/plugin/contract': pluginContract })
 const backgroundAtmosphere = loadShared('./components/backgroundAtmosphere.ts', { './backgroundColorStyle': loadShared('./components/backgroundColorStyle.ts') })
 const themeColors = loadShared('../shared/theme/colors.ts')
 const themeAppearance = loadShared('../shared/theme/appearance.ts', {
   '@shared/theme/builtinThemes': loadShared('../shared/theme/builtinThemes.ts'),
   '@shared/theme/colors': themeColors,
   '@shared/theme/presets': loadShared('../shared/theme/presets.ts', { '@shared/theme/colors': themeColors }),
-  '@shared/pluginContract': pluginContract,
-  '@shared/backgroundEffects': backgroundEffects
+  '@shared/plugin/contract': pluginContract,
+  '@shared/theme/backgroundEffects': backgroundEffects
 })
 
 const state = (value = 'saved', generation = 1) => ({
@@ -86,7 +86,7 @@ async function fixture(initialState = state()) {
   document.createElement = tag => { const node = new Element(); node.tagName = tag; node.ownerDocument = document; return node }
   document.createElementNS = (_namespace, tag) => document.createElement(tag)
   const windowControls = loadShared('./components/windowControlButtons.ts', {
-    '@shared/platform': { IS_MAC: false }, '@shared/windowFrame': loadShared('../shared/windowFrame.ts'),
+    '@shared/platform': { IS_MAC: false }, '@shared/window/frame': loadShared('../shared/window/frame.ts'),
     '@renderer/i18n/windowControls': loadShared('./i18n/windowControls.ts'),
   }, document)
   const videoPlayback = loadShared('./background/videoPlayback.ts', {}, document, window)
@@ -103,7 +103,7 @@ async function fixture(initialState = state()) {
     command: command => { commands.push(command); return Promise.resolve({ ok: true }) },
     onEvent: callback => { receive = callback; return () => {} }
   }
-  const source = readFileSync(new URL('../../src/renderer/detached-plugin.ts', import.meta.url), 'utf8').replaceAll('import.meta.hot', 'undefined')
+  const source = readFileSync(new URL('../../src/renderer/features/plugin-window/detached-plugin.ts', import.meta.url), 'utf8').replaceAll('import.meta.hot', 'undefined')
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const module = { exports: {} }
   vm.runInNewContext(compiled, {
@@ -113,7 +113,7 @@ async function fixture(initialState = state()) {
       if (id === '@renderer/components/windowControlButtons') return windowControls
       if (id === '@renderer/gsap/marketMotion') return { applyLevelToDefaults() {} }
       if (id === '@renderer/services/appearanceDom') return appearanceDom
-      if (id === '@shared/backgroundEffects') return backgroundEffects
+      if (id === '@shared/theme/backgroundEffects') return backgroundEffects
       if (id === '@renderer/components/backgroundAtmosphere') return backgroundAtmosphere
       if (id === '@renderer/background/videoPlayback') return videoPlayback
       if (id === '@renderer/background/backgroundEffect') return { startBackgroundEffect: (canvas, options) => {
@@ -515,12 +515,12 @@ app.whenReady().then(()=>{const win=new BrowserWindow({show:false,width:720,heig
     app = await electron.launch({ executablePath: createRequire(import.meta.url)('electron'), args: [script], env, timeout: 15000 })
     const page = await app.firstWindow()
     const html = readFileSync(new URL('../../src/renderer/detached-plugin.html', import.meta.url), 'utf8').replace(/<script[^>]*>[\s\S]*?<\/script>/g, '')
-    const css = readCss(new URL('../../src/renderer/detached-plugin.css', import.meta.url))
+    const css = readCss(new URL('../../src/renderer/features/plugin-window/detached-plugin.css', import.meta.url))
     await page.setContent(html); await page.addStyleTag({ content: css })
     const controls = await build({ entryPoints: ['src/renderer/components/windowControlButtons.ts'], tsconfig: 'tsconfig.web.json',
       bundle: true, write: false, format: 'iife', globalName: 'windowControlButtons', platform: 'browser' })
     await page.addScriptTag({ content: controls.outputFiles[0].text })
-    const source = readFileSync(new URL('../../src/renderer/detached-plugin.ts', import.meta.url), 'utf8').replaceAll('import.meta.hot', 'undefined')
+    const source = readFileSync(new URL('../../src/renderer/features/plugin-window/detached-plugin.ts', import.meta.url), 'utf8').replaceAll('import.meta.hot', 'undefined')
     const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
     const videoPlayback = ts.transpileModule(readFileSync(new URL('../../src/renderer/background/videoPlayback.ts', import.meta.url), 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }

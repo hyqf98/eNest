@@ -7,11 +7,12 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { installFromDirectory } from '@main/plugin/PluginInstaller'
-import { normalizePluginDevUrl } from '@shared/pluginContract'
+import { normalizePluginDevUrl } from '@shared/plugin/contract'
 import { ensureDevServer, matchesDevelopmentServer, type DevServerEnsureOptions } from '@main/dev/devServerManager'
 import { resolveDevCommandPlan } from '@main/dev/devCommandResolver'
 import { inspectDevThemeRoot } from './devThemeAssets'
-import type { DevCommandPlan, DevPluginKind, DevPluginLoadOptions, PluginManifest } from '@shared/types/plugin'
+import type { DevCommandPlan, DevPluginKind, DevPluginLoadOptions } from '@shared/types/plugin/development'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
 
 export interface ResolvedDevEntry {
   rootPath: string

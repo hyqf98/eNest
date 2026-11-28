@@ -13,16 +13,12 @@ import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
  */
 import { app, nativeTheme, screen, WebContentsView, type WebPreferences } from 'electron'
 import { join } from 'node:path'
-import {
-  ORB_RAIL_CAPTION_EXTRA_W,
-  ORB_RAIL_COLLAPSED_W,
-  ORB_RAIL_EXPANDED_W,
-  SHELL_PARTITION,
-  TITLEBAR_HEIGHT
-} from '@shared/constants'
-import { IpcChannels, type OrbRailProjection, type OrbRailState } from '@shared/types/ipc'
+import { ORB_RAIL_CAPTION_EXTRA_W, ORB_RAIL_COLLAPSED_W, ORB_RAIL_EXPANDED_W, TITLEBAR_HEIGHT } from '@shared/window/chrome'
+import { SHELL_PARTITION } from '@shared/shell/application'
+import { IpcChannels } from '@shared/types/ipc'
+import { type OrbRailProjection, type OrbRailState } from '@shared/types/ipc/orbRail'
 import type { HomeTabsSnapshot } from '@shared/types/home'
-import type { AnimationLevel } from '@shared/types/plugin'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import {
   getMainWindow,
   getShellBounds,

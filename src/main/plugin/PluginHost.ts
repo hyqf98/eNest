@@ -1,6 +1,6 @@
 import { raiseTransientViews } from '@main/window/transientViews'
 import { PluginQuickSession } from './pluginQuickSession'
-import { forgetQuickEnterInput, readQuickEnterInput, rememberQuickEnterInput } from '@main/launcher/quickInputContext'
+import { forgetQuickEnterInput, rememberQuickEnterInput } from '@main/launcher/quickInputContext'
 /**
  * PluginHost — 插件运行时宿主
  * 职责：为每个打开的插件创建独立 WebContentsView / session partition，
@@ -56,51 +56,39 @@ import { basename, dirname, join } from 'node:path'
 import { getAppPaths, getAppPathsGeneration, retainAppPaths } from '@main/paths/pathsService'
 import { selectsInstalledVersion } from './packageIdentity'
 import { ownedPackageVersion } from './packageOwnership'
-import { configurePluginSession, releasePluginEndpoints } from '@main/plugin/pluginSessionPolicy'
+import { bindPluginViewNavigation, bindPluginViewReady, createPluginView, loadPluginView, preparePluginViewSession } from './pluginView'
+import { pluginViewParent, relocatePluginView, PluginViewTransfers } from './pluginViewPlacement'
+import { destroyPluginViewContents, waitForPluginViewAcknowledgement, type CloseAcknowledgement } from './pluginViewRetirement'
+import { PluginDetachedRestore } from './pluginDetachedRestore'
+import { PluginRetirement, type PluginClosingOperation } from './pluginRetirement'
+import { bindPluginRuntimeResources } from './pluginRuntimeResources'
+import { pluginDirtySnapshot, requestPluginSaves } from './pluginSaveRequests'
+import { PluginViewAppearance } from './pluginViewAppearance'
 import { createRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { hasNativeInteraction, hasNonInteractiveLease, retireInteractionEpoch, setBackgroundNonInteractive, setActivationContext, setResidentActivation } from '@main/plugin/pluginInteractionPolicy'
 import type { PluginActivationContext } from '@shared/types/pluginLaunch'
 import { permissionService } from '@main/plugin/PermissionService'
-import { releasePluginStorage } from '@main/db/pluginStorage'
 import { setPluginInstallLifecycleHooks, withInstallLock } from '@main/plugin/PluginInstaller'
-import { nativeTheme, session, WebContentsView, type WebContents } from 'electron'
-import {
-  IpcChannels,
-  type PluginEventPayload,
-  type PluginSaveSummary,
-  type ShellEventPayload
-} from '@shared/types/ipc'
-import { createShellNotice } from '@shared/notice'
+import type { WebContentsView, WebContents } from 'electron'
+import { IpcChannels } from '@shared/types/ipc'
+import { type PluginEventPayload } from '@shared/types/ipc/pluginEvents'
+import { type PluginSaveSummary } from '@shared/types/ipc/pluginSave'
+import { type ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import type { ShellSaveReason } from '@shared/types/notice'
-import {
-  pluginPartition,
-  pluginProtocolUrl,
-  pluginChromeBarHeight,
-  toTabId,
-  toPluginId,
-  PLUGIN_HIBERNATE_DELAY_MS,
-  PLUGIN_ALIVE_LIMIT,
-  BEFORE_CLOSE_ACK_TIMEOUT_MS,
-  SAVE_REQUEST_ACK_TIMEOUT_MS,
-  QUICK_HEIGHT,
-  QUICK_HOME_HEIGHT
-} from '@shared/constants'
-import type {
-  PluginCloseReason,
-  PluginEnterPayload,
-  PluginLifecycleMessage,
-  PluginLaunchMode,
-  PluginLaunchTarget,
-  DetachedWindowSession
-} from '@shared/types/plugin'
-import { resolvePluginUi, type PluginUiConfig } from '@shared/types/plugin'
-import { resolvePluginLayoutMode } from '@shared/pluginPresentation'
+import { pluginProtocolUrl, toTabId, toPluginId } from '@shared/plugin/identity'
+import { pluginChromeBarHeight } from '@shared/window/chrome'
+import { PLUGIN_HIBERNATE_DELAY_MS, PLUGIN_ALIVE_LIMIT, BEFORE_CLOSE_ACK_TIMEOUT_MS } from '@shared/plugin/lifecycle'
+import { QUICK_HEIGHT, QUICK_HOME_HEIGHT } from '@shared/quick/geometry'
+import type { PluginCloseReason, PluginEnterPayload, PluginLifecycleMessage } from '@shared/types/plugin/lifecycle'
+import type { PluginLaunchMode, PluginLaunchTarget } from '@shared/types/plugin/presentation'
+import type { DetachedWindowSession } from '@shared/types/plugin/session'
+import { resolvePluginUi, type PluginUiConfig } from '@shared/types/plugin/presentation'
+import { resolvePluginLayoutMode } from '@shared/plugin/presentation'
 import type { QuickHostPluginPresentation } from '@shared/types/quick'
 import { getCatalogPluginIcon } from '@main/launcher/catalogIcons'
 import {
   getMainWindow,
   getPluginContentBounds,
-  resolvePreload,
   sendQuickEvent,
   sendShellEvent
 } from '@main/window/createShellWindow'
@@ -139,25 +127,17 @@ import {
 } from '@main/plugin/PluginLifecycle'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { isEnabledSync } from '@main/plugin/pluginEnabledStore'
-import { applyProxyToPluginPartition } from '@main/proxy/proxyService'
 import {
-  registerPluginProtocolForSession,
   invalidatePluginFileCache,
   invalidatePluginCodeCache
 } from '@main/plugin/pluginProtocol'
-import { contributionRegistry } from '@main/contrib/ContributionRegistry'
-import { releasePluginHotkeys } from '@main/hotkey/pluginRuntimeHotkeys'
-import { releaseSockets } from '@main/net/socketBridge'
-import { acquirePluginActivity, hasPluginActivity, onPluginActivityIdle, releasePluginActivities } from '@main/plugin/activityRegistry'
+import { acquirePluginActivity, hasPluginActivity, onPluginActivityIdle } from '@main/plugin/activityRegistry'
 import { quickInputAction } from '@main/plugin/quickInputPolicy'
 import { devShortcutAction, toggleDevTools } from '@main/dev/devShortcuts'
 import { startDevWatch, stopDevWatch } from '@main/dev/devPluginWatcher'
 import { clearQuickInput, escapeQuickInput, getQuickInputState } from '@main/plugin/quickInputService'
 import type { PluginInputContext } from '@shared/types/local-files'
-import { releaseLocalFiles } from '@main/plugin/localFiles'
-import { resolveThemeTokens, themeTokensToInjectScript } from '@main/theme/resolveThemeCss'
 import { appearanceService } from '@main/theme/appearanceService'
-import { routeExternal, isInternalNavigation } from '@main/plugin/externalLinks'
 import type { DetachedPluginState, PluginPlacement, PluginPlacementKind } from '@shared/types/plugin-window'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { stopDevServer, stopDevServerAndWait } from '@main/dev/devServerManager'
@@ -167,13 +147,13 @@ import { PluginWindowSession } from '@main/plugin/pluginWindowSession'
 import {
   bindDetachedWindowHost, createDetachedWindow, destroyDetachedWindow,
   getDetachedWindow, getDetachedParent, getDetachedPluginBounds, getDetachedChrome,
-  sendDetachedEvent, updateDetachedState, presentRestoredDetachedWindow, getDetachedWindowSession
+  sendDetachedEvent, updateDetachedState, getDetachedWindowSession
 } from '@main/window/detachedPluginWindows'
 import {
   bindFloatWindowHost, createFloatWindow, destroyFloatWindow, destroyAllFloatWindows, getFloatGeometry,
   getFloatParent, getFloatPluginBounds, getFloatWindow, normalizeFloatOptions, setFloatAlwaysOnTop, showFloatWindow
 } from '@main/window/floatPluginWindow'
-import { broadcastAuxiliaryTheme, closeStaleAuxiliaryWindows } from '@main/window/pluginAuxiliaryWindows'
+import { closeStaleAuxiliaryWindows } from '@main/window/pluginAuxiliaryWindows'
 import { closeWebLoginWindows } from '@main/window/webLoginWindow'
 
 /** beforeClose 等待插件 ack 的上限；超时直接销毁，避免挂死关闭流程 */
@@ -264,20 +244,6 @@ interface PluginOpeningOperation {
   entry?: PluginEntry
 }
 
-interface PluginClosingOperation {
-  preserveSession: boolean
-  fullStop?: Promise<PromiseSettledResult<void>[]>
-}
-
-interface DetachedRestoreOperation {
-  pluginId: string
-  session: DetachedWindowSession
-  revision: number
-  cancelled: boolean
-  promise: Promise<void>
-  resolve: () => void
-}
-
 /** 管理插件 WebContentsView 的生命周期、分区与激活状态 */
 export class PluginHost {
   private generation = 0
@@ -285,19 +251,20 @@ export class PluginHost {
   private barriers = new Map<string, number>()
   private unblockedListeners = new Set<(id: string) => void>()
   private opening = new Map<string, PluginOpeningOperation>()
-  private finalClosing = new Map<string, PluginClosingOperation>()
-  private closing = new Map<string, Promise<void>>()
+  private retirement = new PluginRetirement<PluginEntry>()
+  private get finalClosing() { return this.retirement.finalClosures }
+  private get closing() { return this.retirement.operations }
   private reloading = new Map<string, { cancelled: boolean; promise: Promise<void> }>()
-  private retiringViews = new Map<string, PluginEntry>()
+  private get retiringViews() { return this.retirement.retiringViews }
   private suspending = new Map<string, symbol>()
   private logicalTabs = new Map<string, { title: string; tabSessionId: string }>()
   /** Runtime presentation survives suspend and container migration, but not final close. */
   private tabPresentation = new Map<string, { title?: string; glyph?: string; badge?: string }>()
   private tabRevision = 0
   private entries = new Map<string, PluginEntry>()
-  private closingEntries = new Map<string, PluginEntry>()
+  private get closingEntries() { return this.retirement.closingEntries }
   /** Covers resources created before a View exists and retained after its destruction. */
-  private resourceOwners = new Map<string, { closing: boolean }>()
+  private get resourceOwners() { return this.retirement.resourceOwners }
   private byWcId = new Map<number, string>()
   private activeTabId: string | null = null
   private shellVisible = true
@@ -314,17 +281,39 @@ export class PluginHost {
   private detachedStateSignatures = new Map<string, string>()
   private lazyDetached = new Set<string>()
   private restoredSessionIds = new Set<string>()
-  private restoringDetached = new Map<string, DetachedRestoreOperation>()
-  private restoreQueue: DetachedRestoreOperation[] = []
-  private restoreWorkers = 0
-  private transfers = new Map<string, Promise<void>>()
+  private restoringDetached = new PluginDetachedRestore({
+    isAllowed: pluginId => !this.shuttingDown && !this.barriers.has(pluginId),
+    isCurrent: (pluginId, revision) => this.getPlacementRevision(pluginId) === revision && !!pluginRegistry.get(pluginId)?.rootPath && isEnabledSync(pluginId),
+    ownsPreparedWindow: (pluginId, windowId) => {
+      const placement = this.placements.get(pluginId)
+      return this.lazyDetached.has(pluginId) && placement?.kind === 'detached' && placement.windowId === windowId
+    },
+    commit: (pluginId, restored, windowId) => {
+      this.setLayoutMode(pluginId, this.modeFor(pluginId, restored.mode))
+      this.placements.set(pluginId, { kind: 'detached', windowId })
+      this.lazyDetached.add(pluginId)
+      this.detachedVisible.set(pluginId, false)
+      this.publishTabs()
+    },
+    fallback: pluginId => {
+      this.placements.delete(pluginId)
+      this.layoutModes.delete(pluginId)
+      this.lazyDetached.delete(pluginId)
+      this.detachedVisible.delete(pluginId)
+      this.detachedStateSignatures.delete(pluginId)
+      this.windowSession.clearDetached(pluginId)
+      this.logicalTabs.set(pluginId, { title: pluginRegistry.get(pluginId)?.name ?? pluginId, tabSessionId: randomUUID() })
+      this.publishTabs()
+    },
+    persist: (pluginId, restored) => this.windowSession.setDetached(pluginId, restored)
+  })
+  private transfers = new PluginViewTransfers()
   private windowInteractions = new Map<string, number>()
   private windowSession = new PluginWindowSession(
     () => settingsStore.getAll().general,
     snapshot => { void settingsStore.setAll({ general: { ...snapshot } }).catch(error => logWarn('session', String(error))) }
   )
-  /** nativeTheme 监听是否已挂载（system 模式下 OS 主题切换时广播） */
-  private nativeThemeHooked = false
+  private viewAppearance = new PluginViewAppearance(() => this.entries.values())
 
   /** 每插件生命周期状态；未打开的插件视为 installed */
   private states = new Map<string, PluginLifecycleState>()
@@ -333,7 +322,7 @@ export class PluginHost {
   /** 是否已发送过首次 enter；再激活默认不重放原始载荷 */
   private enterSent = new Set<string>()
   /** beforeClose 等待中的 ack 回调 */
-  private pendingAcks = new Map<string, { wcId: number; operationId: string; resolve: (success?: boolean) => void }>()
+  private pendingAcks = new Map<string, CloseAcknowledgement>()
 
   /** hibernated 插件的轻量记录（entry 已摘除，逻辑 Tab 仍存在） */
   private hibernated = new Map<string, HibernatedInfo>()
@@ -1047,74 +1036,16 @@ export class PluginHost {
       const saved = this.windowSession.get(pluginId)
       this.windowSession.retain(pluginId, summary.name)
       if (saved?.detached) {
-        let resolve!: () => void
-        const operation: DetachedRestoreOperation = {
-          pluginId, session: saved.detached, revision: this.getPlacementRevision(pluginId), cancelled: false,
-          promise: new Promise<void>(done => { resolve = done }), resolve: () => resolve()
-        }
-        this.restoringDetached.set(pluginId, operation)
-        this.restoreQueue.push(operation)
-        pending.push(operation.promise)
+        pending.push(this.restoringDetached.queueWindow(pluginId, saved.detached, this.getPlacementRevision(pluginId)))
       } else this.logicalTabs.set(pluginId, { title: summary.name, tabSessionId: randomUUID() })
     }
     this.publishTabs()
-    this.drainDetachedRestores()
+    this.restoringDetached.drain()
     await Promise.all(pending)
   }
 
   private cancelDetachedRestore(pluginId: string): void {
-    const operation = this.restoringDetached.get(pluginId)
-    if (!operation) return
-    operation.cancelled = true
-    destroyDetachedWindow(pluginId)
-  }
-
-  private drainDetachedRestores(): void {
-    while (this.restoreWorkers < 2 && this.restoreQueue.length) {
-      const operation = this.restoreQueue.shift()!
-      this.restoreWorkers++
-      void this.restoreDetachedWindow(operation).finally(() => {
-        this.restoreWorkers--
-        if (this.restoringDetached.get(operation.pluginId) === operation) this.restoringDetached.delete(operation.pluginId)
-        operation.resolve()
-        this.drainDetachedRestores()
-      })
-    }
-  }
-
-  private async restoreDetachedWindow(operation: DetachedRestoreOperation): Promise<void> {
-    const { pluginId, session, revision } = operation
-    const current = () => !operation.cancelled && !this.shuttingDown && !this.barriers.has(pluginId)
-      && this.getPlacementRevision(pluginId) === revision && !!pluginRegistry.get(pluginId)?.rootPath && isEnabledSync(pluginId)
-    if (!current()) return
-    let restoredWindowId: number | undefined
-    try {
-      const win = await createDetachedWindow(pluginId, session.mode, session.bounds, undefined, { restored: session, lazy: true })
-      if (!current()) { if (getDetachedWindow(pluginId) === win) destroyDetachedWindow(pluginId); return }
-      restoredWindowId = win.id
-      this.setLayoutMode(pluginId, this.modeFor(pluginId, session.mode))
-      this.placements.set(pluginId, { kind: 'detached', windowId: win.id })
-      this.lazyDetached.add(pluginId)
-      this.detachedVisible.set(pluginId, false)
-      this.publishTabs()
-      presentRestoredDetachedWindow(pluginId)
-      const restored = getDetachedWindowSession(pluginId)
-      if (restored) this.windowSession.setDetached(pluginId, restored)
-    } catch (error) {
-      const placement = this.placements.get(pluginId)
-      const ownsPreparedWindow = this.lazyDetached.has(pluginId) && placement?.kind === 'detached' && placement.windowId === restoredWindowId
-      if (operation.cancelled || this.shuttingDown || this.barriers.has(pluginId) || !current() && !ownsPreparedWindow) return
-      destroyDetachedWindow(pluginId)
-      this.placements.delete(pluginId)
-      this.layoutModes.delete(pluginId)
-      this.lazyDetached.delete(pluginId)
-      this.detachedVisible.delete(pluginId)
-      this.detachedStateSignatures.delete(pluginId)
-      this.windowSession.clearDetached(pluginId)
-      this.logicalTabs.set(pluginId, { title: pluginRegistry.get(pluginId)?.name ?? pluginId, tabSessionId: randomUUID() })
-      this.publishTabs()
-      logWarn('session', `independent window restore failed for ${pluginId}: ${String(error)}`)
-    }
+    this.restoringDetached.cancel(pluginId)
   }
 
   private publishTabs(): void {
@@ -1314,11 +1245,8 @@ export class PluginHost {
       : (requested === 'quick' && mode === 'quick' ? 'quick' : 'shell')
     const placement: PluginPlacement = retainedPlacement ?? { kind: container }
 
-    const partition = pluginPartition(pluginId) // 每插件独立 partition，隔离 cookie/storage
-    const ses = session.fromPartition(partition)
-    configurePluginSession(ses, { pluginId, devUrl: summary.devUrl })
-    // 新建的插件 session 需继承当前应用代理（直连时 no-op）
-    await applyProxyToPluginPartition(pluginId)
+    const preparedSession = await preparePluginViewSession(pluginId, summary.devUrl)
+    const { partition, ses } = preparedSession
     if (opts?.guard && !opts.guard()) throw new Error('plugin launch cancelled')
     if (!currentOpening()) throw new Error('plugin opening cancelled')
     if (opts?.preparation) opts.preparation.source = {
@@ -1332,74 +1260,26 @@ export class PluginHost {
     if (!opts?.deferPresentation && !silent && placement.kind === 'shell' && !this.logicalTabs.has(pluginId)) {
       this.logicalTabs.set(pluginId, { title: summary.name, tabSessionId: randomUUID() })
     }
-    if (!summary.devUrl) {
-      registerPluginProtocolForSession(ses, pluginId, rootPath)
-    }
-
-    const view = new WebContentsView({
-      webPreferences: {
-        preload: resolvePreload('pluginPreload.js'),
-        partition,
-        contextIsolation: true,
-        nodeIntegration: false,
-        backgroundThrottling: !summary.devUrl,
-        sandbox: true // self-contained CJS preload only exposes the capability bridge
-      }
+    const { view, url } = createPluginView(preparedSession, {
+      pluginId, rootPath, main: manifest?.main, devUrl: summary.devUrl, ui, enter, mode,
+      activation: opts?.activationContext
     })
-
-    view.setBorderRadius(0)
-    // Keep the shell's loading state visible until this native surface has loaded.
-    view.setVisible(false)
-
-    // background=transparent：View 底色透明，透出壳子背景（Canvas/WebGL 场景）
-    // 注意：setBackgroundColor 挂在 View 上（非 webContents），hex 含 alpha 用 AARRGGBB
-    if (ui.background === 'transparent') {
-      view.setBackgroundColor('#00000000')
-    }
-
-    const mainFromManifest = manifest?.main ?? 'index.html'
-    const base = summary.devUrl
-      ? withPid(summary.devUrl, pluginId)
-      : withPid(pluginProtocolUrl(pluginId, mainFromManifest), pluginId)
-    // code/mode 走 query，便于插件在首个脚本同步读取；payload 体积不定，走 IPC。
-    let url = withMode(
-      enter?.code ? withCode(base, enter.code) : base,
-      mode
-    )
-    if (opts?.activationContext) { const target = new URL(url); target.searchParams.set('activation', opts.activationContext); url = target.toString() }
 
     this.applyTransition(pluginId, 'open')
     if (enter && (enter.code !== undefined || enter.payload !== undefined || enter.input !== undefined)) {
       this.pendingEnter.set(pluginId, enter)
     }
 
-    view.webContents.on('render-process-gone', (_e, details) => {
-      if (this.entries.get(pluginId)?.view === view) this.handleRenderProcessGone(pluginId, details.reason)
-    })
-    view.webContents.on('did-start-navigation', details => {
-      if (!details.isMainFrame || details.isSameDocument || this.entries.get(pluginId)?.view !== view || entry.scope.isClosing) return
-      if (!entry.documentStarted) { entry.documentStarted = true; return }
-      entry.documentEpoch++
-      retireInteractionEpoch(entry.scope)
-      this.retireMcpRuntime(pluginId, 'navigation')
-    })
-    if (summary.dev) {
-      view.webContents.on('console-message', (details) => {
-        if (this.entries.get(pluginId)?.view !== view || entry.scope.isClosing) return
-        sendShellEvent({ type: 'plugin-log', pluginId, level: details.level === 'error' || details.level === 'warning' ? 'warn' : 'info', message: details.message.slice(0, 4000) })
-      })
-    }
-
-    // 外链引流：window.open 与站外导航都不在插件页内打开，
-    // 经 routeExternal 门禁（声明 + grant 弹窗）后交给默认浏览器
-    view.webContents.setWindowOpenHandler(({ url }) => {
-      void routeExternal(pluginId, url)
-      return { action: 'deny' }
-    })
-    view.webContents.on('will-navigate', (e, url) => {
-      if (isInternalNavigation(url, pluginId)) return
-      e.preventDefault()
-      void routeExternal(pluginId, url)
+    bindPluginViewNavigation(pluginId, view.webContents, summary.dev === true, {
+      current: () => this.entries.get(pluginId)?.view === view,
+      live: () => !entry.scope.isClosing,
+      onCrash: reason => this.handleRenderProcessGone(pluginId, reason),
+      onDocumentStart: () => {
+        if (!entry.documentStarted) { entry.documentStarted = true; return }
+        entry.documentEpoch++
+        retireInteractionEpoch(entry.scope)
+        this.retireMcpRuntime(pluginId, 'navigation')
+      }
     })
 
     // quick 容器：拦截插件区域键盘事件（插件持焦时渲染层收不到 Esc/⌘Enter）
@@ -1407,21 +1287,8 @@ export class PluginHost {
     // dev 插件：浏览器同款调试快捷键（F12/⌘⌥I DevTools、⌘R 重载）
     if (summary.dev) this.hookDevShortcuts(pluginId, view.webContents)
 
-    // 加载完成后注入主题 Token（themeAware 时）；透明背景在 load 后再设一次确保生效；
-    // 同时推进状态机 ready → （若 active）enter
-    let finishingDocumentEpoch = 0
-    view.webContents.on('did-finish-load', async () => {
-      if (this.entries.get(pluginId) !== entry || entry.scope.isClosing || !entry.documentStarted) return
-      const documentEpoch = entry.documentEpoch
-      if (finishingDocumentEpoch === documentEpoch) return
-      finishingDocumentEpoch = documentEpoch
-      if (ui.background === 'transparent') {
-        view.setBackgroundColor('#00000000')
-      }
-      if (ui.themeAware) {
-        await this.injectThemeInto(view, ui)
-      }
-      if (this.entries.get(pluginId) !== entry || entry.scope.isClosing || entry.documentEpoch !== documentEpoch) return
+    bindPluginViewReady(view, ui, () => this.entries.get(pluginId) === entry && !entry.scope.isClosing && entry.documentStarted
+      ? entry.documentEpoch : undefined, () => {
       const state = this.getState(pluginId)
       if (state === 'opening') this.applyTransition(pluginId, 'load-ok')
       else if (state !== 'ready' && state !== 'active' && state !== 'background') return
@@ -1447,17 +1314,7 @@ export class PluginHost {
     if (this.mcpBackgroundPlugins.has(pluginId)) setBackgroundNonInteractive(scope, true)
     if (opts?.activationContext) { setActivationContext(scope, opts.activationContext); setBackgroundNonInteractive(scope, true) }
     scope.onActivityChanged(() => { this.scheduleHibernate(pluginId); this.enforceAliveLimit() })
-    scope.addDisposer(() => releasePluginEndpoints(pluginId))
-    scope.addDisposer(() => ses.closeAllConnections())
-    scope.addDisposer(() => releasePluginHotkeys(pluginId))
-    scope.addDisposer(() => { contributionRegistry.releaseQuickProviders(pluginId) })
-    scope.addDisposer(() => releasePluginActivities(pluginId))
-    scope.addDisposer(() => { this.inputContexts.delete(pluginId) })
-    scope.addDisposer(() => { if (readQuickEnterInput(pluginId, generation)) forgetQuickEnterInput(pluginId) })
-    scope.addDisposer(() => stopPluginProcesses(pluginId, generation))
-    scope.addDisposer(() => releaseSockets(pluginId, generation))
-    scope.addDisposer(() => releaseLocalFiles(pluginId))
-    scope.addDisposer(() => { if (!releasePluginStorage(pluginId)) throw new Error('pending local storage writes retained for retry') })
+    bindPluginRuntimeResources(scope, ses, () => { this.inputContexts.delete(pluginId) })
     const entry: PluginEntry = {
       view, scope, generation, documentEpoch: 1, documentStarted: false,
       buildRevision: pluginRegistry.getBuildRevision(pluginId),
@@ -1522,7 +1379,7 @@ export class PluginHost {
     }
 
     raiseTransientViews()
-    this.hookNativeTheme()
+    this.viewAppearance.watchNativeTheme()
     if (silent || opts?.resumePlacement) {
       this.startEntryLoad(entry)
     } else if (opts?.deferPresentation) {
@@ -1547,12 +1404,12 @@ export class PluginHost {
   }
 
   private startEntryLoad(entry: PluginEntry): void {
-    if (!entry.pendingLoadUrl) return
-    const url = withMode(entry.pendingLoadUrl, entry.layoutMode)
+    const url = entry.pendingLoadUrl
+    if (!url) return
     entry.pendingLoadUrl = undefined
-    void entry.view.webContents.loadURL(url).catch((err: Error) => {
+    loadPluginView(entry.view.webContents, url, entry.layoutMode, reason => {
       if (this.entries.get(entry.pluginId) !== entry || entry.scope.isClosing) return
-      this.handleRenderProcessGone(entry.pluginId, err.message)
+      this.handleRenderProcessGone(entry.pluginId, reason)
     })
   }
 
@@ -1649,61 +1506,41 @@ export class PluginHost {
     this.applyTransition(pluginId, 'close', reason)
     if (!preserveSession) sendShellEvent({ type: 'tab-closed', tabId: toTabId(pluginId) })
     this.publishTabs()
-    let cleanupComplete = false
-    const operation = Promise.resolve().then(async () => {
-      let failure: unknown
-      try {
-        if (pending) await pending
-        if (entry) {
-          try {
-            const operationId = randomUUID()
-            const ack = this.waitForBeforeCloseAck(pluginId, entry.view.webContents, operationId, deadline - 300)
-            this.sendToPlugin(entry.view.webContents, { event: 'beforeClose', reason, operationId })
-            await ack
-            this.sendToPlugin(entry.view.webContents, { event: 'destroy' })
-          } finally {
-            await this.disposeEntry(entry, deadline)
-            this.byWcId.delete(entry.scope.owner.wcId)
-          }
+    const operation = this.retirement.queueFinalClose({
+      pluginId, entry, owner: resourceOwner, options: closeOptions, pending, stopping,
+      notifyAndDispose: async closingEntry => {
+        try {
+          const operationId = randomUUID()
+          const ack = this.waitForBeforeCloseAck(pluginId, closingEntry.view.webContents, operationId, deadline - 300)
+          this.sendToPlugin(closingEntry.view.webContents, { event: 'beforeClose', reason, operationId })
+          await ack
+          this.sendToPlugin(closingEntry.view.webContents, { event: 'destroy' })
+        } finally {
+          await this.disposeEntry(closingEntry, deadline)
+          this.byWcId.delete(closingEntry.scope.owner.wcId)
         }
-      } catch (error) { failure = error }
-      const stops = await stopping
-      if (entry) invalidatePluginFileCache(entry.rootPath)
-      else {
-        const root = pluginRegistry.getRootPath(pluginId)
-        if (root) invalidatePluginFileCache(root)
-      }
-      const rejected = stops.find((result): result is PromiseRejectedResult => result.status === 'rejected')
-      if (failure || rejected) throw failure ?? rejected?.reason
-      cleanupComplete = true
-    }).finally(async () => {
-      // A final close may upgrade an instance-only close even after its body resolves.
-      // Drain that upgrade before retiring the owner; all later joiners share this promise.
-      const fullStops = closeOptions.fullStop ? await closeOptions.fullStop : undefined
-      const fullFailure = fullStops?.find((result): result is PromiseRejectedResult => result.status === 'rejected')
-      const lateFailure = cleanupComplete && fullFailure
-      if (fullFailure) cleanupComplete = false
-      // A native destruction failure keeps its retiring guard, but must not keep
-      // closed logical-session payloads or queued UI state alive.
-      if (!closeOptions.preserveSession) {
-        clearPluginSession(pluginId)
-        deleteSessionSnapshot(pluginId)
-        this.layoutModes.delete(pluginId)
-        this.tabPresentation.delete(pluginId)
-      }
-      this.enterSent.delete(pluginId)
-      this.pendingEnter.delete(pluginId)
-      this.states.delete(pluginId)
-      sendShellEvent({ type: 'plugins-changed' })
-      if (this.closing.get(pluginId) === operation) this.closing.delete(pluginId)
-      this.finalClosing.delete(pluginId)
-      if (cleanupComplete && this.closingEntries.get(pluginId) === entry) this.closingEntries.delete(pluginId)
-      else if (!cleanupComplete && entry) this.closingEntries.set(pluginId, entry)
-      if (cleanupComplete && this.resourceOwners.get(pluginId) === resourceOwner) this.resourceOwners.delete(pluginId)
-      if (entry) this.byWcId.delete(entry.scope.owner.wcId)
-      if (lateFailure) throw lateFailure.reason
+      },
+      invalidate: () => {
+        if (entry) invalidatePluginFileCache(entry.rootPath)
+        else {
+          const root = pluginRegistry.getRootPath(pluginId)
+          if (root) invalidatePluginFileCache(root)
+        }
+      },
+      finishPresentation: () => {
+        if (!closeOptions.preserveSession) {
+          clearPluginSession(pluginId)
+          deleteSessionSnapshot(pluginId)
+          this.layoutModes.delete(pluginId)
+          this.tabPresentation.delete(pluginId)
+        }
+        this.enterSent.delete(pluginId)
+        this.pendingEnter.delete(pluginId)
+        this.states.delete(pluginId)
+        sendShellEvent({ type: 'plugins-changed' })
+      },
+      releaseSender: () => { if (entry) this.byWcId.delete(entry.scope.owner.wcId) }
     })
-    this.closing.set(pluginId, operation)
     if (wasActive && !preserveSession && !this.shuttingDown) {
       if (next) this.activatePlugin(next)
       else sendShellEvent({ type: 'plugin-active', tabId: null })
@@ -2068,25 +1905,7 @@ export class PluginHost {
   private moveEntry(entry: PluginEntry, target: PluginPlacement, mode: PluginLaunchMode): void {
     const id = entry.pluginId, source = this.getPlacement(id)
     if (this.hasWindowInteraction(id) || this.hasPlacementInteraction(target)) throw new Error('finish the native dialog before moving this plugin')
-    const parent = (placement: PluginPlacement) => placement.kind === 'detached' ? getDetachedParent(id)
-      : placement.kind === 'float' ? getFloatParent(id)
-      : placement.kind === 'quick' ? getQuickPluginParent() : getMainWindow()?.contentView
-    if (target.kind === 'quick') ensureQuickWindow()
-    const sourceParent = parent(source), targetParent = parent(target)
-    if (!targetParent) throw new Error('target plugin window is unavailable')
-    const oldBounds = entry.view.getBounds()
-    const bounds = target.kind === 'detached' ? getDetachedPluginBounds(id)
-      : target.kind === 'float' ? getFloatPluginBounds(id)
-      : target.kind === 'quick' ? getQuickPluginBounds() : getPluginContentBounds(pluginChromeBarHeight(entry.ui.chrome))
-    try {
-      sourceParent?.removeChildView(entry.view)
-      targetParent.addChildView(entry.view)
-      entry.view.setBounds(bounds)
-      raiseTransientViews()
-    } catch (error) {
-      try { targetParent.removeChildView(entry.view); sourceParent?.addChildView(entry.view); entry.view.setBounds(oldBounds) } catch { /* renderer/parent may have closed */ }
-      throw error
-    }
+    relocatePluginView(id, entry.view, entry.ui, source, target)
     this.suspending.delete(id)
     this.clearHibernateTimer(id)
     const previousQuick = this.quickSession.pluginId
@@ -2272,11 +2091,7 @@ export class PluginHost {
   }
 
   private transfer(pluginId: string, action: () => Promise<void>): Promise<void> {
-    const previous = this.transfers.get(pluginId)
-    const operation = (previous ? previous.catch(() => {}) : Promise.resolve()).then(action)
-    this.transfers.set(pluginId, operation)
-    void operation.finally(() => { if (this.transfers.get(pluginId) === operation) this.transfers.delete(pluginId) }).catch(() => {})
-    return operation
+    return this.transfers.run(pluginId, action)
   }
 
   async detachPlugin(pluginId: string, position?: { x: number; y: number }, guard?: () => boolean): Promise<void> {
@@ -2592,11 +2407,7 @@ export class PluginHost {
 
   /** 运行中插件的脏状态快照（名称优先 Tab 标题，兜底 manifest 名 / id） */
   getDirtySnapshot(): Array<{ pluginId: string; name: string; dirty: boolean }> {
-    return [...this.entries.values()].map((entry) => ({
-      pluginId: entry.pluginId,
-      name: this.getPluginName(entry.pluginId),
-      dirty: entry.dirty
-    }))
+    return pluginDirtySnapshot(this.entries.values(), pluginId => this.getPluginName(pluginId))
   }
 
   /**
@@ -2604,26 +2415,10 @@ export class PluginHost {
    * 复用 beforeClose 的 ack 通道等待插件持久化完成；ack 成功清除 dirty。
    * 超时 / 无监听器不阻塞汇总（与退出加固的放行语义一致，由调用方决定是否继续）。
    */
-  async requestSaveAll(reason: ShellSaveReason): Promise<PluginSaveSummary> {
-    const deadlineMs = SAVE_REQUEST_ACK_TIMEOUT_MS
-    const deadline = Date.now() + deadlineMs
-    const entries = [...this.entries.values()]
-    const dirtyBefore = entries.filter((entry) => entry.dirty).length
-    const results = await Promise.all(
-      entries.map(async (entry) => {
-        const operationId = `save:${randomUUID()}`
-        const ack = this.waitForBeforeCloseAck(entry.pluginId, entry.view.webContents, operationId, deadline - 300)
-        this.sendEvent(entry.pluginId, {
-          type: 'shell-notice',
-          notice: createShellNotice('save.requested', { reason, operationId, deadlineMs })
-        })
-        const ok = await ack
-        if (ok) entry.dirty = false
-        return ok
-      })
-    )
-    const acked = results.filter(Boolean).length
-    return { total: entries.length, acked, timedOut: entries.length - acked, dirtyBefore }
+  requestSaveAll(reason: ShellSaveReason): Promise<PluginSaveSummary> {
+    return requestPluginSaves([...this.entries.values()], reason,
+      (pluginId, contents, operationId, deadline) => this.waitForBeforeCloseAck(pluginId, contents, operationId, deadline),
+      (pluginId, payload) => this.sendEvent(pluginId, payload))
   }
 
   /** 插件展示名：Tab 演示态 → manifest → id */
@@ -2638,58 +2433,7 @@ export class PluginHost {
 
   /** 向所有已打开的 themeAware 插件广播当前主题（壳子 setTheme / nativeTheme 变化时调用） */
   broadcastTheme(): void {
-    broadcastAuxiliaryTheme()
-    for (const entry of this.entries.values()) {
-      if (!entry.ui.themeAware) continue
-      const resolved = resolveThemeTokens(entry.ui.preferredColorScheme)
-      const payload: PluginEventPayload = {
-        type: 'theme-change',
-        mode: resolved.mode,
-        tokens: resolved.tokens
-      }
-      try {
-        if (!entry.view.webContents.isDestroyed()) {
-          // CSS 变量即时写入 + IPC 事件供插件 enest.ui.onThemeChange 订阅
-          void entry.view.webContents.executeJavaScript(
-            themeTokensToInjectScript(resolved, {
-              transparent: entry.ui.background === 'transparent'
-            }),
-            true
-          ).catch(() => { /* renderer may close during theme injection */ })
-          entry.view.webContents.send(IpcChannels.PluginEvent, payload)
-          const appearance = appearanceService.getAppearance(entry.ui.preferredColorScheme)
-          entry.view.webContents.send(IpcChannels.PluginEvent, {
-            type: 'appearance-change',
-            appearance
-          } satisfies PluginEventPayload)
-        }
-      } catch {
-        // view 可能正在销毁
-      }
-    }
-  }
-
-  /** 首次加载完成后向单个 view 注入主题 Token */
-  private async injectThemeInto(view: WebContentsView, ui: PluginUiConfig): Promise<void> {
-    try {
-      if (view.webContents.isDestroyed()) return
-      const resolved = resolveThemeTokens(ui.preferredColorScheme)
-      await view.webContents.executeJavaScript(
-        themeTokensToInjectScript(resolved, { transparent: ui.background === 'transparent' }),
-        true
-      )
-    } catch {
-      // 页面可能尚未 ready 或已销毁
-    }
-  }
-
-  /** 挂载 nativeTheme 监听：shell 模式为 system 时，OS 主题切换触发广播 */
-  private hookNativeTheme(): void {
-    if (this.nativeThemeHooked) return
-    this.nativeThemeHooked = true
-    nativeTheme.on('updated', () => {
-      this.broadcastTheme()
-    })
+    this.viewAppearance.broadcast()
   }
 
   /** 关闭所有插件，清空状态（窗口关闭或应用退出时调用；等待全部 close 闭环） */
@@ -2777,19 +2521,7 @@ export class PluginHost {
    * webContents 已销毁时 ack 永远不会来，直接放行（避免向死目标空等 1500ms）。
    */
   private waitForBeforeCloseAck(pluginId: string, wc: WebContents | undefined, operationId: string, deadline: number): Promise<boolean> {
-    this.pendingAcks.get(pluginId)?.resolve(false)
-    return new Promise((resolve) => {
-      if (!wc || wc.isDestroyed()) return resolve(false)
-      const finish = (success = false) => {
-        clearTimeout(timer)
-        wc.removeListener('destroyed', finish)
-        if (this.pendingAcks.get(pluginId)?.operationId === operationId) this.pendingAcks.delete(pluginId)
-        resolve(success === true)
-      }
-      const timer = setTimeout(finish, Math.max(0, deadline - Date.now()))
-      wc.once('destroyed', finish)
-      this.pendingAcks.set(pluginId, { wcId: wc.id, operationId, resolve: finish })
-    })
+    return waitForPluginViewAcknowledgement(this.pendingAcks, pluginId, wc, operationId, deadline)
   }
 
   /** 向插件 webContents 推送生命周期消息；已销毁则静默忽略 */
@@ -2946,10 +2678,7 @@ export class PluginHost {
   private detachView(entry: PluginEntry): void {
     try { entry.view.setVisible(false) } catch { /* already destroyed */ }
     if (this.getPlacement(entry.pluginId).kind === 'quick' && this.quickPluginId === entry.pluginId) finishQuickPluginReveal()
-    const placement = this.getPlacement(entry.pluginId)
-    const parent = placement.kind === 'detached' ? getDetachedParent(entry.pluginId)
-      : placement.kind === 'float' ? getFloatParent(entry.pluginId)
-      : placement.kind === 'quick' ? getQuickPluginParent() : getMainWindow()?.contentView
+    const parent = pluginViewParent(entry.pluginId, this.getPlacement(entry.pluginId))
     try { parent?.removeChildView(entry.view) } catch { /* already detached */ }
   }
 
@@ -2969,57 +2698,11 @@ export class PluginHost {
     const wc = entry.view.webContents
     if (!wc || wc.isDestroyed()) return Promise.resolve()
     this.retiringViews.set(entry.pluginId, entry)
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error(`WebContents destruction not confirmed: ${entry.pluginId}/${entry.generation}`))
-      }, 300)
-      const done = () => {
-        clearTimeout(timer)
-        if (this.retiringViews.get(entry.pluginId) === entry) this.retiringViews.delete(entry.pluginId)
-        resolve()
-      }
-      wc.once('destroyed', done)
-      try { wc.close({ waitForBeforeUnload: false }) }
-      catch (error) { clearTimeout(timer); reject(error) }
+    return destroyPluginViewContents(wc, entry, () => {
+      if (this.retiringViews.get(entry.pluginId) === entry) this.retiringViews.delete(entry.pluginId)
     })
   }
 
-}
-
-/** 在 URL 查询参数中附加 pid，供 pluginPreload 识别自身插件身份 */
-function withPid(url: string, pluginId: string): string {
-  try {
-    const u = new URL(url)
-    u.searchParams.set('pid', pluginId)
-    return u.toString()
-  } catch {
-    const sep = url.includes('?') ? '&' : '?'
-    return `${url}${sep}pid=${encodeURIComponent(pluginId)}`
-  }
-}
-
-/** 在 URL 查询参数中附加 code，供插件首个脚本同步读取 feature 指令 */
-function withCode(url: string, code: string): string {
-  try {
-    const u = new URL(url)
-    u.searchParams.set('code', code)
-    return u.toString()
-  } catch {
-    const sep = url.includes('?') ? '&' : '?'
-    return `${url}${sep}code=${encodeURIComponent(code)}`
-  }
-}
-
-/** 在 URL 查询参数中附加启动方式（mode=quick|shell），供插件首个脚本同步读取 */
-function withMode(url: string, mode: PluginLaunchMode): string {
-  try {
-    const u = new URL(url)
-    u.searchParams.set('mode', mode)
-    return u.toString()
-  } catch {
-    const sep = url.includes('?') ? '&' : '?'
-    return `${url}${sep}mode=${mode}`
-  }
 }
 
 export const pluginHost = new PluginHost()

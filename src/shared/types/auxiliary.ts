@@ -1,4 +1,4 @@
-import type { DesktopDipBounds } from './plugin'
+import type { DesktopDipBounds } from '@shared/types/plugin/screen'
 
 /** Auxiliary pages are untrusted plugin assets, not additional plugin API surfaces. */
 export interface AuxiliaryOpen {

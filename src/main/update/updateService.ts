@@ -9,8 +9,8 @@ import type { UpdateInfo, ProgressInfo } from 'electron-updater'
 import { logError, logInfo, logWarn } from '@main/logs/logService'
 import { sendQuickEvent, sendShellEvent } from '@main/window/createShellWindow'
 import { broadcastNotice } from '@main/plugin/shellNotices'
-import { availableUpdateVersion } from '@shared/updateAvailability'
-import type { UpdateStatePayload } from '@shared/types/ipc'
+import { availableUpdateVersion } from '@shared/shell/updateAvailability'
+import type { UpdateStatePayload } from '@shared/types/ipc/update'
 
 let updater: typeof import('electron-updater')['autoUpdater'] | undefined
 let loading: Promise<void> | undefined

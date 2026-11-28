@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { normalizeAccelerator, normalizeUserShortcut } from '@shared/accelerator'
+import { normalizeAccelerator, normalizeUserShortcut } from '@shared/input/accelerator'
 import type { ShortcutProbeResult } from '@shared/types/shortcuts'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'

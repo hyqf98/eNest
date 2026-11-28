@@ -12,7 +12,8 @@ function fixture() {
   const rules = [], session = { setProxy: async options => rules.push(options.proxyRules) }
   const mocks = {
     electron: { session: { defaultSession: session, fromPartition: () => session } },
-    '@shared/constants': { SHELL_PARTITION: 'fixture' },
+    '@shared/shell/application': { SHELL_PARTITION: 'fixture' },
+    '@shared/plugin/identity': { pluginPartition: id => `persist:plugin-${id}` },
     '@main/logs/logService': { logInfo() {}, logWarn() {} },
     '@main/plugin/PluginRegistry': { pluginRegistry: { list: () => [] } },
     '@main/settings/SettingsStore': {}

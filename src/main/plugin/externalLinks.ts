@@ -6,8 +6,8 @@
  * 被 PluginHost（创建 WebContentsView 处）调用。
  * 关键依赖：pluginRegistry（manifest）、pluginHandlers 的门禁实现。
  */
-import type { PluginManifest } from '@shared/types/plugin'
-import { EXTERNAL_URL_PROTOCOLS } from '@shared/constants'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
+import { EXTERNAL_URL_PROTOCOLS } from '@shared/shell/application'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { assertPermission } from '@main/plugin/PluginPermissions'
 import { permissionService } from '@main/plugin/PermissionService'

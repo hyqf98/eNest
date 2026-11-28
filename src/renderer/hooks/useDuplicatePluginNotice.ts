@@ -6,7 +6,7 @@
  * 依赖：shellStore.plugins、notifyService。
  */
 import { useEffect, useRef } from 'react'
-import type { PluginSummary } from '@shared/types/plugin'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { notify } from '@renderer/services/notifyService'
 

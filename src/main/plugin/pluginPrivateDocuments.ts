@@ -4,7 +4,7 @@ import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promi
 import { basename, join } from 'node:path'
 import { getAppPaths } from '@main/paths/pathsService'
 import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
-import { DATA_SUBDIR } from '@shared/constants'
+import { DATA_SUBDIR } from '@shared/shell/application'
 import { pluginDataDir as root, PRIVATE_DOCUMENTS_DIR } from './pluginPrivatePaths'
 
 export interface PrivateDocumentOwner {

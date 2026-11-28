@@ -9,7 +9,7 @@ import { readCss } from '../../fixtures/read-css.mjs'
 
 const require = createRequire(import.meta.url)
 const output = await build({
-  entryPoints: ['src/renderer/layout/TitleBar.tsx'], tsconfig: 'tsconfig.web.json',
+  entryPoints: ['src/renderer/features/shell/TitleBar.tsx'], tsconfig: 'tsconfig.web.json',
   bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external', jsx: 'automatic',
   plugins: [{ name: 'titlebar-fixture', setup(builder) {
     builder.onResolve({ filter: /^react$/ }, ({ namespace }) => namespace === 'server-hooks' ? { path: 'react', external: true } : { path: 'react', namespace: 'server-hooks' })
@@ -27,7 +27,7 @@ const module = { exports: {} }
 new Function('require', 'module', 'exports', output.outputFiles[0].text)(require, module, module.exports)
 const { TitleBar } = module.exports
 const css = readCss(new URL('../../../src/renderer/styles/app.css', import.meta.url))
-const layout = readFileSync(new URL('../../../src/renderer/layout/ShellLayout.tsx', import.meta.url), 'utf8')
+const layout = readFileSync(new URL('../../../src/renderer/features/shell/ShellLayout.tsx', import.meta.url), 'utf8')
 
 // Static guards complement the real pointer/native-window acceptance checks.
 test('only the titlebar receives collapsed styles, never the application root', () => {

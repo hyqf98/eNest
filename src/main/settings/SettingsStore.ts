@@ -8,28 +8,22 @@
  * 被 index.ts 加载，被 shellHandlers / pluginHandlers 调用。
  * 关键依赖：kvStore（同库连接）、pathsService、sendShellEvent（主题变更推送）。
  */
-import { existsSync, renameSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { nativeTheme } from 'electron'
-import type {
-  GeneralSettings as SharedGeneralSettings,
-  PluginLaunchConfig,
-  PluginLaunchSettings,
-  PluginPermission,
-  PluginPermissionGrant,
-  ProfileSettings,
-  QuickLauncherSettings,
-  ThemeMode,
-  ThemeTokens,
-  UserProfile
-} from '@shared/types/plugin'
-import { getDefaultSettingsPath, setAppPathsRoot } from '@main/paths/pathsService'
+import type { GeneralSettings as SharedGeneralSettings } from '@shared/types/generalSettings'
+import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
+import type { PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
+import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
+import type { ProfileSettings, UserProfile } from '@shared/types/accountProfile'
+import type { QuickLauncherSettings } from '@shared/types/quickPreferences'
+import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
+import { setAppPathsRoot } from '@main/paths/pathsService'
+import { isLegacyFullSettings, readAnchorOrLegacy, readSettingsRow, writeAnchor, writeSettingsFile, writeSettingsRow } from '@main/settings/settingsPersistence'
 import { resolveLocalUserPath } from '@main/paths/userPath'
 import { kvStore } from '@main/db/sqliteService'
 import { sendShellEvent } from '@main/window/createShellWindow'
 import { filterPermissionGrants, isBuiltinCapability } from '@shared/pluginPermissionPolicy'
-import { isPluginSettingKey } from '@shared/pluginSettingsKeys'
+import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import type { PluginShortcutBinding } from '@shared/types/shortcuts'
 import { DEFAULT_PLUGIN_MEMORY_MONITOR, normalizePluginMemoryMonitor } from '@shared/types/pluginMemory'
 import { emptyOpenWithRoutes, validOpenWithValue, type OpenWithRoutes } from '@shared/types/openWith'
@@ -97,9 +91,6 @@ const DEFAULTS: SettingsData = {
   openWith: emptyOpenWithRoutes()
 }
 
-/** settings 表中的唯一行键 */
-const SETTINGS_ROW_KEY = 'app'
-
 function appearanceInputs(data: SettingsData): unknown[] {
   const { fontFamily, fontFamilyEn, fontSizeScale, animationLevel, splashBackground, tabStyle, customFonts, dataRoot } = data.general
   return [data.appearance, data.theme, fontFamily, fontFamilyEn, fontSizeScale, animationLevel, splashBackground, tabStyle, customFonts, dataRoot]
@@ -134,80 +125,6 @@ function validateBackgroundEffectSelection(value: unknown): void {
   if (value !== undefined && (typeof value !== 'string' || value.length > 1024
     || !value.trim() || /[\u0000-\u001f\u007f]/.test(value))) {
     throw new Error('invalid background effect')
-  }
-}
-
-function anchorPath(): string {
-  return getDefaultSettingsPath()
-}
-
-/** 锚点（或旧版全量文件）里除 dataRoot 外是否还有实质内容 */
-function isLegacyFullSettings(raw: Partial<SettingsData> | null): boolean {
-  if (!raw) return false
-  if (raw.theme !== undefined) return true
-  if (raw.plugins !== undefined && Object.keys(raw.plugins).length > 0) return true
-  if (raw.pluginLaunch !== undefined || raw.pluginShortcuts !== undefined) return true
-  if (Array.isArray(raw.panels) && raw.panels.length > 0) return true
-  const generalKeys = Object.keys(raw.general ?? {})
-  return generalKeys.some((k) => k !== 'dataRoot')
-}
-
-/** 写引导锚点：只含 dataRoot（为空时写空对象占位，避免误判为旧版全量） */
-function writeAnchor(dataRoot: string | null | undefined): void {
-  try {
-    const file = anchorPath()
-    mkdirSync(dirname(file), { recursive: true })
-    const tmp = `${file}.tmp`
-    const body = dataRoot ? { general: { dataRoot } } : {}
-    writeFileSync(tmp, JSON.stringify(body, null, 2), 'utf-8')
-    renameSync(tmp, file)
-  } catch (err) {
-    console.error('[enest] settings anchor write failed', err)
-  }
-}
-
-/** 读锚点 / 旧版全量文件；损坏或不存在返回 null */
-function readAnchorOrLegacy(): Partial<SettingsData> | null {
-  const file = anchorPath()
-  if (!existsSync(file)) return null
-  try {
-    return JSON.parse(readFileSync(file, 'utf-8')) as Partial<SettingsData>
-  } catch {
-    return null
-  }
-}
-
-/** 确保 settings 表存在并读取行；库不可用返回 null */
-function readSettingsRow(): Partial<SettingsData> | null {
-  const db = kvStore.getDatabase()
-  if (!db) return null
-  try {
-    db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
-    const row = db
-      .prepare('SELECT value FROM settings WHERE key = ?')
-      .get(SETTINGS_ROW_KEY) as { value: string } | undefined
-    if (!row) return null
-    return JSON.parse(row.value) as Partial<SettingsData>
-  } catch (err) {
-    console.error('[enest] settings row read failed', err)
-    return null
-  }
-}
-
-/** upsert 设置行；库不可用返回 false */
-function writeSettingsRow(data: SettingsData): boolean {
-  const db = kvStore.getDatabase()
-  if (!db) return false
-  try {
-    db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
-    db.prepare(
-      'INSERT INTO settings (key, value) VALUES (?, ?) ' +
-        'ON CONFLICT(key) DO UPDATE SET value = excluded.value'
-    ).run(SETTINGS_ROW_KEY, JSON.stringify(data))
-    return true
-  } catch (err) {
-    console.error('[enest] settings row write failed', err)
-    return false
   }
 }
 
@@ -387,11 +304,7 @@ export class SettingsStore {
     // Save acknowledgements and the persisted configuration form one user operation.
     // Do not acknowledge a save that a deferred writer could silently lose.
     if (this.fileFallback) {
-      const file = anchorPath()
-      mkdirSync(dirname(file), { recursive: true })
-      const tmp = `${file}.tmp`
-      writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf-8')
-      renameSync(tmp, file)
+      writeSettingsFile(next)
     } else if (!writeSettingsRow(next)) {
       // Falling back to the anchor here would be misleading: the next boot gives
       // an existing database row priority over that file. Keep the old configuration.
@@ -783,11 +696,7 @@ export class SettingsStore {
         if (!this.fileFallback) {
           console.warn('[enest] settings db write failed, fallback to file this round')
         }
-        const file = anchorPath()
-        mkdirSync(dirname(file), { recursive: true })
-        const tmp = `${file}.tmp`
-        writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf-8')
-        renameSync(tmp, file)
+        writeSettingsFile(this.data)
       }
     } catch (err) {
       console.error('[enest] settings persist failed', err)

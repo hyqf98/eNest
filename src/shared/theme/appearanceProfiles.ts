@@ -27,7 +27,7 @@ import {
   THEME_PROFILE_LEGACY,
   TOKEN_KEYS,
 } from './appearanceValues'
-import { defaultValueMatchesField } from './appearanceSchema'
+import { defaultValueMatchesField } from './appearanceSettingsSchema'
 
 export function safeIdentity(value: unknown, fallback: ThemeIdentity): ThemeIdentity {
   try {

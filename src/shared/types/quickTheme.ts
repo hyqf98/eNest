@@ -1,5 +1,5 @@
 import type { AppearanceColorMode, AppearanceComponents, AppearanceFonts } from './appearance'
-import type { AnimationLevel } from './plugin'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import type { QuickActionId, QuickCommandKind, QuickContentMatch, QuickImageContext, QuickPluginPresentation } from './quick'
 
 /** Package-relative entry owned by the declaring theme. The host owns native geometry. */
@@ -49,7 +49,7 @@ export interface QuickThemeCatalogItem extends Omit<QuickThemeItem, 'group'> {
   stateKey: string
   aliases: string[]
   content?: QuickContentMatch
-  textInput?: import('./plugin').PluginFeatureInput
+  textInput?: import('@shared/types/plugin/features').PluginFeatureInput
   provider?: boolean
 }
 export interface QuickThemeSnapshot {

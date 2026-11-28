@@ -12,8 +12,9 @@ import { MarketCategorySection } from './MarketCategorySection'
 import { PluginDetailModal } from './PluginDetailModal'
 import { RotateCwIcon } from '@renderer/components/icons'
 import { animateCards, playHeroIn } from '@renderer/themes/default/motion/workspaceMotion'
-import type { HomeCardContribution, PluginMarketStatus } from '@shared/types/plugin'
-import { matchesSearchTerms, normalizeSearchText } from '@shared/search'
+import type { HomeCardContribution } from '@shared/types/plugin/contributions'
+import type { PluginMarketStatus } from '@shared/types/plugin/market'
+import { matchesSearchTerms, normalizeSearchText } from '@shared/input/search'
 import { shellApi } from '@renderer/services/shellApi'
 
 const CATEGORY_I18N: Record<string, string> = {

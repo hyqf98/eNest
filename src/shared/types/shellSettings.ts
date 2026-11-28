@@ -1,10 +1,6 @@
-import type { BackgroundConfig, PluginWindowGeometry, SessionTabRef, SplashBackgroundConfig, ThemeMode } from './plugin'
-
-/** Tab 呈现方式 */
-export type TabStyle = 'classic' | 'orb'
-
-/** 动画效果强度 */
-export type AnimationLevel = 'low' | 'medium' | 'high'
+import type { AnimationLevel, BackgroundConfig, TabStyle, ThemeMode } from '@shared/types/appearanceRegistration'
+import type { PluginWindowGeometry, SessionTabRef } from '@shared/types/plugin/session'
+import type { SplashBackgroundConfig } from '@shared/types/splashAppearance'
 
 /** 通用设置（契约：locale / hardwareAcceleration / dataRoot? / closeBehavior / notifyPosition / tabStyle / animationLevel） */
 export interface GeneralSettingsData {
@@ -49,11 +45,11 @@ export interface ShellSettingsData {
   general?: GeneralSettingsData
   plugins?: Record<string, Record<string, unknown>>
   /** 每插件快捷启动配置表（键 = pluginId）；读取用，写入走 setPluginLaunch */
-  pluginLaunch?: Record<string, import('@shared/types/plugin').PluginLaunchConfig>
+  pluginLaunch?: Record<string, import('@shared/types/plugin/presentation').PluginLaunchConfig>
   pluginShortcuts?: import('@shared/types/shortcuts').PluginShortcutBinding[]
   quick?: { enabled?: boolean; hotkeys?: string[]; activeHotkey?: string }
   /** 个人资料段（GitHub OAuth 配置 + 已连接账号；与主进程 SettingsData.profile 对齐） */
-  profile?: { githubClientId?: string; user?: import('@shared/types/plugin').UserProfile }
+  profile?: { githubClientId?: string; user?: import('@shared/types/accountProfile').UserProfile }
   hasLegacyCanvas?: boolean
   /** @deprecated mock 兼容扁平字段 */
   launchAtLogin?: boolean

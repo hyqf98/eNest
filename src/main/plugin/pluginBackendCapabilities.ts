@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import type { PluginRuntimeScope } from './PluginRuntimeScope'
 import { PluginBackendFiles } from './pluginBackendFiles'
-import { PLUGIN_PERMISSIONS, type PluginPermission } from '@shared/types/plugin'
+import { PLUGIN_PERMISSIONS, type PluginPermission } from '@shared/types/plugin/permissions'
 import type { LocalFilePickOptions } from '@shared/types/local-files'
 import { runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 

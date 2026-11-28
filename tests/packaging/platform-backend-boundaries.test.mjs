@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import ts from 'typescript'
 import { createRequire } from 'node:module'
+import { pluginPreloadSources } from './plugin-preload-sources.mjs'
 
 const require = createRequire(import.meta.url)
 function load(file, adapters = {}, processMock = process) {
@@ -96,7 +97,10 @@ test('updater dependencies are deferred and concurrent first checks load/configu
 })
 
 test('DSH no longer has host business imports or dedicated IPC, permission and preload API', () => {
-  for (const file of ['src/main/ipc/pluginHandlers.ts', 'src/main/plugin/PluginHost.ts', 'src/preload/pluginPreload.ts', 'src/shared/types/plugin.ts']) {
+  for (const file of [
+    'src/main/ipc/pluginHandlers.ts', 'src/main/ipc/pluginLifecycleHandlers.ts', 'src/main/ipc/pluginPermissionHandlers.ts',
+    'src/main/plugin/PluginHost.ts', 'src/shared/types/plugin/permissions.ts', ...pluginPreloadSources
+  ]) {
     const source = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /@main\/dsh|@shared\/types\/dsh-workbench|dsh\.workbench|dsh\.connect|dsh\.admin/)
   }

@@ -201,10 +201,10 @@ async function buildFixture(directory) {
     } }]
   })
   await build({
-    stdin: { contents: `import '@preload/homePreload';import {contextBridge,ipcRenderer} from 'electron';contextBridge.exposeInMainWorld('nativeTest',{invoke:(channel,...args)=>ipcRenderer.invoke(channel,...args)});`, resolveDir: root },
+    stdin: { contents: `import '@preload/entries/homePreload';import {contextBridge,ipcRenderer} from 'electron';contextBridge.exposeInMainWorld('nativeTest',{invoke:(channel,...args)=>ipcRenderer.invoke(channel,...args)});`, resolveDir: root },
     bundle: true, outfile: join(directory, 'preload/homePreload.cjs'), platform: 'node', format: 'cjs', external: ['electron'], tsconfig: join(root, 'tsconfig.node.json')
   })
-  await build({ entryPoints: [join(root, 'src/preload/modalPreload.ts')], bundle: true, outfile: join(directory, 'preload/modalPreload.cjs'), platform: 'node', format: 'cjs', external: ['electron'], tsconfig: join(root, 'tsconfig.node.json') })
+  await build({ entryPoints: [join(root, 'src/preload/entries/modalPreload.ts')], bundle: true, outfile: join(directory, 'preload/modalPreload.cjs'), platform: 'node', format: 'cjs', external: ['electron'], tsconfig: join(root, 'tsconfig.node.json') })
 }
 
 test('native Home fixture bundles without launching Electron', {

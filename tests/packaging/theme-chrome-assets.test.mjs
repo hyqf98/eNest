@@ -25,7 +25,7 @@ test('theme chrome schema and runtime agree; executable entries stay package-rel
   const pack = structuredClone(DEFAULT_THEME_PACKAGE.contributes.themePacks[0])
   pack.source = source; pack.id = 'chrome-fixture'; delete pack.home
   pack.chrome = { version: 1, classic: { entry: 'chrome/tabs.html' }, rail: { entry: 'chrome/rail.html' } }
-  const schema = JSON.parse(readFileSync('src/shared/pluginManifest.schema.json', 'utf8'))
+  const schema = JSON.parse(readFileSync('src/shared/plugin/schemas/plugin-manifest.schema.json', 'utf8'))
   const validate = new Ajv({ strict: false }).compile({ $ref: '#/$defs/themePackV2', $defs: schema.$defs })
   assert.equal(validate(pack), true, JSON.stringify(validate.errors))
   assert.deepEqual(validateThemePackV2(pack, source).chrome, pack.chrome)

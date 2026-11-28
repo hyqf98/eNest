@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { pluginHost } from '@main/plugin/PluginHost'
-import { collectMcpToolDeclarationIssues } from '@shared/mcpTools'
+import { collectMcpToolDeclarationIssues } from '@shared/mcp/tools'
 import type { McpCatalogPage, McpCatalogQuery, McpCatalogTool } from '@shared/types/mcpSettings'
 import { MCP_MAX_BYTES, McpFailure } from './mcpErrors'
 import { validateMcpSchema } from './mcpSchemaValidator'

@@ -12,13 +12,13 @@
  */
 import { promises as fs } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { DATA_SUBDIR, PLUGINS_DIR } from '@shared/constants'
+import { DATA_SUBDIR, PLUGINS_DIR } from '@shared/shell/application'
 import { kvStore } from '@main/db/sqliteService'
 import { getAppPaths } from '@main/paths/pathsService'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getPluginMemoryDiagnosticSnapshot } from '@main/plugin/pluginMemoryMonitor'
 import { pluginPrivateNamespace, PRIVATE_DOCUMENTS_DIR, PRIVATE_EXTENSIONS_DIR } from '@main/plugin/pluginPrivatePaths'
-import type { OrphanDataItem, PluginDataCategory, PluginDataUsage, PluginDataUsageItem } from '@shared/types/plugin'
+import type { OrphanDataItem, PluginDataCategory, PluginDataUsage, PluginDataUsageItem } from '@shared/types/appData'
 
 /** 递归统计的条目上限：超过即记为不可读，防止异常目录拖住主进程 */
 const MAX_ENTRIES = 200_000

@@ -1,14 +1,3 @@
-import { consumeFetchStream } from '@main/net/fetchStream'
-import { websocketConnect, websocketSend, websocketClose } from '@main/net/websocketService'
-import { handleShellIpc } from '@main/ipc/ipcSecurity'
-import { isPluginPageUrl } from '@main/plugin/pluginSessionPolicy'
-import { PLUGIN_PERMISSIONS } from '@shared/types/plugin'
-import { isBuiltinCapability } from '@shared/pluginPermissionPolicy'
-import { callPluginBackend, stopPluginBackend } from '@main/plugin/pluginBackendRpc'
-import { isPluginSettingKey } from '@shared/pluginSettingsKeys'
-import { callPluginBackground, refreshPluginBackgrounds, requiredBackgroundPermissions, stopPluginBackground } from '@main/plugin/pluginBackgroundRuntime'
-import { isResidentSettingKey } from '@main/launcher/pluginActivation'
-import { openWebLoginWindow, parseWebLoginRequest, webLoginOrigins } from '@main/window/webLoginWindow'
 /**
  * pluginHandlers — 插件 IPC 调用分发器
  * 职责：接收插件 preload 发起的 `plugin:call`，校验发送者身份与权限，按 method 分发到具体实现；
@@ -18,50 +7,34 @@ import { openWebLoginWindow, parseWebLoginRequest, webLoginOrigins } from '@main
  * PluginSettingsBridge、themePacks、pluginStorage（storage.local 落 enest.db）、
  * quickHotkey（Quick 热键冲突预检，经 pluginRuntimeHotkeys 间接使用）。
  */
-import { clipboard, ipcMain, nativeImage, Notification, shell, net as electronNet } from 'electron'
-import { APP_NAME, EXTERNAL_URL_PROTOCOLS } from '@shared/constants'
-import type {
-  PermissionGrantSetPayload,
-  PermissionResponsePayload,
-  PluginCallRequest,
-  PluginCallResult,
-  PluginCallTraceEntry,
-  PluginEventPayload
-} from '@shared/types/ipc'
+import { fetchForPlugin } from '@main/net/pluginFetch'
+import { websocketConnect, websocketSend, websocketClose } from '@main/net/websocketService'
+import { isPluginPageUrl } from '@main/plugin/pluginSessionPolicy'
+import { callPluginBackend, stopPluginBackend } from '@main/plugin/pluginBackendRpc'
+import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
+import { callPluginBackground, refreshPluginBackgrounds, requiredBackgroundPermissions } from '@main/plugin/pluginBackgroundRuntime'
+import { isResidentSettingKey } from '@main/launcher/pluginActivation'
+import { openWebLoginWindow, parseWebLoginRequest, webLoginOrigins } from '@main/window/webLoginWindow'
+import { clipboard, ipcMain, nativeImage, Notification } from 'electron'
+import { APP_NAME } from '@shared/shell/application'
+import type { PluginCallRequest, PluginCallResult, PluginCallTraceEntry } from '@shared/types/ipc/pluginRpc'
+import type { PluginEventPayload } from '@shared/types/ipc/pluginEvents'
 import { IpcChannels } from '@shared/types/ipc'
-import type {
-  AppLocale,
-  PluginManifest,
-  PluginPermission,
-  PluginPermissionGrant,
-  ScreenBounds,
-  SettingsSectionContribution,
-  ThemePack
-} from '@shared/types/plugin'
-import { resolvePluginUi } from '@shared/types/plugin'
-import {
-  clearPluginStorage,
-  commitPluginStorage,
-  flushPluginStorage,
-  getPluginStorageValue,
-  initPluginStorage,
-  removePluginStorageValue,
-  setPluginStorageValue
-} from '@main/db/pluginStorage'
+import type { AppLocale } from '@shared/types/locale'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
+import type { PluginPermission } from '@shared/types/plugin/permissions'
+import type { ScreenBounds } from '@shared/types/plugin/screen'
+import type { SettingsSectionContribution } from '@shared/types/plugin/contributions'
+import type { ThemePack } from '@shared/types/appearanceRegistration'
+import { resolvePluginUi } from '@shared/types/plugin/presentation'
+import { clearPluginStorage, commitPluginStorage, flushPluginStorage, getPluginStorageValue, initPluginStorage, removePluginStorageValue, setPluginStorageValue } from '@main/db/pluginStorage'
 import type { PluginStorageOperation } from '@shared/types/storage'
 import { assertPermission } from '@main/plugin/PluginPermissions'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { hideQuickWindow } from '@main/window/createQuickWindow'
 import { pickLocalFiles, readLocalFile, localFilesFromDrop, listLocalFiles, revealLocalFile, prepareLocalDrag, startLocalDrag, endLocalDrag } from '@main/plugin/localFiles'
 import type { LocalFilePickOptions, PluginInputContext } from '@shared/types/local-files'
-import {
-  socketClose,
-  socketConnect,
-  socketList,
-  socketSend,
-  socketServeWs,
-  type SocketConnectInput
-} from '@main/net/socketBridge'
+import { socketClose, socketConnect, socketList, socketSend, socketServeWs, type SocketConnectInput } from '@main/net/socketBridge'
 import { renameLocalFile, renameLocalFiles, pickLocalSaveFile } from '@main/plugin/localFiles'
 import { sysProcesses, sysPorts, sysCpuUsage, sysKill } from '@main/sys/sysInspectService'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
@@ -69,15 +42,7 @@ import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRun
 import { randomUUID } from 'node:crypto'
 import { PLUGIN_TOOL_PERMISSIONS, bindPluginTools, dispatchPluginTool } from '@main/ipc/pluginToolsHandlers'
 import { getSessionValue, setSessionValue, removeSessionValue, clearPluginSession } from '@main/plugin/PluginSessionStore'
-import {
-  normalizeGrant,
-  permissionService
-} from '@main/plugin/PermissionService'
-import {
-  checkScreenCapture,
-  assertScreenCaptureAllowed,
-  openScreenCaptureSettings
-} from '@main/plugin/OsPermissionChecks'
+import { assertScreenCaptureAllowed } from '@main/plugin/OsPermissionChecks'
 import { registerRuntimeHotkey, unregisterRuntimeHotkey } from '@main/hotkey/pluginRuntimeHotkeys'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { resolveThemeTokens } from '@main/theme/resolveThemeCss'
@@ -88,22 +53,20 @@ import { themePackRegistry } from '@main/theme/themePacks'
 import { appearanceService } from '@main/theme/appearanceService'
 import { contributionRegistry } from '@main/contrib/ContributionRegistry'
 import { associationService } from '@main/openWith/associationService'
-import { registerDeclaredHomeContribution } from '@main/home/homeRegistry'
 import { resolveQuickQuery } from '@main/launcher/quickProviders'
-import {
-  getShellWebContents,
-  sendShellEvent
-} from '@main/window/createShellWindow'
+import { sendShellEvent } from '@main/window/createShellWindow'
 import { captureScreen, listCaptureDisplays } from '@main/screen/screenService'
-import { openAuxiliaryWindow, sendAuxiliaryMessage, closeAuxiliaryWindow, listAuxiliaryWindows, revokeAuxiliaryCapture, revokeAuxiliaryTopmost } from '@main/window/pluginAuxiliaryWindows'
+import { openAuxiliaryWindow, sendAuxiliaryMessage, closeAuxiliaryWindow, listAuxiliaryWindows } from '@main/window/pluginAuxiliaryWindows'
 import { openFileStream, writeFileStream, finishFileStream, abortFileStream } from '@main/plugin/pluginFileStreams'
 import { writeClipboardText, writeClipboardImage, writeClipboardFiles } from '@main/clipboard/clipboardNativeEvents'
 import type { AuxiliaryOpen, AuxiliaryUpdate } from '@shared/types/auxiliary'
 import type { FileStreamOpen } from '@shared/types/file-stream'
 import { vaultSet, vaultHas, vaultRemove } from '@main/vault/secretVault'
-import { assertInteractive, getHostInteractionSignal, interactionError, interactionErrorCode, isNonInteractive, isIndexSyncActivation, runHostRpc, trackHostRpc } from '@main/plugin/pluginInteractionPolicy'
+import { assertInteractive, interactionErrorCode, isIndexSyncActivation, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 import { getLaunchIndexState, replaceLaunchIndex, markLaunchIndexDirty } from '@main/launcher/launchIndex'
 import { registerPluginActivationHandlers } from '@main/launcher/pluginActivation'
+import { ensureRuntimeGrant, openExternalWithPermission, registerPluginPermissionHandlers } from '@main/ipc/pluginPermissionHandlers'
+import { registerPluginHomeContributionHandler, registerPluginLifecycleAcknowledgement } from '@main/ipc/pluginLifecycleHandlers'
 
 /** method → 所需权限映射；null 表示无需权限（settings.get/set 由 Bridge 管控 key 白名单） */
 const runtimeLeases = new Map<string, { release: () => void; unregister: () => void; scope: PluginRuntimeScope }>()
@@ -227,13 +190,6 @@ const METHOD_PERMISSION: Record<string, PluginPermission | null> = {
   'sys.kill': 'sys.control'
 }
 
-/** net.fetch 响应体上限（2MB），防止插件拉超大资源 */
-const NET_FETCH_MAX_BODY = 2 * 1024 * 1024
-/** net.fetch 流式（stream: true）响应体上限（32MB），经 net.chunk 分片推送 */
-const NET_FETCH_STREAM_MAX_BODY = 32 * 1024 * 1024
-const netFetchCounts = new WeakMap<PluginRuntimeScope, number>()
-const NET_FETCH_DEFAULT_TIMEOUT = 15_000
-
 /** 向指定插件的存活 webContents 推送 plugin:event 负载（找不到/已销毁则静默丢弃） */
 function sendPluginEvent(pluginId: string, payload: PluginEventPayload): void {
   if (!pluginHost.isOpened(pluginId)) return
@@ -275,63 +231,6 @@ function asObj(args: unknown[]): Record<string, unknown> {
   return a0 && typeof a0 === 'object' && !Array.isArray(a0)
     ? (a0 as Record<string, unknown>)
     : {}
-}
-
-/** 外链允许的协议：@shared/constants EXTERNAL_URL_PROTOCOLS 单一来源（javascript: 等一律拒绝） */
-function externalProtocolAllowed(rawUrl: string): boolean {
-  try {
-    return EXTERNAL_URL_PROTOCOLS.has(new URL(rawUrl).protocol)
-  } catch {
-    return false
-  }
-}
-
-/**
- * 打开外部链接的统一门禁（plugin:call shell.openExternal 与插件页
- * window.open / will-navigate 引流共用）：
- * 1. 协议白名单（http/https/mailto/tel；javascript: 等拒绝）；
- * 2. manifest 声明校验（shell.openExternal 权限）；
- * 3. 壳层 grant 三态（deny 或 ask 被拒 → 抛 permission denied，文案不可改：
- *    插件侧普遍以该串判断）；
- * 4. OS 屏幕权限与外链无关，不涉及。
- * 非法协议静默忽略由调用方决定（dispatch 抛错 vs routeExternal 记日志）。
- */
-async function openExternalWithPermission(
-  pluginId: string,
-  manifest: PluginManifest,
-  rawUrl: string
-): Promise<void> {
-  const url = String(rawUrl ?? '')
-  if (!externalProtocolAllowed(url)) {
-    throw new Error('only http(s)/mailto/tel urls allowed')
-  }
-  assertPermission(manifest, 'shell.openExternal')
-  assertInteractive(pluginId)
-  await shell.openExternal(url)
-}
-
-/**
- * 基础能力免授权；敏感能力在声明校验后检查运行时 grant：
- * deny → false；allow → true；ask → 弹窗等待用户决策。
- */
-async function ensureRuntimeGrant(
-  pluginId: string,
-  perm: PluginPermission,
-  summary: string
-): Promise<boolean> {
-  if (isBuiltinCapability(perm)) return true
-  const grant = settingsStore.getPermissionGrant(pluginId, perm)
-  if (grant === 'allow') return true
-  if (grant === 'deny') {
-    if (isNonInteractive(pluginId)) throw interactionError('permission-denied', `permission denied: ${perm}`)
-    return false
-  }
-  const osHint =
-    perm === 'screen.capture' || perm === 'screen.record'
-      ? checkScreenCapture().hint
-      : undefined
-  const scope = getRuntimeScope(pluginId)
-  return permissionService.request(pluginId, perm, summary, osHint, scope ? getHostInteractionSignal(scope) : undefined)
 }
 
 function argStr(args: unknown[], objKey: string, pos: number): string {
@@ -690,158 +589,7 @@ async function dispatch(
     case 'net.websocket.connect': return websocketConnect(pluginId, args[0] as { url: string; protocols?: string[] })
     case 'net.websocket.send': return websocketSend(pluginId, String(args[0]), args[1] as string, args[2] as boolean | undefined)
     case 'net.websocket.close': return websocketClose(pluginId, String(args[0]))
-    case 'net.fetch': {
-      const requestScope = getRuntimeScope(pluginId)
-      const assertRequestCurrent = (): void => {
-        if (!requestScope?.isCurrent() || requestScope.isClosing || requestScope.signal.aborted) throw new Error('plugin runtime closed')
-      }
-      assertRequestCurrent()
-      const req = (args[0] ?? {}) as {
-        url?: string
-        method?: string
-        headers?: Record<string, string>
-        body?: string
-        /** 二进制请求体（base64）：优先于 body，解码后原样发送（multipart 等场景） */
-        bodyBase64?: string
-        /** 鉴权注入：主进程从本插件 vault 解引用后写入请求头，密钥不回到页面 */
-        auth?: { secretRef: string; header?: string; scheme?: 'bearer' | 'raw' }
-        timeoutMs?: number
-        stream?: boolean
-      }
-      // 明文 http 仅在 manifest 声明 net.allowInsecure 时放行（PluginInstaller 已校验形状）
-      const allowInsecure = manifest.net?.allowInsecure === true
-      const schemeOk = (u: string): boolean =>
-        allowInsecure ? /^https?:\/\//i.test(u) : /^https:\/\//i.test(u)
-      const schemeName = allowInsecure ? 'http(s)' : 'https'
-      if (req.body !== undefined && (typeof req.body !== 'string' || Buffer.byteLength(req.body) > 8 * 1024 * 1024)) throw new Error('request body exceeds 8 MiB')
-      let binaryBody: Uint8Array | undefined
-      if (req.bodyBase64 !== undefined) {
-        if (typeof req.bodyBase64 !== 'string' || req.bodyBase64.length > 11 * 1024 * 1024) throw new Error('request body exceeds 8 MiB')
-        binaryBody = new Uint8Array(Buffer.from(req.bodyBase64, 'base64'))
-        if (binaryBody.byteLength > 8 * 1024 * 1024) throw new Error('request body exceeds 8 MiB')
-      }
-      const requestHeaders: Record<string, string> = { ...(req.headers ?? {}) }
-      if (req.auth && typeof req.auth.secretRef === 'string' && req.auth.secretRef) {
-        const { resolveSecret } = await import('@main/vault/secretVault')
-        const secret = await resolveSecret(pluginId, req.auth.secretRef.slice(0, 512), assertRequestCurrent)
-        assertRequestCurrent()
-        if (!secret) throw new Error('vault secret not found; re-enter the credential in plugin settings')
-        const header = (req.auth.header ?? 'authorization').toLowerCase()
-        const scheme = req.auth.scheme ?? 'bearer'
-        if (requestHeaders[header] !== undefined) throw new Error('auth header conflicts with explicit header')
-        requestHeaders[header] = scheme === 'raw' ? secret : `Bearer ${secret}`
-      }
-      let url = String(req.url ?? '')
-      if (!schemeOk(url)) throw new Error(`only ${schemeName} urls allowed`)
-      const method = (req.method ?? 'GET').toUpperCase()
-      if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) {
-        throw new Error('only GET/POST/PUT/PATCH/DELETE/HEAD allowed')
-      }
-      const timeoutMs = Math.min(120_000, Math.max(1_000, req.timeoutMs ?? NET_FETCH_DEFAULT_TIMEOUT))
-      const controller = new AbortController()
-      assertRequestCurrent()
-      const scope = requestScope!
-      const abort = () => controller.abort()
-      scope.signal.addEventListener('abort', abort, { once: true })
-      if ((netFetchCounts.get(scope) ?? 0) >= 8) { scope.signal.removeEventListener('abort', abort); throw new Error('network request limit (8) reached') }
-      const releaseNetworkActivity = scope.acquireActivity('network request')
-      const releaseNetworkRpc = trackHostRpc(scope)
-      netFetchCounts.set(scope, (netFetchCounts.get(scope) ?? 0) + 1)
-      let released = false
-      const releaseActivity = (): void => { if (released) return; released = true; releaseNetworkActivity(); releaseNetworkRpc(); netFetchCounts.set(scope, Math.max(0, (netFetchCounts.get(scope) ?? 1) - 1)) }
-      const timer = setTimeout(() => controller.abort(), timeoutMs)
-      const streamMode = req.stream === true
-      let detachedStream = false
-      const reqId = randomUUID()
-      const emitChunk = (chunk: string, done = false, error?: string): void => {
-        if (!scope.isCurrent() || scope.signal.aborted) return
-        sendPluginEvent(pluginId, {
-          type: 'net.chunk',
-          reqId,
-          chunk,
-          ...(done ? { done: true } : {}),
-          ...(error !== undefined ? { error } : {})
-        })
-      }
-      try {
-        // 有限次手动跟随重定向，每一跳都重新校验协议，阻断 SSRF
-        let res: Response | null = null
-        for (let hop = 0; hop < 5; hop++) {
-          res = await electronNet.fetch(url, {
-            method,
-            headers: requestHeaders,
-            body: method === 'GET' || method === 'HEAD' ? undefined : (binaryBody ?? req.body),
-            signal: controller.signal,
-            redirect: 'manual'
-          })
-          if (res.status >= 300 && res.status < 400) {
-            await res.body?.cancel()
-            const loc = res.headers.get('location')
-            if (!loc) throw new Error('redirect without location')
-            url = new URL(loc, url).href
-            if (!schemeOk(url)) throw new Error(`only ${schemeName} urls allowed`)
-            continue
-          }
-          break
-        }
-        if (!res) throw new Error('net.fetch failed')
-        const headers: Record<string, string> = {}
-        res.headers.forEach((v, k) => {
-          headers[k] = v
-        })
-        const contentType = (headers['content-type'] ?? '').toLowerCase()
-        const isSse = streamMode && contentType.includes('text/event-stream')
-        // HEAD / 204/304 无响应体，直接返回
-        if (method === 'HEAD' || res.status === 204 || res.status === 304) {
-          return { status: res.status, headers, body: '', streamed: false, reqId }
-        }
-        const reader = res.body?.getReader()
-        if (!reader) return { status: res.status, headers, body: '', streamed: false, reqId }
-        const declared = Number(headers['content-length'] ?? '0')
-        const declaredMax = streamMode ? NET_FETCH_STREAM_MAX_BODY : NET_FETCH_MAX_BODY
-        if (declared > declaredMax) {
-          await reader.cancel()
-          throw new Error('response body too large')
-        }
-        // 流式模式：立即返回元信息；>2MB 的响应体经 net.chunk 分片（base64），上限 32MB
-        if (streamMode) {
-          detachedStream = true
-          void consumeFetchStream(reader, isSse, chunk => emitChunk(chunk)).then(
-            () => emitChunk('', true),
-            error => emitChunk('', true, (error as Error).message)
-          ).finally(() => {
-            clearTimeout(timer)
-            scope.signal.removeEventListener('abort', abort)
-            releaseActivity()
-          })
-          return { status: res.status, headers, body: '', streamed: true, reqId }
-        }
-        // 非流式：一次性读回（2MB 上限，向后兼容旧返回形状）
-        const chunks: Uint8Array[] = []
-        let bytes = 0
-        try {
-          while (true) {
-            const result = await reader.read()
-            if (result.done) break
-            bytes += result.value.byteLength
-            if (bytes > NET_FETCH_MAX_BODY) { await reader.cancel(); throw new Error('response body too large') }
-            chunks.push(result.value)
-          }
-        } finally { reader.releaseLock() }
-        const buf = Buffer.concat(chunks)
-        return { status: res.status, headers, body: buf.toString('utf-8'), streamed: false, reqId }
-      } catch (err) {
-        const msg = (err as Error).name === 'AbortError' ? 'net.fetch timeout' : (err as Error).message
-        throw new Error(msg)
-      } finally {
-        // 流式模式的释放在其内部 async 完成时执行；此处只清非流式路径
-        if (!detachedStream) {
-          clearTimeout(timer)
-          scope.signal.removeEventListener('abort', abort)
-          releaseActivity()
-        }
-      }
-    }
+    case 'net.fetch': return fetchForPlugin(pluginId, args[0], manifest, payload => sendPluginEvent(pluginId, payload))
     case 'shell.openExternal': {
       const url = String(args[0] ?? '')
       await openExternalWithPermission(pluginId, manifest, url)
@@ -954,24 +702,7 @@ export function registerPluginHandlers(): void {
   // storage.local 底座：建表 + 一次性迁移旧 plugin-storage/*.json（幂等）
   initPluginStorage()
   registerPluginActivationHandlers()
-  ipcMain.handle(IpcChannels.PluginHomeRegister, async (event, contribution: unknown) => {
-    const senderId = event.sender.id
-    const source = pluginHost.getPluginIdByWebContentsId(senderId)
-    if (!source || event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame || !isPluginPageUrl(event.senderFrame.url, source, pluginRegistry.get(source)?.devUrl)) {
-      return { ok: false, error: 'unauthorized sender' }
-    }
-    const scope = getRuntimeScope(source)
-    const allowed = (): boolean => scope?.owner.wcId === senderId && scope.isCurrent() && !scope.isClosing && !event.sender.isDestroyed()
-    if (!allowed()) return { ok: false, error: 'plugin runtime is closing or stale' }
-    if (isIndexSyncActivation(scope!)) return { ok: false, error: 'Index synchronization may only read local plugin data' }
-    try {
-      const result = await registerDeclaredHomeContribution(source, contribution)
-      return allowed() ? result : { ok: false, error: 'plugin runtime is closing or stale' }
-    } catch (error) {
-      logWarn('home', `registration failed for ${source}: ${(error as Error).message}`)
-      return { ok: false, error: 'home registration failed' }
-    }
-  })
+  registerPluginHomeContributionHandler()
   ipcMain.handle(
     IpcChannels.PluginCall,
     async (event, request: PluginCallRequest): Promise<PluginCallResult> => {
@@ -1059,92 +790,6 @@ export function registerPluginHandlers(): void {
     }
   )
 
-  // beforeClose / beforeSuspend / save-requested share owner- and operation-bound acknowledgements.
-  ipcMain.on(
-    IpcChannels.PluginLifecycleAck,
-    (event, payload?: { event?: string; operationId?: string; success?: boolean }) => {
-      const hostPluginId = pluginHost.getPluginIdByWebContentsId(event.sender.id)
-      if (!hostPluginId || event.senderFrame !== event.sender.mainFrame || !isPluginPageUrl(event.senderFrame.url, hostPluginId, pluginRegistry.get(hostPluginId)?.devUrl)) return
-      if (payload?.event === 'beforeClose' || payload?.event === 'beforeSuspend' || payload?.event === 'save-requested') {
-        pluginHost.ackBeforeClose(hostPluginId, event.sender.id, payload.operationId, payload.success !== false)
-      }
-    }
-  )
-
-  // —— 运行时权限：壳渲染层专用通道（sender 必须是壳窗口 webContents）——
-
-  /** 保留旧 IPC 兼容；渲染层响应始终拒绝，只有原生授权窗口能作出决策。 */
-  handleShellIpc(
-    IpcChannels.PermissionResponse,
-    (event, payload: PermissionResponsePayload): { ok: boolean; error?: string } => {
-      if (event.sender !== getShellWebContents()) {
-        return { ok: false, error: 'unauthorized sender' }
-      }
-      const requestId = String(payload?.requestId ?? '')
-      const decision = payload?.decision
-      if (
-        (decision !== 'once' && decision !== 'always' && decision !== 'deny') ||
-        !permissionService.resolveRequest(requestId, decision)
-      ) {
-        return { ok: false, error: 'invalid permission response' }
-      }
-      return { ok: true }
-    }
-  )
-
-  /** 读插件授权表（设置页权限管理块初始值） */
-  handleShellIpc(
-    IpcChannels.PermissionGrantsGet,
-    (event, pluginId: string): { ok: boolean; data?: unknown; error?: string } => {
-      if (event.sender !== getShellWebContents()) {
-        return { ok: false, error: 'unauthorized sender' }
-      }
-      const id = String(pluginId ?? '')
-      if (!id) return { ok: false, error: 'plugin id required' }
-      return { ok: true, data: settingsStore.getPermissionGrants(id) }
-    }
-  )
-
-  /** 写单项授权（三态分段切换） */
-  handleShellIpc(
-    IpcChannels.PermissionGrantsSet,
-    async (
-      event,
-      payload: PermissionGrantSetPayload
-    ): Promise<{ ok: boolean; error?: string }> => {
-      if (event.sender !== getShellWebContents()) {
-        return { ok: false, error: 'unauthorized sender' }
-      }
-      const id = String(payload?.pluginId ?? '')
-      if (!id) return { ok: false, error: 'plugin id required' }
-      if (!PLUGIN_PERMISSIONS.includes(payload.permission)) return { ok: false, error: 'invalid permission' }
-      if (isBuiltinCapability(payload.permission)) return { ok: false, error: 'built-in capabilities do not require user consent' }
-      await settingsStore.setPermissionGrant(
-        id,
-        payload.permission,
-        normalizeGrant(payload.grant)
-      )
-      if (normalizeGrant(payload.grant) !== 'allow') {
-        stopPluginBackground(id, 'permission revoked')
-        if (payload.permission === 'screen.record') revokeAuxiliaryCapture(id)
-        if (payload.permission === 'pin.create') { revokeAuxiliaryTopmost(id); pluginHost.revokeFloatTopmost(id) }
-      }
-      refreshPluginBackgrounds()
-      if (normalizeGrant(payload.grant) !== 'allow') {
-        permissionService.cancelFor(id)
-        getRuntimeScope(id)?.markClosing()
-        await pluginHost.closePlugin(id, 'tab-close')
-      }
-      return { ok: true }
-    }
-  )
-
-  /** 打开 macOS 屏幕录制系统设置（权限弹窗引导；只读安全） */
-  handleShellIpc(IpcChannels.OsOpenScreenSettings, (event): { ok: boolean } => {
-    if (event.sender !== getShellWebContents()) {
-      return { ok: false }
-    }
-    openScreenCaptureSettings()
-    return { ok: true }
-  })
+  registerPluginLifecycleAcknowledgement()
+  registerPluginPermissionHandlers()
 }

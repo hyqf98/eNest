@@ -21,7 +21,7 @@ const PluginDataSection = lazy(() => import('./PluginDataSection').then(module =
 const McpServiceSection = lazy(() => import('./McpServiceSection').then(module => ({ default: module.McpServiceSection })))
 const QuickSettingsSection = lazy(() => import('./QuickSettingsSection').then(module => ({ default: module.QuickSettingsSection })))
 const PluginMemorySection = lazy(() => import('./PluginMemorySection').then(module => ({ default: module.PluginMemorySection })))
-const DefaultAppsSection = lazy(() => import('./DefaultAppsSection').then(module => ({ default: module.DefaultAppsSection })))
+const DefaultAppsSection = lazy(() => import('@renderer/themes/default/settings/open-with/DefaultAppsSection').then(module => ({ default: module.DefaultAppsSection })))
 
 export function DefaultSettingsPage() {
   const settingsTab = useShellStore((s) => s.settingsTab)

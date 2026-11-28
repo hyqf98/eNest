@@ -103,7 +103,7 @@ test('keyboard navigation cannot reach folded commands and can reach every expan
 })
 
 test('component wiring resets only the query/filter scope and exposes an accessible Button outside the listbox', () => {
-  const app = readFileSync(new URL('../../../src/renderer/components/QuickLauncherApp.tsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../../../src/renderer/features/quick/QuickLauncherApp.tsx', import.meta.url), 'utf8')
   assert.match(app, /previous\.query === query && previous\.kind === kind/)
   assert.match(app, /setResultsExpanded\(false\)[\s\S]*?setIndex\(0\)[\s\S]*?\}, \[query, kind\]\)/)
   assert.match(app, /new ResizeObserver\(scheduleMeasure\)/)

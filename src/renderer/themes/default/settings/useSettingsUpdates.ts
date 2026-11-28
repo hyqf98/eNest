@@ -3,7 +3,7 @@ import { useUpdateDialogStore } from '@renderer/stores/updateDialogStore'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { toastStore } from '@renderer/hooks/useToast'
 import { shellApi } from '@renderer/services/shellApi'
-import type { UpdateStatePayload } from '@shared/types/ipc'
+import type { UpdateStatePayload } from '@shared/types/ipc/update'
 
 /** Update events stay subscribed while any settings tab is open. */
 export function useSettingsUpdates() {

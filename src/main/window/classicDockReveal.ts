@@ -1,5 +1,5 @@
 import type { BaseWindow, WebContentsView } from 'electron'
-import { ORB_DOCK_REVEAL_W, ORB_DOCK_VIEW_H, ORB_DOCK_VIEW_W, TITLEBAR_HEIGHT } from '@shared/constants'
+import { ORB_DOCK_REVEAL_W, ORB_DOCK_VIEW_H, ORB_DOCK_VIEW_W, TITLEBAR_HEIGHT } from '@shared/window/chrome'
 
 export function bindClassicDockReveal(win: BaseWindow, view: WebContentsView) {
   const contents = view.webContents

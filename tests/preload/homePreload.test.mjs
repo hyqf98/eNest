@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 
 test('Home preload exposes only the restricted bridge and preserves envelope subscriptions', async () => {
   const result = await build({
-    stdin: { contents: `import '@preload/homePreload';export {state} from 'electron';export {IpcChannels} from '@shared/types/ipc';`, resolveDir: root },
+    stdin: { contents: `import '@preload/entries/homePreload';export {state} from 'electron';export {IpcChannels} from '@shared/types/ipc';`, resolveDir: root },
     bundle: true, write: false, format: 'esm', platform: 'node', tsconfig: `${root}/tsconfig.node.json`,
     plugins: [{ name: 'home-preload-fixture', setup(builder) {
       builder.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'fixture' }))

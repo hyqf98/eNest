@@ -76,12 +76,17 @@ async function fixture() {
   return import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
 }
 
-const shellHandlersText = readFileSync(new URL('../../../src/main/ipc/shellHandlers.ts', import.meta.url), 'utf8')
-const shellHandlersSource = ts.transpileModule(shellHandlersText, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-}).outputText
-const shellImports = ts.createSourceFile('shellHandlers.ts', shellHandlersText, ts.ScriptTarget.ES2022)
-  .statements.filter(ts.isImportDeclaration).map(statement => statement.moduleSpecifier.text)
+const shellModules = new Map(['shellHandlers', 'shellAccountHandlers', 'shellAppearanceHandlers', 'shellCatalogHandlers',
+  'shellDeveloperHandlers', 'shellSettingsHandlers'].map(name => {
+  const filename = `${name}.ts`
+  const source = readFileSync(new URL(`../../../src/main/ipc/${filename}`, import.meta.url), 'utf8')
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText
+  const imports = ts.createSourceFile(filename, source, ts.ScriptTarget.ES2022).statements
+    .filter(ts.isImportDeclaration).map(statement => statement.moduleSpecifier.text)
+  return [`@main/ipc/${name}`, { compiled, imports }]
+}))
 
 function workspaceShell(api) {
   const handlers = new Map(), events = []
@@ -90,7 +95,7 @@ function workspaceShell(api) {
   let pluginLayouts = 0
   let hidden = 0
   // Register the real shell handlers; unrelated capability imports stay inert.
-  const imports = Object.fromEntries(shellImports.map(name => [name, {}]))
+  const imports = Object.fromEntries([...shellModules.values()].flatMap(module => module.imports).map(name => [name, {}]))
   Object.assign(imports, {
     '@shared/types/ipc': { IpcChannels: new Proxy({}, { get: (_target, channel) => channel }) },
     '@main/ipc/ipcSecurity': { handleShellIpc: (channel, listener) => handlers.set(channel, listener), onShellIpc() {} },
@@ -116,12 +121,20 @@ function workspaceShell(api) {
       applyOrbRailVisibility: style => orb.visibility.push(style),
     },
   })
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', shellHandlersSource)(name => {
+  const loaded = new Map()
+  function load(name) {
+    if (loaded.has(name)) return loaded.get(name).exports
+    const source = shellModules.get(name)
+    if (source) {
+      const module = { exports: {} }
+      loaded.set(name, module)
+      new Function('require', 'module', 'exports', source.compiled)(load, module, module.exports)
+      return module.exports
+    }
     assert.ok(Object.hasOwn(imports, name), `Unexpected shell handler import: ${name}`)
     return imports[name]
-  }, module, module.exports)
-  module.exports.registerShellHandlers()
+  }
+  load('@main/ipc/shellHandlers').registerShellHandlers()
   return {
     events,
     orb,

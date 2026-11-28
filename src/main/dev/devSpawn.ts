@@ -3,7 +3,7 @@
  * 命令全部来自 devCommandResolver 的解析结果；本模块只负责平台差异与 PATH 兜底。
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import type { DevCommandSpec } from '@shared/types/plugin'
+import type { DevCommandSpec } from '@shared/types/plugin/development'
 
 export interface SpawnCandidate {
   command: string

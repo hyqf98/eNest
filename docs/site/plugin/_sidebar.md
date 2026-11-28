@@ -11,6 +11,7 @@
   * [enest API](api.md)
   * [数据存储与私有资源](storage.md)
   * [插件本机后端](backend.md)
+  * [工作台驱动扩展与市场](workbench-extensions.md)
   * [MCP 工具贡献](mcp.md)
   * [自绘设置与窗口边界](settings-and-windows.md)
   * [TypeScript 类型](api-types.md)

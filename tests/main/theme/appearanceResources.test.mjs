@@ -21,10 +21,10 @@ function loadModule(path, mocks = {}) {
   new Function('require', 'module', 'exports', compiled)(name => mocks[name] ?? require(name), module, module.exports)
   return module.exports
 }
-const contract = loadModule('../../shared/pluginContract.ts')
+const contract = loadModule('../../shared/plugin/contract.ts')
 const colors = loadModule('../../shared/theme/colors.ts')
 const palettes = loadModule('../../shared/theme/defaultTheme/backgroundPalettes.ts', { '@shared/theme/colors': colors })
-const pluginPaths = loadModule('../plugin/pluginPaths.ts', { '@shared/pluginContract': contract })
+const pluginPaths = loadModule('../plugin/pluginPaths.ts', { '@shared/plugin/contract': contract })
 
 async function fixture() {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'enest-appearance-resources-')))
@@ -40,8 +40,8 @@ async function fixture() {
     } },
     'node:fs': { ...require('node:fs'), linkSync: (...args) => { require('node:fs').linkSync(...args); state.afterPublish?.() } },
     'node:fs/promises': { ...require('node:fs/promises'), copyFile: async (...args) => { await require('node:fs/promises').copyFile(...args); state.afterCopy?.() } },
-    '@shared/constants': { FONTS_DIR: 'fonts' },
-    '@shared/pluginContract': contract,
+    '@shared/shell/application': { FONTS_DIR: 'fonts' },
+    '@shared/plugin/contract': contract,
     '@shared/theme/defaultTheme/backgroundPalettes': palettes,
     '@shared/theme/appearance': { themeProfileKey: identity => `v2:${encodeURIComponent(identity.source)}:${encodeURIComponent(identity.id)}` },
     '@shared/theme/builtinThemes': { BUILTIN_THEME_PACKS: [] },

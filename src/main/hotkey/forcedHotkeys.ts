@@ -5,7 +5,7 @@
  * the hook. The hook holds one entry per virtual key and every write replaces the whole set, so two
  * owners writing it independently would erase each other on their next save.
  */
-import { normalizeAccelerator } from '@shared/accelerator'
+import { normalizeAccelerator } from '@shared/input/accelerator'
 import type { PluginShortcutBinding } from '@shared/types/shortcuts'
 import { defaultQuickHotkeys, settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'

@@ -9,7 +9,7 @@
  * 关键依赖：ContributionRegistry、PluginHost（webContents 路由）。
  */
 import { randomUUID } from 'node:crypto'
-import type { PluginEventPayload } from '@shared/types/ipc'
+import type { PluginEventPayload } from '@shared/types/ipc/pluginEvents'
 import { contributionRegistry } from '@main/contrib/ContributionRegistry'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { logWarn } from '@main/logs/logService'

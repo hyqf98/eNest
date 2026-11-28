@@ -1,6 +1,6 @@
 import { lstat, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
-import { isPluginAssetPath } from '@shared/pluginContract'
+import { isPluginAssetPath } from '@shared/plugin/contract'
 
 function within(root: string, path: string): boolean {
   const rel = relative(root, path)

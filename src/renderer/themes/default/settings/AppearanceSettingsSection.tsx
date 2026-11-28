@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import type { CustomFontMeta, ThemeMode } from '@shared/types/plugin'
+import type { CustomFontMeta, ThemeMode } from '@shared/types/appearanceRegistration'
 import type { ResolvedAppearance, ThemeIdentity, ThemeProfilePatch, ThemeSettingValue, ThemeSettingsField } from '@shared/types/appearance'
 import { appearanceStyleProperties, composeFontStacks, themeProfileKey } from '@shared/theme/appearance'
 import { themePackName } from '@shared/theme/themeLabels'

@@ -31,10 +31,10 @@ test('settings components have one physical owner and no retired compatibility e
   for (const name of ['Field', 'Card']) assert.ok(theme('SettingsFields.tsx').includes(`export function ${name}`), name)
   assert.equal(existsSync(join(root, 'src/renderer/pages/SettingsPage.tsx')), false)
   assert.equal(existsSync(join(root, 'src/renderer/pages/DevConsolePage.tsx')), false)
-  const layout = read('src/renderer/layout/ShellLayout.tsx')
-  assert.match(layout, /import\('@renderer\/components\/SettingsSurfaceController'\)/)
+  const layout = read('src/renderer/features/shell/ShellLayout.tsx')
+  assert.match(layout, /import\('@renderer\/features\/settings\/SettingsSurfaceController'\)/)
   assert.match(layout, /default: module\.SettingsSurfaceController/)
-  assert.match(read('src/renderer/components/SettingsSurfaceController.tsx'), /import\('@renderer\/themes\/default\/settings\/DefaultSettingsPage'\)/)
+  assert.match(read('src/renderer/features/settings/SettingsSurfaceController.tsx'), /import\('@renderer\/themes\/default\/settings\/DefaultSettingsPage'\)/)
 })
 
 test('default settings keeps the complete original sections, drafts, failures and lazy adapters', () => {

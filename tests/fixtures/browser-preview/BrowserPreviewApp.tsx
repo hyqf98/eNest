@@ -1,12 +1,12 @@
 /** Explicit browser-only composition; native views and security flows are not simulated acceptance. */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { TitleBar } from '@renderer/layout/TitleBar'
-import { AppBackground } from '@renderer/components/AppBackground'
-import { ConfirmDialog } from '@renderer/components/ConfirmDialog'
-import { NotificationHost } from '@renderer/components/NotificationHost'
-import { Splash } from '@renderer/components/Splash'
-import { UpdateDialog } from '@renderer/components/UpdateDialog'
-import { PluginHostChrome } from '@renderer/pages/PluginHostChrome'
+import { TitleBar } from '@renderer/features/shell/TitleBar'
+import { AppBackground } from '@renderer/features/shell/AppBackground'
+import { ConfirmDialog } from '@renderer/features/modal/ConfirmDialog'
+import { NotificationHost } from '@renderer/features/notification/NotificationHost'
+import { Splash } from '@renderer/features/shell/Splash'
+import { UpdateDialog } from '@renderer/features/modal/UpdateDialog'
+import { PluginHostChrome } from '@renderer/features/shell/PluginHostChrome'
 import { useAppearanceSync } from '@renderer/hooks/useAppearanceSync'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useShellEvents } from '@renderer/hooks/useShellEvents'
@@ -16,8 +16,8 @@ import { initMotion } from '@renderer/gsap/marketMotion'
 import { MarketPage } from '@test/fixtures/browser-preview/workspace/MarketPage'
 import { BottomBar } from '@test/fixtures/browser-preview/workspace/BottomBar'
 
-const SettingsPage = lazy(() => import('@renderer/components/SettingsSurfaceController').then(module => ({ default: module.SettingsSurfaceController })))
-const QuickPage = lazy(() => import('@renderer/components/QuickLauncherApp').then(module => ({ default: module.QuickLauncherApp })))
+const SettingsPage = lazy(() => import('@renderer/features/settings/SettingsSurfaceController').then(module => ({ default: module.SettingsSurfaceController })))
+const QuickPage = lazy(() => import('@renderer/features/quick/QuickLauncherApp').then(module => ({ default: module.QuickLauncherApp })))
 
 export function BrowserPreviewApp() {
   useAppearanceSync()

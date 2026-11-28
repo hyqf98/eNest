@@ -5,7 +5,7 @@ import { permissionService } from '@main/plugin/PermissionService'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { assertScreenCaptureAllowed } from '@main/plugin/OsPermissionChecks'
 import { interactionError } from '@main/plugin/pluginInteractionPolicy'
-import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin'
+import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/screen'
 
 function authorized(pluginId: string, permission: 'screen.capture' | 'screen.record'): void {
   const scope = getRuntimeScope(pluginId)

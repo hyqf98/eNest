@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
-import type { InstallJobInfo } from '@shared/types/ipc'
+import type { InstallJobInfo } from '@shared/types/ipc/install'
 import { logError, logInfo } from '@main/logs/logService'
 import { getAppPaths } from '@main/paths/pathsService'
 import { beginPluginInstall, installFromZip, installPluginFromPath, type InstallOperation } from '@main/plugin/PluginInstaller'

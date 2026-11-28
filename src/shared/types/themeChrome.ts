@@ -1,4 +1,5 @@
-import type { AnimationLevel, ShellView, TabStyle } from './plugin'
+import type { AnimationLevel, TabStyle } from '@shared/types/appearanceRegistration'
+import type { ShellView } from '@shared/types/plugin/tabs'
 import type { ResolvedAppearance } from './appearance'
 import { IpcChannels } from './ipc'
 

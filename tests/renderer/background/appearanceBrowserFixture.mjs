@@ -9,7 +9,7 @@ export const chrome = process.env.ENEST_CHROME_EXECUTABLE ?? [
 const output = await build({
   stdin: { resolveDir: process.cwd(), contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
-    import {AppBackground} from '@renderer/components/AppBackground';
+    import {AppBackground} from '@renderer/features/shell/AppBackground';
     import {AppearanceSettingsSection} from '@renderer/themes/default/settings/AppearanceSettingsSection';
     import {useAppearanceStore} from '@renderer/hooks/useAppearance';
     import {BUILTIN_THEME_PACKS} from '@shared/theme/builtinThemes';

@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { isPluginAssetPath } from '@shared/pluginContract'
+import { isPluginAssetPath } from '@shared/plugin/contract'
 
 export function isPluginBackendEntry(value: unknown): value is string {
   return isPluginAssetPath(value) && value.startsWith('backend/') && /\.(?:cjs|mjs|js)$/.test(value)

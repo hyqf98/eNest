@@ -15,7 +15,7 @@ function load(file, mocks = {}) {
   new Function('require', 'module', 'exports', js)(name => mocks[name] ?? require(name), module, module.exports)
   return module.exports
 }
-const effects = load('./backgroundEffects.ts', { '@shared/pluginContract': load('./pluginContract.ts') })
+const effects = load('./theme/backgroundEffects.ts', { '@shared/plugin/contract': load('./plugin/contract.ts') })
 const source = 'com.example.backgrounds'
 const preset = { id: 'jade', name: 'Jade silk', renderer: 'preset', preset: 'aurora', colors: ['#071B20', '#3AD7AE', '#F5DCA1'], speed: 0.75, logoStyle: 'aurora' }
 const video = { id: 'film', name: 'Film', renderer: 'video', video: `enest://plugin/${source}/assets/backgrounds/film.webm`, poster: `enest://plugin/${source}/assets/backgrounds/film.webp`, logoStyle: 'fold' }
@@ -93,7 +93,7 @@ test('video and poster assets cannot escape their owning plugin or load active c
 })
 
 test('manifest schema accepts preset/video examples and rejects unknown executable fields and unbounded parameters', () => {
-  const schema = JSON.parse(readFileSync(new URL('../../src/shared/pluginManifest.schema.json', import.meta.url), 'utf8'))
+  const schema = JSON.parse(readFileSync(new URL('../../src/shared/plugin/schemas/plugin-manifest.schema.json', import.meta.url), 'utf8'))
   const validate = new Ajv2020({ allErrors: true, strict: false }).compile({
     ...schema.properties.contributes.properties.themePacks, $defs: schema.$defs
   })

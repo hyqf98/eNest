@@ -8,7 +8,7 @@ import { getAppPaths, retainAppPaths } from '@main/paths/pathsService'
 import { interactionErrorCode, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 import { resolveEffectiveProxyUrl } from '@main/proxy/proxyService'
 import { ensurePluginExtensionRoot } from '@main/plugin/pluginPrivatePaths'
-import type { PluginBackendContext } from '@shared/types/plugin'
+import type { PluginBackendContext } from '@shared/types/plugin/backend'
 
 interface Pending {
   resolve: (value: unknown) => void
@@ -189,7 +189,8 @@ function backendFor(pluginId: string): Backend {
       else pending.reject(new Error(String(message.error || 'plugin backend request failed').slice(0, 4096)))
     } catch (error) { stop(backend, String(error), true) }
   })
-  child.postMessage({ type: 'init', pluginId, generation: scope.owner.generation, wcId: scope.owner.wcId, context })
+  try { child.postMessage({ type: 'init', pluginId, generation: scope.owner.generation, wcId: scope.owner.wcId, context }) }
+  catch (error) { stop(backend, 'plugin backend initialization failed', true); throw error }
   return backend
 }
 

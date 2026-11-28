@@ -5,9 +5,9 @@
  * save.requested 的定向发送与 ack 等待在 PluginHost.requestSaveAll（operationId 逐插件唯一）。
  */
 import { pluginHost } from '@main/plugin/PluginHost'
-import { createShellNotice } from '@shared/notice'
+import { createShellNotice } from '@shared/notifications/notice'
 import type { ShellNoticeDataMap, ShellNoticeTopic } from '@shared/types/notice'
-import type { PluginEventPayload } from '@shared/types/ipc'
+import type { PluginEventPayload } from '@shared/types/ipc/pluginEvents'
 
 /** 向所有运行中插件广播一条壳通知（fire-and-forget；插件经 enest.onNotice 订阅） */
 export function broadcastNotice<T extends ShellNoticeTopic>(

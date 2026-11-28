@@ -150,7 +150,7 @@ test('production capability passes backend cancellation into local export and di
   const removed = []
   const { PluginBackendCapabilities } = load('pluginBackendCapabilities', {
     './pluginBackendFiles': { PluginBackendFiles: class { async dispose() {} } },
-    '@shared/types/plugin': { PLUGIN_PERMISSIONS: ['backend.node'] },
+    '@shared/types/plugin/permissions': { PLUGIN_PERMISSIONS: ['backend.node'] },
     './localFiles': f.api,
     'node:fs/promises': {
       mkdtemp: async () => join(root, 'backend-directory'), realpath: async path => path,

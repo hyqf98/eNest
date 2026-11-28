@@ -1,4 +1,4 @@
-import type { PluginSummary } from '@shared/types/plugin'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import { PluginCard } from './PluginCard'
 import { MarketCategoryView } from '@renderer/themes/default/workspace/MarketCategoryView'
 

@@ -7,7 +7,7 @@ import { create } from 'zustand'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
 import { notify } from '@renderer/services/notifyService'
 import { t } from '@renderer/i18n'
-import type { PluginDirtyState } from '@shared/types/ipc'
+import type { PluginDirtyState } from '@shared/types/ipc/pluginSave'
 
 interface UpdateDialogState {
   open: boolean

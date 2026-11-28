@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
-import type { WindowControl } from '@shared/windowFrame'
+import type { WindowControl } from '@shared/window/frame'
 import { renderWindowControls } from './windowControlButtons'
 
 export function WindowControls({ onControl }: { onControl: (control: WindowControl) => void }) {

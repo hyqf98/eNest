@@ -39,7 +39,7 @@ function fixture(initialSettings = { general: { sessionTabs: [{ pluginId: 'a' },
   const module = { exports: {} }
   const stubs = {
     zustand: { create },
-    '@shared/constants': { PLUGIN_CATEGORY_COLOR_DEFAULT: '#fff' },
+    '@shared/plugin/marketPresentation': { PLUGIN_CATEGORY_COLOR_DEFAULT: '#fff' },
     '@renderer/services/shellApi': { shellApi: api },
     '@renderer/hooks/useToast': { toastStore: { getState: () => ({ push: (...args) => notifications.push(args) }) } },
   }

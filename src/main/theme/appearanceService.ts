@@ -1,5 +1,6 @@
 import { nativeTheme, systemPreferences } from 'electron'
-import type { PluginPreferredColorScheme, ThemePack } from '@shared/types/plugin'
+import type { PluginPreferredColorScheme } from '@shared/types/plugin/presentation'
+import type { ThemePack } from '@shared/types/appearanceRegistration'
 import type {
   AppearanceSettings,
   AppearanceSnapshot,

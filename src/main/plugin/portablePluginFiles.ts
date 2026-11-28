@@ -4,7 +4,7 @@ import { lstat, mkdir, open, opendir, realpath, rename, rm } from 'node:fs/promi
 import { join } from 'node:path'
 import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
 import { getAppPaths } from '@main/paths/pathsService'
-import { DATA_SUBDIR } from '@shared/constants'
+import { DATA_SUBDIR } from '@shared/shell/application'
 import { SYNC_SNAPSHOT_LIMIT } from '@shared/types/githubSync'
 import { syncDirectory } from './pluginStorageIO'
 

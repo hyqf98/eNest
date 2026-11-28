@@ -47,7 +47,7 @@ const adapters = {
   logService: `export const logInfo = () => {}; export const logError = () => {}; export const logWarn = () => {};`
 }
 const bundled = await build({
-  stdin: { contents: `export * from '@main/launcher/commandIndex'; export * from '@main/ipc/quickHandlers'; export * from '@shared/search'; export { IpcChannels } from '@shared/types/ipc'; export {state} from 'test-state'; export {registerTrustedSurface} from '@main/ipc/ipcSecurity';`, resolveDir: root },
+  stdin: { contents: `export * from '@main/launcher/commandIndex'; export * from '@main/ipc/quickHandlers'; export * from '@shared/input/search'; export { IpcChannels } from '@shared/types/ipc'; export {state} from 'test-state'; export {registerTrustedSurface} from '@main/ipc/ipcSecurity';`, resolveDir: root },
   tsconfig: join(root, 'tsconfig.node.json'), bundle: true, write: false, platform: 'node', format: 'esm',
   loader: { '.css': 'text' },
   plugins: [{ name: 'adapters', setup(builder) {

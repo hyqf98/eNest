@@ -1,4 +1,5 @@
-import type { AnimationLevel, BackgroundConfig, CustomFontMeta, SplashBackgroundConfig, TabStyle, ThemeMode, ThemePack, ThemeTokens } from './plugin'
+import type { AnimationLevel, BackgroundConfig, CustomFontMeta, TabStyle, ThemeMode, ThemePack, ThemeTokens } from '@shared/types/appearanceRegistration'
+import type { SplashBackgroundConfig } from '@shared/types/splashAppearance'
 
 /** Source is assigned by the host, never trusted from a plugin request. */
 export interface ThemeIdentity { source: string; id: string }

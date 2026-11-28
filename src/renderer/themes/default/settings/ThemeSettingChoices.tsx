@@ -1,5 +1,5 @@
 import { useId, type CSSProperties } from 'react'
-import { BUILTIN_BACKGROUND_EFFECTS, type ResolvedBackgroundEffect } from '@shared/backgroundEffects'
+import { BUILTIN_BACKGROUND_EFFECTS, type ResolvedBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { paletteById } from '@shared/theme/defaultTheme/backgroundPalettes'
 import type { ThemeBackgroundPaletteDeclaration, ThemeSettingOption } from '@shared/types/appearance'
 import type { ThemeSettingPresentation } from '@shared/theme/settingsPresentation'

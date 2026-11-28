@@ -4,7 +4,7 @@ import { resolveDevCommandPlan } from '@main/dev/devCommandResolver'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { permissionService } from '@main/plugin/PermissionService'
-import type { PluginSummary } from '@shared/types/plugin'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import { resolveBackendFile } from './pluginBackendPath'
 
 const DEFAULT_BUILD_COMMAND = 'npm run build'

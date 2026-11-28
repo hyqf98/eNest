@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 import ts from 'typescript'
 
 const bundle = await build({
-  entryPoints: ['src/preload/pluginPreload.ts'], tsconfig: 'tsconfig.node.json', bundle: true,
+  entryPoints: ['src/preload/entries/pluginPreload.ts'], tsconfig: 'tsconfig.node.json', bundle: true,
   write: false, format: 'iife', platform: 'node',
   plugins: [{ name: 'electron-fixture', setup(b) {
     b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'fixture' }))
@@ -66,7 +66,7 @@ test('save ACK waits for persistence and reports thrown or rejected listeners as
 })
 
 test('lifecycle ACK IPC accepts save, close and suspend only from the owning main frame', () => {
-  const file = 'src/main/ipc/pluginHandlers.ts', source = readFileSync(file, 'utf8')
+  const file = 'src/main/ipc/pluginLifecycleHandlers.ts', source = readFileSync(file, 'utf8')
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   let callback
   function visit(node) {

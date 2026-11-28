@@ -37,7 +37,7 @@ eNest 插件可以使用任意前端技术（HTML / CSS / Canvas / WebGL / 任�
 
 缺省整段 `ui` 时，行为与上表默认值一致（`DEFAULT_PLUGIN_UI`）。非法枚举值在安装 / 加载时被归一回默认，不会导致安装失败。
 
-> 源码：`src/shared/types/plugin.ts` → `PluginUiConfig` / `resolvePluginUi()`
+> 源码：`src/shared/types/plugin/presentation.ts` → `PluginUiConfig` / `resolvePluginUi()`
 
 ---
 

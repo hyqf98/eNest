@@ -10,7 +10,7 @@ const adapters = {
   '@main/logs/logService': `export const logInfo=()=>{};export const logWarn=()=>{};`,
   './pluginInstallTasks': `export const extractPluginArchive=(source,dest)=>globalThis.__standardExtract?.(source,dest);export const writePluginBuildRevision=()=>{};`
 }
-const output = await build({ stdin: { contents: `export * from '@main/plugin/pluginPaths';export * from '@main/plugin/PluginInstaller';export * from '@shared/pluginContract';`, resolveDir: process.cwd() }, tsconfig:'tsconfig.node.json', bundle:true, write:false, platform:'node',format:'esm',plugins:[{name:'adapters',setup(b){b.onResolve({filter:/.*/},x=>x.path in adapters?{path:x.path,namespace:'adapter'}:undefined);b.onLoad({filter:/.*/,namespace:'adapter'},x=>({contents:adapters[x.path],loader:'js'}))}}] })
+const output = await build({ stdin: { contents: `export * from '@main/plugin/pluginPaths';export * from '@main/plugin/PluginInstaller';export * from '@shared/plugin/contract';`, resolveDir: process.cwd() }, tsconfig:'tsconfig.node.json', bundle:true, write:false, platform:'node',format:'esm',plugins:[{name:'adapters',setup(b){b.onResolve({filter:/.*/},x=>x.path in adapters?{path:x.path,namespace:'adapter'}:undefined);b.onLoad({filter:/.*/,namespace:'adapter'},x=>({contents:adapters[x.path],loader:'js'}))}}] })
 const api = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString('base64')}`)
 const id='com.test.standard'
 const manifest=()=>({id,name:'Standard',description:'Fixture',version:'0.1.0',main:'index.html',icon:'assets/market/icon.svg',market:{readme:'assets/market/README.md',screenshots:['assets/market/screenshots/main.webp']}})

@@ -8,7 +8,7 @@
  * 路由表存设置段 `openWith`（仅主进程写，renderer 写入在 shell:set-settings 剥离）。
  */
 
-import { CONTRIB_SCHEMA_VERSION, type OpenWithContribution } from './plugin'
+import { CONTRIB_SCHEMA_VERSION, type OpenWithContribution } from '@shared/types/plugin/contributions'
 
 /** 壳保留 / 非法 scheme：插件不得声明占用 */
 export const RESERVED_OPEN_WITH_SCHEMES = ['enest', 'http', 'https', 'file', 'mailto', 'tel', 'data', 'javascript', 'about', 'blob', 'shell'] as const

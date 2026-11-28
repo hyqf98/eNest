@@ -95,12 +95,16 @@ try {
 ```ts
 interface BackendContext {
   protocolVersion: 1
+  pluginId: string
   appDataPath: string
   packagePath: string
   appExecPath: string
   pageOrigin: string | null // Authoritative current renderer origin, never supplied by the plugin
+  extensionRoot: string
 }
 ```
+
+`extensionRoot` 是宿主为当前插件分配的持久化扩展目录，随数据根迁移，计入该插件的占用；不是插件的安装目录，也不是新的权限沙箱。旧宿主没有此字段时不要猜测路径。工作台如何使用它见[驱动扩展与市场](workbench-extensions.md)。
 
 `proxy` 包含当次宿主的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 环境配置快照，未设置项可以缺省。进程继承宿主环境并启用 `NODE_USE_ENV_PROXY`；第三方客户端是否使用这些配置仍取决于该客户端，插件需为自行创建的网络连接明确配置代理，不能假定全部 Node 网络库都会自动遵从。
 
@@ -236,20 +240,7 @@ port.on('message', ({ data: request }) => {
 
 SSH 与远程桌面各自在自己的 `package.json` 排除 `cpu-features`、`nan`，并精确排除 `ssh2/lib/protocol/crypto/build` 中的可选 `sshcrypto` 本地编译产物，使用 Node crypto 的纯 JavaScript 路径。通用构建器只执行这些声明，不认识 SSH 包或业务插件 ID；插件维护者须验证回退实现及内部运行依赖，不能用排除配置任意裁剪其它驱动的 `.node` 文件。
 
-原生依赖必须与目标 OS、CPU 架构及运行时 ABI/N-API 匹配。当前数据库插件通过 `platformPackages` 显式声明四个可分发 DuckDB 变体：
-
-```json
-{
-  "platformPackages": [
-    "@duckdb/node-bindings-darwin-arm64",
-    "@duckdb/node-bindings-darwin-x64",
-    "@duckdb/node-bindings-win32-x64",
-    "@duckdb/node-bindings-linux-x64"
-  ]
-}
-```
-
-该字段属于 `enestBackend`。构建工具从锁文件查找精确版本与摘要；缺少的变体从锁定的 npm 源获取并校验完整性，不运行下载包的安装脚本。`universal` 包携带全部已声明变体；显式平台包只保留匹配的原生依赖和运行所需依赖闭包。不能按文件体积任意删除运行依赖，必须先证明运行时不会 `require` 它；数据库的 `@tdengine/websocket` 就是反例——它只在 `package.json` 里声明 `typescript`、`moment-timezone`，源码从不 `require`，因此可以用 `runtimeExcluded` 声明（两者合计约 23 MB）；而 `websocket` 是真实依赖，不能被排除。包内存在某个平台变体不代表已完成该平台运行验收；每个平台仍需验证驱动加载和实际功能。
+原生依赖必须与目标 OS、CPU 架构及运行时 ABI/N-API 匹配。确实需要随**一级插件**发布的不同平台 npm 包可在 `enestBackend.platformPackages` 中列出。构建工具按锁文件中的精确版本和摘要获取变体，不运行下载包的安装脚本。`universal` 包携带全部声明的变体；分平台包装入匹配的变体及运行依赖。不能按体积任意删除运行依赖或许可证，打包也不代替目标平台运行验收。数据库和中间件工作台不使用此机制捆绑驱动；驱动走独立的按需 ZIP。
 
 后端源码可使用 Node 内置模块和插件自己的 workspace 包；`@backend` 指向当前插件的 `backend/`。构建禁止导入 `electron` 或 `@main`、`@preload`、`@renderer`、`@shared` 宿主模块。公共类型应来自 SDK 或插件自身契约，不通过复制宿主运行时来恢复旧驱动。
 

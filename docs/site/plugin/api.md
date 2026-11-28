@@ -473,7 +473,7 @@ await enest.theme.register({
 })
 ```
 
-**ThemePack 契约**（`@shared/types/plugin`）：
+**ThemePack 契约**（`@shared/types/appearanceRegistration`）：
 
 | 字段 | 必填 | 类型 | 说明 |
 |------|------|------|------|

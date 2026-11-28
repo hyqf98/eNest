@@ -63,7 +63,7 @@ test('content matching executes in a renderer worker and default policy groups e
 })
 
 test('safe catalog strips native targets and payloads while native requests retain their owner', async () => {
-  const api = evaluate(await bundle('src/renderer/components/quickCatalog.ts'))
+  const api = evaluate(await bundle('src/renderer/features/quick/quickCatalog.ts'))
   const raw = ' user@example.com '
   const commands = [
     { id: 'app:/Applications/Fixture.app', kind: 'app', title: 'Fixture', subtitle: '/private/path', path: '/Applications/Fixture.app', aliases: ['Fixture', '/private/path'] },
@@ -85,7 +85,7 @@ test('safe catalog strips native targets and payloads while native requests reta
 })
 
 test('theme result projections reject stale, unknown and duplicate capabilities', async () => {
-  const api = evaluate(await bundle('src/renderer/components/quickCatalog.ts'))
+  const api = evaluate(await bundle('src/renderer/features/quick/quickCatalog.ts'))
   const catalog = [{ id: 'opaque-one', kind: 'app', title: 'Fixture', subtitle: 'Application', aliases: [] }]
   const expected = { catalogRevision: 4, queryRevision: 6 }
   const action = { type: 'results', ...expected, items: [{ id: 'opaque-one', title: 'Theme title', group: 'my-order' }] }
@@ -151,7 +151,7 @@ test('main supplies a neutral directory and generic background results, never de
 })
 
 test('host is policy-free and default UI preserves native modes and legacy presentation delegation', () => {
-  const host = read('src/renderer/components/QuickLauncherApp.tsx')
+  const host = read('src/renderer/features/quick/QuickLauncherApp.tsx')
   assert.doesNotMatch(host, /pinyin|scoreQuickName|rankDefaultQuick|moveQuickGridSelection|groupQuickCommands/)
   assert.match(host, /projectQuickThemeResults/)
   assert.match(host, /defaultView\.current\?\.navigate/)

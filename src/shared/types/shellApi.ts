@@ -1,7 +1,15 @@
 import type { PluginShortcutInput, PluginShortcutsSnapshot, PluginShortcutMutationResult, PluginShortcutLaunchResult, ShortcutProbeResult } from '@shared/types/shortcuts'
 import type { AccountState, AccountLoginResult } from '@shared/types/account'
 import type { GithubSyncState, SyncReport, SyncTransfer } from '@shared/types/githubSync'
-import type { AppPaths, DevPluginLoadOptions, GeneralSettings, MarketInstallResult, PluginMarketStatus, PluginLaunchPatch, PluginPermission, PluginPermissionGrant, PluginSummary, ProxyConfig, ThemeMode, ThemeTokens } from '@shared/types/plugin'
+import type { AppPaths } from '@shared/types/appData'
+import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
+import type { GeneralSettings } from '@shared/types/generalSettings'
+import type { MarketInstallResult } from '@shared/types/plugin/marketInstall'
+import type { PluginMarketStatus, PluginSummary } from '@shared/types/plugin/market'
+import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
+import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
+import type { ProxyConfig } from '@shared/types/proxy'
+import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
 import type { HardwareAccelSetResult, HardwareAccelState, LoginItemSetResult, LoginItemState, PickFileOptions, PluginLaunchSetResult, ProxySetResult, ShellSettingsSection, ShellThemeResult } from '@shared/types/shell'
 import type { ShellSettingsData } from '@shared/types/shellSettings'
 import type { McpCatalogPage, McpCatalogQuery, McpConfiguration, McpStatus } from '@shared/types/mcpSettings'
@@ -10,7 +18,15 @@ import type { ThemeSettingsConfig, ThemeSettingsSnapshot, ThemeSettingsAction, T
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import type { PluginMemorySnapshot } from '@shared/types/pluginMemory'
 import type { PerformanceCaptureState, PerformanceCaptureExportResult } from '@shared/types/performanceCapture'
-import type { ShellEventPayload, OrbEventPayload, OrbRailState, OrbRailSyncRequest, InstallJobInfo, MissingDevPlugin, PluginCallTraceEntry, ProxyTestResult, UpdateStatePayload, PluginDirtyState, PluginSaveSummary, GithubLoginSessionPayload, GithubProfileState } from '@shared/types/ipc'
+import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
+import type { OrbEventPayload, OrbRailState, OrbRailSyncRequest } from '@shared/types/ipc/orbRail'
+import type { InstallJobInfo } from '@shared/types/ipc/install'
+import type { MissingDevPlugin } from '@shared/types/ipc/development'
+import type { PluginCallTraceEntry } from '@shared/types/ipc/pluginRpc'
+import type { ProxyTestResult } from '@shared/types/ipc/proxy'
+import type { UpdateStatePayload } from '@shared/types/ipc/update'
+import type { PluginDirtyState, PluginSaveSummary } from '@shared/types/ipc/pluginSave'
+import type { GithubLoginSessionPayload, GithubProfileState } from '@shared/types/ipc/account'
 import type { ApplicationScanResult, QuickCommandKind, QuickHotkeyApplyResult, QuickHotkeyConfig, QuickHotkeyPatch, QuickOpenRequest, QuickSearchResult } from '@shared/types/quick'
 
 /** preload 注入到渲染进程的完整 shell 能力面 */
@@ -91,8 +107,8 @@ export interface ShellApi {
   navigateWorkspace?(route: WorkspaceRoute): Promise<void>
   retryHome?(): Promise<void>
   getHomeState?(): Promise<import('@shared/types/homeSurface').HomeSurfaceState>
-  pickAppearanceMedia?(options?: { imageOnly?: boolean }): Promise<import('@shared/types/plugin').BackgroundConfig | null>
-  importAppearanceFont?(): Promise<import('@shared/types/plugin').CustomFontMeta | null>
+  pickAppearanceMedia?(options?: { imageOnly?: boolean }): Promise<import('@shared/types/appearanceRegistration').BackgroundConfig | null>
+  importAppearanceFont?(): Promise<import('@shared/types/appearanceRegistration').CustomFontMeta | null>
   removeAppearanceFont?(id: string): Promise<void>
   openNativeModal?(request: import('@shared/types/modal').NativeModalRequest): Promise<boolean>
   setAppearancePerformanceLimited?(limited: boolean): Promise<AppearanceSnapshot>
@@ -127,11 +143,11 @@ export interface ShellApi {
   pickFile(options?: PickFileOptions): Promise<string | null>
   pickDirectory?(): Promise<string | null>
   /** 把整个数据根迁到新目录；成功后需重启才完全生效。 */
-  migrateDataRoot?(targetRoot: string): Promise<import('./plugin').DataRootMigrationResult>
-  getPluginDataUsage?(): Promise<import('./plugin').PluginDataUsage>
+  migrateDataRoot?(targetRoot: string): Promise<import('@shared/types/appData').DataRootMigrationResult>
+  getPluginDataUsage?(): Promise<import('@shared/types/appData').PluginDataUsage>
   /** 全部重置：清掉插件的存储、图片、文件、密钥、设置与授权；pluginId 省略时清理全部插件。 */
-  clearPluginData?(pluginId?: string): Promise<import('./plugin').PluginDataClearResult>
-  clearOrphanData?(): Promise<import('./plugin').OrphanDataClearResult>
+  clearPluginData?(pluginId?: string): Promise<import('@shared/types/appData').PluginDataClearResult>
+  clearOrphanData?(): Promise<import('@shared/types/appData').OrphanDataClearResult>
   getPluginReadme(pluginId: string): Promise<string>
   getHardwareAcceleration(): Promise<HardwareAccelState>
   setHardwareAcceleration(enabled: boolean): Promise<HardwareAccelSetResult>

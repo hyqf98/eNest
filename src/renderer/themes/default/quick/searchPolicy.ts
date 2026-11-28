@@ -1,5 +1,5 @@
-import { normalizeSearchText } from '@shared/search'
-import { matchPluginTextPrefix } from '@shared/pluginTextInput'
+import { normalizeSearchText } from '@shared/input/search'
+import { matchPluginTextPrefix } from '@shared/plugin/textInput'
 import type { QuickCommandKind } from '@shared/types/quick'
 import { compareQuickNameRanks, prepareQuickSearchNames, rankQuickName } from './nameMatching'
 import { allowsQuickTextPrefix, asQuickNameMatch, assembleDefaultQuickResults, namesOf, rankDefaultQuickHome, type DefaultSearchEntry, type DefaultQuickMatch } from './catalogPolicy'

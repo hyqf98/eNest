@@ -1,7 +1,7 @@
 import { app, BaseWindow, shell, WebContentsView, webContents, type WebContents, type View, type WebPreferences } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { SHELL_PARTITION } from '@shared/constants'
+import { SHELL_PARTITION } from '@shared/shell/application'
 import { IpcChannels } from '@shared/types/ipc'
 import type { NativeModalAction, NativeModalRequest, NativeModalState, ConfirmationOptions, OpenWithChoiceOption } from '@shared/types/modal'
 import { handleShellIpc, onShellIpc, registerTrustedSurface, revokeTrustedSurface } from '@main/ipc/ipcSecurity'

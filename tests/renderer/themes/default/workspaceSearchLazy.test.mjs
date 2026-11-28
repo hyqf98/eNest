@@ -59,7 +59,7 @@ function fixture(options = {}) {
         if (!modules.has(specifier)) { loads.dictionary++; modules.set(specifier, { exports: nativeRequire(specifier) }) }
         return modules.get(specifier).exports
       }
-      const target = specifier === '@shared/search' ? join(root, 'src/shared/search.ts')
+      const target = specifier === '@shared/input/search' ? join(root, 'src/shared/input/search.ts')
         : specifier.startsWith('@renderer/') ? join(root, 'src/renderer', `${specifier.slice('@renderer/'.length)}.ts`)
         : specifier.startsWith('.') ? resolve(dirname(file), `${specifier}.ts`) : null
       if (!target) throw new Error(`Unexpected fixture dependency: ${specifier}`)

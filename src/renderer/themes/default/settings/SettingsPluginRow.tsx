@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { PluginIcon } from '@renderer/components/PluginIcon'
-import type { PluginSummary } from '@shared/types/plugin'
+import type { PluginSummary } from '@shared/types/plugin/market'
 
 type PluginIdentity = Pick<PluginSummary, 'id' | 'name'> & Partial<Pick<PluginSummary, 'icon' | 'glyph'>>
 

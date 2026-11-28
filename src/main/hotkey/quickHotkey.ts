@@ -1,6 +1,6 @@
 /** The Quick launcher owns one native shortcut; changes retain the previous key on failure. */
 import type { QuickHotkeyApplyResult, QuickHotkeyConfig, QuickHotkeyPatch, QuickHotkeyProbeResult } from '@shared/types/quick'
-import { normalizeUserShortcut } from '@shared/accelerator'
+import { normalizeUserShortcut } from '@shared/input/accelerator'
 import { defaultQuickHotkeys, settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { sendShellEvent } from '@main/window/createShellWindow'

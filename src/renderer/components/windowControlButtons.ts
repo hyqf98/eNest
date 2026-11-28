@@ -1,5 +1,5 @@
 import { IS_MAC } from '@shared/platform'
-import { WINDOW_BUTTON_LAYOUT, type WindowControl } from '@shared/windowFrame'
+import { WINDOW_BUTTON_LAYOUT, type WindowControl } from '@shared/window/frame'
 import { windowControlLabels } from '@renderer/i18n/windowControls'
 
 const buttons = [

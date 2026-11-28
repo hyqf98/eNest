@@ -39,7 +39,7 @@ export const themePackRegistry={list:()=>[pack]};
 export const publicAppearance=value=>({mode:value.mode,tokens:value.tokens,fonts:{},components:{},animation:'low',resources:{fonts:[]}});
 export const broadcastPluginLocale=()=>{};
 `
-  const mocks = new Set(['fixture', '@shared/types/ipc', '@shared/theme/appearance', '@shared/pluginSettingsKeys', '@shared/pluginContract', '@shared/theme/colors',
+  const mocks = new Set(['fixture', '@shared/types/ipc', '@shared/theme/appearance', '@shared/plugin/settingsKeys', '@shared/plugin/contract', '@shared/theme/colors',
     '@main/plugin/PluginRegistry', '@main/settings/SettingsStore', '@main/settings/PluginSettingsBridge', '@main/plugin/PluginHost', '@main/plugin/pluginBackgroundRuntime',
     '@main/window/modalSurface', '@main/window/createShellWindow', '@main/ipc/ipcSecurity', './appearanceService', './themePacks', './quickThemeProtocol', '@main/ipc/pluginHandlers'])
   const result = await build({

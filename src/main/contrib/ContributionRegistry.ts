@@ -15,16 +15,8 @@
  * 重新启用由 PluginRegistry 按当前 manifest 重放声明，来源始终由宿主绑定。
  */
 import type { DatabaseSync } from 'node:sqlite'
-import type {
-  ContributionSlot,
-  OpenWithContribution,
-  PluginContributes,
-  QuickProviderContribution,
-  RailEntryContribution,
-  SettingsSectionContribution,
-  SourcedContribution
-} from '@shared/types/plugin'
-import { CONTRIB_SCHEMA_VERSION } from '@shared/types/plugin'
+import type { ContributionSlot, OpenWithContribution, PluginContributes, QuickProviderContribution, RailEntryContribution, SettingsSectionContribution, SourcedContribution } from '@shared/types/plugin/contributions'
+import { CONTRIB_SCHEMA_VERSION } from '@shared/types/plugin/contributions'
 import { kvStore, runInTransaction } from '@main/db/sqliteService'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { sendShellEvent } from '@main/window/createShellWindow'

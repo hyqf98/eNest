@@ -159,8 +159,8 @@ function permissionFixture(options = {}) {
   const win = { isDestroyed: () => false, isMinimized: () => false, restore() {}, show() {} }
   const imports = {
     electron: { dialog: { showMessageBox: (_win, input) => { const pending = deferred(); calls.push({ input, ...pending }); return pending.promise } } },
-    '@shared/types/plugin': { PLUGIN_PERMISSIONS: ['backend.node', 'db.connect', 'db.query', 'notify'] },
-    '@shared/permissionLabels': { permissionLabel: value => value },
+    '@shared/types/plugin/permissions': { PLUGIN_PERMISSIONS: ['backend.node', 'db.connect', 'db.query', 'notify'] },
+    '@shared/plugin/permissionLabels': { permissionLabel: value => value },
     '@shared/pluginPermissionPolicy': { isBuiltinCapability: () => false },
     '@main/settings/SettingsStore': { settingsStore: {
       getPermissionGrant: (owner, permission) => grants.get(`${owner}/${permission}`) || 'ask',

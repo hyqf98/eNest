@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const bundle = await build({
-  stdin: { contents: `export * from '@shared/pluginTextInput'; export { publicLaunchAliases } from '@shared/search'; export { collectPluginFeatureIssues } from '@shared/pluginCommands'; export { rankDefaultQuickCatalog } from '@renderer/themes/default/quick/searchPolicy'; export { asQuickNameMatch, quickNameRow } from '@renderer/themes/default/quick/catalogPolicy';`, resolveDir: root },
+  stdin: { contents: `export * from '@shared/plugin/textInput'; export { publicLaunchAliases } from '@shared/input/search'; export { collectPluginFeatureIssues } from '@shared/plugin/commands'; export { rankDefaultQuickCatalog } from '@renderer/themes/default/quick/searchPolicy'; export { asQuickNameMatch, quickNameRow } from '@renderer/themes/default/quick/catalogPolicy';`, resolveDir: root },
   tsconfig: join(root, 'tsconfig.node.json'), bundle: true, write: false, platform: 'node', format: 'esm'
 })
 const api = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)

@@ -1,5 +1,5 @@
-import { normalizeSearchText } from '@shared/search'
-import { matchPreparedPluginTextPrefix, preparePluginTextAliases, preparePluginTextQuery } from '@shared/pluginTextInput'
+import { normalizeSearchText } from '@shared/input/search'
+import { matchPreparedPluginTextPrefix, preparePluginTextAliases, preparePluginTextQuery } from '@shared/plugin/textInput'
 import { compareQuickNameRanks, prepareQuickSearchNames, rankQuickName } from './nameMatching'
 import type { QuickNameRow, QuickNameSearchRequest, QuickNameSearchResponse } from './nameSearchTypes'
 

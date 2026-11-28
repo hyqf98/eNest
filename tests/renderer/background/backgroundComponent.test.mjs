@@ -13,7 +13,7 @@ const bundle = await build({
     import { createRoot } from 'react-dom/client';
     import { DefaultBackgroundEffect } from '@renderer/themes/default/DefaultBackgroundEffect';
     import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground';
-    import { AppBackground } from '@renderer/components/AppBackground';
+    import { AppBackground } from '@renderer/features/shell/AppBackground';
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     const root = createRoot(document.getElementById('root'));
     const render = async (Component, props) => { await act(async () => root.render(

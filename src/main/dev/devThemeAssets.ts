@@ -1,9 +1,9 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { isPluginAssetPath } from '@shared/pluginContract'
+import { isPluginAssetPath } from '@shared/plugin/contract'
 import type { ThemePackV2 } from '@shared/types/appearance'
-import type { PluginManifest } from '@shared/types/plugin'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { installFromDirectory } from '@main/plugin/PluginInstaller'
 
 function themeDeclarations(manifest: PluginManifest) {

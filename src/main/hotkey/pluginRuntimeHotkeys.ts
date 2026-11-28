@@ -1,5 +1,5 @@
 /** Plugin runtime shortcuts share the native registry, but remain owned by the runtime. */
-import { normalizeAccelerator } from '@shared/accelerator'
+import { normalizeAccelerator } from '@shared/input/accelerator'
 import type { HotkeyRuntimeEntry } from '@shared/types/shortcuts'
 import {
   applyHotkeyChanges, getHotkeyOwner, getHotkeyRegistrations, getOwnedHotkey,

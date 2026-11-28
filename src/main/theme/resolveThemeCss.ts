@@ -3,7 +3,7 @@
  * 消费 appearanceService 的权威快照，生成插件页的 CSS 与注入脚本。
  * 旧调用方仅提供 tokens 时，保留原有字体和动画兼容视图。
  */
-import type { PluginPreferredColorScheme } from '@shared/types/plugin'
+import type { PluginPreferredColorScheme } from '@shared/types/plugin/presentation'
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import { appearanceStyleProperties } from '@shared/theme/appearance'
 import scrollbarCss from '@shared/theme/scrollbar.css?raw'

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 async function fixture() {
   const result = await build({
-    stdin: { contents: `export * from './src/main/window/mainWindowState.ts'; export * from './src/shared/windowState.ts'; export { setDetachedAppearanceSink, sendShellEvent } from './src/main/window/createShellWindow.ts'; export { screen } from 'electron'; export { settingsStore } from '@main/settings/SettingsStore';`, resolveDir: root },
+    stdin: { contents: `export * from './src/main/window/mainWindowState.ts'; export * from './src/shared/window/state.ts'; export { setDetachedAppearanceSink, sendShellEvent } from './src/main/window/createShellWindow.ts'; export { screen } from 'electron'; export { settingsStore } from '@main/settings/SettingsStore';`, resolveDir: root },
     bundle: true, platform: 'node', format: 'esm', write: false, tsconfig: `${root}/tsconfig.node.json`,
     plugins: [{ name: 'window-state-fixture', setup(build) {
       build.onResolve({ filter: /^(electron|@main\/settings\/SettingsStore|@main\/ipc\/ipcSecurity)$/ }, args => ({ path: args.path, namespace: 'fixture' }))

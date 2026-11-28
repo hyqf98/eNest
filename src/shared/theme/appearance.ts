@@ -15,7 +15,7 @@ import type {
   ThemeSettingsField,
   ThemeVariant,
 } from '@shared/types/appearance'
-import type { AnimationLevel } from '@shared/types/plugin'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import { backgroundPalette, paletteById } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { resolveThemePalette } from '@shared/theme/presets'

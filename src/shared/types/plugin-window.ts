@@ -1,7 +1,8 @@
-import type { PluginLaunchMode, AnimationLevel, BackgroundConfig } from './plugin'
+import type { PluginLaunchMode } from '@shared/types/plugin/presentation'
+import type { AnimationLevel, BackgroundConfig } from '@shared/types/appearanceRegistration'
 import type { QuickInputMessage, QuickInputState } from './plugin-tools'
-import type { ShellEventPayload } from './ipc'
-import type { ResolvedBackgroundEffect } from '@shared/backgroundEffects'
+import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
+import type { ResolvedBackgroundEffect } from '@shared/theme/backgroundEffects'
 
 /** Presentation mode stays compatible with the plugin SDK; placement is host-only. */
 export type PluginPlacement =

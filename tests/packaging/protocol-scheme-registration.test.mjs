@@ -24,8 +24,9 @@ function registration() {
   const calls = []
   const api = load('src/main/plugin/pluginProtocol.ts', {
     electron: { protocol: { registerSchemesAsPrivileged: schemes => calls.push(schemes) } },
-    '@shared/constants': load('src/shared/constants.ts', {}),
-    '@shared/types/plugin': {}, '@main/paths/pathsService': {}, '@main/settings/SettingsStore': {},
+    '@shared/shell/application': load('src/shared/shell/application.ts', {}),
+    '@shared/plugin/identity': {}, '@shared/types/plugin/presentation': {},
+    '@main/paths/pathsService': {}, '@main/settings/SettingsStore': {},
     '@main/plugin/PluginRegistry': {}, '@main/theme/resolveThemeCss': {}, '@main/theme/appearanceResources': {},
     '@main/theme/quickThemeProtocol': { QUICK_THEME_PROTOCOL: 'enest-quick' },
     './pluginFileResponse': {}, './pluginPaths': {}, './pluginSessionPolicy': {},

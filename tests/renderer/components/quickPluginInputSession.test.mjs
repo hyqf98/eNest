@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const output = await build({
-  entryPoints: [root + 'src/renderer/components/quickPluginInputSession.ts'],
+  entryPoints: [root + 'src/renderer/features/quick/quickPluginInputSession.ts'],
   bundle: true, write: false, platform: 'node', format: 'esm'
 })
 const { QuickPluginInputSession } = await import('data:text/javascript;base64,' + Buffer.from(output.outputFiles[0].text).toString('base64'))

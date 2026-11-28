@@ -45,7 +45,7 @@ function fixture(t, { reduced = false, atmosphere = false, playable = false, eff
       return Object.assign(() => { state.disposed = true }, { setReady(value) { state.ready = value; state.updates.push(value) } })
     } },
     '@renderer/hooks/useReducedMotion': { useReducedMotion: () => reduced },
-    '@shared/backgroundEffects': { BUILTIN_BACKGROUND_EFFECTS: effects },
+    '@shared/theme/backgroundEffects': { BUILTIN_BACKGROUND_EFFECTS: effects },
     '@renderer/components/backgroundAtmosphere': { backgroundAtmosphereStyle: () => atmosphere ? { background: '#eee' } : null },
     '@renderer/themes/default/DefaultThemeBackground': { DefaultThemeBackground: () => null },
     '@renderer/services/themeResources': { resolveMediaSrc: value => ({ playable, src: value }) },

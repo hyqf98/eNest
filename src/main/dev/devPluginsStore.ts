@@ -8,8 +8,8 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppPaths } from '@main/paths/pathsService'
-import type { DevPluginLoadOptions } from '@shared/types/plugin'
-import type { MissingDevPlugin } from '@shared/types/ipc'
+import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
+import type { MissingDevPlugin } from '@shared/types/ipc/development'
 export type { MissingDevPlugin }
 import { logWarn } from '@main/logs/logService'
 

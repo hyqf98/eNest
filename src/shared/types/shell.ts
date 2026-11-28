@@ -1,4 +1,7 @@
-import type { PluginLaunchConfig, ProxyConfig, SettingsSectionContribution, ThemePack, ThemeTokens } from './plugin'
+import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
+import type { ProxyConfig } from '@shared/types/proxy'
+import type { SettingsSectionContribution } from '@shared/types/plugin/contributions'
+import type { ThemePack, ThemeTokens } from '@shared/types/appearanceRegistration'
 
 export type ShellThemeResult = ThemeTokens & { packs: ThemePack[] }
 

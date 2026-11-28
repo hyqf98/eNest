@@ -5,7 +5,7 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
 
 test('dock smoothly reverses avatar/settings layers, preserves focus and loads only the latest local avatar', { skip: process.env.ENEST_ORB_DOCK_UI !== '1', timeout: 45000 }, async () => {
-  const output = await build({ entryPoints:['src/renderer/orb-overlay.ts'], tsconfig:'tsconfig.web.json', bundle:true, write:false, outfile:'orb.js', format:'iife', platform:'browser', define:{'import.meta.hot':'undefined'} })
+  const output = await build({ entryPoints:['src/renderer/themes/default/chrome/orb-overlay.ts'], tsconfig:'tsconfig.web.json', bundle:true, write:false, outfile:'orb.js', format:'iife', platform:'browser', define:{'import.meta.hot':'undefined'} })
   const browser = await chromium.launch({executablePath:process.env.ENEST_CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
   const page = await browser.newPage({viewport:{width:400,height:260},deviceScaleFactor:3})
   const errors=[], remote=[];page.on('pageerror',error=>errors.push(error.message))

@@ -29,7 +29,7 @@ const bundle = async (entry, extraExports) => {
 let policyPromise, sessionPromise, bridgePromise
 const policy = () => policyPromise ??= bundle('src/renderer/themes/default/quick/usagePolicy.ts')
 const sessions = () => sessionPromise ??= bundle('src/renderer/themes/default/quick/usageState.ts')
-const bridge = () => bridgePromise ??= bundle('src/renderer/components/QuickThemeSurface.tsx', 'readAction, readResult')
+const bridge = () => bridgePromise ??= bundle('src/renderer/features/quick/QuickThemeSurface.tsx', 'readAction, readResult')
 const opened = (sequence, stateKey = 'opaque-one', query = ' EDITOR ') => ({ sequence, stateKey, at: 1_000 + sequence, query })
 
 function privateState(initial, legacy) {
@@ -54,7 +54,7 @@ function privateState(initial, legacy) {
 }
 
 function controllerExecute(environment) {
-  const path = 'src/renderer/components/QuickLauncherApp.tsx'
+  const path = 'src/renderer/features/quick/QuickLauncherApp.tsx'
   const source = ts.createSourceFile(path, readFileSync(join(root, path), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   let callback
   const visit = node => {
@@ -72,7 +72,7 @@ function controllerExecute(environment) {
 }
 
 function controllerSnapshotOpened(environment) {
-  const path = 'src/renderer/components/QuickLauncherApp.tsx'
+  const path = 'src/renderer/features/quick/QuickLauncherApp.tsx'
   const source = ts.createSourceFile(path, readFileSync(join(root, path), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   let expression
   const visit = node => {
@@ -268,6 +268,7 @@ test('the real native execute callback records only successful opened facts and 
   const env = {
     openingRef: { current: false }, themeReadyRef: { current: true }, themeKey: { current: 'old-provider' },
     customSearchRef: { current: false }, openedSequence: { current: 0 },
+    captureContext: () => () => true,
     defaultView: { current: { recordOpened: receipt => defaults.push(receipt) } },
     shellApi: { quickOpen: () => new Promise(resolve => { finishOpen = resolve }) },
     setProviderOpened: value => providers.push(value), setOpening() {}, setError() {}, invalidate() {}, setRefresh() {}
@@ -337,7 +338,7 @@ test('isolated themes can place one native grip only inside the active plugin in
 })
 
 test('public catalogs forward only opaque identity, never native ranking/history metadata', async () => {
-  const { publicQuickCatalog, updateQuickCatalog } = await bundle('src/renderer/components/quickCatalog.ts')
+  const { publicQuickCatalog, updateQuickCatalog } = await bundle('src/renderer/features/quick/quickCatalog.ts')
   const command = { id: 'app:/private/Fixture.app', stateKey: 'opaque-identity', kind: 'app', title: 'Fixture', subtitle: '/private',
     path: '/private/Fixture.app', lastUsedTs: 500, useCount: 9, preferred: true }
   const first = publicQuickCatalog(updateQuickCatalog([command], 'first'))[0]

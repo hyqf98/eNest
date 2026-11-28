@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
-const output = await build({ entryPoints: [fileURLToPath(new URL('../../src/shared/accelerator.ts', import.meta.url))], bundle: true, write: false, platform: 'node', format: 'esm' })
+const output = await build({ entryPoints: [fileURLToPath(new URL('../../src/shared/input/accelerator.ts', import.meta.url))], bundle: true, write: false, platform: 'node', format: 'esm' })
 const { normalizeAccelerator: normalize, normalizeUserShortcut } = await import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString('base64')}`)
 
 test('equivalent native accelerators have one ownership key on each platform', () => {

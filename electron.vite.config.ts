@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 const r = (...p: string[]) => resolve(process.cwd(), ...p)
+const preloadEntry = (name: string) => r(`src/preload/entries/${name}.ts`)
 
 /** main / preload / renderer 共用的路径别名 */
 const sharedAlias = {
@@ -69,7 +70,7 @@ function sandboxedPreloads(production: boolean): Plugin {
             write: false,
             minify: production ? 'oxc' : false,
             target: 'node22',
-            lib: { entry: r(`src/preload/${name}.ts`), formats: ['cjs'], fileName: () => `${name}.cjs` },
+            lib: { entry: preloadEntry(name), formats: ['cjs'], fileName: () => `${name}.cjs` },
             rolldownOptions: { external: ['electron'], output: { codeSplitting: false } }
           }
         })
@@ -120,9 +121,9 @@ export default defineConfig(({ mode }) => {
     build: {
       rolldownOptions: {
         input: {
-          shellPreload: r('src/preload/shellPreload.ts'),
-          detachedPluginPreload: r('src/preload/detachedPluginPreload.ts'),
-          pluginPreload: r('src/preload/pluginPreload.ts')
+          shellPreload: preloadEntry('shellPreload'),
+          detachedPluginPreload: preloadEntry('detachedPluginPreload'),
+          pluginPreload: preloadEntry('pluginPreload')
         }
       }
     }

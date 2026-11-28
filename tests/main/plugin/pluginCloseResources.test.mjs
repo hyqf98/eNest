@@ -17,6 +17,13 @@ const methods = [
 const compiled = ts.transpileModule(`class ResourceHostFixture { ${methods} }`, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText
+const retirementSource = readFileSync(new URL('../../../src/main/plugin/pluginRetirement.ts', import.meta.url), 'utf8')
+const retirementCompiled = ts.transpileModule(retirementSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText
+const retirementModule = { exports: {} }
+new Function('exports', retirementCompiled)(retirementModule.exports)
+const { PluginRetirement } = retirementModule.exports
 
 function deferred() {
   let resolve, reject
@@ -45,7 +52,7 @@ function fixture({ withEntry = true } = {}) {
   const adapters = {
     toPluginId: id => id.startsWith('t-') ? id.slice(2) : id,
     toTabId: id => `t-${id}`,
-    clearQuickInput() {}, forgetQuickEnterInput() {}, destroyDetachedWindow() {},
+    clearQuickInput() {}, forgetQuickEnterInput() {}, destroyDetachedWindow() {}, cancelDevPluginPreparation() {},
     sendShellEvent: event => calls.shell.push(event),
     BEFORE_CLOSE_ACK_TIMEOUT: 1600,
     permissionService: { cancelFor() {} },
@@ -61,13 +68,16 @@ function fixture({ withEntry = true } = {}) {
   const Host = new Function(...Object.keys(adapters), compiled + '\nreturn ResourceHostFixture')(...Object.values(adapters))
   const host = new Host()
   for (const name of [
-    'resourceOwners', 'closing', 'finalClosing', 'entries', 'closingEntries', 'retiringViews', 'opening', 'reloading',
+    'entries', 'opening', 'reloading',
     'placements', 'placementRevisions', 'closeRevisions', 'detachedVisible', 'detachedStateSignatures', 'logicalTabs',
     'layoutModes', 'tabPresentation', 'suspending', 'pendingAcks', 'hibernated', 'byWcId', 'pendingEnter', 'states',
     'restoringDetached', 'barriers'
   ]) host[name] = new Map()
   for (const name of ['mcpBackgroundPlugins', 'restoredSessionIds', 'lazyDetached', 'enterSent']) host[name] = new Set()
+  const retirement = new PluginRetirement()
   Object.assign(host, {
+    retirement, closing: retirement.operations, finalClosing: retirement.finalClosures,
+    resourceOwners: retirement.resourceOwners, closingEntries: retirement.closingEntries, retiringViews: retirement.retiringViews,
     shuttingDown: false, activeTabId: null, quickPluginId: null,
     quickSession: { release: () => false, hide() {} },
     setResidentLease() {}, retireMcpRuntime() {}, cancelDetachedRestore() {}, clearHibernateTimer() {},

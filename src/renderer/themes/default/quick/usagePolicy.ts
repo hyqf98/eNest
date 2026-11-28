@@ -1,4 +1,4 @@
-import { normalizeSearchText } from '@shared/search'
+import { normalizeSearchText } from '@shared/input/search'
 import type { QuickThemeOpenedReceipt } from '@shared/types/quickTheme'
 
 export interface DefaultQuickUsage {

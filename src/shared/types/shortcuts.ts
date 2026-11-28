@@ -1,4 +1,4 @@
-import type { PluginLaunchTarget } from './plugin'
+import type { PluginLaunchTarget } from '@shared/types/plugin/presentation'
 
 /** A user-owned global shortcut. Registering it never starts a plugin. */
 export interface PluginShortcutBinding {

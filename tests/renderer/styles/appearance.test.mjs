@@ -5,7 +5,7 @@ import { transform } from 'esbuild'
 
 const css = readFileSync(new URL('../../../src/renderer/styles/appearance.css', import.meta.url), 'utf8')
 const workspaceCss = readFileSync(new URL('../../../src/renderer/themes/default/defaultWorkspace.css', import.meta.url), 'utf8')
-const entry = readFileSync(new URL('../../../src/renderer/homeClient.ts', import.meta.url), 'utf8')
+const entry = readFileSync(new URL('../../../src/renderer/themes/default/workspace/homeClient.ts', import.meta.url), 'utf8')
 const view = readFileSync(new URL('../../../src/renderer/themes/default/DefaultWorkspace.tsx', import.meta.url), 'utf8')
 
 test('default plugin restores original typography, nested controls and shared page styles', () => {

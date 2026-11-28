@@ -1,9 +1,13 @@
 /** 插件市场展示元数据：统一远程索引、本地 manifest 与已安装摘要的图片解析和合并。 */
-import { isPluginAssetPath } from '@shared/pluginContract'
+import { isPluginAssetPath } from '@shared/plugin/contract'
 import { isPackageId, isPackageVersion } from './packageIdentity'
-import { pluginProtocolUrl } from '@shared/constants'
-import type { PluginManifest, PluginPermission, PluginSummary, PluginUiConfig } from '@shared/types/plugin'
-import { PLUGIN_PERMISSIONS, resolvePluginUi } from '@shared/types/plugin'
+import { pluginProtocolUrl } from '@shared/plugin/identity'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
+import type { PluginPermission } from '@shared/types/plugin/permissions'
+import type { PluginSummary } from '@shared/types/plugin/market'
+import type { PluginUiConfig } from '@shared/types/plugin/presentation'
+import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
+import { resolvePluginUi } from '@shared/types/plugin/presentation'
 
 export interface RemoteRegistryPlugin {
   id: string

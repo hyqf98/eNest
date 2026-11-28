@@ -1,8 +1,8 @@
 import { BaseWindow, screen, type View } from 'electron'
-import { DESKTOP_CORNER_RADIUS } from '@shared/windowFrame'
-import { normalizeWindowGeometry } from '@shared/windowState'
+import { DESKTOP_CORNER_RADIUS } from '@shared/window/frame'
+import { normalizeWindowGeometry } from '@shared/window/state'
 import type { FloatWindowOptions, WindowPoint, WindowRect } from '@shared/types/plugin-window'
-import type { PluginWindowGeometry } from '@shared/types/plugin'
+import type { PluginWindowGeometry } from '@shared/types/plugin/session'
 import { resolveWindowIcon } from './applicationIcon'
 import { trackWindowShape } from './windowShape'
 

@@ -18,13 +18,10 @@ function load(file, mocks = {}, globals = {}) {
   return module.exports
 }
 
-const sharedContract = load('../../shared/types/plugin.ts')
-const sharedAppearance = load('../../shared/types/appearance.ts', {
-  './plugin': sharedContract
-})
+const sharedAppearance = load('../../shared/types/appearance.ts')
 const sharedColors = load('../../shared/theme/colors.ts')
-const sharedBackgroundEffects = load('../../shared/backgroundEffects.ts', {
-  '@shared/pluginContract': load('../../shared/pluginContract.ts')
+const sharedBackgroundEffects = load('../../shared/theme/backgroundEffects.ts', {
+  '@shared/plugin/contract': load('../../shared/plugin/contract.ts')
 })
 const builtinThemes = load('../../shared/theme/builtinThemes.ts')
 const defaultTheme = builtinThemes.DEFAULT_THEME_IDENTITY
@@ -33,9 +30,9 @@ const appearanceModel = load('../../shared/theme/appearance.ts', {
   '@shared/theme/presets': load('../../shared/theme/presets.ts', {
     '@shared/theme/colors': sharedColors
   }),
-  '@shared/pluginContract': load('../../shared/pluginContract.ts'),
+  '@shared/plugin/contract': load('../../shared/plugin/contract.ts'),
   '@shared/theme/colors': sharedColors,
-  '@shared/backgroundEffects': sharedBackgroundEffects,
+  '@shared/theme/backgroundEffects': sharedBackgroundEffects,
   '@shared/theme/builtinThemes': builtinThemes
 })
 
@@ -122,7 +119,6 @@ function createFixture({ packs = [], systemDark = false, commitError } = {}) {
   fixture.homePrepared = homePrepared
   const service = load('./appearanceService.ts', {
     electron: electron,
-    '@shared/types/plugin': sharedContract,
     '@shared/types/appearance': sharedAppearance,
     '@shared/theme/appearance': {
       ...appearanceModel,

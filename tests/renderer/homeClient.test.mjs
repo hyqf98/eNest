@@ -81,16 +81,16 @@ function uiModule() {
 
 // This is a bundle boundary check, not just a source-level import assertion.
 test('default Workspace retains no shell API, host state, mock data or privileged settings in its dependency graph', async () => {
-  const result = await build({ entryPoints: [join(root, 'src/renderer/homeClient.ts')],
+  const result = await build({ entryPoints: [join(root, 'src/renderer/themes/default/workspace/homeClient.ts')],
     bundle: true, write: false, platform: 'browser', format: 'esm', metafile: true,
     tsconfig: join(root, 'tsconfig.web.json'), loader: { '.css': 'empty' },
   })
   const inputs = Object.keys(result.metafile.inputs)
-  assert.deepEqual(inputs.filter(path => /services\/(?:shellApi|mock|notifyService|confirmAction)|stores\/shellStore|components\/SettingsSurfaceController|themes\/default\/settings\/DefaultSettingsPage|hooks\/useAppearance\.ts/.test(path)), [])
+  assert.deepEqual(inputs.filter(path => /services\/(?:shellApi|mock|notifyService|confirmAction)|stores\/shellStore|features\/settings\/SettingsSurfaceController|themes\/default\/settings\/DefaultSettingsPage|hooks\/useAppearance\.ts/.test(path)), [])
   for (const name of ['DefaultWorkspace', 'DefaultThemeBackground', 'DefaultBackgroundEffect', 'WorkspaceController']) {
     assert.ok(inputs.some(path => path.includes(`/themes/default/${name}.`)), name)
   }
-  const entry = await readFile(join(root, 'src/renderer/homeClient.ts'), 'utf8')
+  const entry = await readFile(join(root, 'src/renderer/themes/default/workspace/homeClient.ts'), 'utf8')
   assert.match(entry, /releaseAppearanceResources\(\)/)
   assert.match(entry, /@renderer\/styles\/app.css/)
   assert.doesNotMatch(entry, /styles\/home.css/)

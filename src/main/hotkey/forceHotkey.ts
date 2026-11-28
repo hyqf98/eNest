@@ -18,7 +18,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { normalizeAccelerator } from '@shared/accelerator'
+import { normalizeAccelerator } from '@shared/input/accelerator'
 import { logWarn } from '@main/logs/logService'
 
 export interface ForceHotkeyEntry { accelerator: string; onFire(): void }

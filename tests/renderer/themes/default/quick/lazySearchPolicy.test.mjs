@@ -29,7 +29,7 @@ function fixture(options = {}) {
     } }).outputText
     const require = specifier => {
       if (specifier === 'pinyin-pro') { loads.dictionary++; return nativeRequire(specifier) }
-      const target = specifier === '@shared/search' ? resolve(root, 'src/shared/search.ts')
+      const target = specifier === '@shared/input/search' ? resolve(root, 'src/shared/input/search.ts')
         : specifier.startsWith('.') ? resolve(dirname(file), `${specifier}.ts`) : null
       if (!target) throw new Error(`Unexpected fixture import: ${specifier}`)
       if (target === resolve(directory, 'searchPolicy.ts')) {

@@ -10,7 +10,7 @@ test('shared confirmation protects real plugin actions, cancels safely and traps
   const output = await build({
     stdin: { contents: `
       import React, {useState} from 'react'; import {createRoot} from 'react-dom/client';
-      import {ConfirmDialog} from '@renderer/components/ConfirmDialog';
+      import {ConfirmDialog} from '@renderer/features/modal/ConfirmDialog';
       import {confirmAction} from '@renderer/services/confirmAction';
       import {PluginCard} from '@test/fixtures/browser-preview/workspace/PluginCard';
       import {PluginDetailModal} from '@test/fixtures/browser-preview/workspace/PluginDetailModal';

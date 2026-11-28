@@ -1,4 +1,4 @@
-import { NOTIFICATION_BODY_LIMIT } from '@shared/notification'
+import { NOTIFICATION_BODY_LIMIT } from '@shared/notifications/notification'
 import { safeRichText } from './safeRichText'
 
 const notificationContent = (source: string) => safeRichText(source.slice(0, NOTIFICATION_BODY_LIMIT), 1500)

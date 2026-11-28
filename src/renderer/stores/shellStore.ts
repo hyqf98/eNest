@@ -1,4 +1,4 @@
-import type { DevPluginLoadOptions } from '@shared/types/plugin'
+import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
 /**
  * shellStore — 壳子全局状态（zustand）
  * 管理视图切换、插件列表、Tab 生命周期、搜索/筛选条件、插件就绪/错误与开发者日志。
@@ -9,9 +9,11 @@ import type { DevPluginLoadOptions } from '@shared/types/plugin'
  * 依赖：shellApi、toastStore。
  */
 import { create } from 'zustand'
-import type { OrbRailProjection } from '@shared/types/ipc'
-import type { PluginSummary, PluginTab, ShellView, TabStyle } from '@shared/types/plugin'
-import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/constants'
+import type { OrbRailProjection } from '@shared/types/ipc/orbRail'
+import type { PluginSummary } from '@shared/types/plugin/market'
+import type { PluginTab, ShellView } from '@shared/types/plugin/tabs'
+import type { TabStyle } from '@shared/types/appearanceRegistration'
+import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/plugin/marketPresentation'
 import { shellApi } from '@renderer/services/shellApi'
 import { toastStore } from '@renderer/hooks/useToast'
 
@@ -38,7 +40,7 @@ let sessionRestore: Promise<void> | null = null
 export type Seg = 'browse' | 'installed'
 
 /**
- * 壳子内 Tab 的扩展态（PluginTab 字段归 @shared/types/plugin.ts，此处仅扩展）：
+ * 壳子内 Tab 的扩展态（PluginTab 字段归 @shared/types/plugin/tabs，此处仅扩展）：
  * - lazy：惰性会话恢复的占位 Tab，渲染进程未孵化，点击时才 openPlugin
  * - crashed：插件渲染进程崩溃（且主进程不再自动重启），Tab 显示重试样式，点击重新 openPlugin
  */

@@ -19,7 +19,7 @@ function fixture(initial = {}) {
   const writes = [], events = [], timers = new Map()
   const plugins = ['a', 'b'].map(id => ({ id, name: `Plugin ${id}`, installed: true, enabled: true }))
   const { createShortcutMock } = load('tests/fixtures/browser-preview/shortcutMock.ts', {
-    '@shared/accelerator': load('src/shared/accelerator.ts'),
+  '@shared/input/accelerator': load('src/shared/input/accelerator.ts'),
     '@shared/platform': { IS_MAC: true, IS_WINDOWS: false }
   }, { crypto: { randomUUID: () => `id-${++id}` }, setTimeout: callback => { const id = timers.size + 1; timers.set(id, callback); return id }, clearTimeout: id => timers.delete(id) })
   const api = createShortcutMock({ read: () => structuredClone(settings), write: value => { if (writeFailure) throw Error('write failed'); settings = structuredClone(value); writes.push(value) },

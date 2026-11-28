@@ -1,6 +1,6 @@
 /** Migrate legacy appearance and background selections while preserving saved profiles and recovery data. */
 import type { AppearanceColorMode, AppearanceSettings, LegacyAppearanceBackup, ThemeColorToken, ThemeProfile, ThemeSettingValue } from '@shared/types/appearance'
-import type { AnimationLevel, BackgroundConfig, ThemePack } from '@shared/types/plugin'
+import type { AnimationLevel, BackgroundConfig, ThemePack } from '@shared/types/appearanceRegistration'
 import { backgroundPaletteForCss } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { parseThemeColor } from '@shared/theme/colors'
 import { BUILTIN_THEME_PACKS, BUILTIN_THEME_SOURCE, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'

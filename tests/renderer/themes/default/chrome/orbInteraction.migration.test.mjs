@@ -253,9 +253,12 @@ async function fixture(t, part = 'rail') {
     return module.exports
   }
   const api = load('./api.ts')
+  const markup = load('./orbMarkup.ts', {
+    '@renderer/icons.paths': { LUCIDE_PATHS: { user: '', house: '', x: '' }, lucideSvgMarkup: () => '<svg></svg>' },
+  })
   load('./orb.ts', {
     './api': api,
-    '@renderer/icons.paths': { LUCIDE_PATHS: { user: '', house: '', x: '' }, lucideSvgMarkup: () => '<svg></svg>' },
+    './orbCaption': load('./orbCaption.ts'), './orbDepth': load('./orbDepth.ts'), './orbMarkup': markup,
     '@renderer/gsap/marketMotion': { applyLevelToDefaults() {} },
     '@renderer/services/appearanceDom': { applyAppearanceToDom() {} },
     '@renderer/services/pluginWindowDrag': {

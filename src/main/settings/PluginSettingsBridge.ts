@@ -11,10 +11,10 @@
 import { sendShellEvent } from '@main/window/createShellWindow'
 import { contributionRegistry } from '@main/contrib/ContributionRegistry'
 import { settingsStore } from '@main/settings/SettingsStore'
-import { CONTRIB_SCHEMA_VERSION, type SettingsSectionContribution } from '@shared/types/plugin'
+import { CONTRIB_SCHEMA_VERSION, type SettingsSectionContribution } from '@shared/types/plugin/contributions'
 import type { ShellSettingsSection } from '@shared/types/shell'
 import { logWarn } from '@main/logs/logService'
-import { isPluginSettingKey } from '@shared/pluginSettingsKeys'
+import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 
 export class PluginSettingsBridge {
   private values = new Map<string, Record<string, unknown>>()

@@ -1,4 +1,4 @@
-import type { PluginSummary } from '@shared/types/plugin'
+import type { PluginSummary } from '@shared/types/plugin/market'
 
 /** Real package bytes only; decimal KB/MB/GB units, with no fabricated missing size. */
 export function formatPluginPackageSize(bytes?: number): string | undefined {

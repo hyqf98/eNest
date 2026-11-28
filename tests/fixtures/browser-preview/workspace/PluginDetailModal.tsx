@@ -7,13 +7,10 @@
  * 使用方：MarketPage（卡片/轮播点击打开）。依赖：MarkdownView、usePluginDetailMotion、shellApi。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-  PluginLaunchConfig,
-  PluginLaunchPatch,
-  PluginPermission,
-  PluginPermissionGrant,
-  PluginSummary
-} from '@shared/types/plugin'
+import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
+import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
+import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import { filterPermissionGrants, requiresUserConsent } from '@shared/pluginPermissionPolicy'
 import { shellApi } from '@renderer/services/shellApi'
 import { notify } from '@renderer/services/notifyService'

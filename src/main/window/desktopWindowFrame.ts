@@ -1,6 +1,6 @@
 import { BaseWindow, type BaseWindowConstructorOptions } from 'electron'
-import { TITLEBAR_HEIGHT } from '@shared/constants'
-import { DESKTOP_CORNER_RADIUS, WINDOW_BUTTON_LAYOUT, type WindowControl } from '@shared/windowFrame'
+import { TITLEBAR_HEIGHT } from '@shared/window/chrome'
+import { DESKTOP_CORNER_RADIUS, WINDOW_BUTTON_LAYOUT, type WindowControl } from '@shared/window/frame'
 import { trackWindowShape } from './windowShape'
 
 export function createDesktopWindow(options: BaseWindowConstructorOptions & { backgroundColor: string }, controlsEdge: 'left' | 'right' = 'left'): BaseWindow {

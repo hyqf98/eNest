@@ -133,11 +133,11 @@ const destination = await enest.localFiles.pickSave({ defaultName: 'export.csv' 
 
 - SSH 私钥：选择只读文件，将 `id` 作为 `privateKeyHandleId`。
 - SFTP 上传：`localHandleId`；下载：选择 `{ kind:'directory', access:'write' }`，传 `localDirectoryHandleId`。
-- SQLite / DuckDB：`fileHandleId`；内存数据库用 `database: ':memory:'`。打开读写库需可写句柄，不能用只读句柄升级。
+- SQLite 驱动：`fileHandleId`；内存数据库用 `database: ':memory:'`。打开读写库需可写句柄，不能用只读句柄升级。
 - CSV：`fileHandleId` 或显式 `csvText`，不接受任意 `filePath`。
 - `shell.saveFile/saveTextFile` 由用户在原生保存对话框中选定位置，每次只写所选目标。
 
-官方数据库后端的 SQL 通道保留文件访问约束：SQLite 使用引擎 authorizer 拦截 ATTACH、文件相关 PRAGMA、扩展等；DuckDB 关闭外部访问并锁定配置，防止 SQL 借 `read_csv`、COPY 或扩展访问其它文件。这些是官方驱动的接口约束，不能据此声称已获 `backend.node` 的任意 Node 代码没有直接文件访问能力。
+官方 SQLite 驱动的 SQL 通道使用引擎 authorizer 拦截 ATTACH、文件相关 PRAGMA 和扩展等。它不会在驱动缺失时改用宿主的 SQLite。这是官方驱动自己的接口约束，不代表获信任的 Node 代码没有本机文件访问能力。导入或升级[驱动 ZIP](workbench-extensions.md) 仍需就该来源和摘要单独确认。
 
 `localFiles.read` 直接读取用户已选定并授予句柄的普通文件，`encoding: 'text'` 默认上限为 2 MiB，`'dataUrl'` 默认 16 MiB；`maxBytes` 可调整但最多 32 MiB，同一插件最多两次并发读取。文本导入和图片预览都应使用此接口并显示超限/取消/失效句柄错误。官方插件的文件按钮通过宿主选择器与读取接口执行；Chromium 的普通文件输入是另一种由用户交互选择文件的机制，Electron 的权限回调不覆盖所有此类输入，不能把回调或页面补丁说成全面拦截。
 

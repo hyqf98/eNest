@@ -3,21 +3,14 @@
  * 职责：统一解析 ~/.eNest 数据目录结构（plugins / data / themes / settings.json / data/enest.db），
  * 支持 settings.general.dataRoot 覆盖；提供 ensureAppDirs 做 mkdir -p。
  * 被 SettingsStore / PluginRegistry / sqliteService / themePacks / migrate / 各 IPC handler 引用。
- * 关键依赖：node:path、node:os、@shared/constants、@shared/types/plugin。
+ * 关键依赖：node:path、node:os、@shared/shell/application。
  */
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { resolveLocalUserPath } from './userPath'
-import {
-  DATA_DIR_NAME,
-  DATA_SUBDIR,
-  DATABASE_FILE,
-  PLUGINS_DIR,
-  SETTINGS_FILE,
-  THEMES_DIR
-} from '@shared/constants'
-import type { AppPaths } from '@shared/types/plugin'
+import { DATA_DIR_NAME, DATA_SUBDIR, DATABASE_FILE, PLUGINS_DIR, SETTINGS_FILE, THEMES_DIR } from '@shared/shell/application'
+import type { AppPaths } from '@shared/types/appData'
 
 /** 运行期数据根覆盖（来自 settings.general.dataRoot）；null 表示用默认 ~/.eNest */
 let effectiveRoot: string | null = null

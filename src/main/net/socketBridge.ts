@@ -21,7 +21,7 @@ import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import * as net from 'node:net'
 import * as tls from 'node:tls'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
-import type { PluginEventPayload } from '@shared/types/ipc'
+import type { PluginEventPayload } from '@shared/types/ipc/pluginEvents'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import {

@@ -24,7 +24,7 @@ function render({ ready = false, tabStyle = 'classic', autoHide = false, reveale
     '@renderer/stores/shellStore': { useShellStore: select => select({ view: 'home', tabs: [] }) },
     '@renderer/gsap/marketMotion': {}, './titlebarHover': { createTitlebarHover: () => ({}) },
   }
-  vm.runInNewContext(ts.transpileModule(read('src/renderer/layout/TitleBar.tsx'), {
+  vm.runInNewContext(ts.transpileModule(read('src/renderer/features/shell/TitleBar.tsx'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, { module, exports: module.exports, require(name) {
     if (name in imports) return imports[name]
@@ -84,6 +84,6 @@ test('transparent hit geometry matches native classic bounds without removing tr
 test('fallback restoration removes the extra exclusion and never adds a high-privilege input bridge', () => {
   assert.ok(hitRegion(render({ ready: true })))
   assert.equal(hitRegion(render({ ready: false })), undefined)
-  const source = read('src/renderer/layout/TitleBar.tsx')
+  const source = read('src/renderer/features/shell/TitleBar.tsx')
   assert.doesNotMatch(source, /sendInputEvent|executeJavaScript|dispatchMouse|enestChrome\.dispatch/)
 })

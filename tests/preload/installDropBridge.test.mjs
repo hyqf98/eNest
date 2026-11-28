@@ -6,7 +6,7 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const bundle = await build({
-  entryPoints: [`${root}/src/preload/installDropBridge.ts`],
+  entryPoints: [`${root}/src/preload/bridges/installDrop.ts`],
   tsconfig: `${root}/tsconfig.node.json`, bundle: true, write: false,
   format: 'iife', globalName: 'installBridge', platform: 'node',
   plugins: [{ name: 'native-drop-fixture', setup(b) {

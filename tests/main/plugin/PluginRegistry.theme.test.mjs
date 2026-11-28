@@ -10,7 +10,7 @@ function fixture() {
   const control = { block: null }
   const mocks = {
     electron: { app: {} },
-    '@shared/types/plugin': {}, '@shared/constants': {}, '@main/paths/pathsService': {},
+    '@shared/types/plugin/presentation': {}, '@shared/plugin/identity': {}, '@main/paths/pathsService': {},
     '@main/plugin/PluginInstaller': {}, '@main/plugin/marketClient': {},
     '@main/plugin/pluginEnabledStore': {}, '@main/plugin/PermissionService': { permissionService: { cancelFor() {} } },
     '@main/contrib/ContributionRegistry': { contributionRegistry: {
@@ -32,12 +32,19 @@ function fixture() {
     '@main/plugin/marketMetadata': {},
     './catalogResources': {}
   }
-  const js = ts.transpileModule(readFileSync(new URL('../../../src/main/plugin/PluginRegistry.ts', import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-  }).outputText
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', js)(name => mocks[name] ?? require(name), module, module.exports)
-  const registry = new module.exports.PluginRegistry()
+  const modules = new Map()
+  function load(name) {
+    if (modules.has(name)) return modules.get(name).exports
+    const js = ts.transpileModule(readFileSync(new URL(`../../../src/main/plugin/${name}.ts`, import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+    }).outputText
+    const module = { exports: {} }
+    modules.set(name, module)
+    new Function('require', 'module', 'exports', js)(specifier => specifier === '@main/plugin/pluginMarketCatalog'
+      ? load('pluginMarketCatalog') : mocks[specifier] ?? require(specifier), module, module.exports)
+    return module.exports
+  }
+  const registry = new (load('PluginRegistry').PluginRegistry)()
   const manifest = ids => ({ id: pluginId, contributes: { themePacks: ids.map(id => ({ id, name: id, tokens: { '--accent': '#fff' } })) } })
   return { registry, control, packs, events, sync: (ids, enabled = true) => registry.syncContributes(manifest(ids), enabled), settle: () => registry.themeTasks.get(pluginId) }
 }

@@ -13,7 +13,7 @@ import { isMockShell, shellApi } from '@renderer/services/shellApi'
 import { notify } from '@renderer/services/notifyService'
 import { useShellStore } from '@renderer/stores/shellStore'
 import type { McpCatalogTool, McpStatus } from '@shared/types/mcpSettings'
-import type { PluginSummary } from '@shared/types/plugin'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import { SettingsPluginRow } from './SettingsPluginRow'
 
 const STATE_KEYS: Record<McpStatus['state'], { key: string; cls: string }> = {

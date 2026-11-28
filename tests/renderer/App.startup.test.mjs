@@ -3,7 +3,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const source = ts.transpileModule(readFileSync(new URL('../../src/renderer/App.tsx', import.meta.url), 'utf8'), {
+const source = ts.transpileModule(readFileSync(new URL('../../src/renderer/features/shell/App.tsx', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText
 const turn = () => new Promise(resolve => setImmediate(resolve))
@@ -67,10 +67,10 @@ function fixture({ firstRun = false, search = '', delaySettings = false, delaySe
     '@renderer/components/ui/Button': { Button: 'Button' },
   }
   for (const [path, name] of [
-    ['layout/ShellLayout', 'ShellLayout'], ['components/NotificationHost', 'NotificationHost'],
-    ['components/Splash', 'Splash'], ['components/QuickLauncherApp', 'QuickLauncherApp'],
-    ['components/AppBackground', 'AppBackground'],
-  ]) imports[`@renderer/${path}`] = { [name]: name }
+    ['./ShellLayout', 'ShellLayout'], ['@renderer/features/notification/NotificationHost', 'NotificationHost'],
+    ['./Splash', 'Splash'], ['@renderer/features/quick/QuickLauncherApp', 'QuickLauncherApp'],
+    ['./AppBackground', 'AppBackground'],
+  ]) imports[path] = { [name]: name }
   const window = {
     location: { search }, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name),
   }

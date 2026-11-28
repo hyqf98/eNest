@@ -3,7 +3,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const read = path => readFileSync(new URL(path, new URL("../../../src/renderer/layout/", import.meta.url)), 'utf8')
+const read = path => readFileSync(new URL(path, new URL("../../../src/renderer/features/shell/", import.meta.url)), 'utf8')
 function compile(source) {
   const result = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true },

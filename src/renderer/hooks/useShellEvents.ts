@@ -4,7 +4,7 @@
  * 依赖：shellApi.onEvent、shellStore、toastStore。
  */
 import { useEffect } from 'react'
-import type { ShellEventPayload } from '@shared/types/ipc'
+import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import { shellApi } from '@renderer/services/shellApi'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { toastStore } from '@renderer/hooks/useToast'

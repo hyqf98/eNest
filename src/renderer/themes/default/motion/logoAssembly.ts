@@ -1,5 +1,5 @@
 /** Five part-by-part assemblies, using the exact application mark geometry. */
-import type { BackgroundEffectPreset } from '@shared/types/plugin';
+import type { BackgroundEffectPreset } from '@shared/types/appearanceRegistration';
 interface Part {
     group: SVGGElement;
     cx: number;

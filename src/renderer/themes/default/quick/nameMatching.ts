@@ -1,5 +1,5 @@
 import { pinyin } from 'pinyin-pro'
-import { normalizeSearchText } from '@shared/search'
+import { normalizeSearchText } from '@shared/input/search'
 import type { QuickNameRow } from './nameSearchTypes'
 
 /** Prepared once per catalog entry, never once per keystroke. */

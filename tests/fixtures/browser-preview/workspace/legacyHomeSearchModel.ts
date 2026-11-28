@@ -1,6 +1,6 @@
-import type { PluginSummary } from '@shared/types/plugin'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import type { QuickCommand, QuickCommandKind, QuickOpenRequest, QuickSearchPhase, QuickSearchResult } from '@shared/types/quick'
-import { matchesSearchTerms, normalizeSearchText } from '@shared/search'
+import { matchesSearchTerms, normalizeSearchText } from '@shared/input/search'
 import { rankDefaultQuickCatalog } from '@renderer/themes/default/quick/searchPolicy'
 import { matchDefaultQuickContent } from '@renderer/themes/default/quick/patternMatching'
 

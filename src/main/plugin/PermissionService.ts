@@ -1,8 +1,8 @@
 /** Native host-owned permission arbitration. Renderer IPC can never grant access. */
 import { dialog } from 'electron'
-import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin'
-import { PLUGIN_PERMISSIONS } from '@shared/types/plugin'
-import { permissionLabel } from '@shared/permissionLabels'
+import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
+import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
+import { permissionLabel } from '@shared/plugin/permissionLabels'
 import { isBuiltinCapability } from '@shared/pluginPermissionPolicy'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'

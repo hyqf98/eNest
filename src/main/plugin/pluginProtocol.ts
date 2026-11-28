@@ -3,12 +3,13 @@
  * 职责：注册 enest:// 协议，将插件资源请求映射到本地文件系统，包含路径穿越防护与 CSP 注入；
  * 另提供 enest://media/?path= 读取数据根 / 用户在设置中显式选择过的本地媒体（背景图/视频）。
  * 被 index.ts（initPluginProtocol）与 PluginHost（registerPluginProtocolForSession）调用。
- * 关键依赖：PluginRegistry（查找 rootPath）、pathsService（数据根）、settingsStore（已选媒体）、@shared/constants（PROTOCOL）。
+ * 关键依赖：PluginRegistry（查找 rootPath）、pathsService（数据根）、settingsStore（已选媒体）。
  */
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { app, protocol, session, type Session } from 'electron'
-import { PROTOCOL, SHELL_PARTITION, pluginPartition, FONTS_DIR } from '@shared/constants'
-import { resolvePluginUi } from '@shared/types/plugin'
+import { PROTOCOL, SHELL_PARTITION, FONTS_DIR } from '@shared/shell/application'
+import { pluginPartition } from '@shared/plugin/identity'
+import { resolvePluginUi } from '@shared/types/plugin/presentation'
 import { defaultDataRoot, getAppPaths, getAppPathsRoot } from '@main/paths/pathsService'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'

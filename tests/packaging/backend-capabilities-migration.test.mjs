@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { pluginPreloadSources } from './plugin-preload-sources.mjs'
 
 const require = createRequire(import.meta.url)
 function load(file, imports = {}) {
@@ -92,7 +93,7 @@ function capabilitiesFixture() {
   const requests = [], storage = new Map()
   const { PluginBackendCapabilities } = load('pluginBackendCapabilities', {
     './pluginBackendFiles': { PluginBackendFiles },
-    '@shared/types/plugin': { PLUGIN_PERMISSIONS: ['backend.node', 'ssh.agent'] },
+    '@shared/types/plugin/permissions': { PLUGIN_PERMISSIONS: ['backend.node', 'ssh.agent'] },
     './PluginPermissions': {
       authorizePluginPermission: async (...args) => { requests.push(['authorize', ...args]); if (args[1] !== 'ssh.agent') throw new Error('denied') },
       confirmPluginOperation: async (...args) => { requests.push(['confirm', ...args]); if (confirmError) throw confirmError; if (!confirmed) throw new Error('operation cancelled') }
@@ -154,9 +155,9 @@ test('temporary exports are private, cannot escape through symlinks, and are rem
 })
 
 test('preload and dispatcher expose generic capabilities, not business transports', () => {
-  const preload = readFileSync(new URL('../../src/preload/pluginPreload.ts', import.meta.url), 'utf8')
+  const preload = pluginPreloadSources.map(path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')).join('\n')
   const dispatcher = readFileSync(new URL('../../src/main/ipc/pluginHandlers.ts', import.meta.url), 'utf8')
-  const ipc = readFileSync(new URL('../../src/shared/types/ipc.ts', import.meta.url), 'utf8')
+  const ipc = readFileSync(new URL('../../src/shared/types/ipc/pluginEvents.ts', import.meta.url), 'utf8')
   for (const source of [preload, dispatcher]) {
     assert.doesNotMatch(source, /case '(?:ssh|db|mw|agent|lan)\./)
     assert.doesNotMatch(source, /@main\/(?:ssh|database|middleware)\//)

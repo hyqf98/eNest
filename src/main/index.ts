@@ -12,7 +12,7 @@ import { disposeNativeClipboard } from '@main/clipboard/nativeClipboard'
  */
 import { app, BaseWindow, globalShortcut, Notification } from 'electron'
 import { join } from 'node:path'
-import { APP_NAME } from '@shared/constants'
+import { APP_NAME } from '@shared/shell/application'
 if (process.env.ENEST_TEST_USER_DATA) app.setPath('userData', process.env.ENEST_TEST_USER_DATA)
 // macOS Dock 的名称来自开发 bundle 的 Info.plist；Electron API/菜单另行统一。
 // 保留已有 Chromium 配置目录，避免品牌名称大小写变更造成会话迁移。

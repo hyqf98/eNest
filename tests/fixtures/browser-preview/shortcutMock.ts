@@ -1,6 +1,6 @@
-import { normalizeUserShortcut } from '@shared/accelerator'
+import { normalizeUserShortcut } from '@shared/input/accelerator'
 import { IS_MAC, IS_WINDOWS } from '@shared/platform'
-import type { PluginSummary } from '@shared/types/plugin'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import type { PluginShortcutInput, PluginShortcutMutationResult, PluginShortcutsSnapshot, ShortcutProbeResult } from '@shared/types/shortcuts'
 import type { QuickHotkeyApplyResult, QuickHotkeyConfig, QuickHotkeyPatch } from '@shared/types/quick'
 import type { ShellSettingsData } from '@shared/types/shellSettings'

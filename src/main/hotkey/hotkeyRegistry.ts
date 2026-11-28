@@ -1,7 +1,7 @@
 /** Own all native shortcuts here so capture and disposal preserve exact ownership. */
 import { globalShortcut } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { normalizeAccelerator } from '@shared/accelerator'
+import { normalizeAccelerator } from '@shared/input/accelerator'
 import { logError, logWarn } from '@main/logs/logService'
 
 export interface HotkeyOwner {

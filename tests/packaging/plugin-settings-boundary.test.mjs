@@ -15,14 +15,14 @@ function load(file, adapters) {
 }
 
 test('generic settings gate distinguishes private values from page actions and host-reserved keys', () => {
-  const keys = load('src/shared/pluginSettingsKeys.ts', {})
+  const keys = load('src/shared/plugin/settingsKeys.ts', {})
   const rows = [{ id: 'prefs', source: 'fixture.plugin', data: { title: 'Preferences', items: [
     { key: 'enabled', type: 'switch', default: false }, { key: 'count', type: 'number', default: 0 },
     { key: 'manage', type: 'page', entry: { code: 'settings' } }, { key: 'permissionGrants', type: 'text' }
   ] } }]
   const { PluginSettingsBridge } = load('src/main/settings/PluginSettingsBridge.ts', {
     '@main/window/createShellWindow': { sendShellEvent() {} }, '@main/contrib/ContributionRegistry': { contributionRegistry: { listSlot: () => rows } },
-    '@main/settings/SettingsStore': { settingsStore: {} }, '@main/logs/logService': { logWarn() {} }, '@shared/pluginSettingsKeys': keys
+    '@main/settings/SettingsStore': { settingsStore: {} }, '@main/logs/logService': { logWarn() {} }, '@shared/plugin/settingsKeys': keys
   })
   const bridge = new PluginSettingsBridge()
   assert.equal(bridge.isWritableKey('fixture.plugin', 'enabled'), true)
@@ -35,7 +35,7 @@ test('generic settings gate distinguishes private values from page actions and h
 })
 
 test('both native settings write paths use the same gate and DSH links its existing plugin-owned manage route', () => {
-  for (const file of ['src/main/ipc/pluginHandlers.ts', 'src/main/ipc/shellHandlers.ts']) {
+  for (const file of ['src/main/ipc/pluginHandlers.ts', 'src/main/ipc/shellSettingsHandlers.ts']) {
     assert.match(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'), /pluginSettingsBridge\.isWritableKey\(/)
   }
   const manifest = JSON.parse(readFileSync(new URL('../../eNest_plugin/plugins/dsh/plugin.json', import.meta.url), 'utf8'))

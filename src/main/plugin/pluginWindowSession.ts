@@ -1,5 +1,5 @@
-import type { DetachedWindowSession, PluginWindowGeometry, SessionTabRef } from '@shared/types/plugin'
-import { normalizeDetachedWindowSession, normalizeWindowGeometry } from '@shared/windowState'
+import type { DetachedWindowSession, PluginWindowGeometry, SessionTabRef } from '@shared/types/plugin/session'
+import { normalizeDetachedWindowSession, normalizeWindowGeometry } from '@shared/window/state'
 
 const copyTab = (tab: SessionTabRef): SessionTabRef => ({
   ...tab,

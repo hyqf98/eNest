@@ -9,7 +9,8 @@ import { logInfo, logWarn } from '@main/logs/logService'
 import { registerPluginProcess } from '@main/plugin/pluginOwnedProcesses'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { sendShellEvent } from '@main/window/createShellWindow'
-import type { DevCommandPlan, DevCommandSpec, PluginManifest } from '@shared/types/plugin'
+import type { DevCommandPlan, DevCommandSpec } from '@shared/types/plugin/development'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { buildSpawnCandidates, killTree, pipeOutput, spawnCommand } from './devSpawn'
 
 /** 新机器冷装依赖后再构建可能较慢；超时只放弃本次构建。 */

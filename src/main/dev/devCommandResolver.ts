@@ -6,11 +6,9 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { normalizePluginDevUrl } from '@shared/pluginContract'
-import type {
-  DevCommandPlan, DevCommandSpec, DevPackageManager, DevPluginKind,
-  EnestCommandConfig, EnestDevCommandConfig, EnestPackageConfig, PluginManifest
-} from '@shared/types/plugin'
+import { normalizePluginDevUrl } from '@shared/plugin/contract'
+import type { DevCommandPlan, DevCommandSpec, DevPackageManager, DevPluginKind, EnestCommandConfig, EnestDevCommandConfig, EnestPackageConfig } from '@shared/types/plugin/development'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
 
 const MANAGERS: readonly DevPackageManager[] = ['npm', 'yarn', 'pnpm', 'bun']
 /** script 型缺省回退顺序：dev 服务与构建各自约定 */

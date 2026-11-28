@@ -1,15 +1,12 @@
 /**
  * PluginIcon — 插件位图图标统一渲染
- * 规范见 @shared/constants PLUGIN_ICON_*：
+ * 规范见 @shared/plugin/marketPresentation 的 PLUGIN_ICON_*：
  * 源图 256 推荐 / 128 最小；显示 Card 48 / Featured 64 / Tab 20–24；
  * object-fit cover + 圆角 28%；失败回退 glyph。
  */
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
-import {
-  PLUGIN_ICON_OBJECT_FIT,
-  PLUGIN_ICON_RADIUS_RATIO,
-} from '@shared/constants'
+import { PLUGIN_ICON_OBJECT_FIT, PLUGIN_ICON_RADIUS_RATIO } from '@shared/plugin/marketPresentation'
 
 export type PluginIconSlot = 'card' | 'featured' | 'tab'
 

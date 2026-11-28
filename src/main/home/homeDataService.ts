@@ -1,23 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import type { ResolvedAppearance } from '@shared/types/appearance'
-import { CONTRIB_SCHEMA_VERSION, PLUGIN_PERMISSIONS, type BackgroundConfig } from '@shared/types/plugin'
-import type {
-  HomeAction,
-  HomeActionResponse,
-  HomeAppearanceSnapshot,
-  HomeCatalog,
-  HomeCatalogCard,
-  HomeCatalogItem,
-  HomeDetail,
-  HomeRuntimeConfig,
-  HomeSearchEntry,
-  HomeSearchResult
-} from '@shared/types/home'
+import type { HomeAction, HomeActionResponse, HomeSearchEntry, HomeSearchResult } from '@shared/types/home'
 import type { WorkspaceRoute } from '@shared/types/workspace'
-import { publicLaunchAliases } from '@shared/search'
+import { publicLaunchAliases } from '@shared/input/search'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
-import type { CatalogResources } from '@main/plugin/catalogResources'
-import { settingsStore } from '@main/settings/SettingsStore'
 import { enqueueInstallFromUrl } from '@main/plugin/installQueue'
 import { executePluginCommand, launchPlugin } from '@main/launcher/pluginLauncher'
 import { launchLocalApp } from '@main/launcher/appLauncher'
@@ -37,12 +22,11 @@ import { uninstallPlugin } from '@main/plugin/PluginUninstaller'
 import { cancelPluginDeadlineTasks } from '@main/timer/deadlineTaskService'
 import { cancelFileSearch } from '@main/launcher/fileSearchService'
 import { applyPluginLaunchHotkeys, clearPluginLaunch, releasePluginLaunchHotkey } from '@main/hotkey/pluginLaunchHotkeys'
-import { publicAppearanceFonts, publicAppearanceMedia } from '@main/theme/appearanceResources'
-import { declaredPalettePaints } from '@shared/theme/appearance'
-import type { ThemePackV2 } from '@shared/types/appearance'
-import { themePackRegistry } from '@main/theme/themePacks'
 import { openNativeModal } from '@main/window/modalSurface'
-import { homeCatalogResourceUrl } from './homeSecurity'
+import { nextHomeDataRevision, catalogItems, declaredHomeCards, publicText, publicTags, safePublicIcon, safeColor, getHomeCatalog } from './homeCatalogService'
+
+export { getHomeAppearanceSnapshot } from './homeAppearanceSnapshot'
+export { getHomeCatalog, getHomeConfig, getHomeDetail } from './homeCatalogService'
 
 export interface HomeActionContext {
   wcId: number
@@ -52,230 +36,6 @@ export interface HomeActionContext {
   isCurrent(): boolean
   setHomeVisible(visible: boolean): void
   navigateWorkspace(route: WorkspaceRoute): Promise<void>
-}
-
-let revision = 0
-
-function nextRevision(): number {
-  revision += 1
-  return revision
-}
-
-function boundedBackgroundValue(value: unknown, minimum = 0, maximum = 1): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= minimum && value <= maximum ? value : undefined
-}
-
-function homeMedia(value: BackgroundConfig | null, declaredPaints?: ReadonlySet<string>): HomeAppearanceSnapshot['appearance']['background']['media'] {
-  const media = publicAppearanceMedia(value, declaredPaints)
-  if (!media) return null
-  if (media.type === 'color') return { type: 'color', value: media.value, fit: 'cover', opacity: boundedBackgroundValue(media.opacity) ?? 0.8 }
-  const pattern = media.type === 'video'
-    ? /^enest:\/\/appearance\/media\/([a-f0-9]{64}\.(?:mp4|webm|mov))$/
-    : /^enest:\/\/appearance\/media\/([a-f0-9]{64}\.(?:png|jpe?g|gif|webp|svg|ico))$/
-  const match = pattern.exec(media.value)
-  if (!match) return null
-  return {
-    type: media.type,
-    value: `enest-home://appearance/media/${match[1]}`,
-    fit: media.fit === 'contain' ? 'contain' : 'cover',
-    opacity: boundedBackgroundValue(media.opacity) ?? 0.8
-  }
-}
-
-/** Keep only rendering values; the theme/profile/font bags stay host-private. */
-export function getHomeAppearanceSnapshot(candidate: ResolvedAppearance): HomeAppearanceSnapshot {
-  const selectedFonts = new Set([candidate.fonts.body, candidate.fonts.heading, candidate.fonts.mono].flatMap(stack => stack.split(',').map(value => value.trim().replace(/^(["'])(.*)\1$/, '$2'))))
-  // The snapshot re-applies the publication filter after appearanceService; carry the active
-  // pack's declared palette paints so a theme's own atmosphere is not dropped here. Match on
-  // source + id, because another plugin may register a pack with the same id.
-  const pack = themePackRegistry.getByIdentity(candidate.theme)
-  const activePack = (pack as Partial<ThemePackV2> | null)?.schemaVersion === 2 ? pack as ThemePackV2 : undefined
-  const declaredPaints = declaredPalettePaints(activePack)
-  const fonts = (candidate.resources?.fonts ?? publicAppearanceFonts(candidate.fonts)).slice(0, 8)
-    .filter(font => typeof font.family === 'string' && font.family.length <= 128 && !/[\u0000-\u001f\u007f]/.test(font.family) && selectedFonts.has(font.family) && /^enest:\/\/appearance\/font\/[a-f0-9]{64}$/.test(font.url))
-    .map(font => ({ family: font.family, url: font.url.replace('enest://', 'enest-home://') }))
-  return {
-    resources: { fonts },
-    appearance: {
-      version: candidate.version,
-      revision: candidate.revision,
-      theme: {
-        source: candidate.theme.source,
-        id: candidate.theme.id,
-        name: candidate.theme.name,
-        version: candidate.theme.version,
-        legacy: candidate.theme.legacy
-      },
-      requestedMode: candidate.requestedMode,
-      mode: candidate.mode,
-      tokens: { ...candidate.tokens },
-      fonts: { body: candidate.fonts.body, heading: candidate.fonts.heading, mono: candidate.fonts.mono, scale: candidate.fonts.scale,
-        cjk: candidate.fonts.cjk, latin: candidate.fonts.latin },
-      components: {
-        controlRadius: candidate.components.controlRadius,
-        cardRadius: candidate.components.cardRadius,
-        panelRadius: candidate.components.panelRadius,
-        borderWidth: candidate.components.borderWidth
-      },
-      notifications: {
-        layout: candidate.notifications.layout,
-        accent: candidate.notifications.accent,
-        radius: candidate.notifications.radius,
-        borderWidth: candidate.notifications.borderWidth,
-        density: candidate.notifications.density,
-        shadow: candidate.notifications.shadow
-      },
-      background: {
-        media: homeMedia(candidate.background.media, declaredPaints),
-        kind: candidate.background.kind,
-        palette: candidate.background.palette,
-        color: candidate.background.color,
-        opacity: boundedBackgroundValue(candidate.background.opacity),
-        fit: candidate.background.fit,
-        effect: candidate.background.effect,
-        texture: candidate.background.texture,
-        intensity: candidate.background.intensity,
-        speed: candidate.background.speed,
-        direction: candidate.background.direction,
-        warmth: boundedBackgroundValue(candidate.background.warmth),
-        grain: boundedBackgroundValue(candidate.background.grain),
-        scale: boundedBackgroundValue(candidate.background.scale, 0.25, 2),
-        wash: boundedBackgroundValue(candidate.background.wash)
-      },
-      splash: candidate.splash ? { type: candidate.splash.type, media: homeMedia(candidate.splash.media, declaredPaints), opacity: boundedBackgroundValue(candidate.splash.opacity) ?? 0.55 } : undefined,
-      layout: {
-        variant: candidate.layout.variant,
-        tabStyle: candidate.layout.tabStyle,
-        density: candidate.layout.density,
-        gap: candidate.layout.gap,
-        sidebarWidth: candidate.layout.sidebarWidth,
-        contentWidth: candidate.layout.contentWidth,
-        columns: candidate.layout.columns
-      },
-      animation: {
-        requested: candidate.animation.requested,
-        effective: candidate.animation.effective,
-        continuous: candidate.animation.continuous
-      }
-    }
-  }
-}
-
-function offlineStatus(): { offline: boolean } {
-  // A cacheless market is not proof of network failure, but avoids a blocking
-  // status fetch during first paint. The next explicit refresh reconciles it.
-  return { offline: pluginRegistry.getRemoteMarket().length === 0 }
-}
-
-export function getHomeConfig(): HomeRuntimeConfig {
-  const general = settingsStore.getAll().general
-  return {
-    locale: general.locale === 'en-US' ? 'en-US' : 'zh-CN',
-    fileSearchEnabled: general.fileSearch?.enabled === true,
-    installedFirst: true,
-    ...offlineStatus(),
-    warmInstall: false,
-    revision
-  }
-}
-
-function safePublicIcon(pluginId: string, resources = pluginRegistry.getCatalogResources(pluginId)): string | null {
-  return resources.icon ? homeCatalogResourceUrl(pluginId, 'icon') : null
-}
-
-function safeColor(value: string | undefined): string | undefined {
-  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : undefined
-}
-
-function publicText(value: string | undefined, maximum: number): string | undefined {
-  if (typeof value !== 'string' || !value) return undefined
-  return value.length > maximum || /[\u0000-\u001f\u007f]/.test(value) ? undefined : value
-}
-
-function declaredHomeCards(pluginId: string): Array<{ card: HomeCatalogCard; openCode?: string }> {
-  const summary = pluginRegistry.get(pluginId)
-  if (!summary?.installed || summary.enabled === false) return []
-  const manifest = pluginRegistry.getManifest(pluginId)
-  const declarations = manifest?.id === pluginId ? manifest.contributes?.homeCards : undefined
-  if (!Array.isArray(declarations)) return []
-  const bounded = declarations.slice(0, 16)
-  const counts = new Map<string, number>()
-  for (const entry of bounded) {
-    if (typeof entry?.id === 'string') counts.set(entry.id, (counts.get(entry.id) ?? 0) + 1)
-  }
-  return bounded.flatMap(entry => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)
-      || entry.schemaVersion !== undefined && entry.schemaVersion !== CONTRIB_SCHEMA_VERSION) return []
-    const id = publicText(entry.id, 128), title = publicText(entry.title, 128)
-    if (!id?.trim() || !title?.trim() || counts.get(id) !== 1) return []
-    const openCode = publicText(entry.openCode, 128)
-    if (entry.openCode !== undefined && entry.openCode !== '' && !openCode?.trim()) return []
-    const glyph = publicText(entry.glyph, 8), color = safeColor(entry.color), explain = publicText(entry.explain, 512)
-    return [{ card: {
-      id, title,
-      ...(glyph?.trim() && Array.from(glyph).length <= 2 ? { glyph } : {}),
-      ...(color ? { color } : {}),
-      ...(explain ? { explain } : {})
-    }, ...(openCode ? { openCode } : {}) }]
-  })
-}
-
-function catalogItem(id: string): HomeCatalogItem | null {
-  const summary = pluginRegistry.get(id)
-  if (!summary) return null
-  const resources = pluginRegistry.getCatalogResources(id)
-  return {
-    pluginId: id,
-    name: publicText(summary.name, 256) ?? id,
-    description: publicText(summary.description, 2000),
-    category: publicText(summary.category, 128),
-    author: publicText(summary.author, 256),
-    version: publicText(summary.version, 64),
-    installed: Boolean(summary.installed),
-    enabled: summary.enabled !== false,
-    icon: safePublicIcon(id, resources),
-    color: safeColor(summary.color),
-    glyph: publicText(summary.glyph, 12) ?? publicText(summary.name, 256)?.slice(0, 1) ?? '',
-    tags: publicTags(summary.tags),
-    featured: summary.featured === true,
-    latestVersion: publicText(summary.latestVersion, 64),
-    installs: publicText(summary.installs, 32),
-    packageSize: typeof summary.packageSize === 'number' && Number.isSafeInteger(summary.packageSize) && summary.packageSize > 0 ? summary.packageSize : undefined,
-    screenshots: resources.screenshots.map((_resource, index) => homeCatalogResourceUrl(id, 'screenshot', index)),
-    // 只有真的提供了 preview 资源的插件才带这两个字段；
-    // 首页「小组件」区块据此判断该插件能否作为小组件列出。
-    homeCards: declaredHomeCards(id).map(({ card }) => card),
-  }
-}
-
-function catalogItems(): HomeCatalogItem[] {
-  return pluginRegistry.list()
-    .map(item => catalogItem(item.id))
-    .filter((item): item is HomeCatalogItem => item !== null)
-}
-
-export function getHomeCatalog(reason: 'manual' | 'boot' = 'boot'): Promise<HomeCatalog> {
-  // Boot/read paths are offline-first. Only explicit refresh awaits the market.
-  if (reason !== 'manual') return Promise.resolve({ items: catalogItems(), revision: nextRevision() })
-  return pluginRegistry.refreshRemoteMarket(true)
-    .catch(error => logWarn('home', `market refresh failed: ${(error as Error).message}`))
-    .then(() => ({ items: catalogItems(), revision: nextRevision() }))
-}
-
-export async function getHomeDetail(id: string): Promise<HomeDetail | null> {
-  if (typeof id !== 'string' || !id || id.length > 256) return null
-  const summary = pluginRegistry.get(id)
-  const item = catalogItem(id)
-  if (!summary || !item) return null
-  const resources: CatalogResources = pluginRegistry.getCatalogResources(id)
-  const { homeCards: _homeCards, ...detail } = item
-  return {
-    ...detail,
-    permissions: summary.permissions?.filter(permission => PLUGIN_PERMISSIONS.includes(permission)).slice(0, 64),
-    readmeUrl: resources.readme ? homeCatalogResourceUrl(id, 'readme') : undefined,
-    readmeImages: resources.readmeImages ? Object.fromEntries(Object.entries(resources.readmeImages)
-      .map(([path, index]) => [path, homeCatalogResourceUrl(id, 'screenshot', index)])) : undefined
-  }
 }
 
 interface SearchFlight {
@@ -410,35 +170,30 @@ function publicSearchItem(item: QuickCommand, handle: string, appIcon?: string):
   }
 }
 
-function publicTags(tags: string[] | undefined): string[] | undefined {
-  if (!Array.isArray(tags) || !tags.length) return undefined
-  return tags.slice(0, 24).map(tag => publicText(tag, 64)).filter((tag): tag is string => Boolean(tag))
-}
-
 export async function searchHome(
   request: { query?: unknown; scope?: unknown; limit?: unknown; phase?: unknown; ids?: unknown; knownRevision?: unknown; queryRevision?: unknown },
   context: Pick<HomeActionContext, 'wcId' | 'generation' | 'isCurrent'>
 ): Promise<HomeSearchResult> {
-  if (!context.isCurrent() || request?.scope === 'files') return { items: [], revision: nextRevision() }
+  if (!context.isCurrent() || request?.scope === 'files') return { items: [], revision: nextHomeDataRevision() }
   const session = searchSession(context)
   const current = () => context.isCurrent() && homeSearchSessions.get(context.wcId) === session
   const query = typeof request?.query === 'string' ? request.query.slice(0, 4096) : ''
   if (request?.phase === 'providers') {
     const sequence = typeof request.queryRevision === 'number' && Number.isSafeInteger(request.queryRevision) ? request.queryRevision : session.queryRevision + 1
-    if (sequence < session.queryRevision) return { items: [], revision: nextRevision(), queryRevision: sequence }
+    if (sequence < session.queryRevision) return { items: [], revision: nextHomeDataRevision(), queryRevision: sequence }
     if (sequence > session.queryRevision) session.opening?.abort()
     session.queryRevision = sequence
     cancelHomeProviders(session)
     const providerEpoch = session.providerEpoch
     const commands = query.trim() ? await searchQuickCommands(query, 100, request.scope === 'plugin' || request.scope === 'installed' ? 'plugin' : undefined, 'providers', undefined, { sessionId: session.id }) : []
-    if (!current() || sequence !== session.queryRevision || providerEpoch !== session.providerEpoch) return { items: [], revision: nextRevision(), queryRevision: sequence }
+    if (!current() || sequence !== session.queryRevision || providerEpoch !== session.providerEpoch) return { items: [], revision: nextHomeDataRevision(), queryRevision: sequence }
     const items = commands.slice(0, 100).map(command => {
       const handle = makeSearchHandle()
       searchHandles.set(handle, { command, wcId: context.wcId, generation: context.generation, expiresAt: Date.now() + SEARCH_HANDLE_TTL_MS })
       session.providerHandles.add(handle)
       return publicSearchItem(command, handle)
     })
-    return { items, revision: nextRevision(), queryRevision: sequence }
+    return { items, revision: nextHomeDataRevision(), queryRevision: sequence }
   }
   if (request?.phase === 'enriched') {
     /*
@@ -456,18 +211,18 @@ export async function searchHome(
           && flight!.expiresAt > Date.now()
       })
     const needsIcons = flights.filter(([, flight]) => flight.command.kind === 'app')
-    if (!needsIcons.length) return { items: [], revision: nextRevision() }
+    if (!needsIcons.length) return { items: [], revision: nextHomeDataRevision() }
     // 只把应用命令交给原生提图；插件图标在目录阶段已经是宿主代理 URL。
     const enriched = await enrichCommandIcons(needsIcons.map(([, flight]) => flight.command as QuickCommand))
-    if (!current()) return { items: [], revision: nextRevision() }
+    if (!current()) return { items: [], revision: nextHomeDataRevision() }
     const icons = new Map(enriched.map((command, index) => [needsIcons[index][0], command.icon]))
     const items = flights
       .filter(([, flight]) => flight.command.kind === 'app')
       .map(([handle, flight]) => publicSearchItem(flight.command as QuickCommand, handle, icons.get(handle)))
-    return { items, revision: nextRevision() }
+    return { items, revision: nextHomeDataRevision() }
   }
   const directory = await getLaunchDirectorySnapshot()
-  if (!current()) return { items: [], revision: nextRevision() }
+  if (!current()) return { items: [], revision: nextHomeDataRevision() }
   const market = catalogItems()
   const signature = JSON.stringify([directory.revision, market])
   if (session.signature !== signature) {
@@ -502,7 +257,7 @@ export async function searchHome(
   }
   pruneSearchHandles()
   const directoryRevision = session.directoryRevision
-  return { items: request?.knownRevision === directoryRevision ? [] : session.items, revision: nextRevision(), directoryRevision,
+  return { items: request?.knownRevision === directoryRevision ? [] : session.items, revision: nextHomeDataRevision(), directoryRevision,
     unchanged: request?.knownRevision === directoryRevision }
 }
 

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { getAppPaths } from '@main/paths/pathsService'
+import { DATA_SUBDIR } from '@shared/shell/application'
 
 export const PRIVATE_DOCUMENTS_DIR = 'plugin-documents'
 export const PRIVATE_EXTENSIONS_DIR = 'extensions'
@@ -16,8 +17,8 @@ export function pluginDataDir(pluginId: string, dataRoot = getAppPaths().data): 
 }
 
 export function ensurePluginExtensionRoot(pluginId: string): string {
-  let directory = realpathSync(getAppPaths().data)
-  for (const component of [PRIVATE_DOCUMENTS_DIR, pluginPrivateNamespace(pluginId), PRIVATE_EXTENSIONS_DIR]) {
+  let directory = realpathSync(getAppPaths().root)
+  for (const component of [DATA_SUBDIR, PRIVATE_DOCUMENTS_DIR, pluginPrivateNamespace(pluginId), PRIVATE_EXTENSIONS_DIR]) {
     directory = join(directory, component)
     try { mkdirSync(directory, { mode: 0o700 }) }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }

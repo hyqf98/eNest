@@ -243,7 +243,7 @@ test('only built-in development Home can access the configured loopback origin',
       return result.cancel === false
     }
     assert.equal(allowed('http://127.0.0.1:5173/home.html', 'mainFrame'), true)
-    assert.equal(allowed('http://127.0.0.1:5173/src/renderer/homeClient.ts'), true)
+    assert.equal(allowed('http://127.0.0.1:5173/themes/default/workspace/homeClient.ts'), true)
     assert.equal(allowed('ws://127.0.0.1:5173/', 'webSocket'), true)
     assert.equal(allowed('http://127.0.0.1:5173/settings.html', 'mainFrame'), false)
     assert.equal(allowed('http://127.0.0.1:5174/source.js'), false)

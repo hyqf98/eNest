@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const adapters = {
   fixture: `export const state={launches:[],preparations:0,focused:0,hidden:0,quickRevision:0,placementRevision:0,gate:null,onCommit:null};`,
-  '@shared/pluginPresentation': `export const resolvePluginLaunchPresentation=(_views,mode)=>({target:mode,layoutMode:mode});`,
+  '@shared/plugin/presentation': `export const resolvePluginLaunchPresentation=(_views,mode)=>({target:mode,layoutMode:mode});`,
   '@main/plugin/PluginRegistry': `export const pluginRegistry={get:id=>({id,installed:true,enabled:true}),getManifest:()=>({})};`,
   '@main/settings/SettingsStore': `export const settingsStore={getPluginLaunchConfig:()=>({mode:'shell'})};`,
   '@main/clipboard/nativeClipboard': `export const capturePasteTarget=async()=>{};`,

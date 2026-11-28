@@ -1,4 +1,4 @@
-import type { OrbRailState } from '@shared/types/ipc'
+import type { OrbRailState } from '@shared/types/ipc/orbRail'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { listRailEntries } from './ContributionRegistry'

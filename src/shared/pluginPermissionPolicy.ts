@@ -1,5 +1,5 @@
-import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin'
-import { PLUGIN_PERMISSIONS } from '@shared/types/plugin'
+import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
+import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 
 /**
  * Built-in capabilities operate on a plugin's own data, shell contributions, or

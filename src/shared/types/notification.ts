@@ -1,4 +1,4 @@
-import type { AnimationLevel } from './plugin'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 
 export type NotificationLevel = 'info' | 'success' | 'warn' | 'error'
 export type PluginToastType = NotificationLevel

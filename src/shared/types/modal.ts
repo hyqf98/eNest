@@ -1,5 +1,6 @@
 import type { ResolvedAppearance } from './appearance'
-import type { PluginDirtyState, UpdateStatePayload } from './ipc'
+import type { PluginDirtyState } from '@shared/types/ipc/pluginSave'
+import type { UpdateStatePayload } from '@shared/types/ipc/update'
 
 export interface ConfirmationOptions { title: string; message: string; confirmLabel: string; danger?: boolean }
 /** 「用哪个插件打开」选择项（多候选文件/scheme 打开时主进程下发） */

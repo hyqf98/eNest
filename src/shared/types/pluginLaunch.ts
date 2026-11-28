@@ -1,4 +1,5 @@
-import type { PluginEnterPayload, PluginLaunchTarget } from './plugin'
+import type { PluginEnterPayload } from '@shared/types/plugin/lifecycle'
+import type { PluginLaunchTarget } from '@shared/types/plugin/presentation'
 
 /** Execution is independent of the layout used when a view is actually presented. */
 export type PluginFeatureActivation = { type: 'view'; target?: PluginLaunchTarget } | { type: 'command' }

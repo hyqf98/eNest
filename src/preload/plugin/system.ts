@@ -1,0 +1,97 @@
+import { webUtils } from 'electron'
+import type { VaultSetResult } from '@shared/types/vault'
+import type { LocalFileHandle } from '@shared/types/local-files'
+import type { WebLoginRequest, WebLoginResult } from '@shared/types/webLogin'
+import type { PluginPathResolveInput, PluginPathResolveResult } from '@shared/types/plugin/paths'
+import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/screen'
+import type { SysProcessInfo, SysPortInfo, LauncherTarget } from '@shared/types/pluginApi/system'
+import type { EnestPluginApi } from '@shared/types/pluginApi'
+import { call } from './rpc'
+
+export const captureApi = {
+  clipboard: {
+    capabilities: () => call('clipboard.capabilities'),
+    requestPermission: () => call('clipboard.requestPermission'),
+    readText: () => call<string>('clipboard.readText'),
+    writeText: (text, options) => call<boolean>('clipboard.writeText', [text, options]),
+    readImage: () => call<{ dataUrl: string; width: number; height: number } | null>('clipboard.readImage'),
+    writeImage: (dataUrl: string) => call<boolean>('clipboard.writeImage', [dataUrl]),
+    writeFiles: paths => call('clipboard.writeFiles', [paths]),
+    paste: () => call('clipboard.paste'),
+    inspectFiles: paths => call('clipboard.inspectFiles', [paths]),
+    revealFile: path => call('clipboard.revealFile', [path])
+  },
+  screen: {
+    capture: (opts?: { displayId?: number; bounds?: ScreenBounds }) =>
+      call<ScreenCaptureResult>('screen.capture', [opts]),
+    displays: () => call('screen.displays')
+  }
+} satisfies Pick<EnestPluginApi, 'clipboard' | 'screen'>
+
+export const systemApi = {
+  fs: {
+    rename: (input: { handleId: string; newName: string }) =>
+      call<{ handleId: string; oldName: string; newName: string }>('fs.rename', [input]),
+    renameBatch: (input: {
+      items: Array<{ handleId: string; newName: string }>
+      confirmed?: boolean
+    }) =>
+      call<{
+        results: Array<{ handleId: string; oldName: string; newName: string; ok: boolean; error?: string }>
+        succeeded: number
+        failed: number
+      }>('fs.renameBatch', [input])
+  },
+  sys: {
+    processes: () => call<SysProcessInfo[]>('sys.processes'),
+    ports: () => call<SysPortInfo[]>('sys.ports'),
+    cpuUsage: () => call<number | null>('sys.cpuUsage'),
+    kill: (pid: number, opts?: { signal?: 'TERM' | 'KILL' | 'INT'; confirmed?: boolean }) =>
+      call<boolean>('sys.kill', [pid, opts?.signal ?? 'TERM', opts?.confirmed === true])
+  },
+  launcher: {
+    authorizeSession: () => (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive ? call<boolean>('launcher.authorizeSession', []) : Promise.resolve(false),
+    endSession: () => call<void>('launcher.endSession', []),
+    pickTarget: () => (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive ? call<LauncherTarget | null>('launcher.pickTarget', []) : Promise.resolve(null),
+    showQuick: () => call<boolean>('launcher.showQuick', []),
+    showWorkspace: () => call<boolean>('launcher.showWorkspace', []),
+    activateTarget: (id: string) => call<boolean>('launcher.activateTarget', [id]),
+    forgetTarget: (id: string) => call<void>('launcher.forgetTarget', [id])
+  },
+  shell: {
+    saveFile: input => call('shell.saveFile', [input]),
+    openExternal: (url: string) => call<boolean>('shell.openExternal', [url]),
+    /**
+     * 在应用内窗口登录外部站点：窗口里加载登录页，用户登录后宿主把会话 cookie 交回本页面。
+     * 只能登录 manifest `net.loginOrigins` 里声明过的站点；用户中途关窗则 ok 为 false。
+     */
+    login: (request: WebLoginRequest) => call<WebLoginResult>('web.login', [request]),
+    /** 导出落盘：系统保存对话框 + 写文件 */
+    saveTextFile: (payload: { defaultName?: string; filename?: string; content: string }) =>
+      call<{ ok: boolean; path: string } | null>('shell.saveTextFile', [payload]),
+    /** 统一路径解析：`~/x`、`./x`、裸相对与绝对路径归一成绝对路径 */
+    resolvePath: (input: PluginPathResolveInput) =>
+      call<PluginPathResolveResult>('shell.resolvePath', [input])
+  },
+  notify: (payload: { title?: string; body?: string }) => call<boolean>('notify', [payload]),
+  vault: {
+    set: (key: string, secret: string) => call<VaultSetResult>('vault.set', [key, secret]),
+    has: (keyOrRef: string) => call<boolean>('vault.has', [keyOrRef]),
+    remove: (keyOrRef: string) => call<boolean>('vault.remove', [keyOrRef])
+  },
+  localFiles: {
+    read: input => call<string>('localFiles.read', [input]),
+    pick: (options) => call<LocalFileHandle[]>('localFiles.pick', [options ?? {}]),
+    pickSave: (options) => call<LocalFileHandle | null>('localFiles.pickSave', [options ?? {}]),
+    fromDrop: (files) => {
+      const paths = Array.from(files).map((file) => webUtils.getPathForFile(file))
+      if (paths.some((path) => !path)) return Promise.reject(new Error('only files dragged from this computer are supported'))
+      return call<LocalFileHandle[]>('localFiles.fromDrop', [paths])
+    },
+    list: (input) => call('localFiles.list', [input]),
+    reveal: (handleId) => call('localFiles.reveal', [handleId]),
+    prepareDrag: (input) => call('localFiles.prepareDrag', [input]),
+    startDrag: (exportId) => call('localFiles.startDrag', [exportId]),
+    endDrag: () => call('localFiles.endDrag', [])
+  }
+} satisfies Pick<EnestPluginApi, 'fs' | 'sys' | 'launcher' | 'shell' | 'notify' | 'vault' | 'localFiles'>

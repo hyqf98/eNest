@@ -33,7 +33,7 @@ test('channel literals have one source and the enumeration map only refers to th
 
 test('sandbox preloads access statically named channels instead of retaining the enumeration object', () => {
   const directory = resolve(root, 'src/preload')
-  for (const name of readdirSync(directory).filter(name => name.endsWith('.ts'))) {
+  for (const name of readdirSync(directory, { recursive: true }).filter(name => name.endsWith('.ts'))) {
     const path = resolve(directory, name), file = ts.createSourceFile(path, source(path), ts.ScriptTarget.Latest, true)
     for (const statement of file.statements) {
       if (!ts.isImportDeclaration(statement) || statement.moduleSpecifier.text !== '@shared/types/ipc') continue
@@ -50,7 +50,7 @@ test('a limited sandbox preload stays one small CJS chunk with no unused channel
     resolve: { alias: { '@shared': resolve(root, 'src/shared') } },
     build: {
       write: false, minify: 'oxc', target: 'node22',
-      lib: { entry: resolve(root, 'src/preload/notificationPreload.ts'), formats: ['cjs'], fileName: () => 'notificationPreload.cjs' },
+      lib: { entry: resolve(root, 'src/preload/entries/notificationPreload.ts'), formats: ['cjs'], fileName: () => 'notificationPreload.cjs' },
       rolldownOptions: { external: ['electron'], output: { codeSplitting: false } },
     },
   })

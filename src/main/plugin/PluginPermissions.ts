@@ -5,9 +5,10 @@ import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, interac
  * PluginPermissions — 插件权限校验
  * 职责：放行内置基础能力，检查敏感能力的 manifest 声明，断言调用是否被授权。
  * 被 pluginHandlers 在分发前调用。
- * 关键依赖：@shared/types/plugin 的 PluginManifest / PluginPermission。
+ * 关键依赖：PluginManifest、PluginPermission。
  */
-import type { PluginManifest, PluginPermission } from '@shared/types/plugin'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
+import type { PluginPermission } from '@shared/types/plugin/permissions'
 
 /** 基础能力无需声明；敏感能力必须出现在 manifest 白名单内。 */
 export function hasPermission(manifest: PluginManifest, perm: PluginPermission): boolean {

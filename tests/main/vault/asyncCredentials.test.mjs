@@ -318,7 +318,7 @@ test('GitHub rejects stale decrypt results and retries a temporarily unavailable
 test('data-root generation changes for effective A -> B -> A switches, not an identical root', () => {
   const paths = load('paths/pathsService.ts', {
     './userPath': { resolveLocalUserPath: input => resolve(input) },
-    '@shared/constants': { DATA_DIR_NAME: '.eNest', DATA_SUBDIR: 'data', DATABASE_FILE: 'enest.db', PLUGINS_DIR: 'plugins', SETTINGS_FILE: 'settings.json', THEMES_DIR: 'themes' }
+    '@shared/shell/application': { DATA_DIR_NAME: '.eNest', DATA_SUBDIR: 'data', DATABASE_FILE: 'enest.db', PLUGINS_DIR: 'plugins', SETTINGS_FILE: 'settings.json', THEMES_DIR: 'themes' }
   })
   const root = paths.getAppPathsRoot(), initial = paths.getAppPathsGeneration()
   paths.setAppPathsRoot(root)

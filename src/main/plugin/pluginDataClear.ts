@@ -29,7 +29,7 @@ import { settingsStore } from '@main/settings/SettingsStore'
 import { homeSurfaceManager } from '@main/home/HomeSurfaceManager'
 import { collectPluginDataUsage } from './pluginDataUsage'
 import { isPackageId } from './packageIdentity'
-import type { OrphanDataClearResult, PluginDataClearResult } from '@shared/types/plugin'
+import type { OrphanDataClearResult, PluginDataClearResult } from '@shared/types/appData'
 
 /** 与「释放资源」同一套关闭顺序；清理函数在运行时会直接抛错，所以必须先关 */
 async function closeForClear(pluginId: string): Promise<void> {

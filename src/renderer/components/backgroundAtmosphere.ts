@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { BackgroundConfig } from '@shared/types/plugin'
+import type { BackgroundConfig } from '@shared/types/appearanceRegistration'
 import { backgroundColorStyle } from './backgroundColorStyle'
 
 /** Color backgrounds remain independent from the selected procedural/video effect. */

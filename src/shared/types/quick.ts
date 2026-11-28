@@ -106,7 +106,7 @@ export interface QuickCommand {
   payload?: unknown
   content?: QuickContentMatch
   /** Safe, declarative text-input semantics; never a theme-supplied launch payload. */
-  textInput?: import('./plugin').PluginFeatureInput
+  textInput?: import('@shared/types/plugin/features').PluginFeatureInput
 }
 
 export interface QuickSearchRequest {

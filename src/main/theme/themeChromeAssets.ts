@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { lstat, open, realpath, stat } from 'node:fs/promises'
 import { extname, isAbsolute, relative, resolve } from 'node:path'
-import { isPluginAssetPath } from '@shared/pluginContract'
+import { isPluginAssetPath } from '@shared/plugin/contract'
 
 export const THEME_CHROME_SCHEME = 'enest-chrome'
 const MAX_BYTES = 8 * 1024 * 1024

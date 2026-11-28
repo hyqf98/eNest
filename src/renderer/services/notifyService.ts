@@ -1,6 +1,6 @@
 /** One notification API: native surfaces in Electron, the same cards locally in browser previews. */
 import { create } from 'zustand'
-import { normalizeNotification, NOTIFICATION_QUEUE_LIMIT } from '@shared/notification'
+import { normalizeNotification, NOTIFICATION_QUEUE_LIMIT } from '@shared/notifications/notification'
 import type { NotificationItem, NotificationOptions, NotificationPosition, NotificationLevel } from '@shared/types/notification'
 import { shellApi } from '@renderer/services/shellApi'
 import { notificationPlainText } from './notificationContent'

@@ -23,7 +23,7 @@ import { stopPluginBackground, refreshPluginBackgrounds } from '@main/plugin/plu
 import { stopPluginBackend } from '@main/plugin/pluginBackendRpc'
 import { homeSurfaceManager, prewarmHomeSurface } from '@main/home/HomeSurfaceManager'
 import { settingsStore } from '@main/settings/SettingsStore'
-import type { DataRootMigrationResult } from '@shared/types/plugin'
+import type { DataRootMigrationResult } from '@shared/types/appData'
 
 /** 复制时跳过的运行期文件：关库时 WAL 已落盘，侧文件再复制会与主库不一致 */
 const DATABASE_SIDE_FILES = new Set(['enest.db-wal', 'enest.db-shm'])

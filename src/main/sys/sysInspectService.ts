@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process'
 import { cpus } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-import type { SysProcessInfo, SysPortInfo } from '@shared/types/pluginApi'
+import type { SysProcessInfo, SysPortInfo } from '@shared/types/pluginApi/system'
 
 /** 采样缓存 TTL：1s 内重复调用共享同一次命令输出 */
 const SAMPLE_CACHE_MS = 1_000

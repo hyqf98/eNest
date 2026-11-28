@@ -1,5 +1,6 @@
 import type { AppearanceBackground, AppearanceColorMode, AppearanceFonts, AppearanceSplash, HomePageContribution, ThemeIdentity, ThemeNotificationStyle } from './appearance'
-import type { AnimationLevel, PluginPermission, ThemeMode } from './plugin'
+import type { AnimationLevel, ThemeMode } from '@shared/types/appearanceRegistration'
+import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { WorkspacePage, WorkspaceRoute, WorkspaceNavigationAck } from './workspace'
 
 /**
@@ -97,7 +98,7 @@ export interface HomeSearchEntry {
   aliases?: string[]
   action?: import('./quick').QuickActionId
   content?: import('./quick').QuickContentMatch
-  textInput?: import('./plugin').PluginFeatureInput
+  textInput?: import('@shared/types/plugin/features').PluginFeatureInput
 }
 
 export interface HomeDetail {

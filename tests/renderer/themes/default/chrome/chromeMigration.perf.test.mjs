@@ -23,10 +23,10 @@ function loadApi(window = {}) {
 
 test('chrome presentation has one theme owner without retired compatibility entries', () => {
   assert.equal(existsSync(join(root, 'src/renderer/layout/TabStrip.tsx')), false)
-  assert.match(read('src/renderer/layout/TitleBar.tsx'), /import \{ TabStrip \} from '@renderer\/themes\/default\/chrome\/TabStrip'/)
+  assert.match(read('src/renderer/features/shell/TitleBar.tsx'), /import \{ TabStrip \} from '@renderer\/themes\/default\/chrome\/TabStrip'/)
   assert.match(read('src/renderer/themes/default/chrome/TabStrip.tsx'), /export function TabStrip\(/)
-  assert.match(read('src/renderer/orb-overlay.ts'), /import '@renderer\/themes\/default\/chrome\/orb'/)
-  assert.doesNotMatch(read('src/renderer/orb-overlay.ts'), /function |getElementById/)
+  assert.match(read('src/renderer/themes/default/chrome/orb-overlay.ts'), /import '\.\/orb'/)
+  assert.doesNotMatch(read('src/renderer/themes/default/chrome/orb-overlay.ts'), /function |getElementById/)
   assert.equal(existsSync(join(root, 'src/renderer/orb-overlay.css')), false)
   assert.match(read('src/renderer/themes/default/chrome/orb.ts'), /import '\.\/orb\.css'/)
 })
@@ -46,7 +46,7 @@ test('default tab presentation retains home, activation, close, lazy and crash s
     gsap: {}, '@renderer/stores/shellStore': { useShellStore: selector => selector(state) },
     '@renderer/gsap/marketMotion': { animateTabIn() {} },
     '@renderer/components/icons': { HouseIcon() {}, RotateCwIcon() {}, XIcon() {} },
-    '@renderer/components/PluginIcon': { PluginIcon() {} }, '@shared/constants': { PLUGIN_ICON_DISPLAY_TAB: 20 },
+    '@renderer/components/PluginIcon': { PluginIcon() {} }, '@shared/plugin/marketPresentation': { PLUGIN_ICON_DISPLAY_TAB: 20 },
     '@renderer/services/pluginWindowDrag': { bindPluginDragSource() {}, bindPluginDropTarget() {} },
     './api': loadApi(),
   }
@@ -92,14 +92,14 @@ test('theme-owned tab CSS retains geometry and power policy without global dupli
 })
 
 test('native orb entry resolves theme-owned JS/CSS and keeps restricted chrome and drag bridges', async () => {
-  const result = await build({ absWorkingDir: root, entryPoints: ['src/renderer/orb-overlay.ts'], bundle: true, write: false,
+  const result = await build({ absWorkingDir: root, entryPoints: ['src/renderer/themes/default/chrome/orb-overlay.ts'], bundle: true, write: false,
     format: 'esm', platform: 'browser', metafile: true, outdir: join(root, '.chrome-in-memory-only'),
     tsconfig: join(root, 'tsconfig.web.json'), alias: { '@renderer': join(root, 'src/renderer') },
   })
   const inputs = Object.keys(result.metafile.inputs)
   for (const file of ['api.ts', 'orb.ts', 'orb.css']) assert.ok(inputs.includes(`src/renderer/themes/default/chrome/${file}`), file)
   assert.ok(result.outputFiles.some(output => output.path.endsWith('.css')), 'CSS imports must resolve, not just be ignored in a JS graph check')
-  assert.deepEqual(inputs.filter(path => /services\/shellApi|stores\/shellStore|components\/SettingsSurfaceController|themes\/default\/settings\/DefaultSettingsPage|components\/QuickLauncherApp/.test(path)), [])
+  assert.deepEqual(inputs.filter(path => /services\/shellApi|stores\/shellStore|features\/settings\/SettingsSurfaceController|themes\/default\/settings\/DefaultSettingsPage|features\/quick\/QuickLauncherApp/.test(path)), [])
   const orb = read('src/renderer/themes/default/chrome/orb.ts')
   assert.doesNotMatch(orb, /window\.enestShell|shell\?\.|dataset\.openCode/)
   assert.match(orb, /chrome\.getSnapshot\(/)
@@ -225,7 +225,7 @@ test('classic replacement hides only the mounted tab fallback after host ACK and
     '@renderer/stores/shellStore': { useShellStore: select => select({ view: 'home', tabs: [] }) },
     '@renderer/gsap/marketMotion': {}, './titlebarHover': { createTitlebarHover: () => ({}) },
   }
-  vm.runInNewContext(ts.transpileModule(read('src/renderer/layout/TitleBar.tsx'), {
+  vm.runInNewContext(ts.transpileModule(read('src/renderer/features/shell/TitleBar.tsx'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, { module, exports: module.exports, require(name) {
     if (name in imports) return imports[name]

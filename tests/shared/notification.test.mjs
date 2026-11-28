@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'
-const output = await build({ entryPoints: ['src/shared/notification.ts'], bundle: true, write: false, platform: 'node', format: 'esm' })
+const output = await build({ entryPoints: ['src/shared/notifications/notification.ts'], bundle: true, write: false, platform: 'node', format: 'esm' })
 const { normalizeNotification, safeNotificationLink } = await import('data:text/javascript;base64,' + Buffer.from(output.outputFiles[0].text).toString('base64'))
 test('legacy and rich notifications normalize into one bounded contract', () => {
   assert.deepEqual(normalizeNotification({ message: '已保存', type: 'success' }), { title: '', body: '已保存', level: 'success', format: 'text', position: 'bottom-right', duration: 4200 })

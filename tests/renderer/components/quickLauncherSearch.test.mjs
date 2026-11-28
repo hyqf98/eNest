@@ -5,7 +5,7 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
-const directory = new URL('../../../src/renderer/components/', import.meta.url)
+const directory = new URL('../../../src/renderer/features/quick/', import.meta.url)
 const compiled = new Map()
 const turn = () => new Promise(resolve => setImmediate(resolve))
 const command = (id, title, extra = {}) => ({ kind: 'plugin', id, title, subtitle: '', pluginId: 'fixture', code: id, ...extra })
@@ -14,8 +14,8 @@ const commands = [command('draw', '画板', { aliases: ['draw'] }), command('tex
   command('notes', '便笺', { textInput: { type: 'text', trigger: 'prefix' } })]
 
 async function fixture() {
-  const slots = [], effects = [], timers = new Set(), requests = [], opened = []
-  let cursor = 0, surface, shown, receiveEvent, resolveContext
+  const slots = [], effects = [], timers = new Set(), eventListeners = new Set(), requests = [], opened = []
+  let cursor = 0, surface, shown, resolveContext
   const memo = (factory, deps) => {
     const index = cursor++
     if (!slots[index] || deps.some((value, position) => !Object.is(value, slots[index].deps[position]))) slots[index] = { deps, value: factory() }
@@ -38,7 +38,7 @@ async function fixture() {
     }
   }
   const shellApi = {
-    onEvent(listener) { receiveEvent = listener; return () => { receiveEvent = undefined } },
+    onEvent(listener) { eventListeners.add(listener); return () => { eventListeners.delete(listener) } },
     async quickInput() { return null },
     onQuickShown(listener) { shown = listener; return () => { shown = undefined } },
     quickInputContext: () => new Promise(resolve => { resolveContext = resolve }),
@@ -48,11 +48,15 @@ async function fixture() {
     },
     async quickOpen(request) { opened.push(request); return { ok: true } }
   }
-  const jsx = (type, props) => { if (type === 'DefaultQuickSurface') surface = props; return { type, props } }
+  const jsx = (type, props) => {
+    if (typeof type === 'function' && type.name === 'QuickLauncherView') return type(props)
+    if (type === 'DefaultQuickSurface') surface = props
+    return { type, props }
+  }
   const theme = { source: 'enest.builtin', id: 'default' }
   const appearance = { theme, mode: 'light', animation: { effective: 'none' } }
   const modules = new Map(Object.entries({ react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@shared/constants': { QUICK_BAR_AREA_H: 64, QUICK_CORNER_RADIUS: 18 }, '@shared/theme/builtinThemes': { DEFAULT_THEME_IDENTITY: theme },
+    '@shared/quick/geometry': { QUICK_BAR_AREA_H: 64, QUICK_CORNER_RADIUS: 18 }, '@shared/theme/builtinThemes': { DEFAULT_THEME_IDENTITY: theme },
     '@renderer/hooks/useAppearance': { useAppearanceStore: selector => selector({ appearance, hydrated: true }) },
     '@renderer/services/shellApi': { shellApi }, '@renderer/services/pluginWindowDrag': {}, './QuickThemeSurface': {},
     '@renderer/styles/plugin-window-drag.css': {}, './quickHost.css': {} }))
@@ -60,7 +64,7 @@ async function fixture() {
   function load(name) {
     if (modules.has(name)) return modules.get(name)
     const file = name.startsWith('@shared/') ? new URL(`../../../src/shared/${name.slice('@shared/'.length)}.ts`, import.meta.url).href
-      : `${name}.${name === './QuickLauncherApp' ? 'tsx' : 'ts'}`
+      : `${name}.${['./QuickLauncherApp', './QuickLauncherView'].includes(name) ? 'tsx' : 'ts'}`
     if (!compiled.has(file)) compiled.set(file, ts.transpileModule(readFileSync(new URL(file, directory), 'utf8'), {
       fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
     }).outputText)
@@ -78,7 +82,7 @@ async function fixture() {
   const act = async request => { const result = await send(request); await settle(); return result }
   await settle()
   return { act, send, opened, get state() { return surface.snapshot }, get gripIcon() { return surface.gripIcon },
-    async emit(event) { receiveEvent(event); await settle() },
+    async emit(event) { for (const listener of eventListeners) listener(event); await settle() },
     async show() { shown(); await settle(); return async items => { resolveContext({ ok: true, items }); await turn(); await settle() } },
     item: title => surface.snapshot.catalog.find(item => item.title === title),
     publish: (...items) => act({ type: 'results', queryRevision: surface.snapshot.queryRevision, catalogRevision: surface.snapshot.catalogRevision,

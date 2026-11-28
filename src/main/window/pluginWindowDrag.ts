@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { BaseWindow, screen, WebContentsView, type WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
-import { isPublishedIconDataUrl } from '@shared/iconSource'
+import { isPublishedIconDataUrl } from '@shared/plugin/iconSource'
 import type { PluginDragFeedback, PluginDropTarget, WindowPoint, WindowRect } from '@shared/types/plugin-window'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { getCatalogPluginIcon } from '@main/launcher/catalogIcons'

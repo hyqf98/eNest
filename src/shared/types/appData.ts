@@ -1,0 +1,75 @@
+export interface AppPaths {
+  root: string
+  plugins: string
+  data: string
+  themes: string
+  settings: string
+  database: string
+}
+
+/** 设置 → 插件数据：单个类别的占用 */
+export interface PluginDataCategory {
+  bytes: number
+  count: number
+}
+
+/** 设置 → 插件数据：某个已安装插件在数据根下的占用 */
+export interface PluginDataUsageItem {
+  pluginId: string
+  /** KV 存储 + 私有文档 */
+  data: PluginDataCategory
+  /** 图片资源 + 私有图片 blob + 旧 attachments */
+  images: PluginDataCategory
+  /** 完成输出文件 */
+  files: PluginDataCategory
+  /** 密钥、插件自建目录、插件包本体 */
+  other: PluginDataCategory
+  total: number
+  /** 插件包本体占用（含在 other 里，供「全部重置」时说明不删除的部分） */
+  packageBytes: number
+  /** 运行中（标签页或后台进程存活）；清理前会先自动关闭 */
+  running: boolean
+}
+
+/** 对不上任何已安装插件的目录：已卸载插件的残留或插件自建目录 */
+export interface OrphanDataItem {
+  /** 数据根下的相对路径，如 data/plugin-assets/abc… */
+  relativePath: string
+  bytes: number
+}
+
+export interface PluginDataUsage {
+  dataRoot: string
+  plugins: PluginDataUsageItem[]
+  orphans: OrphanDataItem[]
+  /** 统计失败、无法读取的条目（不阻断整体统计） */
+  unreadable: string[]
+  scannedAt: number
+}
+
+export interface PluginDataClearResult {
+  ok: boolean
+  /** 成功清理的插件数 */
+  cleared: number
+  /** pluginId → 错误信息 */
+  failed: Record<string, string>
+  /** 实际释放的字节数 */
+  releasedBytes: number
+}
+
+export interface OrphanDataClearResult {
+  ok: boolean
+  removed: number
+  failed: string[]
+}
+
+/** 数据根迁移结果；成功后需重启才完全生效 */
+export interface DataRootMigrationResult {
+  ok: boolean
+  error?: string
+  fromRoot?: string
+  toRoot?: string
+  /** 搬运的文件数与字节数 */
+  files?: number
+  bytes?: number
+}

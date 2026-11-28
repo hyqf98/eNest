@@ -1,6 +1,6 @@
 /** User-owned plugin bindings. Native registration is lazy and never launches a plugin. */
 import { randomUUID } from 'node:crypto'
-import { normalizeAccelerator, normalizeUserShortcut } from '@shared/accelerator'
+import { normalizeAccelerator, normalizeUserShortcut } from '@shared/input/accelerator'
 import type {
   PluginShortcutBinding, PluginShortcutInput, PluginShortcutLaunchResult,
   PluginShortcutMutationResult, PluginShortcutsSnapshot, PluginShortcutState, ShortcutProbeResult

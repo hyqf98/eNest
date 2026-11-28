@@ -2,13 +2,14 @@
  * mockData — 无主进程时的本地插件注册表与持久化
  * 提供市场插件样例、localStorage 持久化的安装状态 / 主题 / 设置。
  * 仅被 shellApi 的 mock 实现使用（MarketPage 分类已从 plugins 动态派生）。
- * 依赖：@shared/types/plugin。
+ * 复用宿主的跨端共享契约。
  */
-import type { BackgroundConfig, PluginSummary, ThemeMode } from '@shared/types/plugin'
+import type { BackgroundConfig, ThemeMode } from '@shared/types/appearanceRegistration'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import type { ShellSettingsData } from '@shared/types/shellSettings'
-import { DEFAULT_PLUGIN_UI } from '@shared/types/plugin'
+import { DEFAULT_PLUGIN_UI } from '@shared/types/plugin/presentation'
 import { mockPluginIcon } from './mockPluginIcon'
-import { DEFAULT_BACKGROUND_EFFECT } from '@shared/backgroundEffects'
+import { DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
 
 const DEFAULT_INSTALLED: string[] = []
 
@@ -187,7 +188,8 @@ export function writeMockTheme(data: MockThemeData): void {
   localStorage.setItem(THEME_KEY, JSON.stringify(data))
 }
 
-export type { AnimationLevel, GeneralSettingsData, ShellSettingsData, TabStyle } from '@shared/types/shellSettings'
+export type { AnimationLevel, TabStyle } from '@shared/types/appearanceRegistration'
+export type { GeneralSettingsData, ShellSettingsData } from '@shared/types/shellSettings'
 
 /** 设置默认值（含契约 general 字段） */
 export const DEFAULT_SETTINGS: ShellSettingsData = {

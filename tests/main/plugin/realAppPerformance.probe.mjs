@@ -13,7 +13,7 @@ import { homeSurfaceManager } from '@main/home/HomeSurfaceManager'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { getAppPaths } from '@main/paths/pathsService'
 import { requiresUserConsent } from '@shared/pluginPermissionPolicy'
-import { PLUGIN_ALIVE_LIMIT } from '@shared/constants'
+import { PLUGIN_ALIVE_LIMIT } from '@shared/plugin/lifecycle'
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const nonnegative = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null

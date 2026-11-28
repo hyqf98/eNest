@@ -11,7 +11,7 @@ import {
   CATALOG_README_LIMIT, catalogResourceKey, catalogResourceMime, type CatalogResource
 } from '@main/plugin/catalogResources'
 import { resolveAppearanceResource } from '@main/theme/appearanceResources'
-import { PROTOCOL } from '@shared/constants'
+import { PROTOCOL } from '@shared/shell/application'
 import { BUILT_IN_HOME_SOURCE, validateHomeContribution } from './homeContract'
 import { isHomeBuildCurrent, type ResolvedHomePage } from './homeRegistry'
 import { isInsideDirectory } from './homeSecurity'

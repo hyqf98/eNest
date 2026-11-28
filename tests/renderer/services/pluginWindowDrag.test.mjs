@@ -192,8 +192,8 @@ test('inactive feedback during a below-threshold click does not interfere with a
 
 test('Orb captures its activation button so a below-threshold pointer click still activates the tab', () => {
   // Exercise the actual resolver used by the standalone Orb entry without booting its DOM shell.
-  const text = readFileSync(new URL('../../../src/renderer/orb-overlay.ts', import.meta.url), 'utf8')
-  const source = ts.createSourceFile('orb-overlay.ts', text, ts.ScriptTarget.ES2022, true)
+  const text = readFileSync(new URL('../../../src/renderer/themes/default/chrome/orb.ts', import.meta.url), 'utf8')
+  const source = ts.createSourceFile('orb.ts', text, ts.ScriptTarget.ES2022, true)
   let resolver
   function visit(node) {
     if (ts.isCallExpression(node) && node.expression.getText(source) === 'bindPluginDragSource') resolver = node.arguments[1].getText(source)

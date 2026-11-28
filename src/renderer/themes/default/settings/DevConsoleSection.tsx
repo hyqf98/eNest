@@ -10,7 +10,7 @@ import { useShellStore } from '@renderer/stores/shellStore'
 import { notify } from '@renderer/services/notifyService'
 import { confirmAction } from '@renderer/services/confirmAction'
 import { shellApi } from '@renderer/services/shellApi'
-import type { MissingDevPlugin } from '@shared/types/ipc'
+import type { MissingDevPlugin } from '@shared/types/ipc/development'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { SettingsPluginRow } from './SettingsPluginRow'
 

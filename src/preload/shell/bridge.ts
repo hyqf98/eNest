@@ -1,0 +1,62 @@
+import { quickControllerBridge } from '@preload/quick/controller'
+import { railBridge } from '@preload/chrome/rail'
+import { expectOk } from '@preload/bridges/result'
+import type { NativeShellApi } from '@shared/types/shellApi'
+import { ipcRenderer } from 'electron'
+import * as IpcChannels from '@shared/types/ipc'
+import type { ApplicationScanResult, QuickHotkeyApplyResult, QuickHotkeyConfig, QuickHotkeyPatch } from '@shared/types/quick'
+import { catalogBridge } from './catalog'
+import { appearanceBridge } from './appearance'
+import { developmentBridge } from './development'
+import { settingsBridge } from './settings'
+import { dataBridge } from './data'
+import { installationBridge } from './installation'
+import { accountsBridge } from './accounts'
+import { permissionsBridge } from './permissions'
+
+export const shellBridge: NativeShellApi = {
+  ...quickControllerBridge,
+  ...railBridge,
+  ...catalogBridge,
+  ...appearanceBridge,
+  ...developmentBridge,
+  ...settingsBridge,
+  ...dataBridge,
+  ...installationBridge,
+  ...accountsBridge,
+  ...permissionsBridge,
+  getMcpStatus: () => ipcRenderer.invoke(IpcChannels.ShellMcpStatus),
+  configureMcp: input => ipcRenderer.invoke(IpcChannels.ShellMcpConfigure, input),
+  copyMcpConnectionConfig: () => ipcRenderer.invoke(IpcChannels.ShellMcpCopyConnection),
+  listMcpTools: query => ipcRenderer.invoke(IpcChannels.ShellMcpCatalog, query),
+  openExternal: url => ipcRenderer.invoke(IpcChannels.ShellOpenExternal, url),
+  setPluginInset: (left: number) =>
+    expectOk(ipcRenderer.invoke(IpcChannels.ShellSetPluginInset, left)),
+  setPluginTopInset: (top: number) =>
+    expectOk(ipcRenderer.invoke(IpcChannels.ShellSetPluginTopInset, top)),
+  syncOrbState: (state) =>
+    expectOk(ipcRenderer.invoke(IpcChannels.ShellSyncOrbState, state)),
+  setHomeVisible: visible => ipcRenderer.invoke(IpcChannels.ShellSetHomeVisible, visible) as Promise<void>,
+  navigateWorkspace: route => ipcRenderer.invoke(IpcChannels.ShellNavigateWorkspace, route) as Promise<void>,
+  retryHome: () => ipcRenderer.invoke(IpcChannels.ShellRetryHome) as Promise<void>,
+  getHomeState: () => ipcRenderer.invoke(IpcChannels.ShellGetHomeState),
+  openNativeModal: request => ipcRenderer.invoke(IpcChannels.ModalOpen, request),
+  systemNotify: async (title: string, body?: string) => {
+    await expectOk(ipcRenderer.invoke(IpcChannels.ShellSystemNotify, title, body))
+  },
+  minimizeWindow: () => ipcRenderer.send(IpcChannels.WindowMinimize),
+  maximizeWindow: () => ipcRenderer.send(IpcChannels.WindowMaximize),
+  closeWindow: () => ipcRenderer.send(IpcChannels.WindowClose),
+  quickToggle: () => ipcRenderer.invoke(IpcChannels.QuickToggle).then(() => undefined),
+  quickScanApps: (force?: boolean) =>
+    ipcRenderer.invoke(IpcChannels.QuickScanApps, { force }) as Promise<ApplicationScanResult>,
+  quickGetConfig: () =>
+    ipcRenderer.invoke(IpcChannels.QuickGetConfig) as Promise<QuickHotkeyConfig>,
+  quickSetHotkeys: (payload: QuickHotkeyPatch) => ipcRenderer.invoke(IpcChannels.QuickSetHotkeys, payload) as Promise<QuickHotkeyApplyResult>,
+  quickProbeHotkey: (acc: string) =>
+    ipcRenderer.invoke(IpcChannels.QuickProbeHotkey, { acc }) as Promise<
+      import('@shared/types/quick').QuickHotkeyProbeResult
+    >,
+  exportLegacyCanvas: () => ipcRenderer.invoke(IpcChannels.ExportLegacyCanvas)
+}
+

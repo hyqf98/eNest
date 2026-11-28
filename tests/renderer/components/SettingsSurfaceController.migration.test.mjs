@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import vm from 'node:vm'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('../../../src/renderer/components/SettingsSurfaceController.tsx', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../../../src/renderer/features/settings/SettingsSurfaceController.tsx', import.meta.url), 'utf8')
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const config = { key: 'a'.repeat(64), url: `enest-settings://surface/${'a'.repeat(64)}/assets/settings.html` }
 const snapshot = revision => ({ version: 1, revision, locale: 'en-US', appearance: {}, groups: [], nativeSections: [] })

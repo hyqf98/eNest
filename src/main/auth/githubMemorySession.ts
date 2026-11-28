@@ -1,6 +1,6 @@
 import { getAppPathsGeneration } from '@main/paths/pathsService'
 import { settingsStore } from '@main/settings/SettingsStore'
-import type { UserProfile } from '@shared/types/plugin'
+import type { UserProfile } from '@shared/types/accountProfile'
 
 let session: { rootGeneration: number; token: string; user: UserProfile } | null = null
 

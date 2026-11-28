@@ -15,7 +15,7 @@ const bundle = await build({
       export * from '@main/plugin/PermissionService';
       export { createRuntimeScope } from '@main/plugin/PluginRuntimeScope';
       export { BUILTIN_PLUGIN_CAPABILITIES } from '@shared/pluginPermissionPolicy';
-      export { permissionLabel } from '@shared/permissionLabels';
+      export { permissionLabel } from '@shared/plugin/permissionLabels';
     `,
     resolveDir: root
   },

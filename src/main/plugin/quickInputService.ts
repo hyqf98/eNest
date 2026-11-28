@@ -1,7 +1,8 @@
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { sendShellEvent } from '@main/window/createShellWindow'
 import type { QuickInputConfig, QuickInputMessage, QuickInputState } from '@shared/types/plugin-tools'
-import type { PluginEventPayload, ShellEventPayload } from '@shared/types/ipc'
+import type { PluginEventPayload } from '@shared/types/ipc/pluginEvents'
+import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
 
 // A compact window is a presentation of an existing runtime, never a global input owner.
 const states = new Map<string, QuickInputState>()

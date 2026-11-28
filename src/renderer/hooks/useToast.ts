@@ -6,7 +6,7 @@
  * 依赖：notifyService、@shared/types/ipc（ToastKind）。
  */
 import { create } from 'zustand'
-import type { ToastKind } from '@shared/types/ipc'
+import type { ToastKind } from '@shared/types/ipc/shellEvents'
 import { notify } from '@renderer/services/notifyService'
 
 /** Toast 兼容 store：push 转发 notifyService；组件应改用 notify.xxx */

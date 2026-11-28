@@ -20,7 +20,7 @@ const [storeBuild, preloadBuild, mockBuild] = await Promise.all([
     })],
   }),
   build({
-    entryPoints: ['src/preload/shellPreload.ts'], tsconfig: 'tsconfig.node.json', bundle: true,
+    entryPoints: ['src/preload/entries/shellPreload.ts'], tsconfig: 'tsconfig.node.json', bundle: true,
     write: false, platform: 'node', format: 'iife',
     plugins: [fixturePlugin({ electron: `
       export const contextBridge={exposeInMainWorld:(name,api)=>globalThis[name]=api};

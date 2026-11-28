@@ -12,7 +12,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsoluteLocalUserPath, resolveLocalUserPath } from '@main/paths/userPath'
-import type { PluginPathBase, PluginPathResolveInput, PluginPathResolveResult } from '@shared/types/plugin'
+import type { PluginPathBase, PluginPathResolveInput, PluginPathResolveResult } from '@shared/types/plugin/paths'
 import { pluginDataDir } from './pluginPrivatePaths'
 
 function baseDir(base: PluginPathBase, pluginId: string): string {

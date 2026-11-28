@@ -5,17 +5,17 @@
  * 被 pluginHandlers（theme.register）与 shellHandlers 调用。
  * 加固：token 值白名单校验（剔除危险 CSS 片段）、每插件 pack 数量上限、
  * 只允许覆盖自己来源的 pack。
- * 关键依赖：pathsService、logService、@shared/types/plugin。
+ * 关键依赖：pathsService、logService、外观注册类型。
  */
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { BackgroundConfig, ThemePack } from '@shared/types/plugin'
+import type { BackgroundConfig, ThemePack } from '@shared/types/appearanceRegistration'
 import type { ThemeIdentity, ThemePackV2 } from '@shared/types/appearance'
-import { isPluginAssetPath } from '@shared/pluginContract'
-import { validateBackgroundEffects } from '@shared/backgroundEffects'
+import { isPluginAssetPath } from '@shared/plugin/contract'
+import { validateBackgroundEffects } from '@shared/theme/backgroundEffects'
 import { validateThemePackV2 } from '@shared/theme/appearance'
 import { BUILTIN_THEME_PACKS } from '@shared/theme/builtinThemes'
 import { getAppPaths } from '@main/paths/pathsService'

@@ -1,5 +1,6 @@
 /** Legacy module now only owns Quick search preferences; shortcut bindings live separately. */
-import type { PluginLaunchConfig, PluginLaunchPatch, PluginLaunchSettings } from '@shared/types/plugin'
+import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
+import type { PluginLaunchPatch, PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { sendShellEvent } from '@main/window/createShellWindow'
 import {

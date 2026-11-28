@@ -22,11 +22,13 @@ function loadTypeScript(fileName, imports = {}) {
   return module.exports
 }
 
-const constants = loadTypeScript(join(directory, '..', '..', 'shared', 'constants.ts'))
+const root = join(directory, '..', '..', '..')
+const application = loadTypeScript(join(root, 'src/shared/shell/application.ts'))
+const chrome = loadTypeScript(join(root, 'src/shared/window/chrome.ts'))
 const unexpectedCall = () => { throw new Error('Bounds tests must not create windows or invoke host services') }
 
 function fixture() {
-  return loadTypeScript(join(directory, 'createShellWindow.ts'), {
+  return loadTypeScript(join(root, 'src/main/window/createShellWindow.ts'), {
     'node:url': { pathToFileURL },
     'node:fs': { existsSync },
     'node:path': { join },
@@ -36,7 +38,8 @@ function fixture() {
       nativeImage: { createFromPath: unexpectedCall },
       WebContentsView: unexpectedCall
     },
-    '@shared/constants': constants,
+    '@shared/shell/application': application,
+    '@shared/window/chrome': chrome,
     '@shared/types/ipc': { IpcChannels: {} },
     '@main/ipc/ipcSecurity': { registerTrustedSurface: unexpectedCall },
     '@main/window/mainWindowState': {

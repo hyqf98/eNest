@@ -57,7 +57,7 @@ function fixture() {
       app: { getAppPath: () => '/application' }, BaseWindow: Window, WebContentsView: ContentsView,
       webContents: { getFocusedWebContents: () => state.focused }, shell: { openExternal: async url => { state.external.push(url) } }
     },
-    '@shared/constants': { SHELL_PARTITION: 'persist:test-shell' },
+    '@shared/shell/application': { SHELL_PARTITION: 'persist:test-shell' },
     '@shared/types/ipc': { IpcChannels: channels },
     '@main/ipc/ipcSecurity': {
       handleShellIpc: (channel, handler) => state.handlers.set(channel, handler),

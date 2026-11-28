@@ -1,0 +1,142 @@
+import type { McpToolDeclaration } from '@shared/types/mcp'
+import type { ThemePack, ThemePackRegistrationInput } from '@shared/types/appearanceRegistration'
+
+/** 贡献点 schema 版本；与壳子 ContributionRegistry 支持版本不匹配时拒绝注册 */
+export const CONTRIB_SCHEMA_VERSION = '1'
+
+/**
+ * Quick 搜索 provider 贡献（运行时注册，manifest 不声明）：
+ * 插件经 enest.contribute.registerQuickProvider({ id, explain }) 注册后，
+ * Quick 搜索时主进程向插件 webContents 推 quick-query，插件回传结果项。
+ */
+export interface QuickProviderContribution {
+  fallbackFor?: 'file-names'
+  /** provider id（插件内唯一；全局键 = `${pluginId}:${id}`） */
+  id: string
+  /** 展示名 / 用途说明（搜索命中 provider 项时的副标题） */
+  explain?: string
+  /** 贡献点 schema 版本；缺省视为当前版本 */
+  schemaVersion?: string
+}
+
+/** 设置 section 贡献项：manifest、主进程设置桥和动态渲染共用。 */
+export interface SettingsSectionContributionItem {
+  key: string
+  /** Explicit public presentation opt-in. Text, credentials and undeclared fields remain private. */
+  shareWithThemes?: boolean
+  /**
+   * 控件类型（10 种）：text / string / switch / boolean / bool / select /
+   * number / slider / color / page。
+   * - string/bool 为 text/switch 的别名（对齐插件侧声明习惯）；
+   * - slider 需 min/max/step；color 渲染颜色输入；page 打开插件内独立设置页。
+   * - 非法类型渲染层回退 text。
+   */
+  type: string
+  label: string
+  /** type=page：打开本插件并发送入口事件；缺省 code=settings。 */
+  entry?: { code: string; payload?: unknown }
+  default?: unknown
+  options?: Array<{ label: string; value: unknown }>
+  /** type=slider：范围与步长 */
+  min?: number
+  max?: number
+  step?: number
+}
+
+/** 声明式设置 section（manifest.contributes.settings；持久化，重启即显示） */
+export interface SettingsSectionContribution {
+  id: string
+  title: string
+  items: SettingsSectionContributionItem[]
+  /** 贡献点 schema 版本；缺省视为当前版本 */
+  schemaVersion?: string
+}
+
+/** 首页卡片贡献（manifest.contributes.homeCards；市场页首页「插件扩展」区块） */
+export interface HomeCardContribution {
+  id: string
+  title: string
+  /** 单字符 glyph（缺省用插件名首字） */
+  glyph?: string
+  /** 主题色（缺省回退插件色） */
+  color?: string
+  /** 说明文案 */
+  explain?: string
+  /** 点击打开插件时透传的 feature code */
+  openCode?: string
+  /** 贡献点 schema 版本；缺省视为当前版本 */
+  schemaVersion?: string
+}
+
+/**
+ * 「打开方式」贡献（contributes.openWith 或 enest.openWith.register）。
+ * 插件只登记能处理的扩展名 / MIME / URL scheme，系统注册与文件→插件
+ * 路由由壳统一负责（插件是壳内视图，OS 关联目标只能是 eNest 本体）。
+ * 打开时壳以 enter.code='open-file'|'open-url' + payload{paths,url} 唤起插件。
+ */
+export interface OpenWithContribution {
+  id: string
+  /** 设置页里这条声明的显示名（如「SQL 脚本」）；缺省回退为扩展名列表 */
+  label?: string
+  /** 小写、不含点的文件扩展名，如 'md' */
+  extensions?: string[]
+  /** MIME 类型，如 'text/markdown' */
+  mimeTypes?: string[]
+  /** URL scheme，小写不含 ://，如 'enest-md'；保留字 enest/http/https/file 与跨插件重复拒绝 */
+  schemes?: string[]
+  /** macOS CFBundleDocumentTypes 语义 */
+  role?: 'Editor' | 'Viewer' | 'Browser'
+  /** 贡献点 schema 版本；缺省视为当前版本 */
+  schemaVersion?: string
+}
+
+/** 左侧轨道入口贡献；宿主向导航快照发布来源绑定的入口 ID。 */
+export interface RailEntryContribution {
+  id: string
+  /** 单字符 glyph（圆点图标内容） */
+  glyph: string
+  /** 主题色 */
+  color?: string
+  /** 悬停标题 */
+  title?: string
+  /** 点击打开插件时透传的 feature code */
+  openCode?: string
+  /** 贡献点 schema 版本；缺省视为当前版本 */
+  schemaVersion?: string
+}
+
+/**
+ * 插件贡献点声明（manifest.contributes + 运行时注册统一形状）。
+ * - settings / homeCards / railEntries / themePacks / homePages：声明式，Registry scan 时入库；
+ * - quickProviders：运行时注册（provider 逻辑在插件 webContents 内，不可序列化）。
+ */
+export interface PluginContributes {
+  /** Tools automatically available while the host MCP service is enabled. */
+  mcpTools?: McpToolDeclaration[]
+  /** Quick 搜索 provider：注册异步查询入口（运行时注册，manifest 不声明） */
+  quickProviders?: QuickProviderContribution[]
+  /** 设置 section（声明式，持久化，重启即显示） */
+  settings?: SettingsSectionContribution[]
+  /** 首页卡片 */
+  homeCards?: HomeCardContribution[]
+  /** 左侧轨道入口（orb 模式） */
+  railEntries?: RailEntryContribution[]
+  /** 主题包（并入统一语义，等价现有 theme.register） */
+  themePacks?: ThemePack[]
+  /** 首页提供者（来源绑定，入口由宿主校验） */
+  homePages?: import('@shared/types/appearance').HomePageContribution[]
+  /** 「打开方式」声明（纯声明；系统注册与路由由壳统一负责） */
+  openWith?: OpenWithContribution[]
+}
+
+/** 贡献点插槽名（contributions 表 slot 字段枚举） */
+export type ContributionSlot = 'settings' | 'home-cards' | 'rail-entries' | 'theme-packs' | 'home-pages' | 'open-with' | 'mcp-tools'
+
+/** 运行时读取贡献项时附加的来源信息 */
+export interface SourcedContribution<T> {
+  /** 贡献来源插件 id */
+  source: string
+  /** 插槽内 id */
+  id: string
+  data: T
+}

@@ -7,20 +7,15 @@ import type { QuickProviderStateSnapshot } from '@shared/types/quickTheme'
 import type { FileSearchPreferences } from '@shared/types/fileSearch'
 import type { McpStatus } from '@shared/types/mcpSettings'
 /** Browser-preview-only adapter. Loaded lazily when no native preload is present. */
-import type {
-  AppPaths,
-  DevPluginLoadOptions,
-  MarketInstallResult,
-  PluginMarketStatus,
-  PluginLaunchPatch,
-  PluginPermission,
-  PluginPermissionGrant,
-  PluginSummary,
-  PluginTab,
-  ProxyConfig,
-  ThemeMode,
-  ThemeTokens
-} from '@shared/types/plugin'
+import type { AppPaths } from '@shared/types/appData'
+import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
+import type { MarketInstallResult } from '@shared/types/plugin/marketInstall'
+import type { PluginMarketStatus, PluginSummary } from '@shared/types/plugin/market'
+import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
+import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
+import type { PluginTab } from '@shared/types/plugin/tabs'
+import type { ProxyConfig } from '@shared/types/proxy'
+import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
 import type {
   HardwareAccelSetResult,
   HardwareAccelState,
@@ -37,22 +32,16 @@ import { PERFORMANCE_CAPTURE_LIMITS, type PerformanceCaptureState, type Performa
 import { migrateAppearanceSettings, patchThemeProfile, resolveAppearance, themeProfileKey } from '@shared/theme/appearance'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { createShortcutMock } from './shortcutMock'
-import { PLUGIN_PERMISSIONS } from '@shared/types/plugin'
+import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 import { filterPermissionGrants, requiresUserConsent } from '@shared/pluginPermissionPolicy'
-import type {
-  ShellEventPayload,
-  OrbEventPayload,
-  OrbRailState,
-  OrbRailSyncRequest,
-  InstallJobInfo,
-  PluginCallTraceEntry,
-  ProxyTestResult,
-  UpdateStatePayload,
-  PluginDirtyState,
-  PluginSaveSummary,
-  GithubLoginSessionPayload,
-  GithubProfileState
-} from '@shared/types/ipc'
+import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
+import type { OrbEventPayload, OrbRailState, OrbRailSyncRequest } from '@shared/types/ipc/orbRail'
+import type { InstallJobInfo } from '@shared/types/ipc/install'
+import type { PluginCallTraceEntry } from '@shared/types/ipc/pluginRpc'
+import type { ProxyTestResult } from '@shared/types/ipc/proxy'
+import type { UpdateStatePayload } from '@shared/types/ipc/update'
+import type { PluginDirtyState, PluginSaveSummary } from '@shared/types/ipc/pluginSave'
+import type { GithubLoginSessionPayload, GithubProfileState } from '@shared/types/ipc/account'
 import type {
   ApplicationScanResult,
   QuickCommand,
@@ -72,7 +61,7 @@ import {
 } from './mockData'
 
 import type { ShellApi } from '@renderer/services/shellApi'
-import { readQuickStateSnapshot, readQuickStateValue } from '@renderer/components/quickStateValidation'
+import { readQuickStateSnapshot, readQuickStateValue } from '@renderer/features/quick/quickStateValidation'
 
 type EventCb = (payload: ShellEventPayload) => void
 

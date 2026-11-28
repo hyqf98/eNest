@@ -174,9 +174,11 @@ git clone https://github.com/hyqf98/eNest_plugin.git eNest_plugin
 
 ```text
 src/main          原生宿主与通用服务
-src/preload       最小安全桥
-src/renderer      壳控制器、共享 UI 与默认主题
-src/shared        跨端契约、常量和纯模型
+src/preload       最小安全桥，原生表面入口集中在 entries/
+src/renderer      HTML 是原生窗口入口，内容由 React 或 TypeScript DOM 渲染
+src/renderer/features         宿主表面控制器与界面
+src/renderer/themes/default   内置默认主题的呈现
+src/shared        跨端契约、常量和纯模型；插件 schema 位于 plugin/schemas/
 src/native        原生剪贴板与平台辅助程序源码
 tests             用例、夹具与开发预览
 docs/site         产品官网与官方插件 API

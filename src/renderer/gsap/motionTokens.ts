@@ -1,5 +1,5 @@
 /** 仅保留实际消费的三档动画参数；档位状态由 useAnimationLevel 管理。 */
-import type { AnimationLevel } from '@shared/types/plugin'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 
 export interface MotionLevelTokens {
   level: AnimationLevel

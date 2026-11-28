@@ -77,14 +77,17 @@ function fixture() {
     '@main/window/createQuickWindow': { acquireQuickInteraction: () => () => {} }
   }
   const real = new Map([
-    ['@shared/types/plugin', 'src/shared/types/plugin.ts'],
+    ['@shared/types/plugin/permissions', 'src/shared/types/plugin/permissions.ts'],
+    ['@shared/types/plugin/presentation', 'src/shared/types/plugin/presentation.ts'],
     ['@shared/types/ipc', 'src/shared/types/ipc.ts'],
-    ['@shared/constants', 'src/shared/constants.ts'],
+    ['@shared/shell/application', 'src/shared/shell/application.ts'],
     ['@shared/pluginPermissionPolicy', 'src/shared/pluginPermissionPolicy.ts'],
-    ['@shared/pluginSettingsKeys', 'src/shared/pluginSettingsKeys.ts'],
+    ['@shared/plugin/settingsKeys', 'src/shared/plugin/settingsKeys.ts'],
     ['@main/plugin/PluginRuntimeScope', 'src/main/plugin/PluginRuntimeScope.ts'],
     ['@main/plugin/pluginSessionPolicy', 'src/main/plugin/pluginSessionPolicy.ts'],
     ['@main/plugin/PluginPermissions', 'src/main/plugin/PluginPermissions.ts'],
+    ['@main/ipc/pluginLifecycleHandlers', 'src/main/ipc/pluginLifecycleHandlers.ts'],
+    ['@main/ipc/pluginPermissionHandlers', 'src/main/ipc/pluginPermissionHandlers.ts'],
     ['@main/ipc/pluginToolsHandlers', 'src/main/ipc/pluginToolsHandlers.ts']
   ])
   const cache = new Map()

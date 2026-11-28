@@ -1,6 +1,6 @@
 import { extname, posix } from 'node:path'
-import { isPluginAssetPath } from '@shared/pluginContract'
-import type { PluginManifest } from '@shared/types/plugin'
+import { isPluginAssetPath } from '@shared/plugin/contract'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
 import type { MarketPluginSummary } from './marketMetadata'
 
 export const MARKET_REPO_OWNER = 'hyqf98'

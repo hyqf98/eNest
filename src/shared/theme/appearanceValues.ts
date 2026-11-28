@@ -1,10 +1,10 @@
 /** Shared semantic defaults and safe value primitives; no host or renderer runtime dependencies. */
 import type { AppearanceColorMode, AppearanceSettings, AppearanceSplash, ThemeIdentity, ThemeNotificationStyle, ThemeVariant } from '@shared/types/appearance'
 import { BUILTIN_THEME_SOURCE, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
-import type { AnimationLevel, BackgroundConfig } from '@shared/types/plugin'
+import type { AnimationLevel, BackgroundConfig } from '@shared/types/appearanceRegistration'
 import { parseThemeColor } from '@shared/theme/colors'
 import { isSafeAppearanceBackgroundColor } from '@shared/theme/defaultTheme/backgroundPalettes'
-import { isPluginAssetPath } from '@shared/pluginContract'
+import { isPluginAssetPath } from '@shared/plugin/contract'
 
 export const APPEARANCE_SCHEMA_VERSION = 2
 

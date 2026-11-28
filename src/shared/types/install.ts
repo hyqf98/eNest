@@ -1,4 +1,4 @@
-import type { InstallJobInfo } from './ipc'
+import type { InstallJobInfo } from '@shared/types/ipc/install'
 
 export interface InstallProgressItem extends InstallJobInfo {
   step?: string

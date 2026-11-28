@@ -1,4 +1,4 @@
-import type { UserProfile } from '@shared/types/plugin'
+import type { UserProfile } from '@shared/types/accountProfile'
 
 /** A browser callback or an explicitly enabled device-code provider. */
 export type AccountLoginSession =

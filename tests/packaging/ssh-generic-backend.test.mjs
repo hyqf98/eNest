@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 import ts from 'typescript'
 import { createSshHost } from '../../eNest_plugin/packages/ssh-backend/client.js'
+import { pluginPreloadSources } from './plugin-preload-sources.mjs'
 
 const require = createRequire(import.meta.url)
 const root = new URL('../../', import.meta.url)
@@ -311,7 +312,10 @@ test('legacy Remote Desktop SSH references fail clearly; foreign sessions are no
 
 test('production SSH transport, policies and DTOs are plugin-owned and both frontends use the pure adapter', () => {
   for (const file of ['sshBackendClient.ts', 'sshSessionManager.ts', 'sshWorkbench.ts']) assert.equal(existsSync(new URL(`src/main/ssh/${file}`, root)), false)
-  for (const file of ['src/main/ipc/pluginHandlers.ts', 'src/main/ipc/pluginToolsHandlers.ts', 'src/preload/pluginPreload.ts']) assert.doesNotMatch(read(file), /@main\/ssh\/|case ['"]ssh\.|sshWorkbenchPermission/)
+  for (const file of ['src/main/ipc/pluginHandlers.ts', 'src/main/ipc/pluginToolsHandlers.ts',
+    'src/main/ipc/pluginLifecycleHandlers.ts', 'src/main/ipc/pluginPermissionHandlers.ts', ...pluginPreloadSources]) {
+    assert.doesNotMatch(read(file), /@main\/ssh\/|case ['"]ssh\.|sshWorkbenchPermission/)
+  }
   for (const file of ['api.js', 'files.js', 'workbench.js']) assert.match(read(`eNest_plugin/plugins/ssh/src/js/${file}`), /@enest\/ssh-backend\/client/)
   for (const name of ['ssh', 'remote-desktop']) {
     const manifest = JSON.parse(read(`eNest_plugin/plugins/${name}/plugin.json`))

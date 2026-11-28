@@ -3,7 +3,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-const cardSource = readFileSync(new URL('../../../src/renderer/components/NotificationHost.tsx', import.meta.url), 'utf8')
+const cardSource = readFileSync(new URL('../../../src/renderer/features/notification/NotificationHost.tsx', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(cardSource, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
 }).outputText
@@ -34,12 +34,12 @@ function fixture() {
   const imports = {
     react: hooks,
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
-    '@shared/notification': { safeNotificationLink: value => value.startsWith('https://') ? value : undefined },
+    '@shared/notifications/notification': { safeNotificationLink: value => value.startsWith('https://') ? value : undefined },
     '@renderer/services/notifyService': { notifyStore() {} },
     '@renderer/services/notificationContent': { sanitizeNotificationHtml() { calls.sanitized++; return '<p>Safe body</p>' } },
     '@renderer/gsap/marketMotion': { notifyIn() { calls.enter++ }, notifyOut: async () => {}, cancelNotifyMotion() { calls.cancel++ } },
-    './MarkdownView': { MarkdownView() {} },
-    '@renderer/styles/notification.css': {}
+    '@renderer/components/MarkdownView': { MarkdownView() {} },
+    './notification.css': {}
   }
   const document = { hidden: false, documentElement: { dataset: {} }, addEventListener() {}, removeEventListener() {} }
   const window = {
@@ -104,8 +104,8 @@ test('theme and mode refreshes retain a notification card clock, sanitizer resul
 })
 
 test('theme styling consumes all standard notification fields without hiding host identity or controls', () => {
-  const css = readFileSync(new URL('../../../src/renderer/styles/notification.css', import.meta.url), 'utf8')
-  const overlayCss = readFileSync(new URL('../../../src/renderer/notification-overlay.css', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../../../src/renderer/features/notification/notification.css', import.meta.url), 'utf8')
+  const overlayCss = readFileSync(new URL('../../../src/renderer/features/notification/notification-overlay.css', import.meta.url), 'utf8')
   for (const property of ['radius', 'border-width', 'density']) assert.ok(css.includes(`var(--appearance-notification-${property}`))
   for (const selector of ["data-notification-layout='compact'", "data-notification-layout='banner'", "data-notification-accent='icon'", "data-notification-accent='none'", "data-notification-shadow='none'", "data-notification-shadow='raised'"]) assert.ok(css.includes(selector), selector)
   assert.match(css, /box-shadow: var\(--notify-shadow-soft\)/)
@@ -114,7 +114,7 @@ test('theme styling consumes all standard notification fields without hiding hos
   assert.match(cardSource, /sanitizeNotificationHtml\(item\.body\)/)
   assert.match(cardSource, /safeNotificationLink\(anchor\.getAttribute/)
   assert.match(cardSource, /NotificationCard key=\{item\.id\}/)
-  const overlay = readFileSync(new URL('../../../src/renderer/notification-overlay.tsx', import.meta.url), 'utf8')
+  const overlay = readFileSync(new URL('../../../src/renderer/features/notification/notification-overlay.tsx', import.meta.url), 'utf8')
   assert.match(overlay, /applyAppearanceToDom\(next\.appearance\)/)
   assert.match(overlay, /NotificationCard key=\{item\.id\}/)
   assert.doesNotMatch(overlay, /key=\{[^}]*appearance/)

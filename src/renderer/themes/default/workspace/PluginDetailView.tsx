@@ -1,6 +1,6 @@
 /** Original detail presentation. Side effects are supplied by the active surface. */
 import type { ReactNode, RefObject } from 'react'
-import type { PluginPermission } from '@shared/types/plugin'
+import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { MarkdownView } from '@renderer/components/MarkdownView'

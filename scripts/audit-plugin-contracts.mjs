@@ -418,14 +418,21 @@ function restrictedRoles(requests) {
         }
       }
     }
-    include(`src/preload/${entry}.ts`)
+    include(`src/preload/entries/${entry}.ts`)
     const roleRequests = requests.filter(request => reachable.has(request.path))
     for (const request of roleRequests) if (!allowed.includes(request.channel)) fail(request.node, `${role} preload request ${request.channel} is outside ${role}Channels`)
     summaries.push(`Restricted ${role}: ${new Set(roleRequests.map(request => request.channel)).size} request channels in ${reachable.size} preload modules checked against ${allowed.length} allowed channels.`)
   }
 }
 
-const plugin = wrapperMethods('src/preload/pluginRpc.ts', 'call', ['src/preload/pluginPreload.ts'])
+const plugin = wrapperMethods('src/preload/plugin/rpc.ts', 'call', [
+  'src/preload/plugin/pageApi.ts',
+  'src/preload/plugin/ui.ts',
+  'src/preload/plugin/contributions.ts',
+  'src/preload/plugin/storage.ts',
+  'src/preload/plugin/system.ts',
+  'src/preload/plugin/network.ts'
+])
 const permissions = permissionMethods('src/main/ipc/pluginHandlers.ts', 'METHOD_PERMISSION')
 const dispatch = dispatchMethods('src/main/ipc/pluginHandlers.ts', 'dispatch')
 const tools = dispatchMethods('src/main/ipc/pluginToolsHandlers.ts', 'dispatchPluginTool')
@@ -436,7 +443,7 @@ compare(plugin.methods, permissions, 'plugin preload method', 'permission entry'
 compare(permissions, dispatch, 'permission entry', 'dispatch case')
 summaries.push(`Plugin RPC: ${plugin.count} call sites / ${plugin.methods.size} methods; ${permissions.size} permission entries (including ${toolPermissions.size} PLUGIN_TOOL_PERMISSIONS); ${dispatch.size} cases across both dispatchers.`)
 
-const background = wrapperMethods('src/preload/backgroundPreload.ts', 'invoke')
+const background = wrapperMethods('src/preload/background/bridge.ts', 'invoke')
 const host = dispatchMethods('src/main/plugin/pluginBackgroundRuntime.ts', 'host', true)
 compare(background.methods, host, 'background preload method', 'host dispatch case')
 summaries.push(`Background RPC: ${background.count} call sites / ${background.methods.size} methods; ${host.size} host dispatch cases.`)

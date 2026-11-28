@@ -9,7 +9,7 @@ export interface DefaultSearchEntry {
   aliases?: string[]
   action?: QuickActionId
   content?: QuickContentMatch
-  textInput?: import('@shared/types/plugin').PluginFeatureInput
+  textInput?: import('@shared/types/plugin/features').PluginFeatureInput
   provider?: boolean
   lastUsedTs?: number
   useCount?: number

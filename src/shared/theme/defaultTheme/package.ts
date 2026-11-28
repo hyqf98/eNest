@@ -1,5 +1,6 @@
 import type { ThemePackV2 } from '@shared/types/appearance'
-import type { PluginContributes, PluginManifest } from '@shared/types/plugin'
+import type { PluginContributes } from '@shared/types/plugin/contributions'
+import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { THEME_TOKEN_PRESETS } from '@shared/theme/presets'
 import { DEFAULT_BACKGROUND_PALETTES } from '@shared/theme/defaultTheme/backgroundPalettes'
 

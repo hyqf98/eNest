@@ -228,7 +228,7 @@ test('Home background releases its subtree on host hide and document hide, and f
   const runner = hooks()
   const { DefaultThemeBackground } = load('./themes/default/DefaultThemeBackground.tsx', {
     react: runner.react,
-    '@shared/backgroundEffects': { BUILTIN_BACKGROUND_EFFECTS: [{ id: 'tunnel', renderer: 'preset', preset: 'tunnel' }] },
+    '@shared/theme/backgroundEffects': { BUILTIN_BACKGROUND_EFFECTS: [{ id: 'tunnel', renderer: 'preset', preset: 'tunnel' }] },
     '@renderer/hooks/useReducedMotion': { useReducedMotion: () => false },
     '@renderer/components/backgroundAtmosphere': { backgroundAtmosphereStyle: () => null },
     './DefaultBackgroundEffect': { DefaultBackgroundEffect: () => null },

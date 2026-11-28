@@ -1,4 +1,4 @@
-import { QUICK_HOME_HEIGHT, QUICK_WIDTH } from '@shared/constants'
+import { QUICK_HOME_HEIGHT, QUICK_WIDTH } from '@shared/quick/geometry'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
 

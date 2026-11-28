@@ -1,7 +1,7 @@
 import { screen, type BaseWindow } from 'electron'
 import { settingsStore } from '@main/settings/SettingsStore'
-import type { PluginWindowGeometry } from '@shared/types/plugin'
-import { normalizeWindowGeometry } from '@shared/windowState'
+import type { PluginWindowGeometry } from '@shared/types/plugin/session'
+import { normalizeWindowGeometry } from '@shared/window/state'
 
 let trackedWindow: BaseWindow | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null

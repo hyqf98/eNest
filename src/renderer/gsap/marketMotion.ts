@@ -3,7 +3,7 @@
  * 三档参数统一由 motionTokens 提供，尊重系统减少动态效果设置。
  */
 import gsap from 'gsap'
-import type { AnimationLevel } from '@shared/types/plugin'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import {
   getMotionTokens,
   msToSec,

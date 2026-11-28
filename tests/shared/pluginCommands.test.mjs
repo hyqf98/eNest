@@ -12,7 +12,7 @@ const adapters = {
   '@main/logs/logService': 'export const logInfo=()=>{}; export const logWarn=()=>{};'
 }
 const bundle = await build({
-  stdin: { contents: `export * from '@shared/pluginCommands'; export { collectManifestIssues, installFromDirectory } from '@main/plugin/PluginInstaller';`, resolveDir: root },
+  stdin: { contents: `export * from '@shared/plugin/commands'; export { collectManifestIssues, installFromDirectory } from '@main/plugin/PluginInstaller';`, resolveDir: root },
   tsconfig: join(root, 'tsconfig.node.json'), bundle: true, write: false, platform: 'node', format: 'esm',
   plugins: [{ name: 'fixture', setup(builder) {
     builder.onResolve({ filter: /.*/ }, ({ path }) => path in adapters ? { path, namespace: 'fixture' } : undefined)

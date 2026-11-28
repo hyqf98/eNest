@@ -44,7 +44,7 @@ export const logWarn=(source,message)=>{(state.warnings??=[]).push({source,messa
 `
 
 async function fixture() {
-  const names = new Set(['fixture', 'electron', '@shared/types/ipc', '@shared/types/pluginBackgroundProtocol', '@shared/pluginContract', '@shared/pluginSettingsKeys',
+  const names = new Set(['fixture', 'electron', '@shared/types/ipc', '@shared/types/pluginBackgroundProtocol', '@shared/plugin/contract', '@shared/plugin/settingsKeys',
     './PluginRegistry', './PluginRuntimeScope', './PermissionService', './PluginHost', './pluginPaths', './pluginFileResponse', './pluginPrivateDocuments',
     '@main/window/createShellWindow', '@main/settings/SettingsStore', '@main/clipboard/clipboardNativeEvents', '@main/clipboard/legacyClipboardMigration', '@main/logs/logService'])
   const result = await build({

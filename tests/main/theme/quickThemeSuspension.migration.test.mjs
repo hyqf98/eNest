@@ -72,7 +72,7 @@ function protocolFixture() {
       open: async () => { throw new Error('Resource byte reads are not part of this isolated fixture') }
     },
     'node:path': path,
-    '@shared/pluginContract': { isPluginAssetPath: value => value === appearance.quick.entry },
+    '@shared/plugin/contract': { isPluginAssetPath: value => value === appearance.quick.entry },
     '@shared/theme/colors': { parseThemeColor: () => true },
     '@shared/types/ipc': { IpcChannels: {} },
     '@main/plugin/PluginRegistry': { pluginRegistry: registry },
@@ -107,7 +107,7 @@ function uninstallerFixture(protocol) {
       protocol.state.files = false
     } },
     'node:path': path,
-    '@shared/constants': { pluginPartition: id => id, pluginPartitionDirName: id => id },
+    '@shared/plugin/identity': { pluginPartition: id => id, pluginPartitionDirName: id => id },
     '@main/db/pluginStorage': { clearPluginStorage() {} },
     '@main/logs/logService': { logError() {}, logInfo() {}, logWarn() {} },
     '@main/paths/pathsService': { getAppPaths: () => ({ plugins: '/fixture/plugins' }), pluginStorageFile: id => `/fixture/storage/${id}.json` },

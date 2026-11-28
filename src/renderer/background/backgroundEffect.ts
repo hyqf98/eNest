@@ -1,4 +1,4 @@
-import type { AnimationLevel } from '@shared/types/plugin'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import { parseThemeColor } from '@shared/theme/colors'
 import { BACKGROUND_FRAGMENT_SHADER, BACKGROUND_VERTEX_SHADER } from './shaders'
 import type { BackgroundResource } from './backgroundLifetime'

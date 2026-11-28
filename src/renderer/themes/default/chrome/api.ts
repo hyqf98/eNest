@@ -1,4 +1,4 @@
-import type { OrbRailState } from '@shared/types/ipc'
+import type { OrbRailState } from '@shared/types/ipc/orbRail'
 import type { ThemeChromeApi, ThemeChromePart, ThemeChromeSnapshot } from '@shared/types/themeChrome'
 
 interface LocalChromeActions {

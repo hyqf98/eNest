@@ -4,7 +4,7 @@ import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
  * createShellWindow — 壳子窗口创建与管理
  * 职责：创建无边框主窗口，挂载 shell WebContentsView，管理预加载脚本路径解析与事件推送。
  * 被 index.ts 在 app.whenReady 后调用；PluginHost / pluginHandlers 通过 sendShellEvent 推送事件。
- * 关键依赖：@shared/constants（分区与尺寸）、shellPreload（渲染层桥接）。
+ * 关键依赖：共享窗口尺寸、shellPreload（渲染层桥接）。
  */
 import { join } from 'node:path'
 import {
@@ -14,8 +14,10 @@ import {
   type Rectangle,
   type WebContents
 } from 'electron'
-import { APP_NAME, SHELL_PARTITION, TITLEBAR_HEIGHT, TITLEBAR_REVEAL_HEIGHT, PLUGIN_BAR_HEIGHT, pluginChromeBarHeight } from '@shared/constants'
-import { IpcChannels, type ShellEventPayload } from '@shared/types/ipc'
+import { APP_NAME, SHELL_PARTITION } from '@shared/shell/application'
+import { TITLEBAR_HEIGHT, TITLEBAR_REVEAL_HEIGHT, PLUGIN_BAR_HEIGHT, pluginChromeBarHeight } from '@shared/window/chrome'
+import { IpcChannels } from '@shared/types/ipc'
+import { type ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import { readMainWindowState, trackMainWindowState } from '@main/window/mainWindowState'
 import { devShortcutAction, toggleDevTools } from '@main/dev/devShortcuts'
 import { registerThemeSettingsPolicy } from '@main/theme/themeSettingsSurface'

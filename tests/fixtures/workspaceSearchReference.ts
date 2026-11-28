@@ -1,4 +1,4 @@
-import { matchesSearchTerms, normalizeSearchText } from '@shared/search'
+import { matchesSearchTerms, normalizeSearchText } from '@shared/input/search'
 import type { HomeSearchEntry, HomeSearchScope } from '@shared/types/home'
 import { rankDefaultQuickCatalog } from '@renderer/themes/default/quick/searchPolicy'
 

@@ -23,8 +23,9 @@ function load(file, adapters = {}, globals = {}) {
 }
 const ipc = load('src/shared/types/ipc.ts')
 const contract = load('src/shared/types/themeChrome.ts', { './ipc': ipc })
-const constants = load('src/shared/constants.ts')
-const assets = load('src/main/theme/themeChromeAssets.ts', { '@shared/pluginContract': load('src/shared/pluginContract.ts') })
+const windowChrome = load('src/shared/window/chrome.ts')
+const application = load('src/shared/shell/application.ts')
+const assets = load('src/main/theme/themeChromeAssets.ts', { '@shared/plugin/contract': load('src/shared/plugin/contract.ts') })
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
 const clone = value => JSON.parse(JSON.stringify(value))
 
@@ -148,9 +149,9 @@ function fixture() {
   const dispatch = (surface, action) => invoke(surface, contract.ThemeChromeChannels.Action, action)
   function orb(platform = 'darwin', environment = {}) {
     return load('src/main/window/orbRailViews.ts', { electron, '@main/window/transientViews': transients,
-      './classicDockReveal': load('src/main/window/classicDockReveal.ts', { '@shared/constants': constants }, { setTimeout: timer, clearTimeout: entry => timers.delete(entry) }),
+      './classicDockReveal': load('src/main/window/classicDockReveal.ts', { '@shared/window/chrome': windowChrome }, { setTimeout: timer, clearTimeout: entry => timers.delete(entry) }),
       './linuxWindowSystem': load('src/main/window/linuxWindowSystem.ts', { electron }, { process: { platform, env: environment } }),
-      '@main/ipc/ipcSecurity': security, '@shared/constants': constants, '@shared/types/ipc': ipc,
+      '@main/ipc/ipcSecurity': security, '@shared/window/chrome': windowChrome, '@shared/shell/application': application, '@shared/types/ipc': ipc,
       '@main/window/createShellWindow': windowService, '@main/settings/SettingsStore': { settingsStore: { getAll: () => ({ general: { animationLevel: 'low' } }) } },
       '@main/auth/githubMemorySession': { getActiveGithubProfile: () => null },
       '@main/theme/resolveThemeCss': { resolveThemeTokens: () => ({ mode: 'light', tokens: {}, appearance: { layout: { orbDock: env.dock }, animation: { effective: 'low' } } }) },
