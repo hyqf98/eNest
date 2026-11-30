@@ -94,11 +94,13 @@ function alertCandidates(candidates: AlertCandidate[], now: number): void {
   let body: string
   if (candidates.length === 1) {
     const { entry, measured } = candidates[0]
+    const developmentBytes = entry.processes.reduce((total, item) => total + (item.kind === 'development' ? item.memoryBytes ?? 0 : 0), 0)
+    const development = developmentBytes ? (en ? `, including ${formatAmount(developmentBytes)} for the development server` : `，其中开发服务占 ${formatAmount(developmentBytes)}`) : ''
     const shared = entry.sharedMemoryBytes ? (en ? ' (includes a shared process; attribution is not exclusive)' : '（含共享进程，不能全部归属于该插件）') : ''
     const action = entry.canClose ? (en ? 'close the plugin to release its resources.' : '关闭插件释放资源。')
       : (en ? 'switch themes to release its workspace.' : '切换主题释放首页资源。')
-    body = en ? `${entry.name} is using ${formatAmount(measured)}${shared}. Open Settings > General to inspect it, or ${action}`
-      : `${entry.name} 当前占用 ${formatAmount(measured)}${shared}。可到“设置 → 通用”查看详情，或${action}`
+    body = en ? `${entry.name} is using ${formatAmount(measured)}${development}${shared}. Open Settings > General to inspect it, or ${action}`
+      : `${entry.name} 当前占用 ${formatAmount(measured)}${development}${shared}。可到“设置 → 通用”查看详情，或${action}`
   } else {
     const sorted = [...candidates].sort((left, right) => right.measured - left.measured)
     const names = sorted.slice(0, 3).map(item => item.entry.name).join(en ? ', ' : '、')
@@ -110,7 +112,11 @@ function alertCandidates(candidates: AlertCandidate[], now: number): void {
       : (en ? `${sorted.length} plugins (${names}) show high memory usage, peaking at ${top}. Open Settings > General to inspect or close them.`
         : `${names} 内存占用异常，最高 ${top}。可到“设置 → 通用”查看详情并关闭插件释放资源。`)
   }
-  for (const { entry, measured } of candidates) logWarn('plugin-memory', `${entry.pluginId}: ${formatAmount(measured)}, ${entry.alert}, pids=${entry.processes.map(item => item.pid).join(',')}`)
+  for (const { entry, measured } of candidates) {
+    const largest = [...entry.processes].sort((left, right) => (right.memoryBytes ?? 0) - (left.memoryBytes ?? 0)).slice(0, 12)
+    const details = largest.map(item => `${item.pid}:${item.kind}:${item.metric}:${item.memoryBytes ?? 'unknown'}${item.shared ? ':shared' : ''}`)
+    logWarn('plugin-memory', `${entry.pluginId}: ${formatAmount(measured)}, ${entry.alert}, processes=${entry.processCount}, largest=${details.join(',')}`)
+  }
   try {
     showNotification(getMainWindow(), { title: en ? 'High plugin memory usage' : '插件内存占用异常', body,
       level: critical ? 'error' : 'warn', duration: 12000 }, { owner: noticeOwner, source: 'eNest' })
