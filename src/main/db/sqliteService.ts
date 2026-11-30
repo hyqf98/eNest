@@ -11,6 +11,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { getAppPaths } from '@main/paths/pathsService'
 
 type Backend = 'sqlite' | 'none'
@@ -58,6 +59,7 @@ export class EnestKvStore {
       }
       this.db = null
       this.backend = 'none'
+      if (getFixedDataRoot() !== undefined) throw err
       this.ready = true
       return this.backend
     }

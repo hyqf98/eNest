@@ -55,6 +55,7 @@ export function useGeneralSettings() {
   const [launchAtLogin, setLaunchAtLogin] = useState(false)
   const [launchAtLoginError, setLaunchAtLoginError] = useState<string | null>(null)
   const [dataRoot, setDataRoot] = useState('')
+  const [canChangeDataRoot, setCanChangeDataRoot] = useState(false)
   const [closeBehavior, setCloseBehavior] = useState<CloseBehavior>('minimize-tray')
   const [notifyPosition, setNotifyPosition] = useState<NotifyPosition>('bottom-right')
   const [loadingGeneral, setLoadingGeneral] = useState(true)
@@ -109,7 +110,10 @@ export function useGeneralSettings() {
         }
         if (shellApi.getPaths) {
           const paths = await shellApi.getPaths()
-          if (!cancelled) setDataRoot(paths.root)
+          if (!cancelled) {
+            setDataRoot(paths.root)
+            setCanChangeDataRoot(paths.canChangeDataRoot)
+          }
         } else {
           setDataRoot(general.dataRoot ?? '')
         }
@@ -306,20 +310,20 @@ export function useGeneralSettings() {
   const [migrating, setMigrating] = useState(false)
 
   const pickNewDataRoot = useCallback(async () => {
-    if (!shellApi.pickDirectory) return
+    if (!canChangeDataRoot || !shellApi.pickDirectory) return
     try {
       const picked = await shellApi.pickDirectory()
       if (picked) setPendingRoot(picked)
     } catch (error) {
       toastStore.getState().push(error instanceof Error ? error.message : String(error))
     }
-  }, [])
+  }, [canChangeDataRoot])
 
   const cancelMigrate = useCallback(() => setPendingRoot(null), [])
 
   const handleMigrate = useCallback(() => {
     const migrate = shellApi.migrateDataRoot
-    if (!pendingRoot || !migrate || migrating) return
+    if (!canChangeDataRoot || !pendingRoot || !migrate || migrating) return
     void (async () => {
       // 预估量只用于确认文案；它覆盖插件数据，不含日志与字体，实际以迁移结果为准
       let estimate = 0
@@ -349,10 +353,10 @@ export function useGeneralSettings() {
         setMigrating(false)
       }
     })()
-  }, [pendingRoot, migrating, t, locale])
+  }, [canChangeDataRoot, pendingRoot, migrating, t, locale])
 
   return {
-    hwAccel, launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, closeBehavior, notifyPosition, loadingGeneral,
+    hwAccel, launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
     hasLegacyCanvas, exportLegacyCanvas: () => shellApi.exportLegacyCanvas?.().catch(error => toastStore.getState().push(String(error))),
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,

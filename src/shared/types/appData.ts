@@ -1,5 +1,6 @@
 export interface AppPaths {
   root: string
+  canChangeDataRoot: boolean
   plugins: string
   data: string
   themes: string

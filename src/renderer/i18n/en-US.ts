@@ -130,6 +130,7 @@ const enUS: EnDict = {
       launchAtLoginFailed: 'Launch-at-login change failed; previous state restored',
       dataRoot: 'Data folder',
       dataRootDesc: 'Where plugins and local data are stored',
+      fixedDataRootDesc: 'This environment uses a fixed folder, separate from your installed app’s data.',
       openFolder: 'Open folder',
       copyPath: 'Copy path',
       changeFolder: 'Change…',

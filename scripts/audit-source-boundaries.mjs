@@ -11,9 +11,8 @@ const exemptions = new Set()
 const previewModule = '@test/fixtures/browser-preview/mockShellApi'
 const previewLoader = 'src/renderer/services/shellApi.ts'
 const isolationSites = new Map([
-  ['src/main/index.ts', 'ENEST_TEST_USER_DATA'],
-  ['src/main/paths/pathsService.ts', 'ENEST_TEST_DATA_ROOT'],
-  ['src/main/paths/migrate.ts', 'ENEST_TEST_DATA_ROOT']
+  ['src/main/paths/startupProfile.ts', 'ENEST_TEST_USER_DATA'],
+  ['src/main/paths/dataProfile.ts', 'ENEST_TEST_DATA_ROOT']
 ])
 const testPath = /(?:^|\/)(?:__tests__|__mocks__|tests?|fixtures?|mocks?|browser-preview|preview)(?:\/|$)|(?:^|[./_-])(?:test|spec|fixture|smoke|probe|native-bench)(?:[./_-]|$)|(?:^|\/)(?:mock|fixture)[A-Z]|(?:Mock|Fixture)(?:\.|$)/
 const testDependency = /^(?:node:)?(?:test|assert)(?:\/|$)|^(?:@playwright\/test|playwright(?:-core)?|vitest|@vitest\/[^/]+|jest|@jest\/[^/]+|mocha)(?:\/|$)/

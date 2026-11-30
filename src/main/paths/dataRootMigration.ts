@@ -13,6 +13,7 @@ import { promises as fs } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { kvStore } from '@main/db/sqliteService'
 import { initPluginStorage, flushAll } from '@main/db/pluginStorage'
+import { FIXED_DATA_ROOT_ERROR, getFixedDataRoot } from './dataProfile'
 import { getAppPaths, getAppPathsGeneration, retainAppPaths } from '@main/paths/pathsService'
 import { resolveLocalUserPath } from '@main/paths/userPath'
 import { reloadDeadlineTasks, shutdownDeadlineTasks } from '@main/timer/deadlineTaskService'
@@ -96,6 +97,7 @@ async function copyRoot(from: string, to: string): Promise<{ files: number; byte
  * 失败时恢复到迁移前的运行状态并返回错误。
  */
 export async function migrateDataRoot(targetRoot: string): Promise<DataRootMigrationResult> {
+  if (getFixedDataRoot() !== undefined) return { ok: false, error: FIXED_DATA_ROOT_ERROR }
   const input = typeof targetRoot === 'string' ? targetRoot.trim() : ''
   if (!input) return { ok: false, error: '目标目录不能为空' }
   let target: string

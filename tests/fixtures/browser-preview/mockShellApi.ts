@@ -119,6 +119,7 @@ export function createMockApi(): ShellApi {
 
   const mockPaths: AppPaths = {
     root: '~/.eNest',
+    canChangeDataRoot: true,
     plugins: '~/.eNest/plugins',
     data: '~/.eNest/data',
     themes: '~/.eNest/themes',

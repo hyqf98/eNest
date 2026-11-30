@@ -6,6 +6,7 @@
 import { defineConfig } from 'electron-vite'
 import { build as buildVite, loadEnv, type Plugin } from 'vite'
 import officialGithubApp from './src/main/auth/officialGithubApp.json'
+import { PROJECT_DATA_DIR_NAME } from './src/shared/shell/application'
 import react from '@vitejs/plugin-react'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -137,7 +138,12 @@ export default defineConfig(({ mode }) => {
     server: {
       port: DEV_RENDERER_PORT,
       strictPort: true,
-      host: '127.0.0.1'
+      host: '127.0.0.1',
+      fs: {
+        strict: true,
+        deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', `**/${PROJECT_DATA_DIR_NAME}`, `**/${PROJECT_DATA_DIR_NAME}/**`]
+      },
+      watch: { ignored: [`**/${PROJECT_DATA_DIR_NAME}/**`] }
     },
     build: {
       // The Electron preset disables minification unless explicitly enabled.

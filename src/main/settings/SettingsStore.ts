@@ -17,6 +17,7 @@ import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plug
 import type { ProfileSettings, UserProfile } from '@shared/types/accountProfile'
 import type { QuickLauncherSettings } from '@shared/types/quickPreferences'
 import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
+import { FIXED_DATA_ROOT_ERROR, getFixedDataRoot } from '@main/paths/dataProfile'
 import { setAppPathsRoot } from '@main/paths/pathsService'
 import { isLegacyFullSettings, readAnchorOrLegacy, readSettingsRow, writeAnchor, writeSettingsFile, writeSettingsRow } from '@main/settings/settingsPersistence'
 import { resolveLocalUserPath } from '@main/paths/userPath'
@@ -149,7 +150,7 @@ export class SettingsStore {
   async load(): Promise<void> {
     const raw = readAnchorOrLegacy()
     const legacyFull = isLegacyFullSettings(raw)
-    const legacyRoot = (raw?.general?.dataRoot as string | undefined) ?? null
+    const legacyRoot = getFixedDataRoot() === undefined ? (raw?.general?.dataRoot as string | undefined) ?? null : null
 
     // 1) 用锚点（或旧文件）里的 dataRoot 先定位数据库
     setAppPathsRoot(legacyRoot)
@@ -192,6 +193,7 @@ export class SettingsStore {
       general: this.legacyAppearanceGeneral(raw.general ?? {})
     })
     const general = { ...DEFAULTS.general, ...raw.general }
+    if (getFixedDataRoot() !== undefined) delete general.dataRoot
     Reflect.deleteProperty(general, 'themeSetupComplete')
     return {
       theme: { ...DEFAULTS.theme, ...raw.theme, overrides: raw.theme?.overrides ?? {} },
@@ -464,6 +466,7 @@ export class SettingsStore {
       partial = { ...partial, general: { ...partial.general, pluginMemoryMonitor: normalizePluginMemoryMonitor(value) } }
     }
     if (partial.general && 'dataRoot' in partial.general) {
+      if (getFixedDataRoot() !== undefined) throw new Error(FIXED_DATA_ROOT_ERROR)
       const root = partial.general.dataRoot
       if (root != null && typeof root !== 'string') throw new Error('数据目录必须是本地路径')
       // Normalize before mutating settings, and persist an absolute path for future launches.

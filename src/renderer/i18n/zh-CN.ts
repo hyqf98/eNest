@@ -122,6 +122,7 @@ const zhCN = {
       launchAtLoginFailed: '开机自启设置失败，已恢复原状态',
       dataRoot: '数据目录',
       dataRootDesc: '插件与本地数据存放位置',
+      fixedDataRootDesc: '当前环境使用独立的固定目录，不读取安装版的数据。',
       openFolder: '打开目录',
       copyPath: '复制路径',
       changeFolder: '更改…',

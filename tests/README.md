@@ -31,9 +31,9 @@ injected by the corresponding test build adapters, not exported by production
 modules. DROPFILES fixture codecs also live here; production clipboard URI-list
 codecs remain in `src/main/clipboard/clipboardFormats.ts`.
 
-Three small host entry/path hooks intentionally remain: `ENEST_TEST_USER_DATA`
-selects an isolated Electron profile, and `ENEST_TEST_DATA_ROOT` selects an
-isolated data root and prevents migration of real user directories. These are
+Two explicit path overrides take precedence over the per-project profile: `ENEST_TEST_USER_DATA`
+selects isolated Electron user and session data, and `ENEST_TEST_DATA_ROOT` selects an
+isolated data root. Supplying either keeps both stores isolated and skips migration from the user's home directory. These are
 profile safety infrastructure, not test cases, mocks or plugin behavior. They
 also protect explicitly requested packaged-app checks; do not remove them or
 make them DEV-only without an equivalent isolation mechanism.

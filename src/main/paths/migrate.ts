@@ -5,6 +5,7 @@ import { copyFile, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { getFixedDataRoot } from './dataProfile'
 import { defaultDataRoot } from './pathsService'
 
 async function hash(path: string): Promise<string> {
@@ -69,7 +70,6 @@ export async function migrateLegacyRoot(source: string, target: string): Promise
 }
 
 export async function migrateToDataRoot(): Promise<void> {
-  // Test profiles never inspect or modify the user's data.
-  if (process.env.ENEST_TEST_DATA_ROOT) return
+  if (getFixedDataRoot() !== undefined) return
   await migrateLegacyRoot(join(homedir(), 'eNest'), defaultDataRoot())
 }

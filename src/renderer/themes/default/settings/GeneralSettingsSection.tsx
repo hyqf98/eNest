@@ -18,7 +18,7 @@ export function GeneralSettingsSection({ settings, updates }: {
 }) {
   const { t, locale } = useI18n()
   const {
-    hwAccel, launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, closeBehavior, notifyPosition, loadingGeneral,
+    hwAccel, launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,
     handleLocale, handleHwAccel, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition,
@@ -54,7 +54,8 @@ export function GeneralSettingsSection({ settings, updates }: {
       {/* 选好新目录后进入待迁移态：此时设置未变，点「迁移数据」才真正搬数据并切根 */}
       <Field
         label={t('settings.general.dataRoot')}
-        desc={pendingRoot ? t('settings.general.migratePending') : t('settings.general.dataRootDesc')}
+        desc={pendingRoot ? t('settings.general.migratePending') : !loadingGeneral && dataRoot && !canChangeDataRoot
+          ? t('settings.general.fixedDataRootDesc') : t('settings.general.dataRootDesc')}
       >
         <div className="data-root-control">
           <code className="path-text" title={dataRoot}>
@@ -80,9 +81,9 @@ export function GeneralSettingsSection({ settings, updates }: {
                 <Button variant="ghost" size="sm" onClick={handleOpenDataRoot} disabled={!dataRoot}>
                   {t('settings.general.openFolder')}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => void pickNewDataRoot()} disabled={loadingGeneral || !dataRoot}>
+                {canChangeDataRoot && <Button variant="ghost" size="sm" onClick={() => void pickNewDataRoot()} disabled={loadingGeneral || !dataRoot}>
                   {t('settings.general.changeFolder')}
-                </Button>
+                </Button>}
               </>
             )}
           </div>

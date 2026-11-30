@@ -5,6 +5,7 @@ export const SHELL_PARTITION = 'enest-shell'
 
 /** 数据根目录名（用户主目录下的隐藏目录，如 ~/.eNest） */
 export const DATA_DIR_NAME = '.eNest'
+export const PROJECT_DATA_DIR_NAME = '.enest'
 export const PLUGINS_DIR = 'plugins'
 export const DATA_SUBDIR = 'data'
 export const THEMES_DIR = 'themes'

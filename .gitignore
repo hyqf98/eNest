@@ -9,6 +9,7 @@ out/
 release/
 *.tsbuildinfo
 /.cache/
+/.enest/
 
 # 仅保留发布图标供干净 CI checkout 使用
 /build/*
