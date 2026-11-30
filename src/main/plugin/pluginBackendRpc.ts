@@ -4,6 +4,7 @@ import { resolvePluginBackendPackage } from './pluginBackend'
 import { pluginHost } from './PluginHost'
 import { registerPluginProcess } from './pluginOwnedProcesses'
 import { PluginBackendControl } from './pluginBackendControl'
+import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { getAppPaths, retainAppPaths } from '@main/paths/pathsService'
 import { interactionErrorCode, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 import { resolveEffectiveProxyUrl } from '@main/proxy/proxyService'
@@ -129,6 +130,7 @@ function backendFor(pluginId: string): Backend {
     ? { HTTP_PROXY: effectiveProxy, HTTPS_PROXY: effectiveProxy, ALL_PROXY: effectiveProxy }
     : {}
   const context: PluginBackendContext = { protocolVersion: 1, pluginId: scope.owner.pluginId,
+    allowLegacyHomeMigration: getFixedDataRoot() === undefined,
     appDataPath: getAppPaths().data, packagePath: root, appExecPath: process.execPath, pageOrigin: pageOrigin(scope),
     extensionRoot: ensurePluginExtensionRoot(scope.owner.pluginId) }
   const child = utilityProcess.fork(entry, [], { serviceName: `eNest backend ${pluginId} #${scope.owner.generation}`, stdio: 'ignore', execArgv: ['--max-old-space-size=256'], env: { ...process.env, ...proxyEnv, NODE_USE_ENV_PROXY: '1' } })

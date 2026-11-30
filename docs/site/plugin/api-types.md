@@ -612,6 +612,17 @@ export interface PluginFeature {
     activation?: PluginFeatureActivation;
 }
 
+export interface PluginBackendContext {
+    protocolVersion: 1;
+    pluginId: string;
+    appDataPath: string;
+    allowLegacyHomeMigration?: boolean;
+    packagePath: string;
+    appExecPath: string;
+    pageOrigin: string | null;
+    extensionRoot: string;
+}
+
 /** V1 fields remain present as a compatibility view for older consumers. */
 export interface ThemePackV2 extends ThemePack {
     schemaVersion: 2;

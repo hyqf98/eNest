@@ -97,6 +97,7 @@ interface BackendContext {
   protocolVersion: 1
   pluginId: string
   appDataPath: string
+  allowLegacyHomeMigration?: boolean
   packagePath: string
   appExecPath: string
   pageOrigin: string | null // Authoritative current renderer origin, never supplied by the plugin
@@ -105,6 +106,8 @@ interface BackendContext {
 ```
 
 `extensionRoot` 是宿主为当前插件分配的持久化扩展目录，随数据根迁移，计入该插件的占用；不是插件的安装目录，也不是新的权限沙箱。旧宿主没有此字段时不要猜测路径。工作台如何使用它见[驱动扩展与市场](workbench-extensions.md)。
+
+只有 `allowLegacyHomeMigration === true` 时，插件才能自动导入原本归自己所有的用户主目录旧数据。源码启动或显式隔离的配置中该值为 `false`；旧宿主未提供该字段时也跳过，不探测用户目录。日常存储始终使用当前上下文或宿主存储 API。
 
 `proxy` 包含当次宿主的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 环境配置快照，未设置项可以缺省。进程继承宿主环境并启用 `NODE_USE_ENV_PROXY`；第三方客户端是否使用这些配置仍取决于该客户端，插件需为自行创建的网络连接明确配置代理，不能假定全部 Node 网络库都会自动遵从。
 
@@ -240,7 +243,7 @@ port.on('message', ({ data: request }) => {
 
 SSH 与远程桌面各自在自己的 `package.json` 排除 `cpu-features`、`nan`，并精确排除 `ssh2/lib/protocol/crypto/build` 中的可选 `sshcrypto` 本地编译产物，使用 Node crypto 的纯 JavaScript 路径。通用构建器只执行这些声明，不认识 SSH 包或业务插件 ID；插件维护者须验证回退实现及内部运行依赖，不能用排除配置任意裁剪其它驱动的 `.node` 文件。
 
-原生依赖必须与目标 OS、CPU 架构及运行时 ABI/N-API 匹配。确实需要随**一级插件**发布的不同平台 npm 包可在 `enestBackend.platformPackages` 中列出。构建工具按锁文件中的精确版本和摘要获取变体，不运行下载包的安装脚本。`universal` 包携带全部声明的变体；分平台包装入匹配的变体及运行依赖。不能按体积任意删除运行依赖或许可证，打包也不代替目标平台运行验收。数据库和中间件工作台不使用此机制捆绑驱动；驱动走独立的按需 ZIP。
+原生依赖必须与目标 OS、CPU 架构及运行时 ABI/N-API 匹配。确实需要随**一级插件**发布的不同平台 npm 包可在 `enestBackend.platformPackages` 中列出。构建工具按锁文件中的精确版本和摘要获取变体，不运行下载包的安装脚本。`universal` 包携带全部声明的变体；分平台包装入匹配的变体及运行依赖。不能按体积任意删除运行依赖或许可证，打包也不代替目标平台运行验收。工作台的可移植驱动使用[驱动扩展契约](workbench-extensions.md)：数据库自带 MySQL，其余驱动使用独立 ZIP，不通过 `platformPackages` 捆绑。
 
 后端源码可使用 Node 内置模块和插件自己的 workspace 包；`@backend` 指向当前插件的 `backend/`。构建禁止导入 `electron` 或 `@main`、`@preload`、`@renderer`、`@shared` 宿主模块。公共类型应来自 SDK 或插件自身契约，不通过复制宿主运行时来恢复旧驱动。
 

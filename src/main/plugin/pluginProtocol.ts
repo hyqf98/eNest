@@ -5,12 +5,14 @@
  * 被 index.ts（initPluginProtocol）与 PluginHost（registerPluginProtocolForSession）调用。
  * 关键依赖：PluginRegistry（查找 rootPath）、pathsService（数据根）、settingsStore（已选媒体）。
  */
+import { realpathSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { app, protocol, session, type Session } from 'electron'
 import { PROTOCOL, SHELL_PARTITION, FONTS_DIR } from '@shared/shell/application'
 import { pluginPartition } from '@shared/plugin/identity'
 import { resolvePluginUi } from '@shared/types/plugin/presentation'
 import { defaultDataRoot, getAppPaths, getAppPathsRoot } from '@main/paths/pathsService'
+import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { resolveThemeTokens, themeTokensToCss } from '@main/theme/resolveThemeCss'
@@ -163,6 +165,11 @@ function isInsideRoot(root: string, abs: string): boolean {
 
 /** 绝对路径是否落在允许的媒体根（数据根 + 设置中用户显式选择的媒体目录）内 */
 function isAllowedMediaPath(abs: string): boolean {
+  const fixed = getFixedDataRoot()
+  if (fixed !== undefined) {
+    const chromium = app.getPath('sessionData')
+    if (isInsideRoot(fixed, chromium) && isInsideRoot(realpathSync(chromium), realpathSync(abs))) return false
+  }
   const roots = [getAppPaths().root, defaultDataRoot()]
   for (const root of roots) {
     if (isInsideRoot(root, abs)) return true

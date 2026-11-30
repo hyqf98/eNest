@@ -90,7 +90,9 @@ node /path/to/eNest_plugin/scripts/sync-developer-docs.mjs --host-root /path/to/
 
 浏览器预览样例及页面组合都在 `tests/fixtures/browser-preview/`，图标生成器也只能写入该目录。开发服务通过 `/preview/` 提供独立预览入口，`/preview/?surface=quick` 预览 Quick；正常 `/` 仍是正式壳入口，不导入浏览器市场页。预览入口不在生产构建输入中，原生视图、系统关联、快捷键与性能不能用浏览器样例代替验收。开发源码通过开发注册加载，不作为市场安装失败后的本地源码兜底；安装器只处理明确选定的发行包或已确认的市场来源，并再次核对完整清单身份。
 
-仅在用户明确要求时运行测试。使用临时 `ENEST_TEST_DATA_ROOT` 和独立 `ENEST_TEST_USER_DATA`，不要让测试读取用户真实剪贴板、SSH 密钥、数据库或配置。这两个变量对应的三个原生路径/启动隔离点保留在宿主，也保护打包应用验证。原生 smoke 脚本在 `tests/main/plugin/`、`tests/main/window/`，按各文件开头说明启用；默认跳过不能报告为实测通过。常规主进程测试用 `node --test tests/main/<模块>/<相关.test.mjs>`。
+`npm run dev`、`npm run dev:debug`、`npm start` 都以 Electron 返回的项目路径为准，将数据写入项目下的 `.enest/`，将 Chromium 会话写入 `.enest/chromium/`。首次启动不导入安装版的插件、账号或设置；换项目副本或 worktree 即换环境。设置页可以打开该目录，不能迁移。打出的安装包仍沿用正式数据目录。
+
+仅在用户明确要求时运行测试。使用临时 `ENEST_TEST_DATA_ROOT` 和独立 `ENEST_TEST_USER_DATA`，不要让测试读取用户真实剪贴板、SSH 密钥、数据库或配置。这两个变量优先于项目目录，也保护打包应用验证。原生 smoke 脚本在 `tests/main/plugin/`、`tests/main/window/`，按各文件开头说明启用；默认跳过不能报告为实测通过。常规主进程测试用 `node --test tests/main/<模块>/<相关.test.mjs>`。
 
 生命周期策略为后台 3 分钟、6 个实例软上限与 LRU；可见独立窗口、活动任务 lease 和开发调试有各自保留条件。先读 [生命周期](lifecycle.md)，新功能不得自行添加无法回收的轮询。性能改动记录同机同场景的数据，不以代码缓存的存在推导固定加速比例。
 
