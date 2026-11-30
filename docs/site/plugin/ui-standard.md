@@ -116,6 +116,8 @@ enest.onDestroy(offMode)
 
 `@enest/plugin-kit` 将 `kit.mode` 同步到 `data-mode`，提供 `.quick-only` 与 `.shell-only`。插件可通过 `kit.onMode(cb)` 订阅变化。
 
+Kit 默认增强 `<select>`。短弹窗、可滚动表单等无法容纳下拉菜单的区域，可在创建控件时使用 `<select data-pk-native>` 保留系统选项菜单；标签、键盘导航和表单校验仍使用原生行为。
+
 `await enest.ui.openInShell()` 将调用插件的现有视图移到主窗口，不新建实例、不重连，也不重放查询。它请求 shell 布局；未适配时保留 manifest 默认布局，因此不能以调用成功推断 `getLaunchMode()` 必为 shell。使用同一个会话与编辑器 model，分别保存各布局自己的呈现偏好。`ResizeObserver` 负责在迁移后重新布局终端和编辑器。
 
 ### 编辑区焦点与快捷键
@@ -248,6 +250,18 @@ const off = enest.ui.onThemeChange(({ mode, tokens }) => {
 - `document.documentElement.dataset.theme` = `"light"` | `"dark"`
 - `color-scheme` 与之一致（影响表单控件原生外观）
 - 主题感知插件注入与主壳同源的滚动条样式，轨道、滑块和悬停颜色随 `--surface / --text-3 / --accent` 等语义变量变化；不需要插件自行复制固定浅色或深色滚动条。横向滚动同样适用，显式隐藏的标签栏和轮播滚动条继续隐藏。
+
+### 开发工具工作台
+
+数据库、SSH 与中间件在自己的样式入口导入 `@enest/plugin-kit/paper-workbench.css`。`html[data-paper]` 的 `paper`、`cream`、`dark`、`board` 分别对应白纸、米黄、深色和黑板；`auto` 是跟随明暗的偏好，不是第五套配色。共享样式用系统中文字体与等宽数字区分界面和数据，不加载展示字体。终端 ANSI、代码高亮和协议标识仍由各插件定义，不随通用强调色重写。
+
+左右卡片的外边距用 `--wb-frame-inset`。桌面并排的工作区和设置目录统一留 `--wb-frame-gap`（6px），露出同一画布底色。可拖宽时让分隔条占用这段间距，不在其两侧再叠加 `gap`；侧栏隐藏时同时收起分隔条。窄窗或 Quick 改为抽屉、上下导航时不保留空列。导航和数据区分别用 `--wb-card-nav` 和 `--surface`；`--wb-rule` 用于结构分界，`--wb-field-border` 用于输入，行悬停和选中分别用 `--wb-row-hover`、`--wb-selection`。数据密集页不加纹理或硬投影。只读、耗时和告警放在对应的连接、结果或终端旁，不为已保存连接数单独占一行。
+
+数据库和中间件的主导航使用 `.wb-toolrail` / `.wb-toolrail-button`，入口从左栏顶部排列，设置不另占底栏。点击数据库「查询控制台」或中间件「连接」是查看连接列表，不是创建连接或会话；空列表也不弹表单。「新建连接」和「新建查询」作为独立操作。切换到设置再返回应保留原有标签与草稿。
+
+设置的层次是目录、当前分类、功能组。正文用 `.wb-prefs-canvas`（内距、画布颜色）与 `.wb-prefs-stack`（靠左、最多 816px）；一组使用一张 `.wb-prefs-card`，不要为每一行再画框。`.wb-prefs-cardhead` 将组标题和操作对齐，`.wb-prefs-row` 为标签和值提供相同的起始轴，`.wb-prefs-field` 组合字段和校验反馈。控件、普通行和标准字段宽度分别用 `--wb-prefs-control`（至少 32px）、`--wb-prefs-row`（至少 42px）、`--wb-prefs-field`（252px 上限）；代码输入、规则正文和表格可以用满可用宽度。窄窗可堆叠字段、横向滚动分类或使用分区选择；滚动归正文，不裁剪表单操作。颜色读当前主题；在白纸模式下用中性灰区分画布和白卡，石板蓝只用于主操作、选中和焦点。
+
+`@enest/plugin-kit/paper-settings` 的 `createPaperChoices({ value, onChange, options? })` 用一个预览区展示当前选择的字体、侧栏、工具条和强调色，旁边的选项共享一条选择轴。预览直接读取工作台色板，不使用截图；自动模式同时展示明暗，窄窗自动重排。默认使用导出的 `PAPER_OPTIONS`（`{ id, label, desc? }`），回调仍把所选 ID 交给插件持久化。`createSettingsNotice({ title, detail, icon, action })` 用于空目录、权限不足等状态，可传 `info`（默认）或 `lock` 图标，以及确实能重试的按钮节点。两者均返回 DOM 节点。`title` 写明当前状态，可选的 `detail` 默认收在「处理方法」里；浏览页面不自动申请权限。
 
 ### 滚动区域与提示留白
 
