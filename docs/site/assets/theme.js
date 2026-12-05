@@ -1,4 +1,4 @@
-/* Theme applies before paint and shares the existing docs preference. */
+/* 首次绘制前应用与开发手册共用的主题偏好；未指定时跟随系统外观。 */
 (() => {
   const root = document.documentElement;
   const preference = matchMedia("(prefers-color-scheme: dark)");

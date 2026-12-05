@@ -1,4 +1,4 @@
-/* Progressive enhancements for the static product homepage. */
+/* 只增强静态首页的场景切换与动效；窄屏和减少动态效果的路径单独处理。 */
 (() => {
   "use strict";
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -10,12 +10,22 @@
   const filters = [...document.querySelectorAll("[data-filter]")];
   const count = document.querySelector(".catalog-count");
   const empty = document.querySelector(".catalog-empty");
+  const search = document.querySelector("[data-intro-search]");
+  const field = search?.elements.namedItem("q");
+  const queryRow = document.querySelector("[data-query-row]");
+  const queryLabel = document.querySelector("[data-query-label]");
+  const normalize = value => value.normalize("NFKC").toLowerCase();
+  const searchText = tools.map(tool => normalize(`${tool.id} ${tool.textContent}`));
+  const urlQuery = () => (new URL(location.href).searchParams.get("q") || "").trim().slice(0, 80);
+  let query = urlQuery(), category = "全部";
   let highlightedTool;
   const isAll = (value) => value === "全部" || value === "all";
   const filterTools = (value = "全部") => {
+    category = value;
+    const words = normalize(query).split(/\s+/).filter(Boolean);
     let visible = 0;
-    tools.forEach((tool) => {
-      tool.hidden = !isAll(value) && tool.dataset.category !== value;
+    tools.forEach((tool, index) => {
+      tool.hidden = (!isAll(value) && tool.dataset.category !== value) || !words.every(word => searchText[index].includes(word));
       if (!tool.hidden) visible++;
     });
     filters.forEach((button) => {
@@ -24,11 +34,44 @@
     });
     if (count) count.textContent = `${visible} 个插件`;
     if (empty) empty.hidden = visible > 0;
+    if (queryRow && queryLabel) {
+      queryRow.hidden = !query;
+      queryLabel.textContent = query ? `搜索「${query}」` : "";
+    }
   };
   filters.forEach((button) =>
     button.addEventListener("click", () => filterTools(button.dataset.filter)),
   );
   if (tools.length) filterTools();
+  const updateQueryUrl = (replace = false) => {
+    if (location.protocol === "file:") return;
+    const url = new URL(location.href);
+    if (query) url.searchParams.set("q", query); else url.searchParams.delete("q");
+    if (!replace) url.hash = "catalog";
+    if (url.href !== location.href) history[replace ? "replaceState" : "pushState"](null, "", url);
+  };
+  if (tools.length && field && search) {
+    field.value = query;
+    search.hidden = false;
+    document.querySelector("[data-intro-browse]").hidden = true;
+    const title = document.getElementById("catalog-title");
+    title.tabIndex = -1;
+    search.addEventListener("submit", event => {
+      event.preventDefault();
+      query = field.value.trim().slice(0, 80);
+      filterTools();
+      updateQueryUrl();
+      document.getElementById("catalog").scrollIntoView({ behavior: reduce.matches ? "instant" : "smooth" });
+      title.focus({ preventScroll: true });
+    });
+    document.querySelector("[data-query-clear]")?.addEventListener("click", () => {
+      query = field.value = "";
+      filterTools(category);
+      updateQueryUrl();
+      filters.find(button => button.getAttribute("aria-pressed") === "true")?.focus({ preventScroll: true });
+    });
+    window.addEventListener("popstate", () => { query = field.value = urlQuery(); filterTools(); });
+  }
   const findTool = (hash) => {
     try {
       return document.getElementById(decodeURIComponent(hash.slice(1)))?.closest(".tool");
@@ -37,7 +80,12 @@
     }
   };
   const revealTool = (tool, scroll) => {
-    if (tool.hidden) filterTools();
+    if (tool.hidden) {
+      query = "";
+      if (field) field.value = "";
+      filterTools();
+      updateQueryUrl(true);
+    }
     highlightedTool?.classList.remove("is-highlighted");
     highlightedTool = tool;
     tool.classList.add("is-highlighted");
@@ -67,9 +115,23 @@
   window.addEventListener("hashchange", restoreHash);
   if (location.hash) restoreHash();
 
-  const orbit = document.querySelector("[data-orbit-scene]");
-  const icons = [...document.querySelectorAll(".orbit-icon[data-orbit]")];
-  if (orbit && icons.length) {
+  const atlas = document.querySelector("[data-plugin-atlas]");
+  const template = document.getElementById("atlas-scene-template");
+  if (atlas && template) {
+    atlas.hidden = false;
+    const loadAtlas = () => {
+      if (!atlas.open) return;
+      atlas.removeEventListener("toggle", loadAtlas);
+      atlas.append(template.content);
+      startOrbit(atlas);
+    };
+    atlas.addEventListener("toggle", loadAtlas);
+    loadAtlas();
+  }
+
+  function startOrbit(disclosure) {
+    const orbit = disclosure.querySelector("[data-orbit-scene]");
+    const icons = [...orbit.querySelectorAll(".orbit-icon[data-orbit]")];
     const heroWindow = orbit.querySelector(".hero-window");
     const rings = [0, 1, 2].map((ring) => icons.filter((icon) => Number(icon.dataset.orbit) === ring));
     const smallMobile = matchMedia("(max-width: 420px)");
@@ -101,9 +163,9 @@
     let cameraDistance = 1, maxDepth = 1, projected = [], depthOrder = [], activeIcons = new Set();
     let projectedByTilt = new Map(), orbitDirty = true, measuredMobile, measuredSmallMobile;
     let inView = !("IntersectionObserver" in window), hovered = null, focused = false;
-    const pauseReason = () => reduce.matches ? "reduced-motion" : document.hidden ? "background" : !inView ? "offscreen" : focused ? "focus" : hovered ? "hover" : "";
+    const pauseReason = () => reduce.matches ? "reduced-motion" : document.hidden ? "background" : !disclosure.open || !inView ? "offscreen" : focused ? "focus" : hovered ? "hover" : "";
     const canOrbit = () => projected.length > 0 && !pauseReason();
-    const canAnimate = () => projected.length > 0 && inView && !document.hidden && !reduce.matches && (canOrbit() || movingTilts.size > 0);
+    const canAnimate = () => projected.length > 0 && disclosure.open && inView && !document.hidden && !reduce.matches && (canOrbit() || movingTilts.size > 0);
     const trackTilt = (state) => {
       if (tiltAxes.some(([key, target]) => state[key] !== state[target])) movingTilts.add(state);
       else movingTilts.delete(state);
@@ -208,7 +270,7 @@
       const motion = reduce.matches ? "static" : running ? "running" : "paused";
       if (orbit.dataset.motion !== motion) orbit.dataset.motion = motion;
       if (orbit.dataset.pauseReason !== reason) orbit.dataset.pauseReason = reason;
-      if (inView && !document.hidden && !reduce.matches) {
+      if (disclosure.open && inView && !document.hidden && !reduce.matches) {
         if (orbit.dataset.composited !== "true") orbit.dataset.composited = "true";
       } else if (orbit.hasAttribute("data-composited")) orbit.removeAttribute("data-composited");
       if (!canAnimate()) {
@@ -327,6 +389,7 @@
       if (activeIcons.has(document.activeElement)) queueMicrotask(updateFocus);
     });
     document.addEventListener("visibilitychange", sync);
+    disclosure.addEventListener("toggle", () => { if (disclosure.open) measure(); sync(); });
     mobile.addEventListener("change", measure);
     smallMobile.addEventListener("change", measure);
     reduce.addEventListener("change", () => {
@@ -350,7 +413,7 @@
         coveredTop = nextCoveredTop;
         observer?.disconnect();
         inView = false;
-        // The sticky navigation can fully cover the last visible strip of the hero.
+        // 固定导航遮住星图时也暂停公转。
         observer = new IntersectionObserver(([entry]) => {
           inView = entry.isIntersecting;
           sync();

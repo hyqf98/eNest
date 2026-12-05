@@ -437,6 +437,11 @@ export interface EnestPluginApi {
             defaultName?: string;
         }): Promise<LocalFileHandle | null>;
         fromDrop(files: File[]): Promise<LocalFileHandle[]>;
+        confirmPaths(paths: string[]): Promise<LocalFileHandle[]>;
+        release(handleIds: string[]): Promise<void>;
+        imageInbox(action: 'choose' | 'start' | 'stop' | 'revoke' | 'status'): Promise<LocalImageInboxState>;
+        onInbox(callback: (event: LocalImageInboxEvent) => void): Unsubscribe;
+        takeInboxImage(token: string): Promise<ImportedPrivateFile>;
         list(input: {
             handleId: string;
             relativePath?: string;
@@ -511,7 +516,7 @@ export interface EnestHomeApi extends WorkspaceCatalogReader {
 /** The full workspace bridge. enestHome remains an alias for existing providers. */
 export type EnestWorkspaceApi = EnestHomeApi;
 
-/** Only available inside an isolated ThemePackV2.quick page, never an ordinary plugin page. */
+/** 仅隔离的 Quick 主题页可用，普通插件页没有此接口。 */
 export interface EnestQuickApi {
     ready(): void;
     getState(): Promise<QuickThemeSnapshot>;
@@ -530,11 +535,11 @@ export interface ThemeChromeApi {
     getSnapshot(): Promise<ThemeChromeSnapshot>;
     onSnapshot(listener: (snapshot: ThemeChromeSnapshot) => void): () => void;
     dispatch(action: ThemeChromeAction): Promise<void>;
-    /** Call only after the first usable frame; the host retains its fallback until this ACK. */
+    /** 首帧可用后才确认就绪；收到回执前宿主保留内置控件兜底。 */
     ready(): Promise<void>;
 }
 
-/** Isolated theme settings pages never receive shellApi, raw settings, grants, tokens or account data. */
+/** 隔离设置页只读宿主公布的字段描述并请求操作，不接触原始设置、授权或账号凭据。 */
 export interface EnestSettingsApi {
     ready(): void;
     getState(): Promise<ThemeSettingsSnapshot>;
@@ -544,11 +549,18 @@ export interface EnestSettingsApi {
 
 export interface PluginBackgroundBridge {
     host: PluginBackgroundHost;
-    /** One registration per document; operation ACK is sent only after the handler settles. */
+    /** 每个文档只注册一次；处理器完成或失败后才会发送操作回执。 */
     register(handlers: PluginBackgroundHandlers): void;
 }
 
 export interface AuxiliaryPageApi {
+    /** 当前客户区的 DIP 矩形；只在原生用户点击或键盘激活期间调用。 */
+    placeWidget(rect: DesktopDipBounds): Promise<WidgetPlacementResult>;
+    setHitRegions(regions: DesktopDipBounds[]): Promise<void>;
+    fromDrop(files?: File[]): Promise<LocalFileHandle[]>;
+    resourceUrl(key: string): string;
+    prepareDrag(key: string): Promise<void>;
+    startDrag(key: string): Promise<boolean>;
     getContext(): Promise<AuxiliaryContext>;
     onMessage(callback: (data: unknown) => void): () => void;
     post(data: unknown): Promise<void>;
@@ -564,7 +576,7 @@ export interface McpToolDeclaration {
     annotations?: McpToolAnnotations;
 }
 
-/** Portable MCP contracts. No SDK or Electron runtime dependency crosses this boundary. */
+/** 工具声明、调用和回执共用的 MCP 协议，不依赖 Electron 或 MCP SDK 的运行时。 */
 export type McpErrorCode = 'busy' | 'needs-consent' | 'permission-denied' | 'interaction-required' | 'not-found' | 'invalid-arguments' | 'not-ready' | 'timeout' | 'cancelled' | 'unavailable' | 'internal-error' | 'result-too-large';
 
 /**
@@ -610,8 +622,11 @@ export interface PluginFeature {
     /** Omitted: an unrestricted over declaration enables compatible prefix input; other names stay unchanged. */
     input?: PluginFeatureInput;
     activation?: PluginFeatureActivation;
+    /** 只从原生小组件选择器执行；须声明 command activation，cmds 留空。 */
+    widget?: true;
 }
 
+/** 宿主启动受信后端时提供的上下文；原生路径不经普通插件页的桥暴露。 */
 export interface PluginBackendContext {
     protocolVersion: 1;
     pluginId: string;
@@ -623,7 +638,11 @@ export interface PluginBackendContext {
     extensionRoot: string;
 }
 
-/** V1 fields remain present as a compatibility view for older consumers. */
+export interface WidgetActivationPayload {
+    widgetPlacement: WidgetPlacement;
+}
+
+/** V2 以各模式和设置声明为准；保留 V1 字段供旧消费者读取。 */
 export interface ThemePackV2 extends ThemePack {
     schemaVersion: 2;
     version: number;
@@ -694,7 +713,7 @@ export interface AuxiliaryApi {
     }>>;
 }
 
-/** A bounded cursor also permits a plugin to import its own paused legacy state. */
+/** 受限游标用于恢复任务进度，也允许插件导入自己过去的暂停状态。 */
 export interface DeadlineTaskStart extends DeadlineTaskPlan {
     paused?: boolean;
     cursor?: {
@@ -719,6 +738,13 @@ export interface FileStreamsApi {
     abort(streamId: string): Promise<boolean>;
 }
 
+export interface ImportedPrivateFile {
+    id: string;
+    name: string;
+    size: number;
+    hash: string;
+}
+
 /** Runtime registration confirms an exact manifest declaration; source is host-bound. */
 export type HomePageRegistrationInput = Omit<HomePageContribution, 'source'> & {
     source?: string;
@@ -732,7 +758,7 @@ export type HomePageRegistrationResult = {
     error: string;
 };
 
-/** A user-selected local file capability, scoped to the calling plugin. */
+/** 句柄只授予当前插件访问用户已选择的本地目标；`displayPath` 不构成授权。 */
 export interface LocalFileHandle {
     id: string;
     name: string;
@@ -744,11 +770,24 @@ export interface LocalFileHandle {
 export interface LocalFilePickOptions {
     kind?: 'file' | 'directory' | 'any';
     multiple?: boolean;
-    /** Read is the default; write selection explicitly grants content changes. */
+    /** 默认只读；写入能力由用户在选择目标时单独授权。 */
     access?: 'read' | 'write';
 }
 
 export type PluginInputContext = 'workbench' | 'terminal' | 'editor' | 'overlay';
+
+/** 用户选定的单层新图片收件目录；路径及身份只保存在本机宿主。 */
+export interface LocalImageInboxState {
+    name: string | null;
+    active: boolean;
+}
+
+export type LocalImageInboxEvent = {
+    token: string;
+    name: string;
+} | {
+    error: string;
+};
 
 export type McpToolHandlers = Record<string, McpToolHandler>;
 
@@ -823,7 +862,7 @@ export interface SaveRequestedEvent {
     operationId: string;
 }
 
-/** New and legacy toast calls share one payload and one rendering path. */
+/** 新旧 toast 调用共用同一载荷与渲染链路，旧字段仅为兼容别名。 */
 export interface PluginToastOptions extends NotificationOptions {
     /** @deprecated Use body. */
     message?: string;
@@ -1177,9 +1216,9 @@ export interface PluginStorageApi extends PluginKeyValueStorageApi {
     assets: PluginAssetsApi;
     /** Completed private outputs created by files.stream; no raw paths are accepted. */
     files: PluginStoredFilesApi;
-    /** Commit this plugin's prior queued KV writes with a SQLite FULL WAL sync. */
+    /** 等待当前插件先前排队的 KV 写入通过 SQLite FULL WAL 同步持久化。 */
     flush(): Promise<PluginStorageCommitReceipt>;
-    /** Atomically commit 1-100 unique-key changes together with prior queued writes. */
+    /** 将 1–100 个不重复键的变更与此前排队的 KV 写入一并原子提交。 */
     commit(operations: PluginStorageOperation[]): Promise<PluginStorageCommitReceipt>;
     /** Clears persistent KV only; images, settings, session data and secrets are not removed. */
     clear(): Promise<boolean>;
@@ -1187,7 +1226,7 @@ export interface PluginStorageApi extends PluginKeyValueStorageApi {
     session: PluginKeyValueStorageApi;
 }
 
-/** An opaque reference, resolvable only in the same plugin's trusted backend. */
+/** 不透明的密钥引用；只有同一插件的受信后端能解析其内容。 */
 export interface VaultSetResult {
     secretRef: string;
 }
@@ -1430,13 +1469,14 @@ export interface HomeTabsSnapshot {
     }>;
 }
 
+/** 回执必须匹配本次导航的请求 ID 和页面代次；过期回执不确认新页面。 */
 export interface WorkspaceNavigationAck {
     generation: number;
     requestId: string;
     ok: boolean;
 }
 
-/** Bounded provider-private JSON. The host does not interpret the provider's schema. */
+/** 受配额限制的提供者私有 JSON；宿主只用 revision 比较写入，不解释内容结构。 */
 export interface QuickStateSnapshot {
     revision: number;
     value: unknown;
@@ -1504,7 +1544,7 @@ export type QuickThemeAction = {
     type: 'select';
     id: string;
 }
-/** A provider selects and orders only current catalog handles; it cannot supply launch data. */
+/** 提供者只用当前目录句柄选择、排序，不能自编启动数据。 */
  | {
     type: 'results';
     catalogRevision: number;
@@ -1668,7 +1708,7 @@ export interface ThemeSettingsActionResult {
 export interface PluginBackgroundHost {
     private: {
         readDocument(key: string): Promise<unknown | null>;
-        /** Atomic replacement; a successful result means durable storage, not a queued write. */
+        /** 原子替换私有文档；成功表示已持久化，而非仅进入写入队列。 */
         writeDocument(key: string, value: unknown): Promise<void>;
         getBlob(id: string): Promise<{
             dataUrl: string;
@@ -1687,7 +1727,7 @@ export interface PluginBackgroundHost {
     /** Event is delivered only to the same plugin's live UI. It does not wake another background. */
     emit(event: string, data?: unknown): Promise<void>;
     legacy: {
-        /** Sources are fixed host migration entries, never paths supplied by a plugin. */
+        /** `source` 只能引用宿主固定的迁移入口，不能是插件任意提供的路径。 */
         read(source: string): Promise<PluginBackgroundLegacyDocument | null>;
         getBlob(source: string, token: string, name: string): Promise<{
             dataUrl: string;
@@ -1705,6 +1745,7 @@ export interface PluginBackgroundHandlers {
 }
 
 export interface AuxiliaryContext {
+    edgeMode?: 'native' | 'window';
     windowId: string;
     data: unknown;
     display: DesktopDipBounds & {
@@ -1715,6 +1756,15 @@ export interface AuxiliaryContext {
     capture?: {
         withAudio: boolean;
     };
+}
+
+export type WidgetPlacementResult = 'placed' | 'cancelled' | 'unavailable';
+
+export interface DesktopDipBounds {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 }
 
 /** A self-contained JSON Schema 2020-12 document; references must stay local. */
@@ -1762,13 +1812,19 @@ export interface PluginFeatureInput {
     trigger: 'prefix' | 'none';
 }
 
-/** Execution is independent of the layout used when a view is actually presented. */
+/** 激活方式决定执行命令还是显示视图，与真正呈现视图时选用的布局独立。 */
 export type PluginFeatureActivation = {
     type: 'view';
     target?: PluginLaunchTarget;
 } | {
     type: 'command';
 };
+
+/** 交给原生选择所确认的命令；bounds 是该显示器上的绝对 DIP。 */
+export interface WidgetPlacement {
+    displayId: number;
+    bounds: DesktopDipBounds;
+}
 
 export type AppearanceColorMode = 'light' | 'dark';
 
@@ -1806,13 +1862,13 @@ export interface ThemeVariant {
     animation: AnimationLevel;
 }
 
-/** Package-relative entry owned by the declaring theme. The host owns native geometry. */
+/** 入口相对主题包且归声明方所有；原生窗口几何仍由宿主控制。 */
 export interface ThemeQuickReference {
     version: 1;
     entry: string;
 }
 
-/** Entries are assets in the declaring, installed theme package, never remote URLs. */
+/** 主题可自定义窗口导航的呈现；入口只接受声明方已安装包内的资源，不接受远程 URL。 */
 export interface ThemeChromeReference {
     version: 1;
     classic?: {
@@ -1831,7 +1887,7 @@ export interface ThemeSettingsReference {
     entry: string;
 }
 
-/** Source is assigned by the host, never trusted from a plugin request. */
+/** 来源由宿主根据贡献归属确定，不采信插件请求里的同名字段。 */
 export interface ThemeIdentity {
     source: string;
     id: string;
@@ -1866,6 +1922,8 @@ export interface AppearanceComponents {
 export interface AppearanceLayout {
     variant: string;
     tabStyle?: TabStyle;
+    settingsTransition?: SettingsPageTransition;
+    detailTransition?: PluginDetailTransition;
     /** Titlebar background opacity, 0–1; labels, icons and window controls stay opaque. */
     tabOpacity?: number;
     /** Setting-card background opacity, 0–1; text and controls stay opaque. */
@@ -1919,7 +1977,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 /** 动画效果强度：low 几乎无动画 / medium 默认 / high 加强动效 */
 export type AnimationLevel = 'low' | 'medium' | 'high';
 
-/** Auxiliary pages are untrusted plugin assets, not additional plugin API surfaces. */
+/** 辅助窗口加载不可信的插件包内资源，不因此获得完整插件 API。 */
 export interface AuxiliaryOpen {
     entry: string;
     data?: unknown;
@@ -1930,7 +1988,9 @@ export interface AuxiliaryOpen {
         width?: number;
         height?: number;
     };
-    placement?: 'window' | 'display';
+    placement?: 'window' | 'display' | 'top-edge';
+    acceptFileDrop?: boolean;
+    resources?: AuxiliaryResource[];
     displayId?: number;
     visible?: boolean;
     transparent?: boolean;
@@ -1947,7 +2007,7 @@ export interface AuxiliaryOpen {
      * tools may still see it). Linux has no equivalent and ignores this flag.
      */
     contentProtection?: boolean;
-    /** A live auxiliary window of this same runtime, never another plugin's window. */
+    /** 父窗口须属于同一运行实例，不能指向其他插件的窗口。 */
     parentWindowId?: string;
     capture?: {
         displayId?: number;
@@ -1956,6 +2016,7 @@ export interface AuxiliaryOpen {
 }
 
 export interface AuxiliaryUpdate {
+    resources?: AuxiliaryResource[];
     visible?: boolean;
     focus?: boolean;
     interaction?: 'capture' | 'passthrough';
@@ -1988,7 +2049,7 @@ export interface DeadlineTaskState {
     updatedAt: number;
 }
 
-/** Execution receipts are immutable; their business meaning/edit history belongs to the plugin. */
+/** 宿主回执只记录实际执行事实，不可修改；业务解释和编辑历史由插件管理。 */
 export interface DeadlineTaskReceipt {
     id: string;
     taskId: string;
@@ -2004,16 +2065,16 @@ export interface DeadlineTaskReceipt {
     stepData?: DeadlineTaskData;
 }
 
-/** Ordered, owner-private temporary output. No arbitrary filesystem paths are accepted. */
+/** 有序写入插件私有的临时输出，不接收调用方指定的文件路径。 */
 export interface FileStreamOpen {
     /** 1..12 lowercase letters/digits; "part" is reserved for incomplete streams. */
     extension: string;
 }
 
 export interface FileStreamResult {
-    /** Stable private output ID, accepted by storage.files after finish. */
+    /** 完成后返回稳定的私有输出 ID，可交给 `storage.files`。 */
     id: string;
-    /** @deprecated Display-only compatibility value; use storage.files to read, remove or export. */
+    /** @deprecated 仅用于旧界面显示；读、删、导出用 `storage.files`。 */
     path: string;
     size: number;
 }
@@ -2058,7 +2119,7 @@ export interface NotificationOptions {
     duration?: number;
 }
 
-/** Presentation mode stays compatible with the plugin SDK; placement is host-only. */
+/** 插件布局模式兼容 SDK；真正挂载到哪个原生容器只由宿主决定。 */
 export type PluginPlacement = {
     kind: 'shell';
 } | {
@@ -2072,13 +2133,6 @@ export type PluginPlacement = {
     kind: 'float';
     windowId: number;
 };
-
-export interface DesktopDipBounds {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-}
 
 /** 设置 section 贡献项：manifest、主进程设置桥和动态渲染共用。 */
 export interface SettingsSectionContributionItem {
@@ -2172,12 +2226,14 @@ export interface PluginActivationHandlers {
 }
 
 export interface PluginStoredFilesApi {
+    /** 从当代已授权的普通文件分片复制；不转移或修改原件。 */
+    import(handleId: string): Promise<ImportedPrivateFile>;
     /** UUID-ordered pages, default 100 and at most 200 entries. Pass nextCursor back unchanged. */
     list(options?: PluginStoredFileListOptions): Promise<PluginStoredFilePage>;
     get(id: string, options?: PluginStoredFileReadOptions): Promise<PluginStoredFileChunk | null>;
     /** Removes the completed private file and releases its storage quota. Missing IDs return false. */
     remove(id: string): Promise<boolean>;
-    /** Native save confirmation is mandatory. Cancel returns null; no arbitrary target path is accepted. */
+    /** 只向用户在原生保存对话框确认的目标导出；取消返回 `null`。 */
     export(id: string, options?: PluginStoredFileExportOptions): Promise<PluginStoredFileExportResult | null>;
 }
 
@@ -2221,7 +2277,7 @@ export type PluginStorageOperation = {
 };
 
 export interface PluginStorageCommitReceipt {
-    /** Unique receipt, not a CAS token or a cross-domain transaction identifier. */
+    /** 唯一提交回执，不是比较写入令牌，也不标记跨资源事务。 */
     commitId: string;
     committedAt: number;
     /** Distinct keys committed, including the plugin's previously queued changes. */
@@ -2240,8 +2296,8 @@ export interface WebLoginCookie {
 }
 
 /**
- * The home renderer gets rendering values only. Theme/profile bags, custom-font
- * metadata, diagnostics, and local media paths remain host-private.
+ * Workspace 只获得用于绘制的外观快照；原始主题配置和档案、完整的自定义字体元数据、
+ * 诊断信息和本地媒体路径均留在宿主。
  */
 export interface HomeResolvedAppearance {
     version: 2;
@@ -2272,6 +2328,7 @@ export interface HomeResolvedAppearance {
         contentWidth: number;
         columns: number;
         tabStyle?: 'classic' | 'orb';
+        detailTransition?: PluginDetailTransition;
     };
     animation: {
         requested: AnimationLevel;
@@ -2366,11 +2423,8 @@ export interface QuickImageContext {
 }
 
 /**
- * Host-owned workspace navigation targets.
- *
- * The catalog is one surface: its internal views (marketplace / installed, category
- * filters, search scope) belong to the Home provider, not to the host route. Only real
- * navigations the host must be able to replay after a crash or provider switch live here.
+ * 宿主只持有崩溃或切换提供者后仍需重放的目录/详情导航。
+ * 市场与已安装筛选、分类和搜索范围都留在提供者本地，不扩成宿主路由。
  */
 export type WorkspacePage = 'catalog' | 'detail';
 
@@ -2401,7 +2455,7 @@ export interface QuickThemeAppearance {
     };
 }
 
-/** A successful native launch fact, not an instruction to maintain any particular history model. */
+/** 只记录原生启动成功的事实，不限定提供者如何维护最近使用。 */
 export interface QuickThemeOpenedReceipt {
     sequence: number;
     stateKey: string;
@@ -2409,7 +2463,7 @@ export interface QuickThemeOpenedReceipt {
     query: string;
 }
 
-/** Opaque handles expire whenever the current result set changes. No launch paths or payloads. */
+/** 结果更新后旧句柄失效；不会向主题泄露启动路径或载荷。 */
 export interface QuickThemeItem {
     id: string;
     kind: QuickCommandKind;
@@ -2439,7 +2493,7 @@ export type TabStyle = 'classic' | 'orb';
 export type ThemeChromePart = 'classic' | 'rail' | 'dock';
 
 export interface ThemeSettingsFieldDescriptor {
-    /** Session capability; it never encodes a setting key or filesystem target. */
+    /** 仅当前会话有效的不透明 ID，不编码设置键或文件目标。 */
     id: string;
     label: string;
     type: 'switch' | 'select' | 'number' | 'color';
@@ -2505,9 +2559,21 @@ export interface ThemeSettingsGroup {
 
 export type ThemeColorToken = '--bg' | '--surface' | '--surface-2' | '--surface-3' | '--text' | '--text-2' | '--text-3' | '--accent' | '--ok' | '--danger' | '--border' | '--border-strong' | '--link';
 
+export type SettingsPageTransition = 'slide' | 'fade' | 'none';
+
+export type PluginDetailTransition = 'pop' | 'card' | 'fade' | 'none';
+
 export type ThemeBackgroundKind = 'none' | 'gradient' | 'color' | 'image' | 'video';
 
 export type ThemeBackgroundPalette = 'theme' | 'dawn' | 'mint' | 'linen' | 'peach' | 'ocean' | 'forest' | 'ink';
+
+/** 所有者只将指定的已完成私有文件或后台图片委派给这一个窗口。 */
+export interface AuxiliaryResource {
+    key: string;
+    kind: 'file' | 'backgroundImage';
+    id: string;
+    name: string;
+}
 
 export type DeadlineTaskData = null | boolean | number | string | DeadlineTaskData[] | {
     [key: string]: DeadlineTaskData;
@@ -2637,7 +2703,7 @@ export interface PluginAssetGetResult {
     bytes: number;
 }
 
-/** Plugin-private storage contracts; filesystem paths never grant file access. */
+/** 插件私有存储使用不透明 ID 定位资源；文件系统路径不是访问凭据。 */
 export interface PluginBlob {
     id: string;
     bytes: number;
@@ -2746,7 +2812,7 @@ export type McpContentBlock = ({
     annotations?: McpContentAnnotations;
 };
 
-export type PluginActivationReason = 'quick' | 'workspace' | 'shortcut' | 'settings' | 'open-with' | 'launcher' | 'mcp' | 'index-sync' | 'resident-restore' | 'resident-setting';
+export type PluginActivationReason = 'quick' | 'workspace' | 'shortcut' | 'settings' | 'open-with' | 'launcher' | 'mcp' | 'index-sync' | 'resident-restore' | 'resident-setting' | 'widget';
 
 /** Function-based cancellation survives Electron's isolated contextBridge. */
 export interface PluginActivationSignal {
@@ -2787,7 +2853,7 @@ export interface HomeCatalogCard {
 
 export type ThemeSettingValue = string | number | boolean | BackgroundConfig | null;
 
-/** Declarative bindings are semantic destinations, not CSS selectors or executable expressions. */
+/** 绑定只能指向宿主定义的外观语义，不能携带 CSS 选择器或可执行表达式。 */
 export type ThemeSettingBinding = {
     target: 'token';
     key: ThemeColorToken;
@@ -2815,8 +2881,7 @@ export type ThemeSettingBinding = {
 };
 
 /**
- * Declarative widget hint. The host still owns every control, its behaviour and its styles;
- * a pack only names the shape it prefers and the host falls back when the hint is unsupported.
+ * 主题包只声明控件呈现偏好；具体交互与样式由宿主负责，不支持时回退到标准控件。
  */
 export type ThemeSettingPresentation = 'segmented' | 'cards' | 'slider-cluster';
 
@@ -2844,7 +2909,7 @@ export interface McpContentAnnotations {
     lastModified?: string;
 }
 
-export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | ThemeTabStripKey | ThemeOrbKey;
+export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey;
 
 export type ThemeBackgroundKey = 'texture' | 'intensity' | 'speed' | 'direction' | 'effect' | 'media' | 'warmth' | 'grain' | 'scale' | 'wash' | 'kind' | 'palette' | 'color' | 'opacity' | 'fit';
 
@@ -2856,7 +2921,7 @@ export type ThemeSplashKey = 'type' | 'media' | 'opacity';
 
 export type ThemeNotificationKey = keyof ThemeNotificationStyle;
 
-/** A validated option thumbnail. Code is never executed; assets resolve inside the declaring plugin. */
+/** 选项缩略图仅接受已校验的色块或声明插件包内资源，不执行内容。 */
 export type ThemeSettingOptionPreview = {
     kind: 'swatch';
     stops: [

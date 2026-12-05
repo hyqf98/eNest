@@ -1,3 +1,4 @@
+/* 下载页单独管理平台卡片与发布说明的窄屏排列，不改变首页的网格。 */
 .download-page {
   overflow-x: clip;
 }

@@ -1,0 +1,88 @@
+/* 官网首屏：浮动导航、居中的插件搜索，以及沿浅弧排列的实拍照片。 */
+.landing-page {
+  --intro-paper: #fdfdfa;
+  --intro-ink: #19201b;
+  --intro-field: #f0f2ed;
+  background: linear-gradient(var(--intro-paper) 0 180px, var(--bg) 180px);
+}
+[data-theme="dark"] .landing-page {
+  --intro-paper: #131b17;
+  --intro-ink: #edf2eb;
+  --intro-field: #243029;
+}
+.landing-nav { padding: 14px 0 7px; pointer-events: none; background: transparent; border: 0; }
+.landing-nav .site-nav-inner {
+  width: min(1040px, calc(100% - 40px)); min-height: 54px; padding: 5px 8px 5px 20px;
+  pointer-events: auto; background: var(--intro-paper); border: 1px solid var(--line); border-radius: 19px;
+  box-shadow: 0 2px 4px #10271a05, 0 8px 26px -16px #1937243b;
+}
+.landing-nav .brand { gap: 8px; font-size: 23px; }
+.landing-nav .brand img { width: 28px; height: 28px; border-radius: 8px; }
+.landing-nav .nav-download { background: var(--intro-ink); color: var(--intro-paper); padding: 10px 17px; border-radius: 999px; }
+.landing-nav .nav-download:hover { background: var(--accent-hover); }
+
+.intro { overflow: clip; background: var(--intro-paper); color: var(--intro-ink); }
+.intro-copy { position: relative; z-index: 1; width: min(100% - 40px, 760px); margin: auto; padding-top: clamp(42px, 8svh, 100px); text-align: center; }
+.intro h1 { font-size: clamp(44px, min(6.3vw, 10svh), 90px); line-height: 1.13; font-weight: 720; letter-spacing: -.055em; }
+.intro-description { margin: 20px auto 0; color: var(--muted); font-size: clamp(14px, 1.15vw, 17px); line-height: 1.75; }
+.intro-search, .intro-browse { margin: 22px auto 0; min-height: 50px; border-radius: 999px; background: var(--intro-field); }
+.intro-search { width: min(100%, 440px); display: flex; align-items: center; gap: 12px; padding: 4px 5px 4px 19px; }
+.intro-search:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.search-lens { width: 18px; flex: none; color: var(--muted); }
+.intro-search input { flex: 1; min-width: 0; padding: 6px 0; border: 0; outline: 0; background: transparent; color: inherit; font-size: 14px; }
+.intro-search input::placeholder { opacity: 1; color: var(--muted); }
+.intro-search button { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--intro-ink); color: var(--intro-paper); }
+.intro-search button:hover { background: var(--accent-hover); }
+.intro-search button svg { width: 19px; }
+.intro-browse { display: inline-flex; align-items: center; gap: 36px; padding-inline: 23px; font-size: 14px; }
+.intro-release { margin-top: 12px; color: var(--muted); font-size: 11px; line-height: 1.7; }
+.intro-release span { margin-inline: 4px; }
+.intro-release a { text-underline-offset: 3px; text-decoration: underline; text-decoration-color: var(--line); }
+.intro-release a:hover { color: var(--accent); text-decoration-color: currentColor; }
+
+.intro-album { margin-top: clamp(-32px, -2vw, -12px); }
+.photo-reel {
+  --photo-width: clamp(74px, 8vw, 152px);
+  --photo-height: calc(var(--photo-width) * 1.5);
+  --sag: clamp(40px, 8.5vw, 160px);
+  position: relative; isolation: isolate; max-width: 1920px; margin-inline: auto;
+  display: flex; align-items: center; gap: 6px; padding: 14px max(16px, 2vw);
+  height: calc(var(--photo-height) + var(--sag) + 28px); overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: thin; scrollbar-color: var(--line) transparent; overscroll-behavior-x: contain;
+}
+.reel-photo { position: relative; display: block; flex: 0 0 var(--photo-width); width: var(--photo-width); height: var(--photo-height); border-radius: 7px; overflow: hidden; background: var(--intro-field); box-shadow: 0 3px 8px -4px #1e271b50; cursor: zoom-in; }
+.reel-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.reel-photo::after { content: ""; position: absolute; inset: 0; border: 1px solid #797e721c; border-radius: inherit; pointer-events: none; }
+.reel-photo span { position: absolute; inset: auto 0 0; padding: 24px 5px 7px; background: linear-gradient(transparent, #142016c7); color: white; text-align: center; font-size: 11px; opacity: 0; }
+.reel-photo:hover span, .reel-photo:focus-visible span { opacity: 1; }
+.photo-reel[data-arc] { display: block; overflow: clip; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.photo-reel[data-arc] .reel-photo { position: absolute; top: 14px; left: 0; }
+.album-caption { width: min(100% - 56px, 1260px); margin: 2px auto 0; padding-bottom: 14px; color: var(--muted); font-size: 11px; }
+.album-caption i { margin-inline: 6px; color: var(--accent); font-style: normal; }
+.plugin-atlas { margin: -12px 0 22px; color: var(--muted); font-size: 13px; }
+.plugin-atlas summary { width: fit-content; padding: 8px 4px; cursor: pointer; }
+.plugin-atlas .orbit-scene { width: min(100%, 760px); margin: 0 auto; }
+.catalog-query { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; font-size: 13px; overflow-wrap: anywhere; }
+.catalog-query button { flex: none; color: var(--accent); padding: 6px; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (min-width: 701px) and (max-height: 720px) {
+  .intro-copy { padding-top: clamp(24px, 4.5svh, 36px); }
+  .intro-description { margin-top: 12px; }
+  .intro-search, .intro-browse { margin-top: 16px; }
+  .photo-reel { --photo-width: clamp(74px, min(8vw, 17svh), 152px); --sag: clamp(44px, 12svh, 86px); }
+}
+@media (scripting: none), (prefers-reduced-motion: reduce) {
+  .photo-reel { height: calc(var(--photo-height) + 28px); }
+}
+@media (max-width: 700px) {
+  .landing-nav { padding-block: 8px 4px; }
+  .landing-nav .site-nav-inner { width: calc(100% - 24px); min-height: 48px; padding: 2px 12px; border-radius: 15px; }
+  .landing-nav .nav-links { padding-bottom: 10px; }
+  .intro-copy { padding-top: clamp(42px, 8svh, 72px); }
+  .intro h1 { font-size: clamp(33px, 9.3vw, 59px); line-height: 1.19; }
+  .intro-description { margin-top: 16px; }
+  .intro-search { width: min(100%, 360px); }
+  .intro-search input { font-size: 16px; }
+  .intro-album { margin-top: 8px; }
+  .album-caption { width: calc(100% - 32px); margin-top: 0; padding-bottom: 8px; }
+}

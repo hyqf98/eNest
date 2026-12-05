@@ -14,6 +14,10 @@ eNest 是插件化桌面壳，不是内置各类业务工具的应用集合。�
 
 `@test` 仅用于验证支持与 DEV 浏览器预览。源码唯一允许的入口是 `shellApi.ts` 在 `import.meta.env.DEV` 分支中的动态加载；正式构建移除该分支，缺失 preload 时不能使用假数据兜底。
 
+同一层内按能力组织：插件市场元数据与下载在 `src/main/plugin/market/`，进程采样和诊断记录在 `src/main/plugin/diagnostics/`；默认主题的目录页和搜索在 `src/renderer/themes/default/workspace/`，主窗与 Quick 共用的文件结果视图在 `src/renderer/themes/default/file-search/`。宿主通知、模态和拖窗分别在 renderer 的 `features/notification/`、`features/modal/`、`features/plugin-window/`。主题数据校验和偏好迁移分别在 `src/shared/theme/schema/`、`src/shared/theme/profile/`，不属于某个窗口。移动实现时也要更新静态夹具、构建入口和外部消费者，而不是在原位置留一层重导出。
+
+手维护源码使用中文注释，优先说明读者从代码名看不出的约束：例如 `await` 后为什么要复核实例、哪个窗口拥有拖动租约，或者为何在等待新图时暂时保留上一帧。样式注释写表面和级联意图；类型注释写归属、单位或缺省含义。SDK 和 API 类型索引的注释随生成命令同步，不直接编辑生成件。
+
 ## 修改能力
 
 壳只提供可复用的能力和运行容器，插件拥有业务实现。新增插件功能先判断能否用浏览器代码、WASM、私有存储与已提供的网络/文件 API 完成；文本处理、图片算法、业务表单、协议编解码和业务数据模型应放在插件仓库。不要为“某插件新增一个功能”就向主进程增加同名处理器或权限。
@@ -84,7 +88,7 @@ node /path/to/eNest_plugin/scripts/sync-developer-docs.mjs --host-root /path/to/
 node /path/to/eNest_plugin/scripts/sync-developer-docs.mjs --host-root /path/to/eNest --check
 ```
 
-`generate-api-types.mjs` 只生成类型和 `api-types.md`；其余指南由 `sync-developer-docs.mjs` 从本目录发布到插件仓库的 `docs/developer/` 和 AI 技能 `skills/enest-development/references/`，两处都是生成副本。修改契约或指南只在本目录进行，然后依次运行生成与同步，不要在副本中修改。
+`generate-api-types.mjs` 从宿主契约生成 SDK 声明和 `api-types.md`，还同步权限枚举/策略、manifest schema 副本以及 SDK 使用的 MCP、启动声明和市场资源校验器。manifest 结构的编辑点是插件仓的 `docs/plugin-manifest.schema.json`；其权限枚举跟随宿主 `PluginPermission`，宿主和 SDK 的 schema 副本不手改。手写指南只改本目录：`sync-developer-docs.mjs` 将其发布到插件仓的 `docs/developer/` 和 AI 技能 `skills/enest-development/references/`。只改指南无需重写类型，但应确认生成检查和指南同步检查均通过。
 
 `audit:contracts` 静态核对 preload 方法、权限映射、主进程分发与 IPC 接收端；`audit:source` 扫描物理文件、语法树依赖和可选构建产物。两者都不执行应用或测试，不能替代原生授权、跨窗口或资源回收验收。公开类型与 SDK 还需通过 typecheck 和生成一致性检查。
 
@@ -97,5 +101,25 @@ node /path/to/eNest_plugin/scripts/sync-developer-docs.mjs --host-root /path/to/
 生命周期策略为后台 3 分钟、6 个实例软上限与 LRU；可见独立窗口、活动任务 lease 和开发调试有各自保留条件。先读 [生命周期](lifecycle.md)，新功能不得自行添加无法回收的轮询。性能改动记录同机同场景的数据，不以代码缓存的存在推导固定加速比例。
 
 性能统计只归属已确认的 PID 与启动身份，不按进程名猜测所有者，也不收集命令行或凭据。共享进程和宿主无法细分的内存单独标注；未知指标显示不可用，不用零值伪装成功。平台内存口径不同，不能把 macOS physical footprint、Windows private bytes 与 Linux RSS 当作完全等价的数据。停止资源须等待实际退役，不能从界面移除行后就宣布操作完成。
+
+### 旧版安装数据
+
+安装版只检查 `~/eNest/.migrated`：旧版写入的 `from` 必须匹配当前 Electron `userData`，`migratedAt` 必须是旧版使用的 ISO 时间。来源不符不遍历；不以目录名或一个有效的 SQLite 文件推断归属。隔离环境不检查这个目录。
+
+只复制 `settings.json`、`data/`、`plugins/`、`themes/`；个人文件和旧日志留在原地。先在同卷临时目录核对文件摘要、源树是否变化，有宿主数据库时再检查 KV 表和数据库完整性。校验失败不启用半份数据。默认根 `~/.eNest` 不存在时整份导入；已存在时只留存在 `~/.eNest/migration-imports/legacy-root/`，不覆盖引导设置、不向正在用的数据库或插件目录补文件。快照和 `.legacy-root-imported.json` 回执一起提交，正常重启不重放；任何分支都不删除 `~/eNest`。
+
+## 性能与包体评估
+
+先记录宿主和插件各自的 revision、是否含未提交改动、Electron 版本、OS/架构与运行模式。源码能说明复杂度和限额；只有运行采样能说明实际延迟、内存和帧耗时。引用历史数据应给出日期、样本数和起止事件；没有同条件基线就不报提升百分比。源码分层和物理行数的评审口径见[工程与发布格式](structure.md#手维护源码的分工)。
+
+| 分组 | 应分别记录的指标 |
+| --- | --- |
+| 宿主启动、IPC 与持久化 | 区分冷/热启动、`app-ready` 到首窗显示、首页可见与首帧绘制。标明插件数、数据量，检查主线程同步 I/O、全量扫描和串行等待。 |
+| Workspace、Quick 与设置 | 输入到结果、窗口切换及高 DPI 转场分别观察；注明目录大小、可见项、动画档位。窗口隐藏、失焦、减少动态效果需单列，不能根据前台 FPS 推算后台成本。 |
+| 插件、扩展与共享包 | 单插件按首次加载、业务峰值、关闭/休眠后拆开观察；区分惰性 chunk、驱动进程和共享运行时，不把全部可选插件算进宿主空载。 |
+| 安装包与解包应用 | 用字节或 MiB（1,048,576 字节），分列下载件、解包后常规文件、`app.asar` 及其依赖、Electron Framework、原生 helper 和独立插件包。包含关系不能相加；逻辑字节不是磁盘分配块。 |
+| 原生平台 | 按 `macOS arm64/x64`、`Windows x64`、`Linux x64` 列出包格式、helper 架构和未验收项；Linux 再区分 X11/Wayland。生成包、安装启动、更新、系统授权和桌面交互是不同检查。 |
+
+包体应取实际构建的文件；发布流水线的 `release-manifest-<platform>-<arch>.json` 记录字节数和摘要，`runtimeValidated: false` 只表示有静态产物证据。未取得对应产物就标“未测”，不以 Electron 下载包或另一个架构折算。不要为缩包删除许可证或必要运行时，也不要关闭内容校验来取得一个数字。运行用例仍须遵守本地授权约定；不启动应用也能完成的源码盘点、类型/契约检查和包内容检查要与实机验收分开。
 
 保留工作区未提交改动；用户未要求时不 commit/push。不提交 out、插件 dist 或用户数据。插件自有 runtime 与未验证操作系统在验收报告中单独标注；静态检查和构建通过不能替代原生运行验收。

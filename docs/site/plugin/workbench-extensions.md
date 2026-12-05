@@ -21,6 +21,8 @@
 
 ## 编写驱动
 
+SQLite 查询进程的入口按 CommonJS 源码维护在 `extensions/database/sqlite/backend/sqlite.worker.cjs`。扩展只分发一个后端 bundle，所以构建时将入口作为文本嵌入，由宿主指定的可执行文件在独立进程运行；不在 TypeScript 模板串中维护另一份脚本，也不在用户数据目录生成可执行脚本。SQLite 补全只分批读取表/视图的列、主键标记和外键，不读取业务行或无关索引；完整索引仍由表详情按需读取。
+
 官方驱动与工作台共仓便于同步契约，驱动依赖只写在自己的 `package.json`，不要写回工作台。确实要随父插件提供的可移植官方驱动，显式列入父插件 `package.json` 的 `enestBackend.bundledExtensions`（例如 `{"target":"database","ids":["mysql"]}`）。构建从同一份扩展源码生成私有 `backend/bundled-extensions/` 资源和摘要；列出清单或打开市场不会执行驱动。第三方可独立建仓，不需要改宿主、注册 IPC 或加入一级插件列表。数据库示例见 `extensions/database/sqlite/`，中间件示例见 `extensions/middleware/rocketmq/`，自绘页面可参考 Redis 的 `views/messages/` 或 Kafka 的 `views/brokers/`。
 
 ZIP **根目录直接**包含 `extension.json`、`backend/index.cjs`；可选项为 `views/<页面 ID>/` 下的静态资源及后端的许可证/NOTICE。不能再套源码目录、携带 `node_modules`、`.node`、软链接或安装脚本。v1 是可移植 JavaScript 后端：一个自包含 CJS，Node 内建依赖可外置，不能依靠开发机的 npm 解析路径。平台有限制时声明 `platforms`（如 `darwin-arm64`）。压缩包最多 32 MiB，解包最多 64 MiB，单文件最多 24 MiB、总数最多 1024。

@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- 首页静态呈现宿主、插件与下载入口；交互增强不可用时，链接仍能直接访问。 -->
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
@@ -9,19 +10,21 @@
     <meta property="og:title" content="eNest — 组合你的工作台" />
     <meta property="og:description" content="按需安装工具与主题，用 Quick 搜索打开，按自己的习惯安排插件窗口。公开发行暂缓，可从源码启动。" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://hyqf98.github.io/eNest/assets/screens/native-shell-light.webp?v=27d94c0e7a" />
+    <meta property="og:image" content="https://hyqf98.github.io/eNest/assets/screens/native-shell-light.webp?v=05a15e430f" />
     <meta property="og:image:alt" content="eNest 插件化桌面壳的原生主窗口" />
     <meta name="theme-color" content="#F5F7F4" />
     <link rel="icon" href="assets/icons/enest-icon-256.png" />
-    <script src="assets/theme.js?v=a6305b9b7a"></script>
+    <script src="assets/theme.js?v=cfcc1144a1"></script>
     <link rel="stylesheet" href="assets/fonts/fonts.css" />
-    <link rel="stylesheet" href="assets/site.css?v=2eba8c08c2" />
-    <script src="assets/site.js?v=29dea0c612" defer></script>
-    <script src="assets/landing.js?v=ba8a5bb9f3" defer></script>
+    <link rel="stylesheet" href="assets/site.css?v=4b132492ac" />
+    <link rel="stylesheet" href="assets/intro.css?v=59f0e30349" />
+    <script src="assets/site.js?v=e11db88f32" defer></script>
+    <script src="assets/landing.js?v=e0d689f37a" defer></script>
+    <script src="assets/photo-reel.js?v=b24c5313de" defer></script>
   </head>
-  <body>
+  <body class="landing-page">
     <a class="skip-link" href="#main">跳转到内容</a>
-    <header class="site-nav">
+    <header class="site-nav landing-nav">
       <div class="wrap site-nav-inner">
         <a class="brand" href="./" aria-label="eNest 首页"><img src="assets/icons/enest-icon-256.png" alt="" width="34" height="34" /><span>eNest</span></a>
         <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-menu">菜单 <span aria-hidden="true">＋</span></button>
@@ -34,20 +37,42 @@
       </div>
     </header>
     <main id="main">
-      <section class="hero" id="intro" aria-labelledby="hero-title">
-        <div class="hero-atmosphere" aria-hidden="true"></div>
-        <div class="wrap hero-layout">
-          <div class="hero-copy">
-            <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> eNest · 插件化工作台</p>
-            <h1 id="hero-title">组合你的<br /><span>工作台。</span></h1>
-            <p class="hero-description">工具按需安装，用 Quick 搜索打开。<br />临时任务留在小窗，常用工具放进工作台。</p>
-            <div class="hero-actions"><a class="button primary" href="download.html">获取 eNest <span aria-hidden="true">↗</span></a><a class="text-link" href="#features">看看怎么用 <span aria-hidden="true">↓</span></a></div>
-            <p class="release-note">0.0.1 开发中。<a href="download.html#release-status">查看发布状态</a></p>
+      <section class="intro" id="intro" aria-labelledby="hero-title">
+        <div class="intro-copy">
+          <h1 id="hero-title">把常用工具<br />放进同一个工作台</h1>
+          <p class="intro-description">写文稿、找剪贴记录、开一个番茄钟。<br />在 eNest 按需装上插件，用快捷键就能打开。</p>
+          <form class="intro-search" action="#catalog" role="search" aria-label="查找 eNest 插件" data-intro-search hidden>
+            <svg class="search-lens" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.75"/><path d="m16 16 4.75 4.75" stroke-linecap="round"/></svg>
+            <input type="search" name="q" aria-label="搜索插件名称或用途" placeholder="找个插件，比如「剪贴板」" maxlength="80" autocomplete="off" enterkeyhint="search" />
+            <button type="submit" aria-label="搜索插件"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+          </form>
+          <a class="intro-browse" href="#catalog" data-intro-browse>浏览插件目录 <span aria-hidden="true">↗</span></a>
+          <p class="intro-release">目前可从源码启动<span aria-hidden="true"> · </span><a href="download.html#release-status">查看发布状态</a></p>
+        </div>
+        <figure class="intro-album" aria-labelledby="album-caption">
+          <div class="photo-reel" id="photo-reel" data-photo-reel>
+            <a class="reel-photo" href="assets/reel/clipboard-full.webp?v=f9db0f4b94" data-zoom data-caption="剪贴板 · 图片收藏"><img src="assets/reel/clipboard.webp?v=98facc5ede" alt="剪贴板里的青绿色山景与落日" width="224" height="336" decoding="async" /><span>剪贴板</span></a>
+            <a class="reel-photo" href="assets/reel/swatches-full.webp?v=e26dea3fc7" data-zoom data-caption="取色器 · 已取颜色"><img src="assets/reel/swatches.webp?v=7171a1e951" alt="取色器里的陶土色色样" width="224" height="336" decoding="async" /><span>取色器</span></a>
+            <a class="reel-photo" href="assets/reel/sketchbook-full.webp?v=e141642a8d" data-zoom data-caption="素描本 · 主题下的插件市场"><img src="assets/reel/sketchbook.webp?v=539f56e9c5" alt="素描本主题的手绘边框和插件卡片" width="224" height="336" decoding="async" /><span>素描本</span></a>
+            <a class="reel-photo" href="assets/screens/native-shell-dark.webp?v=6fa47724e1" data-zoom data-caption="eNest 主窗口 · 深色主题"><img src="assets/reel/shell-dark.webp?v=432e010674" alt="深色插件市场中的金色光环" width="224" height="336" decoding="async" /><span>深色主窗</span></a>
+            <a class="reel-photo" href="assets/reel/comic-full.webp?v=723fd46a9f" data-zoom data-caption="漫画屋 · 离线演示书架"><img src="assets/reel/comic.webp?v=aa457a0357" alt="漫画屋书架上的山景演示封面" width="224" height="336" decoding="async" /><span>漫画屋</span></a>
+            <a class="reel-photo" href="assets/reel/drawboard-full.webp?v=8508a46431" data-zoom data-caption="画板 · 手绘草稿"><img src="assets/reel/drawboard.webp?v=9bc1bdc264" alt="画板草稿上的波浪线和黄色荧光笔迹" width="224" height="336" decoding="async" /><span>画板</span></a>
+            <a class="reel-photo" href="assets/reel/desktop-full.webp?v=8d3143f187" data-zoom data-caption="自由桌面 · 桌面布局"><img src="assets/reel/desktop.webp?v=ea583a9e1c" alt="自由桌面的时钟、便笺和青绿色壁纸" width="224" height="336" decoding="async" /><span>自由桌面</span></a>
+            <a class="reel-photo" href="assets/screens/native-pomodoro.webp?v=a8b80551a1" data-zoom data-caption="番茄钟 · 专注计时"><img src="assets/reel/timer.webp?v=7154c3e1d7" alt="番茄钟圆盘上的二十五分钟计时" width="224" height="336" decoding="async" /><span>番茄钟</span></a>
+            <a class="reel-photo" href="assets/reel/wallpaper-full.webp?v=55579950b8" data-zoom data-caption="壁纸墙 · 演示壁纸收藏"><img src="assets/reel/wallpaper.webp?v=bbabe2d68e" alt="壁纸墙收藏中的紫色山丘" width="224" height="336" decoding="async" /><span>壁纸墙</span></a>
+            <a class="reel-photo" href="assets/screens/native-markdown.webp?v=73d023396e" data-zoom data-caption="文稿编辑 · 工作台使用手记"><img src="assets/reel/markdown.webp?v=45d009153d" alt="编辑器里的《工作台使用手记》" width="224" height="336" decoding="async" /><span>文稿编辑</span></a>
+            <a class="reel-photo" href="assets/reel/games-full.webp?v=cf1bca21c2" data-zoom data-caption="游戏盒子 · 离线演示内容"><img src="assets/reel/games.webp?v=54dfec6d63" alt="游戏盒子里的紫色演示封面" width="224" height="336" decoding="async" /><span>游戏盒子</span></a>
+            <a class="reel-photo" href="assets/screens/native-calculator.webp?v=f6d8678679" data-zoom data-caption="计算器 · 算式与结果"><img src="assets/reel/calculator.webp?v=5f371b166d" alt="计算器的算式、结果与键盘" width="224" height="336" decoding="async" /><span>计算器</span></a>
+            <a class="reel-photo" href="assets/screens/native-shell-light.webp?v=05a15e430f" data-zoom data-caption="eNest 主窗口 · 浅色主题"><img src="assets/reel/shell-light.webp?v=2f72bc0124" alt="浅色插件市场的精选卡片" width="224" height="336" decoding="async" /><span>浅色主窗</span></a>
+            <a class="reel-photo" href="assets/screens/native-json.webp?v=090c4e717d" data-zoom data-caption="JSON 工具 · 格式化数据"><img src="assets/reel/json.webp?v=d80a45ec09" alt="带语法颜色的示例数据" width="224" height="336" decoding="async" /><span>JSON 工具</span></a>
           </div>
-          <div class="hero-visual">
+          <figcaption class="album-caption" id="album-caption">界面实拍 <i aria-hidden="true">/</i> 点开看全图</figcaption>
+        </figure>
+      </section>
+      <template id="atlas-scene-template">
             <div class="orbit-scene" data-orbit-scene aria-label="33 枚精选插件图标围绕 eNest 主窗口，选择图标了解插件">
               <div class="orbit-guide orbit-guide-inner" aria-hidden="true"></div><div class="orbit-guide orbit-guide-middle" aria-hidden="true"></div><div class="orbit-guide orbit-guide-outer" aria-hidden="true"></div>
-              <div class="hero-window"><a class="screenshot" href="assets/screens/native-shell-light.webp?v=27d94c0e7a" data-zoom="assets/screens/native-shell-light.webp?v=27d94c0e7a" data-caption="eNest 主窗口 · 隔离演示环境原生截图" aria-label="放大 eNest 主窗口截图"><img decoding="async" class="theme-light-image" src="assets/screens/native-shell-light.webp?v=27d94c0e7a" alt="eNest 浅色主窗口，展示真实插件目录" width="1200" height="800" fetchpriority="high" /><img decoding="async" class="theme-dark-image" src="assets/screens/native-shell-dark.webp?v=11d13c4d76" alt="eNest 深色主窗口，展示真实插件目录" width="1200" height="800" /><span class="zoom-label">放大看看 <span aria-hidden="true">↗</span></span></a></div>
+              <div class="hero-window"><a class="screenshot" href="assets/screens/native-shell-light.webp?v=05a15e430f" data-zoom data-caption="eNest 主窗口 · 隔离演示环境原生截图" aria-label="放大 eNest 主窗口截图"><img decoding="async" class="theme-light-image" src="assets/screens/native-shell-light.webp?v=05a15e430f" alt="eNest 浅色主窗口，展示真实插件目录" width="1200" height="800" /><img decoding="async" class="theme-dark-image" src="assets/screens/native-shell-dark.webp?v=6fa47724e1" alt="eNest 深色主窗口，展示真实插件目录" width="1200" height="800" /><span class="zoom-label">放大看看 <span aria-hidden="true">↗</span></span></a></div>
               <a class="orbit-icon" href="#plugin-ai-canvas" data-orbit="0" data-index="0" style="left:78.56%;top:44.96%;--static-x:0px;--static-y:0px;z-index:40" aria-label="了解AI 画布"><span class="orbit-tile" aria-hidden="true"><img src="assets/plugins/ai-canvas.svg?v=d2e22f4af0" alt="" width="37" height="37" /></span><span class="orbit-name">AI 画布</span></a>
               <a class="orbit-icon" href="#plugin-anything" data-orbit="0" data-index="1" style="left:74.89%;top:63.23%;--static-x:0px;--static-y:0px;z-index:160" aria-label="了解Anything 文件搜索"><span class="orbit-tile" aria-hidden="true"><img src="assets/plugins/anything.svg?v=b4f99c589d" alt="" width="37" height="37" /></span><span class="orbit-name">Anything 文件搜索</span></a>
               <a class="orbit-icon" href="#plugin-batch-rename" data-orbit="0" data-index="2" style="left:59.58%;top:75.31%;--static-x:0px;--static-y:0px;z-index:160" aria-label="了解批量重命名"><span class="orbit-tile" aria-hidden="true"><img src="assets/plugins/batch-rename.svg?v=b6cc6907a8" alt="" width="37" height="37" /></span><span class="orbit-name">批量重命名</span></a>
@@ -82,10 +107,7 @@
               <a class="orbit-icon" href="#plugin-translate" data-orbit="2" data-index="12" style="left:96.66%;top:44.50%;--static-x:0px;--static-y:0px;z-index:160" aria-label="了解翻译"><span class="orbit-tile" aria-hidden="true"><img src="assets/plugins/translate.svg?v=c0ebe65b10" alt="" width="37" height="37" /></span><span class="orbit-name">翻译</span></a>
               <a class="orbit-icon" href="#plugin-unit-convert" data-orbit="2" data-index="13" style="left:94.02%;top:63.60%;--static-x:0px;--static-y:0px;z-index:160" aria-label="了解单位与汇率"><span class="orbit-tile" aria-hidden="true"><img src="assets/plugins/unit-convert.svg?v=ca9c24cda3" alt="" width="37" height="37" /></span><span class="orbit-name">单位与汇率</span></a>
             </div>
-          </div>
-        </div>
-        <div class="wrap hero-footnote"><span>33 枚精选插件图标</span><span class="hero-footnote-line" aria-hidden="true"></span><span>工具与主题都可以扩展。</span><a href="#features" aria-label="向下探索工作方式">↓</a></div>
-      </section>
+      </template>
       <section class="quick-section section-space" id="features" aria-labelledby="quick-title">
         <div class="wrap quick-layout" data-quick-demo>
           <div class="quick-copy">
@@ -99,9 +121,9 @@
           <div class="quick-visual" id="quick">
             <div class="scene-topline"><span>以番茄钟为例</span><span class="demo-label">交互演示</span></div>
             <div class="quick-stage">
-              <figure class="quick-frame is-current" data-quick-frame="0"><a class="screenshot" href="assets/screens/native-quick-empty.webp?v=8475682b1c" data-zoom="assets/screens/native-quick-empty.webp?v=8475682b1c" data-caption="Quick 呼出状态 · 原生截图"><img decoding="async" src="assets/screens/native-quick-empty.webp?v=8475682b1c" alt="刚刚呼出的 eNest Quick 快捷窗口" width="720" height="248" loading="lazy" /><span class="zoom-label">查看原图 ↗</span></a><figcaption>01 / 呼出 Quick</figcaption></figure>
-              <figure class="quick-frame" data-quick-frame="1"><a class="screenshot" href="assets/screens/native-quick-search.webp?v=26e00d6e36" data-zoom="assets/screens/native-quick-search.webp?v=26e00d6e36" data-caption="Quick 搜索番茄钟 · 原生截图"><img decoding="async" src="assets/screens/native-quick-search.webp?v=26e00d6e36" alt="在 Quick 中搜索番茄钟的结果" width="720" height="171" loading="lazy" /><span class="zoom-label">查看原图 ↗</span></a><figcaption>02 / 搜索番茄钟</figcaption></figure>
-              <figure class="quick-frame" data-quick-frame="2"><a class="screenshot" href="assets/screens/native-quick-plugin.webp?v=113167b720" data-zoom="assets/screens/native-quick-plugin.webp?v=113167b720" data-caption="Quick 中打开番茄钟 · 原生截图"><img decoding="async" src="assets/screens/native-quick-plugin.webp?v=113167b720" alt="Quick 小窗中的番茄钟插件" width="720" height="545" loading="lazy" /><span class="zoom-label">查看原图 ↗</span></a><figcaption>03 / 打开番茄钟</figcaption></figure>
+              <figure class="quick-frame is-current" data-quick-frame="0"><a class="screenshot" href="assets/screens/native-quick-empty.webp?v=ef703e5420" data-zoom="assets/screens/native-quick-empty.webp?v=ef703e5420" data-caption="Quick 呼出状态 · 原生截图"><img decoding="async" src="assets/screens/native-quick-empty.webp?v=ef703e5420" alt="刚刚呼出的 eNest Quick 快捷窗口" width="720" height="236" loading="lazy" /><span class="zoom-label">查看原图 ↗</span></a><figcaption>01 / 呼出 Quick</figcaption></figure>
+              <figure class="quick-frame" data-quick-frame="1"><a class="screenshot" href="assets/screens/native-quick-search.webp?v=1eb15d1cf9" data-zoom="assets/screens/native-quick-search.webp?v=1eb15d1cf9" data-caption="Quick 搜索番茄钟 · 原生截图"><img decoding="async" src="assets/screens/native-quick-search.webp?v=1eb15d1cf9" alt="在 Quick 中搜索番茄钟的结果" width="720" height="249" loading="lazy" /><span class="zoom-label">查看原图 ↗</span></a><figcaption>02 / 搜索番茄钟</figcaption></figure>
+              <figure class="quick-frame" data-quick-frame="2"><a class="screenshot" href="assets/screens/native-quick-plugin.webp?v=b8fb5eac93" data-zoom="assets/screens/native-quick-plugin.webp?v=b8fb5eac93" data-caption="Quick 中打开番茄钟 · 原生截图"><img decoding="async" src="assets/screens/native-quick-plugin.webp?v=b8fb5eac93" alt="Quick 小窗中的番茄钟插件" width="720" height="545" loading="lazy" /><span class="zoom-label">查看原图 ↗</span></a><figcaption>03 / 打开番茄钟</figcaption></figure>
             </div>
             <div class="scene-bottomline"><span data-quick-status aria-live="polite">演示：呼出 Quick、搜索并打开番茄钟。</span><button class="quiet-button" type="button" data-quick-replay>重播演示 <span aria-hidden="true">↺</span></button></div>
           </div>
@@ -110,25 +132,25 @@
       </section>
       <section class="panels-section section-space" id="panels" aria-labelledby="panels-title">
         <div class="wrap">
-          <div class="section-heading panels-heading"><div><p class="eyebrow"><span class="chapter-number">02</span> 开发版 · 可选桌面插件</p><h2 id="panels-title">圈出一块画布，<br />或整理整个桌面。</h2></div><div class="panels-heading-aside"><p class="section-copy">用<a href="#plugin-free-canvas">自由画布</a>放置便签、番茄钟等组件；用<a href="#plugin-free-desktop">自由桌面</a>划区收纳文件、调整壁纸和程序栏。两者分别安装，不改动普通插件。</p><div class="desktop-layout-controls" aria-label="选择历史演示排列"><button type="button" data-layout="focus" aria-pressed="true">专注</button><button type="button" data-layout="parallel" aria-pressed="false">并行</button><button class="reset-layout" type="button" data-desktop-reset>复位 <span aria-hidden="true">↺</span></button></div></div></div>
-          <div class="desktop-demo" data-desktop data-layout="focus" data-mobile-panel="overview" aria-label="旧版自由面板排列演示">
-            <div class="desktop-caption"><span>窗口排列示例</span><span>历史界面演示</span></div>
-            <figure class="desktop-panel panel-markdown" data-panel="markdown"><button class="panel-handle" type="button" data-drag-handle disabled aria-label="移动 Markdown 编辑器面板" aria-describedby="drag-help"><span class="handle-grip" aria-hidden="true">⠿</span><span>Markdown 编辑器</span><span class="handle-hint">拖动</span></button><a class="screenshot" href="assets/screens/native-markdown.webp?v=6fe1320ba2" data-zoom="assets/screens/native-markdown.webp?v=6fe1320ba2" data-caption="Markdown 编辑器 · 主窗实拍，网页仅演示排列"><img decoding="async" src="assets/screens/native-markdown.webp?v=6fe1320ba2" alt="Markdown 编辑器的主窗实拍内容，用于网页排列示意" width="1200" height="800" loading="lazy" /><span class="zoom-label">放大 ↗</span></a></figure>
-            <figure class="desktop-panel panel-calculator" data-panel="calculator"><button class="panel-handle" type="button" data-drag-handle disabled aria-label="移动计算器面板" aria-describedby="drag-help"><span class="handle-grip" aria-hidden="true">⠿</span><span>计算器</span><span class="handle-hint">拖动</span></button><a class="screenshot" href="assets/screens/native-panel-calculator.webp?v=3a4b91d0a5" data-zoom="assets/screens/native-panel-calculator.webp?v=3a4b91d0a5" data-caption="计算器 · 旧版面板实拍"><img decoding="async" src="assets/screens/native-panel-calculator.webp?v=3a4b91d0a5" alt="旧版自由面板中的计算器界面" width="752" height="674" loading="lazy" /><span class="zoom-label">放大 ↗</span></a></figure>
-            <figure class="desktop-panel panel-pomodoro" data-panel="pomodoro"><button class="panel-handle" type="button" data-drag-handle disabled aria-label="移动番茄钟面板" aria-describedby="drag-help"><span class="handle-grip" aria-hidden="true">⠿</span><span>番茄钟</span><span class="handle-hint">拖动</span></button><a class="screenshot" href="assets/screens/native-panel-pomodoro.webp?v=c488f424f0" data-zoom="assets/screens/native-panel-pomodoro.webp?v=c488f424f0" data-caption="番茄钟 · 旧版面板组件实拍"><img decoding="async" src="assets/screens/native-panel-pomodoro.webp?v=c488f424f0" alt="旧版自由面板中的番茄钟组件" width="240" height="240" loading="lazy" /><span class="zoom-label">放大 ↗</span></a></figure>
+          <div class="section-heading panels-heading"><div><p class="eyebrow"><span class="chapter-number">02</span> 开发版 · 可选桌面插件</p><h2 id="panels-title">圈出一块画布，<br />或整理整个桌面。</h2></div><div class="panels-heading-aside"><p class="section-copy">用<a href="#plugin-free-canvas">自由画布</a>放置便签、番茄钟等组件；用<a href="#plugin-free-desktop">自由桌面</a>划区收纳文件、调整壁纸和程序栏。两者分别安装，不改动普通插件。</p><div class="desktop-layout-controls" aria-label="选择窗口演示排列"><button type="button" data-layout="focus" aria-pressed="true">专注</button><button type="button" data-layout="parallel" aria-pressed="false">并行</button><button class="reset-layout" type="button" data-desktop-reset>复位 <span aria-hidden="true">↺</span></button></div></div></div>
+          <div class="desktop-demo" data-desktop data-layout="focus" data-mobile-panel="overview" aria-label="插件截图排列演示">
+            <div class="desktop-caption"><span>窗口排列示例</span><span>插件界面实拍</span></div>
+            <figure class="desktop-panel panel-markdown" data-panel="markdown"><button class="panel-handle" type="button" data-drag-handle disabled aria-label="移动 Markdown 编辑器面板" aria-describedby="drag-help"><span class="handle-grip" aria-hidden="true">⠿</span><span>Markdown 编辑器</span><span class="handle-hint">拖动</span></button><a class="screenshot" href="assets/screens/native-markdown.webp?v=73d023396e" data-zoom="assets/screens/native-markdown.webp?v=73d023396e" data-caption="Markdown 编辑器 · 主窗实拍，网页仅演示排列"><img decoding="async" src="assets/screens/native-markdown.webp?v=73d023396e" alt="Markdown 编辑器的主窗实拍内容，用于网页排列示意" width="1200" height="800" loading="lazy" /><span class="zoom-label">放大 ↗</span></a></figure>
+            <figure class="desktop-panel panel-calculator" data-panel="calculator"><button class="panel-handle" type="button" data-drag-handle disabled aria-label="移动计算器面板" aria-describedby="drag-help"><span class="handle-grip" aria-hidden="true">⠿</span><span>计算器</span><span class="handle-hint">拖动</span></button><a class="screenshot" href="assets/screens/native-calculator.webp?v=f6d8678679" data-zoom="assets/screens/native-calculator.webp?v=f6d8678679" data-caption="计算器 · 插件内容区实拍"><img decoding="async" src="assets/screens/native-calculator.webp?v=f6d8678679" alt="计算器输入算式并显示结果和历史" width="1200" height="800" loading="lazy" /><span class="zoom-label">放大 ↗</span></a></figure>
+            <figure class="desktop-panel panel-pomodoro" data-panel="pomodoro"><button class="panel-handle" type="button" data-drag-handle disabled aria-label="移动番茄钟面板" aria-describedby="drag-help"><span class="handle-grip" aria-hidden="true">⠿</span><span>番茄钟</span><span class="handle-hint">拖动</span></button><a class="screenshot" href="assets/screens/native-pomodoro.webp?v=a8b80551a1" data-zoom="assets/screens/native-pomodoro.webp?v=a8b80551a1" data-caption="番茄钟 · 插件内容区实拍"><img decoding="async" src="assets/screens/native-pomodoro.webp?v=a8b80551a1" alt="桌面布局的番茄钟与专注统计" width="1200" height="800" loading="lazy" /><span class="zoom-label">放大 ↗</span></a></figure>
             <p class="desktop-invitation" aria-hidden="true">拖动把手，调整窗口位置。</p>
           </div>
           <div class="mobile-panel-controls" aria-label="选择展示的面板"><button type="button" data-mobile-panel="overview" aria-pressed="true">概览</button><button type="button" data-mobile-panel="markdown" aria-pressed="false">写作</button><button type="button" data-mobile-panel="calculator" aria-pressed="false">计算</button><button type="button" data-mobile-panel="pomodoro" aria-pressed="false">专注</button></div>
           <div class="panel-notes"><p id="drag-help"><span aria-hidden="true">↔</span> 拖动窗口上方把手调整位置。键盘聚焦后可用方向键移动，Home 复位。</p><p class="panel-mobile-hint">点按窗口可放大查看 ↗</p><span>真实插件界面 × 生成桌面背景</span></div>
-          <p class="panel-boundary">这里保留旧版自由面板的网页排列演示：番茄钟、计算器来自当时的面板实拍，Markdown 来自主窗口。它们不是新插件的截图，也不代表系统桌面接管效果。</p>
+          <p class="panel-boundary">拖动的是三张插件实拍图：Markdown 来自主窗口，计算器和番茄钟来自插件内容区。排列仅供网页演示，不是自由画布或自由桌面的运行截图。</p>
         </div>
       </section>
       <section class="work-section section-space" id="scenarios" aria-labelledby="work-title">
         <div class="wrap">
           <div class="section-heading"><div><p class="eyebrow"><span class="chapter-number">03</span> 插件使用示例</p><h2 id="work-title">用插件<br />处理日常工作。</h2></div><p class="section-copy">编辑一篇文稿，检查一段 JSON。<br />以下界面使用公开演示内容。</p></div>
           <div class="work-scenes">
-            <article class="work-story work-story-writing" id="everyday"><div class="work-story-heading"><span class="work-tag">编辑 Markdown 文稿</span><a class="text-link" href="#plugin-markdown">Markdown 编辑器 ↗</a></div><a class="screenshot work-image" id="workspace" href="assets/screens/native-markdown.webp?v=6fe1320ba2" data-zoom="assets/screens/native-markdown.webp?v=6fe1320ba2" data-caption="Markdown 编辑器 · 公开演示文稿的原生截图"><img decoding="async" src="assets/screens/native-markdown.webp?v=6fe1320ba2" alt="Markdown 编辑器展示结构清晰的桌面工作计划" width="1200" height="800" loading="lazy" /><span class="zoom-label">查看实际界面 ↗</span></a><p>编辑 Markdown 并即时渲染排版，也可以打开和保存本地文稿。</p></article>
-            <article class="work-story work-story-code" id="development"><div class="work-story-heading"><span class="work-tag">检查 JSON 数据</span><a class="text-link" href="#plugin-json-tools">JSON 工具 ↗</a></div><a class="screenshot work-image" id="detached" href="assets/screens/native-json.webp?v=c5d3e705d2" data-zoom="assets/screens/native-json.webp?v=c5d3e705d2" data-caption="JSON 工具 · 公开演示数据的原生截图"><img decoding="async" src="assets/screens/native-json.webp?v=c5d3e705d2" alt="JSON 工具展示格式化后的公开演示数据" width="1200" height="800" loading="lazy" /><span class="zoom-label">查看实际界面 ↗</span></a><p>格式化 JSON、查询字段路径，或根据数据生成 TypeScript 类型。</p></article>
+            <article class="work-story work-story-writing" id="everyday"><div class="work-story-heading"><span class="work-tag">编辑 Markdown 文稿</span><a class="text-link" href="#plugin-markdown">Markdown 编辑器 ↗</a></div><a class="screenshot work-image" id="workspace" href="assets/screens/native-markdown.webp?v=73d023396e" data-zoom="assets/screens/native-markdown.webp?v=73d023396e" data-caption="Markdown 编辑器 · 公开演示文稿的原生截图"><img decoding="async" src="assets/screens/native-markdown.webp?v=73d023396e" alt="Markdown 编辑器中的《工作台使用手记》和文稿大纲" width="1200" height="800" loading="lazy" /><span class="zoom-label">查看实际界面 ↗</span></a><p>编辑 Markdown 并即时渲染排版，也可以打开和保存本地文稿。</p></article>
+            <article class="work-story work-story-code" id="development"><div class="work-story-heading"><span class="work-tag">检查 JSON 数据</span><a class="text-link" href="#plugin-json-tools">JSON 工具 ↗</a></div><a class="screenshot work-image" id="detached" href="assets/screens/native-json.webp?v=090c4e717d" data-zoom="assets/screens/native-json.webp?v=090c4e717d" data-caption="JSON 工具 · 公开演示数据的原生截图"><img decoding="async" src="assets/screens/native-json.webp?v=090c4e717d" alt="JSON 工具展示格式化后的公开演示数据" width="1200" height="800" loading="lazy" /><span class="zoom-label">查看实际界面 ↗</span></a><p>格式化 JSON、查询字段路径，或根据数据生成 TypeScript 类型。</p></article>
           </div>
           <div class="work-modes"><span>插件可按支持的视图打开：</span><span>Quick 小窗 <i aria-hidden="true">/</i> 主窗口标签页 <i aria-hidden="true">/</i> 独立窗口</span></div>
         </div>
@@ -136,7 +158,9 @@
       <section class="catalog-section section-space" id="catalog" aria-labelledby="catalog-title">
         <div class="wrap">
           <div class="section-heading catalog-heading"><div><p class="eyebrow">工具与主题目录</p><h2 id="catalog-title">按需要，<br /><span class="accent">装上插件。</span></h2></div><p class="section-copy">这里收录了 38 个工具与主题插件。<br />点击插件名称，可以查看源代码。</p></div>
+          <details class="plugin-atlas" data-plugin-atlas hidden><summary>浏览插件星图</summary></details>
           <div class="catalog-toolbar"><div class="catalog-filters" aria-label="按插件分类筛选"><button type="button" data-filter="全部" aria-pressed="true">全部 <span>38</span></button><button type="button" data-filter="效率" aria-pressed="false">效率</button><button type="button" data-filter="开发" aria-pressed="false">开发</button><button type="button" data-filter="设计" aria-pressed="false">设计</button><button type="button" data-filter="媒体" aria-pressed="false">媒体</button><button type="button" data-filter="其它" aria-pressed="false">其它</button></div><span class="catalog-count" role="status" aria-live="polite">38 个插件</span></div>
+          <div class="catalog-query" data-query-row hidden><span data-query-label></span><button type="button" data-query-clear>清除搜索</button></div>
           <div class="tool-grid">
             <article class="tool" id="plugin-ai-canvas" data-category="设计" tabindex="-1"><span class="legacy-anchor" id="com.github.eNest.ai-canvas" aria-hidden="true"></span><img class="tool-icon" src="assets/plugins/ai-canvas.svg?v=d2e22f4af0" alt="" width="42" height="42" loading="lazy" /><div class="tool-content"><h3><a href="https://github.com/hyqf98/eNest_plugin/tree/main/plugins/ai-canvas" target="_blank" rel="noopener noreferrer" aria-label="查看AI 画布的源代码">AI 画布</a></h3><p>把提示词与图像连成工作流。</p><span class="tool-category">设计</span></div></article>
             <article class="tool" id="plugin-anything" data-category="效率" tabindex="-1"><span class="legacy-anchor" id="com.github.eNest.anything" aria-hidden="true"></span><img class="tool-icon" src="assets/plugins/anything.svg?v=b4f99c589d" alt="" width="42" height="42" loading="lazy" /><div class="tool-content"><h3><a href="https://github.com/hyqf98/eNest_plugin/tree/main/plugins/anything" target="_blank" rel="noopener noreferrer" aria-label="查看Anything 文件搜索的源代码">Anything 文件搜索</a></h3><p>搜索本机文件，预览文本与图片。</p><span class="tool-category">效率</span></div></article>
@@ -178,13 +202,13 @@
             <article class="tool" id="plugin-translate" data-category="效率" tabindex="-1"><span class="legacy-anchor" id="com.github.eNest.translate" aria-hidden="true"></span><img class="tool-icon" src="assets/plugins/translate.svg?v=c0ebe65b10" alt="" width="42" height="42" loading="lazy" /><div class="tool-content"><h3><a href="https://github.com/hyqf98/eNest_plugin/tree/main/plugins/translate" target="_blank" rel="noopener noreferrer" aria-label="查看翻译的源代码">翻译</a></h3><p>多引擎翻译，保留常用表达。</p><span class="tool-category">效率</span></div></article>
             <article class="tool" id="plugin-unit-convert" data-category="效率" tabindex="-1"><span class="legacy-anchor" id="com.github.eNest.unit-convert" aria-hidden="true"></span><img class="tool-icon" src="assets/plugins/unit-convert.svg?v=ca9c24cda3" alt="" width="42" height="42" loading="lazy" /><div class="tool-content"><h3><a href="https://github.com/hyqf98/eNest_plugin/tree/main/plugins/unit-convert" target="_blank" rel="noopener noreferrer" aria-label="查看单位与汇率的源代码">单位与汇率</a></h3><p>常用单位与汇率，放在一起换算。</p><span class="tool-category">效率</span></div></article>
           </div>
-          <p class="catalog-empty" hidden>这个分类还没有插件。试试其他分类。</p>
+          <p class="catalog-empty" hidden>没有找到匹配的插件。试试其他关键词或分类。</p>
           <div class="catalog-bottom"><p>目录包含工具与主题，是源码项目的展示；安装版本与可用性以插件市场及实际发布资料为准。</p><a class="text-link" href="plugin/#/getting-started">也来做一个插件 <span aria-hidden="true">↗</span></a></div>
         </div>
       </section>
       <section class="personal-section section-space" id="personal" aria-labelledby="personal-title">
         <div class="wrap personal-layout">
-          <div class="personal-copy"><p class="eyebrow">主题与权限</p><h2 id="personal-title">选择外观，<br />管理插件权限。</h2><p class="section-copy">默认主题支持浅色与深色。<br />插件调用敏感能力时，需要你的授权。</p><div class="theme-preview-pair"><figure><a class="screenshot" href="assets/screens/native-shell-light.webp?v=27d94c0e7a" data-zoom="assets/screens/native-shell-light.webp?v=27d94c0e7a" data-caption="默认主题 · 浅色原生截图"><img decoding="async" src="assets/screens/native-shell-light.webp?v=27d94c0e7a" alt="eNest 默认主题浅色主窗口实拍" width="1200" height="800" loading="lazy" /></a><figcaption>默认主题 · 浅色</figcaption></figure><figure><a class="screenshot" href="assets/screens/native-shell-dark.webp?v=11d13c4d76" data-zoom="assets/screens/native-shell-dark.webp?v=11d13c4d76" data-caption="默认主题 · 深色原生截图"><img decoding="async" src="assets/screens/native-shell-dark.webp?v=11d13c4d76" alt="eNest 默认主题深色主窗口实拍" width="1200" height="800" loading="lazy" /></a><figcaption>默认主题 · 深色</figcaption></figure></div><button class="button secondary personal-theme-toggle" type="button" data-theme-toggle>切换网页明暗 <span aria-hidden="true">◐</span></button></div>
+          <div class="personal-copy"><p class="eyebrow">主题与权限</p><h2 id="personal-title">选择外观，<br />管理插件权限。</h2><p class="section-copy">默认主题支持浅色与深色。<br />插件调用敏感能力时，需要你的授权。</p><div class="theme-preview-pair"><figure><a class="screenshot" href="assets/screens/native-shell-light.webp?v=05a15e430f" data-zoom="assets/screens/native-shell-light.webp?v=05a15e430f" data-caption="默认主题 · 浅色原生截图"><img decoding="async" src="assets/screens/native-shell-light.webp?v=05a15e430f" alt="eNest 默认主题浅色主窗口实拍" width="1200" height="800" loading="lazy" /></a><figcaption>默认主题 · 浅色</figcaption></figure><figure><a class="screenshot" href="assets/screens/native-shell-dark.webp?v=6fa47724e1" data-zoom="assets/screens/native-shell-dark.webp?v=6fa47724e1" data-caption="默认主题 · 深色原生截图"><img decoding="async" src="assets/screens/native-shell-dark.webp?v=6fa47724e1" alt="eNest 默认主题深色主窗口实拍" width="1200" height="800" loading="lazy" /></a><figcaption>默认主题 · 深色</figcaption></figure></div><button class="button secondary personal-theme-toggle" type="button" data-theme-toggle>切换网页明暗 <span aria-hidden="true">◐</span></button></div>
           <div class="personal-details"><article><span class="detail-index">01 / 外观</span><h3>默认主题，也可以换成其他主题。</h3><p>主题可以定义首页、Quick 与窗口呈现。这里的明暗切换只影响网页，不会修改桌面应用的设置。</p><div class="theme-swatches" aria-hidden="true"><span class="swatch-light"></span><span class="swatch-green"></span><span class="swatch-dark"></span></div></article><article><span class="detail-index">02 / 权限</span><h3>敏感能力由宿主授权。</h3><p>网络、剪贴板和系统能力按权限授权；文件选择与敏感操作留在可信宿主界面。带原生后端的插件，需要额外的本机信任。</p><a class="text-link" href="plugin/#/permissions">了解权限边界 ↗</a></article></div>
         </div>
       </section>

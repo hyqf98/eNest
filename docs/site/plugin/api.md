@@ -1,6 +1,6 @@
 # enest API 完整参考
 
-eNest 在普通插件主页面注入 **`window.enest`**，同时暴露别名 **`window.zapi`**（两者是同一个对象）。沙箱后台、辅助页和隔离主题页只获得各自的专用桥，不获得此完整 API。
+eNest 在普通插件主页面注入 **`window.enest`**，同时通过 **`window.zapi`** 暴露相同的 API。两者供调用的能力相同，不要依赖跨 `contextBridge` 后的对象引用相等。沙箱后台、辅助页和隔离主题页只获得各自的专用桥，不获得此完整 API。
 
 > **`zapi` 为 deprecated 历史别名**：当前保留兼容，新代码统一使用 `enest.*`。普通插件页面使用 `window.enest`；不要将别名当作旧宿主缺失新能力的兜底，也不承诺尚未发布的移除版本。
 
@@ -11,6 +11,20 @@ const api = window.enest
 ```
 
 ?> **命名约定**：文档与示例统一以 `enest.*` 书写。
+
+## 公开方法的契约说明
+
+新增或修改公开方法时，用下面的字段写方法说明。调用者应当能仅凭这份说明判断：能不能调、调用成功做成了什么、失败后能否重试。不要从 TypeScript 声明推导授权或目标平台可用性。
+
+| 字段 | 必须交代的内容 |
+| --- | --- |
+| 调用入口与授权 | 完整方法名、在哪种页面或后端可用、是否需要 manifest 声明、已获授权或可信用户操作。MCP 不代替用户确认。 |
+| 输入与预算 | 必填/可选、默认值、单位、合法范围，以及适用的字节数、条数、并发或分页上限。路径、短期句柄和权限不能互换。 |
+| 成功语义 | 返回值和事件各代表什么：已接收、当前实例可见、持久化提交或任务完成。回执与真正的完成点不同时，两者分别写。 |
+| 失败、取消与清理 | 拒绝、无数据、不支持平台如何区分；说明能否安全重试，以及任务、句柄、监听或流由谁释放。不能把超时或回执丢失当作没有副作用。 |
+| 平台与兼容 | 指明 OS、架构、桌面会话或系统授权的限制；说明能力不存在时的处理、兼容别名及迁移方式。没有原生验证时，不写“全平台通过”。 |
+
+例如 `enest.storage.set` 的 Promise 成功表示缓冲写已接受，不是磁盘提交回执；在关闭前需要确认提交时应等待 `enest.storage.flush()`，一组 KV 操作需要一次提交时用 `enest.storage.commit(operations)`。不要把该保证扩展到图片和文件。见[存储标准](storage.md)、[错误说明](errors.md)及[宿主端接入链路](host-development.md#扩展公共-api-的完整链路)。
 
 ---
 
@@ -109,9 +123,10 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `storage.session` | `get/set/remove/clear` | 基础能力 | 会话态 KV |
 | `storage.blobs` | `put/get/remove` | 基础能力 | deprecated 兼容适配，与 assets 使用同一图片服务与配额，旧 ID 继续可用 |
 | `storage.assets` | `put/list/get/remove` | 基础能力 | 推荐图片入口；互斥接收 `{bytes,mime}` 或 `{dataUrl}`，可选 `name/assetId`；单文件32MiB、每插件合计1GiB/10,000项，含旧附件；稳定ID可原样覆盖，`delete`为remove兼容别名，见[存储标准](storage.md) |
-| `storage.files` | `list/get/remove/export` | 基础能力 | 完成私有输出的分页、分块读取、删除和原生确认导出；只接收 ID，不接收路径 |
+| `storage.files` | `import/list/get/remove/export` | 基础能力 | 从已授权句柄导入；按私有 ID 分页、分块读取、删除或原生确认导出，不接收路径 |
 | `background` | `call(method, args?, { timeoutMs? }?)` | 按声明事件校验 | 调用本插件沙箱后台的私有方法，不是 Node 后端 |
 | `auxiliary` | `open/send/close/list` | 普通窗口为基础能力；捕获/置顶另验权限 | 包内辅助页；辅助页只有 `enestAux` |
+| `enestAux` | `placeWidget(rect)` | 当次真实手势与宿主原生选择；不继承其它授权 | 选择已启用插件声明的小组件；不返回插件清单或数据 |
 | `files.stream` | `open/write/finish/abort` | 基础能力 | 当前实例的有界私有输出流，不接受目标路径 |
 | `runtime` | `acquireActivity(reason?)` / `releaseActivity(token)` | 基础能力 | 当前运行代次的显式活动租约；每实例128份、全局4096份，不阻止显式关闭 |
 | `clipboard` | `capabilities()` / `requestPermission()` | 无 / `clipboard.paste` | 查询平台能力 / 请求平台支持的回贴授权 |
@@ -552,7 +567,7 @@ const off = enest.i18n.onLocaleChange(({ locale }) => switchDict(locale))
 
 ## launch — 功能启动、持久目录与常驻
 
-功能执行与页面布局是两回事。`features[].activation` 可以声明 `{ "type": "view", "target": "shell" }` 或 `{ "type": "command" }`；`target` 只有 `quick/shell`，省略时沿用入口与用户启动偏好。未声明 activation 的旧功能仍是页面入口。只有显式声明 activation 的功能可以使用空 `cmds`：此类功能本身不进入静态搜索目录，可由持久条目引用其 `code`。
+功能执行与页面布局是两回事。`features[].activation` 可以声明 `{ "type": "view", "target": "shell" }` 或 `{ "type": "command" }`；`target` 只有 `quick/shell`，省略时沿用入口与用户启动偏好。未声明 activation 的旧功能仍是页面入口。只有显式声明 activation 的功能可以使用空 `cmds`：此类功能不进入静态搜索目录；除 `widget: true` 的原生专用入口外，可由持久条目引用其 `code`。
 
 ```json
 {
@@ -627,7 +642,7 @@ dirty、构建不匹配、已禁用或已卸载的来源不参与目录查询，
 }
 ```
 
-`resident.setting` 必须绑定本插件已声明的布尔设置，`code` 必须绑定 command 功能。宿主根据已持久化值发送 `resident-restore` 或 `resident-setting`，`request.enabled` 是目标状态；处理器需幂等打开/关闭自己的资源并返回 `done`，不能要求自动展示主页面。自动恢复不获得新授权、不自动弹选择器、不聚焦主窗口；只有已获权限的被动辅助表面可以恢复。
+`resident.setting` 绑定本插件的布尔设置，`code` 绑定 command 功能。通过插件内设置页管理时可在 `activation.resident` 显式声明 `default:false`，无需再向宿主贡献同一开关。插件先等待表面就绪，再用 `settings.set` 提交；关闭走相反方向。宿主根据已持久化值发送 `resident-restore` 或 `resident-setting`，`request.enabled` 是目标状态；处理器需幂等打开/关闭自己的资源并返回 `done`，不能要求自动展示主页面。自动恢复不获得新授权、不自动弹选择器、不聚焦主窗口；只有已获权限的被动辅助表面可以恢复。
 
 宿主贡献设置中的常驻开关，以及经原生确认的主题公开字段，走宿主设置事务：先以可信交互资格执行 `resident-setting` 并等到 `done`，再持久化目标布尔值。授权拒绝、来源销毁、页面代次/构建变化或当前值被其它入口修改时不提交；落盘失败会尝试用旧状态补偿，补偿未确认会明确报错。主题写入在授权和执行之后仍复核原字段 fingerprint、公开资格与设置页 activationEpoch，不能把一次确认移给新页面或新字段。
 
@@ -998,7 +1013,23 @@ const shot = await enest.screen.capture({ displayId, bounds: { x, y, width, heig
 
 ## auxiliary / files.stream — 通用原生容器与私有输出
 
-普通插件用 `auxiliary.open({entry,data?,...})` 打开本插件 `assets/` 内的 HTML，返回 `{windowId}`；`send(windowId,data,options?)` 传消息或更新窗口，`close(windowId)` 关闭，`list()` 返回当前实例的 `{windowId,entry}[]`。几何、显示器和样式选项见自动生成的 `AuxiliaryOpen` / `AuxiliaryUpdate`。辅助页只有 `enestAux.getContext/onMessage/post/close`，`getContext()` 仅可消费一次；它不能调用主页面的剪贴板、设置、文件或完整 `enest`。前台通过 `auxiliary.message` / `auxiliary.closed` / `auxiliary.changed` 接收带 `windowId` 的事件。
+普通插件用 `auxiliary.open({entry,data?,...})` 打开本插件 `assets/` 内的 HTML，返回 `{windowId}`；`send(windowId,data,options?)` 传消息或更新窗口，`close(windowId)` 关闭，`list()` 返回当前实例的 `{windowId,entry}[]`。几何、显示器和样式选项见 `AuxiliaryOpen` / `AuxiliaryUpdate`。辅助页只有 `enestAux`，其 `getContext()` 仅可消费一次；它不继承主页面的剪贴板、设置、文件系统或完整 `enest`。前台通过 `auxiliary.message` / `auxiliary.closed` / `auxiliary.changed` 接收带 `windowId` 的事件。
+
+**顶部表面**：`open({placement:'top-edge',alwaysOnTop:true,focus:false})` 需要 `pin.create`，不能与屏幕捕获或全窗穿透混用。宿主沿当前显示器的可用工作区上沿布置，避免覆盖菜单栏；指针经过另一屏上沿中央触点、或用户显式请求 `send(...,{visible:true})` 时跟随。`getContext().edgeMode` 为 `native` 或 `window`；Wayland 降级成可呼出的普通小窗，位置由合成器决定。辅助页用 `await enestAux.setHitRegions(rects)` 替换最多 48 个本地 DIP 矩形，成功无返回值；宿主路由区域内的输入，空白处穿透。`enest:edge-hover` 消息的 `inside` 表示命中变化，**不是用户授权手势**。窗口关闭后不再跟踪指针；其他窗口调用会拒绝。
+
+**拖入**：主页面须显式设置 `acceptFileDrop:true`。辅助页在真实 `drop` 事件内立即调用 `enestAux.fromDrop()`，或传入同批 `File[]`，一次 1–20 个本地文件。无参形式直接使用隔离侧捕获的文件，不依赖跨上下文传递 DOM 对象。原生确认会列出目标；允许后返回归属当前插件实例的只读句柄，取消返回 `[]`。网页不能自选路径，旧窗口或过期事件不能签发句柄。可通过 `post` 交回主页面导入。
+
+**媒体与拖出**：`open({resources:[]})` 选择加入，`open` 或 `send` 的 `resources` 数组替换该窗口最多 32 个委派：`{key,kind:'file'|'backgroundImage',id,name}`。`key` 为 1–80 位字母、数字、下划线或连字符；ID 是本插件已完成的私有输出或后台图片，不接收源路径。`enestAux.resourceUrl(key)` 只为本窗口的 `<img>/<video>` 生成地址，媒体流接受 GET/HEAD 和单个字节范围，不能用作页面、脚本或任意 fetch。替换、关闭、退役即撤销相应委派。容器/编解码器依赖系统，不能预览不等于丢失文件。macOS/Windows 可用系统解码器生成 HEIC/HEIF/TIFF 预览（源不超过 96 MiB）；拖出始终用原始字节。
+
+在拖柄上先 `await enestAux.prepareDrag(key)`，再在真实 `dragstart` 中调用 `enestAux.startDrag(key)`。准备只生成私有临时副本，不交出原件；每窗一个待用副本，全局最多四份（含交付宽限期）。`true` 仅代表原生拖动已开始，**不代表目标接收或应删除原件**。未就绪、过期、配额耗尽或非真实拖动会拒绝。普通窗口不主动声明资源时，既有 CSP 和能力不变。
+
+### 辅助页放置小组件
+
+在当前可见、聚焦且接收输入的包内辅助页，从真实点击或 Enter/Space 事件**立即**调用 `enestAux.placeWidget({ x, y, width, height })`。参数是当前客户区内 DIP，只接受四个有限数值且宽高为正；宿主裁切到客户区与交集最大的显示器可用区，裁切后须至少为 80 × 60 DIP。坐标不可靠的 Wayland 返回 `unavailable`。没有候选也返回 `unavailable`；关闭菜单、选项更新或请求提交前失效返回 `cancelled`；非法参数、无可信手势或并发/速率超限会拒绝。每运行实例间隔至少 750ms，全局同一时间只处理一笔放置，整笔请求最多等待 45 秒。屏幕捕获、顶部表面、后台、MCP 及桌面 helper 不具备此入口。
+
+当次原生菜单选择即是此操作的授权，无需 `launcher.access`，不签发可复用权限。宿主只枚举其他已安装启用、声明 `widget: true` 的功能给原生菜单，不把列表、插件 ID、业务数据或窗口控制权返回画布；调用者只可提交几何，不能指定插件、功能、入口、目标数据或自动安装。选择后宿主复核两端状态与运行代次；不会通过 `parentWindowId` 跨插件嵌入页面。
+
+目标插件在 `launch.registerHandlers({ command })` 收到选中的 `code`、`reason: 'widget'` 及 `payload: { widgetPlacement: { displayId, bounds } }`，`bounds` 为屏幕绝对 DIP，不含来源身份。处理器检查取消信号，使用自己的 `auxiliary.open({ entry, displayId, bounds })` 打开独立窗口。授权仅覆盖同一显示器、同一范围内的一次可见普通窗口，不包括置顶、捕获、指定父窗或其他敏感操作；隔离与资源限额照常。成功后返回 `{ type: 'done' }`，调用方得到 `placed`；不呈现目标工作台。取消或确认超时不撤销已发生的副作用，迟到时插件应关闭未交付的窗口。
 
 `focus:false` 以不抢焦方式显示；`interaction:'passthrough'` 由原生窗口将鼠标穿透给其他应用，不能用 CSS `pointer-events` 替代。显式切换到 `capture` 或请求聚焦仍需当前交互资格。`contentProtection:true` 只把该辅助窗口排除出屏幕捕获：Windows 10 2004+ 使用 `WDA_EXCLUDEFROMCAPTURE` 完全移除，macOS 设置 `NSWindowSharingNone`（基于 ScreenCaptureKit 的工具仍可能看到），Linux 无等效能力。它不授予额外捕获权限；控制条和范围框仍应优先放在裁剪区域之外。`parentWindowId` 仅接受本实例的现存非捕获辅助窗口，可让工具栏保持在画布之上。`placement:'display'` 的尺寸只由宿主管理，普通窗口可通过 `send` 的 `bounds` 更新到可见工作区。非捕获窗口默认选择光标所在屏幕，子窗口跟随父窗口的屏幕；录制保留默认主屏行为。
 
@@ -1692,7 +1723,13 @@ if (!api) {
 
 `localFiles.pick({ kind?, multiple?, access? })` 返回 `LocalFileHandle[]`；`localFiles.pickSave({ defaultName? })` 返回句柄或 `null`。文件选择、读取已选文件和导出均是基础能力，无需声明 `fs.read` / `fs.write` 或追加通用授权框，仍由原生选择器请用户选定目标。句柄包含 `id/name/kind/size/displayPath`，只在签发插件的当前实例中有效。具体能力与持久化策略见 [权限](permissions.md)。
 
+`localFiles.confirmPaths(paths)` 用于历史记录等**未经授权**的路径：与拖入一样，每次对 1–20 个绝对路径进行原生确认。允许返回当代只读句柄，取消返回 `[]`。`storage.files.import(handleId)` 只读该句柄，从已打开的普通文件分片复制并计算 SHA-256，返回 `{id,name,size,hash}`；单文件最多 1 GiB，计入私有输出 4 GiB/4096 项配额，不覆盖或淘汰旧文件。源在读取期间更换、空间不足或实例失效会拒绝；已提交但回执不确定时遵循 `files.stream.finish` 的恢复语义。`localFiles.release(handleIds)` 一次释放本实例至多 100 个不再使用的句柄，成功无返回值，不删除文件。
+
+`localFiles.imageInbox(action)` 管理本机的单目录新图片授权，返回 `{name,active}`（仅目录名，未选择为 `null`）。`choose` 只能从交互中的可见插件打开系统选择器，明确同意重启后持续访问，取消保持原授权；`start` 按已记住的授权启动、**不扫描导入旧文件**；`stop` 停止监听并丢弃未消费事件但保留授权；`revoke` 需要交互并撤销授权；`status` 只读。只有新增的直接子图片文件可消费，不跟随链接、子目录或替换后的目录。不接收插件给定的目录路径。`localFiles.inbox` 事件含 `{token,name}` 或 `{error}`；`localFiles.takeInboxImage(token)` 将一张图片导入私有输出，返回同上，令牌只能消费一次、120 秒过期、最多积压 64 个。目录过大、原生监听异常或目录身份变化会拒绝或报告停止；需要重新选择时不要静默改用同名目录。监听绑定实例生命周期，清数据和卸载一并移除本机授权。
+
 `pickSave` 的文件名和扩展名由调用插件决定；省略或传入空 `defaultName` 时使用原生对话框默认行为，宿主不预设数据库等业务文件类型。非空建议名最多 255 字符、不含 NUL，宿主只取 basename，不允许借建议名指定初始目录。
+
+`localFiles.onInbox(callback)` 是 `localFiles.inbox` 的类型化订阅，返回取消订阅函数；单独订阅不会授权、读取或启动监听。宿主拒绝以硬链接或伪装图片扩展名消费目录外的数据。
 
 `localFiles.read({ handleId, encoding: 'text' | 'dataUrl', maxBytes? })` 直接读取用户已选定并授予句柄的文件，返回 UTF-8 文本字符串或带 MIME 的 data URL 字符串。文本默认 2 MiB、data URL 默认 16 MiB，调用方可设置 `maxBytes`，最大 32 MiB；每插件最多两次并发读取。只接受普通文件，不跟随符号链接；关闭、重载或撤权后原句柄失效。官方插件的文本导入、图片预览通过此接口读取，不持久化系统路径或句柄。
 

@@ -28,6 +28,19 @@ plugins/notes/
 
 图标固定 `assets/market/icon.svg`（正方形 viewBox 的 SVG），详情固定 `assets/market/README.md`，截图位于 `assets/market/screenshots/`。开发期截图数组可以为空，发布必须有 1–8 张 PNG/JPEG/WebP 实际界面截图，每张固定 1200×800；完整规格见 [plugin.json 契约](manifest.md#图标与截图规格)。README 图片相对于自身位置，例如 `![主界面](./screenshots/01-main.png)`。
 
+## 手维护源码的分工
+
+例如宿主的拖拽预览：`src/renderer/features/plugin-window/dragPreview.html` 管结构，同目录的 `dragPreview.css` 管样式。原生预览窗口没有 preload，也不加载外部资源；宿主使用构建时导入的两份文本和已转义的展示值生成一个 `data:` 页面，不需要放宽 CSP。
+
+| 内容 | 放在哪里 | 评审时看什么 |
+| --- | --- | --- |
+| 类型、协议、状态与算法 | `.ts` 或 `.js`/`.mjs` | 不在逻辑文件里维护整页 HTML、整套 CSS 或大段平台脚本。插件可以沿用原有框架，不要求把 JS 全部迁成 TS。 |
+| 组件结构与交互 | React 的 `.tsx`/`.jsx`；Vue 的 `.vue` | JSX 与事件处理可以共存；Vue 保留框架的 `template`、`script`、`style` 分区。固定样式用类名，运行时计算的宽高、颜色和 CSS 变量可由组件传入。 |
+| 外观与动效 | `.css` 或框架的样式区 | 选择器、媒体查询、主题状态与关键帧留在样式中；不嵌入可执行脚本。时间线、手势和取消逻辑归代码。 |
+| 自包含交付、隔离脚本与原生 helper | 原语言文件，按入口构建或作为资源加载 | 导出的 HTML 可以含样式，沙箱 preload 可以只有一个 CJS；这是产物约束，不要求把 CSS、worker 或 PowerShell 源码先写成字符串。确需内联时就地说明理由，不放宽页面权限。 |
+
+盘点时将手维护源码与 `dist`、vendor、生成的 SDK、同步的 UI 模板副本分开。物理行数含空行和注释：超过 500 行检查是否混合多个职责，超过 1,000 行在改动时指出可独立拆出的边界或保留理由。例如将请求取消和连接收尾留在同一会话模块，把列表渲染、样式和导出器拆出；不要为了行数拆散事务或照抄公共控件。文件大并不等于运行慢，性能须按实际执行路径评估。
+
 ## 构建与打包
 
 仓库的 `npm run build` 自动枚举所有插件；`npm run pack` 构建、校验并生成 `{短名}@{version}.enestplugin`，例如 `notes@0.1.0.enestplugin`。ZIP 根就是 `dist` 的内容，没有 `dist/` 或插件 ID 外层目录。安装位置由宿主管理，默认数据根下为 `plugins/{完整id}/{version}/`，插件不能依赖它直接读写用户数据。

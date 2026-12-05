@@ -1,4 +1,4 @@
-/* Shared page controls; homepage scenes live in landing.js. */
+/* 官网共用的导航、主题开关和截图预览；首页动效按场景单独加载。 */
 (() => {
   "use strict";
   document.documentElement.classList.add("has-js");
@@ -69,10 +69,12 @@
       !trigger || event.defaultPrevented || event.button !== 0 ||
       event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
     ) return;
-    const visibleImage = [...trigger.querySelectorAll("img")].find(
+    const images = [...trigger.querySelectorAll("img")];
+    const visibleImage = images.find(
       (image) => image.getClientRects().length && getComputedStyle(image).visibility !== "hidden",
     );
-    const source = visibleImage?.currentSrc || visibleImage?.src || trigger.dataset.zoom;
+    // 单张缩略图链接到完整截图；浅深双图取当前主题正在展示的一张。
+    const source = (images.length > 1 && visibleImage?.currentSrc) || trigger.href || trigger.dataset.zoom;
     if (!source) return;
     event.preventDefault();
     returnFocus = trigger;

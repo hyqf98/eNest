@@ -124,7 +124,11 @@ Kit 默认增强 `<select>`。短弹窗、可滚动表单等无法容纳下拉�
 
 使用 `enest.ui.setInputContext('terminal' | 'editor' | 'overlay' | 'workbench')` 声明当前焦点用途。终端、编辑器和临时选择列表优先处理自己的按键，壳子不会抢走 Esc、Ctrl/Cmd+K 或 Ctrl/Cmd+Enter。只有 `workbench` 上下文保留 Quick 的全局搜索、关闭和固定快捷键。中文输入组合期间不拦截。`enest.ui.focus()` 聚焦当前插件；返回全局搜索使用 `enest.ui.focusSearch()`。
 
-快捷键配置应留在插件自己的设置页。通过 `contributes.settings[].items` 注册 `{ "key": "workbench", "type": "page", "label": "工作台与快捷键", "entry": { "code": "settings" } }` 可在壳设置中提供入口；插件用 `onEnter` 处理 `code === 'settings'`。
+工作台与轻工具的快捷键、默认参数等业务偏好放在插件 UI 的可见设置入口，用插件私有存储保留，不借用 `openSettings` 打开壳设置。已有快捷键注册仍走对应的宿主 API，不能用普通偏好写入代替系统注册。
+
+需要在壳设置中公开插件页面时，第三方插件仍可选用 `contributes.settings[].items`，例如 `{ "key": "workbench", "type": "page", "label": "工作台与快捷键", "entry": { "code": "settings" } }`；插件用 `onEnter` 处理 `code === 'settings'`。这不是官方工具自己的设置入口所依赖的机制。
+
+轻工具可以显式导入 `@enest/plugin-kit/tool-settings` 和 `@enest/plugin-kit/tool-settings.css`，调用 `createToolSettings(React, UI)`（`UI` 为插件自己的标准控件模块），使用 `SettingsFrame` 和 `SettingsGroup`，并在工具栏用 `SettingsGear className="pk-set-inline"` 打开。设置应与实际工具行为对应；窄窗中正文可滚动、关闭操作可达，关闭时焦点返回入口。
 
 ### 本地文件与原生拖出
 
@@ -168,6 +172,10 @@ html, body, #app { width: 100%; height: 100%; margin: 0; }
 ```
 
 Canvas / 图表应监听实际内容区的 `ResizeObserver` 或 `resize`，不依赖窗口外框推断尺寸。
+
+没有搜索、导航或状态内容的顶栏，不为纯操作单独占一行。常用操作贴近输入或结果标题，低频操作放进该区域自己的「更多」；只在操作对象存在时显示依赖它的操作。小窗应回收实际内容高度，不把整排按钮移到另一行，也不遮挡内容或裁掉键盘焦点。
+
+行级右键菜单应有同位置可见、可聚焦的入口（如行尾「⋯」），且复用相同操作和目标；不要只靠悬停或右键。常规监测和列表浏览不把危险动作设为普通点击，显式操作命令可保留直接入口，但不能绕过确认或取消。
 
 ```js
 // 需要更大工作区时，将已有插件视图固定到主窗。
@@ -226,7 +234,9 @@ const off = enest.ui.onThemeChange(({ mode, tokens }) => {
 
 ### 主题变量完整列表
 
-| 变量 | 含义 | light 预设 | dark 预设 |
+下表是宿主与 SDK 的基础兜底，不是内置主题的最终取色。内置主题的主按钮在浅色模式用品牌墨绿（`#122420`），深色模式用雾白（`#e8f3ed`）；切换土星、水墨或柔光方格不改按钮色。实心按钮的底色取 `--accent`，文字和图标取 `--accent-contrast`，不要固定为白色。次要操作用表面色与边框，危险操作仍用 `--danger`。
+
+| 变量 | 含义 | light 兜底 | dark 兜底 |
 |------|------|-----------|-----------|
 | `--bg` | 页面背景 | `#f6f6f4` | `#17191b` |
 | `--surface` | 卡片 / 主表面 | `#ffffff` | `#202326` |
@@ -617,27 +627,14 @@ const api = window.enest // zapi 仅作 deprecated 兼容别名
 | 次级操作收纳 | 次级/危险/低频操作进 **右键 context menu** | 工具栏塞满次要按钮 |
 | 工具栏克制 | 只保留高频 1–3 个入口；避免「按钮墙」 | 多行工具栏、每项都是长文案按钮 |
 
-### Theme follow：主题跟随约定
+### 插件外观与局部覆盖
 
 | 约定 | 内容 |
 |------|------|
 | `plugin.json` → `ui.themeAware` | **缺省 `true`**（`DEFAULT_PLUGIN_UI` / `resolvePluginUi()`）。一般插件 **不要** 显式写 `false` |
-| 设置项 `followShellTheme` | 插件 **SHOULD** 在设置中暴露布尔项 `followShellTheme`，**缺省 `true`**，经 `enest.settings.register` 或 `contributes.settings` 注册 |
-| `followShellTheme: true` | 跟随壳子：消费注入主题变量 + 响应 `onThemeChange` |
-| `followShellTheme: false` | 插件 **自行钉住** 偏好配色：读取本地设置的 `preferredColorScheme`（light/dark），UI 按该配色绘制；不依赖壳子当前 mode。manifest 的 `ui.preferredColorScheme` 仍表示壳子注入时的强制配色，二者应在文档与设置文案中对用户说清 |
-
-> `followShellTheme` 是 **插件侧设置约定**，壳子不会自动代填；未实现该项时，应等价于始终跟随壳子（与 `themeAware: true` 行为一致）。
-
-设置项示意（`contributes.settings` 片段，非完整插件）：
-
-```jsonc
-{
-  "key": "followShellTheme",
-  "type": "switch", // 或 boolean / bool
-  "label": "跟随系统/壳子主题",
-  "default": true
-}
-```
+| 未设置插件本地覆盖 | 页面、设置对话框和 Portal 弹层沿用宿主注入的当前有效插件外观。自绘内容仍需响应 `onThemeChange` |
+| 已有插件本地覆盖 | 保留现有显式偏好；覆盖应同时作用于页面、Portal 和独立挂载，不只挂在页面内容容器。纯业务工具无需额外提供明暗开关 |
+| `plugin.json` → `ui.preferredColorScheme` | 控制宿主注入时的强制配色，不等于插件私有的外观偏好，也不会修改宿主主题 |
 
 ### 无主题注入时的默认色板
 
@@ -705,7 +702,7 @@ const api = window.enest // zapi 仅作 deprecated 兼容别名
 
 - [ ] `plugin.json` 未无故关闭 `ui.themeAware`（缺省已是 `true`）
 - [ ] 颜色、圆角、阴影、字体全部读上表主题变量；本地仅保留对齐默认主题的兜底色板
-- [ ] 设置中提供 `followShellTheme`（boolean，缺省 `true`）；`false` 时钉住 `preferredColorScheme` 并自行绘制
+- [ ] 无本地覆盖时沿用当前有效插件外观；已有显式覆盖时页面、弹层和独立挂载保持一致
 - [ ] 主题变更：`onThemeChange` 更新 CSS 变量消费者 / Canvas uniform / 自绘控件
 - [ ] 层级用 surface + 阴影，而非密集描边
 - [ ] 主操作为 FAB 或 ghost icon button；工具栏无长条按钮墙
