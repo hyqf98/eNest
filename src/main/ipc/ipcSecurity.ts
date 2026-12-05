@@ -1,13 +1,15 @@
+/** 为原生壳表面维护角色与通道白名单，按当前主文档与来源校验请求，默认拒绝未登记调用。 */
 import { ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 
-export type SurfaceRole = 'install' | 'notification' | 'shell' | 'quick' | 'orb' | 'dock' | 'home' | 'detached' | 'modal'
+export type SurfaceRole = 'install' | 'notification' | 'shell' | 'quick' | 'orb' | 'dock' | 'home' | 'detached' | 'modal' | 'auxiliary'
 type SenderEvent = IpcMainEvent | IpcMainInvokeEvent
 const surfaces = new Map<number, { contents: WebContents; role: SurfaceRole; url: string }>()
 const installChannels = [IpcChannels.InstallDropState, IpcChannels.InstallDropFiles, IpcChannels.InstallSurfaceReady, IpcChannels.InstallSurfaceDismiss]
 const notificationClientChannels = [IpcChannels.NotificationShow, IpcChannels.NotificationDismiss]
 const notificationChannels = new Set<string>([IpcChannels.NotificationDismiss, IpcChannels.NotificationState, IpcChannels.NotificationMeasure, IpcChannels.NotificationOpenLink])
 const modalChannels = new Set<string>([IpcChannels.ModalReady, IpcChannels.ModalRespond])
+const auxiliaryChannels = new Set<string>([IpcChannels.AuxiliaryPost, IpcChannels.AuxiliaryContext, IpcChannels.AuxiliaryClose, IpcChannels.AuxiliaryHitRegions, IpcChannels.AuxiliaryDrop, IpcChannels.AuxiliaryPrepareDrag, IpcChannels.AuxiliaryStartDrag, IpcChannels.AuxiliaryPlaceWidget])
 const accountChannels = new Set<string>([IpcChannels.ShellAccountState, IpcChannels.ShellAccountLogin, IpcChannels.ShellAccountCancel, IpcChannels.ShellAccountLogout,
   IpcChannels.ShellGithubLogin, IpcChannels.ShellGithubCancelLogin, IpcChannels.ShellGetProfile, IpcChannels.ShellGithubLogout,
   IpcChannels.ShellGithubCopyCode, IpcChannels.ShellGithubSyncState, IpcChannels.ShellGithubSyncDiscover, IpcChannels.ShellGithubSyncConnect,
@@ -110,6 +112,7 @@ export function assertSurfaceSender(event: SenderEvent, channel: string): void {
     surface.role === 'home' && !homeChannels.has(channel) ||
     surface.role === 'detached' && !detachedChannels.has(channel)
     || surface.role === 'modal' && !modalChannels.has(channel)
+    || surface.role === 'auxiliary' && !auxiliaryChannels.has(channel)
   ) {
     throw new Error('IPC denied: surface capability')
   }

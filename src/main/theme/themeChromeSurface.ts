@@ -1,3 +1,4 @@
+/** 以独立原生视图加载第三方主题导航，并只向当前导航表面开放必要的状态和动作。 */
 import { createHash, randomBytes } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { ipcMain, session, WebContentsView, type IpcMainInvokeEvent, type Session } from 'electron'

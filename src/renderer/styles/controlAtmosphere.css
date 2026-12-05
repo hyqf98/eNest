@@ -1,3 +1,4 @@
+/* 媒体与颜色氛围叠加时仅调整分段控件底板，不覆盖活动项自身的选择状态。 */
 :root.has-bg-media.has-bg-atmosphere .segmented,
 :root.has-bg-media.has-bg-atmosphere .chip:not(.active) {
   background: var(--atmosphere-field);

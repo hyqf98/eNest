@@ -1,3 +1,4 @@
+// 把调用方的候选项转换为统一的选择控件，控制值由页面传入，弹层行为由 Radix 接管。
 import * as SelectPrimitive from '@radix-ui/react-select'
 // 弹层定位规则（.ui-select-pop.ui-select-portal 的宽度与 right:auto）必须由本组件
 // 自己引入，不能依赖 ColorPickerField 顺带加载：插件设置页没有 color 字段时那份

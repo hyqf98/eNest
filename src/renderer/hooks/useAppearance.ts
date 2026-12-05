@@ -1,11 +1,11 @@
 /**
- * useAppearance — revisioned appearance authority for shell renderer surfaces.
- * The store never recomputes the winning theme; it applies snapshots from main.
+ * 外观 store 以宿主确认的 revision 为权威，不重算生效主题。
+ * 合并并发刷新并复用未变对象，避免表面重复应用资源。
  */
 import { create } from 'zustand'
 import type { AppearanceSnapshot, ThemeProfilePatch } from '@shared/types/appearance'
 import { shellApi } from '@renderer/services/shellApi'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import { migrateAppearanceSettings, resolveAppearance, themeProfileKey } from '@shared/theme/appearance'
 import { BUILTIN_THEME_PACKS } from '@shared/theme/builtinThemes'
@@ -69,7 +69,7 @@ export const useAppearanceStore = create<AppearanceState>((set, get) => ({
     }).finally(() => {
       if (refreshFlight !== flight) return
       refreshFlight = null
-      // An event can arrive between the loop settling and this promise cleanup.
+      // 刷新事件可能在循环结束与 Promise 清理之间到达；下轮读取不能漏掉它。
       if (refreshRequested) return get().refresh()
     })
     refreshFlight = flight
@@ -79,9 +79,9 @@ export const useAppearanceStore = create<AppearanceState>((set, get) => ({
   applySnapshot: (snapshot) => {
     const current = get()
     if (snapshot.appearance.revision < current.appearance.revision) return
-    // Same-revision replies may still complete profile/catalog metadata after an event.
+    // 相同 revision 的回复仍可能补全配置或目录元数据，不能一律忽略。
     const appearance = retainSnapshotValue(current.appearance, snapshot.appearance)
-    // Keep the complete revisioned DTO authoritative while visual consumers ignore metadata churn.
+    // 完整快照保留代次；视觉订阅者不必因诊断或同值元数据变化重画。
     const presentation = retainSnapshotValue(current.presentation, presentationOf(appearance))
     const profile = retainSnapshotValue(current.profile, snapshot.profile)
     const packs = retainSnapshotValue(current.packs, snapshot.packs)

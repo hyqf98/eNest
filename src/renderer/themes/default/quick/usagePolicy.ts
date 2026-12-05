@@ -1,3 +1,4 @@
+// 默认主题解释最近与偏好记录，只根据成功打开回执增长计数；旧数据身份映射也在主题内完成。
 import { normalizeSearchText } from '@shared/input/search'
 import type { QuickThemeOpenedReceipt } from '@shared/types/quickTheme'
 

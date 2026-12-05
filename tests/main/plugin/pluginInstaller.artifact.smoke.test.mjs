@@ -1,3 +1,4 @@
+// 用真实发行归档驱动解压与摘要校验；主机版本或包身份不符要在安装前拒绝。
 /** npm run build && build/pack all four backend plugins, then ENEST_INSTALL_ARTIFACT_SMOKE=1 node --test tests/main/plugin/pluginInstaller.artifact.smoke.test.mjs */
 import assert from 'node:assert/strict'
 import test from 'node:test'

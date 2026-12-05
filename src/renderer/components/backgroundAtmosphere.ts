@@ -1,3 +1,4 @@
+// 同一颜色背景可投影为 React 样式、DOM 叠层和表面着色变量；材质叠加不改写主题令牌。
 import type { CSSProperties } from 'react'
 import type { BackgroundConfig } from '@shared/types/appearanceRegistration'
 import { backgroundColorStyle } from './backgroundColorStyle'

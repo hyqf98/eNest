@@ -1,3 +1,4 @@
+/** 按插件运行代次拉起 utility 进程并分发后台 RPC；超时或退出后清理本次请求和资源。 */
 import { utilityProcess, webContents, type UtilityProcess } from 'electron'
 import { getRuntimeScope, type PluginRuntimeScope } from './PluginRuntimeScope'
 import { resolvePluginBackendPackage } from './pluginBackend'

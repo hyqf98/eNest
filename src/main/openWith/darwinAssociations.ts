@@ -1,3 +1,4 @@
+/** 从当前 macOS 应用包读取关联声明，经 LaunchServices 查询实际默认处理者，而非猜测配置。 */
 import { basename, dirname, join } from 'node:path'
 import { app } from 'electron'
 import { validOpenWithValue, type OpenWithStatus } from '@shared/types/openWith'

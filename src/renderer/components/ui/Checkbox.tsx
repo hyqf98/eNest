@@ -1,3 +1,4 @@
+// 由 Radix 处理勾选语义、键盘与半选，壳只统一图标和标签的呈现。
 import { forwardRef } from 'react'
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox'
 import './ui.css'

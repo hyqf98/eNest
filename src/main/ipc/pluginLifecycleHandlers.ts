@@ -1,3 +1,4 @@
+/** 接收插件首页贡献及生命周期确认；从发送者解析插件归属，不信任页面自报身份。 */
 import { isPluginPageUrl } from '@main/plugin/pluginSessionPolicy'
 import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
@@ -30,7 +31,7 @@ export function registerPluginHomeContributionHandler(): void {
 }
 
 export function registerPluginLifecycleAcknowledgement(): void {
-  // beforeClose / beforeSuspend / save-requested share owner- and operation-bound acknowledgements.
+  // 关闭、休眠和保存共用确认通道，每次回执都绑定发起操作及当前发送者。
   ipcMain.on(
     IpcChannels.PluginLifecycleAck,
     (event, payload?: { event?: string; operationId?: string; success?: boolean }) => {

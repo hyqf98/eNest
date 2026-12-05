@@ -1,0 +1,49 @@
+/* 纸面与网格不动，只平移一层已绘好的氛围色。文字、控件和选中态都在这层之外。 */
+.background-effect.prism-grid,
+.bg-effect-thumbnail.prism-grid {
+  background: var(--bg);
+}
+.prism-grid {
+  --prism-cell: 34px;
+  --prism-line: color-mix(in srgb, var(--text) 6%, transparent);
+  --prism-tint: 1;
+}
+:root[data-theme='dark'] .prism-grid {
+  --prism-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --prism-tint: .65;
+}
+.prism-grid::before, .prism-grid::after {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+}
+.prism-grid::before {
+  inset: -6%;
+  background-image: var(--atmosphere-paint, radial-gradient(ellipse at 35% 48%, var(--accent-soft), transparent 68%));
+  opacity: calc(var(--atmosphere-strength, .85) * var(--prism-tint));
+}
+.prism-grid::after {
+  inset: 0;
+  background-image: linear-gradient(90deg, var(--prism-line) 1px, transparent 1px),
+    linear-gradient(var(--prism-line) 1px, transparent 1px);
+  background-size: var(--prism-cell) var(--prism-cell);
+  mask-image: linear-gradient(to bottom, #0006, #000 22%, #000 83%, #0008);
+}
+.bg-effect-thumbnail.prism-grid { --prism-cell: 10px; }
+/* Quick 伸缩时裁切同一张色场，避免每输入一个字就重新排布色带。 */
+.quick-shell > .prism-grid::before {
+  inset: calc(var(--quick-max-h) * -.06) auto auto calc(var(--quick-max-w) * -.06);
+  width: calc(var(--quick-max-w) * 1.12);
+  height: calc(var(--quick-max-h) * 1.12);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .prism-grid[data-backdrop-motion]::before {
+    animation: prism-color-drift var(--appearance-bg-duration, 34s) ease-in-out infinite alternate;
+  }
+  .prism-grid[data-backdrop-motion='paused']::before { animation-play-state: paused; }
+}
+@keyframes prism-color-drift {
+  0% { transform: translate(0, 0) scale(1); }
+  48% { transform: translate(2.6%, -2.4%) scale(1.055); }
+  100% { transform: translate(-2.4%, 1.8%) scale(1.035); }
+}

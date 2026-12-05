@@ -1,3 +1,4 @@
+// Linux 按 XDG 优先级识别桌面条目；Windows 只登记候选，不代替用户设置默认处理器。
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'

@@ -1,3 +1,4 @@
+/** 汇合插件退出通知、原生视图销毁及进程回收；清理失败时保留资源所有者以阻止过早重开。 */
 export interface PluginResourceOwner {
   closing: boolean
 }

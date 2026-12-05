@@ -1,4 +1,4 @@
-/** 原生子视图在标题栏下面，展开状态与内容起点由 ShellLayout 同步。 */
+/** 标题栏负责布局、显隐动效与原生窗口操作；拖拽区遵循窗口几何，ShellLayout 同步展开状态与内容边界。 */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { TabStrip } from '@renderer/themes/default/chrome/TabStrip'

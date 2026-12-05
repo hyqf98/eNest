@@ -1,3 +1,4 @@
+// 首页表面失效时显示独立宿主恢复入口；不依赖失效主题提供重试或退出能力。
 import { useEffect, useState } from 'react'
 import type { HomeSurfaceState } from '@shared/types/homeSurface'
 import { Button } from '@renderer/components/ui/Button'

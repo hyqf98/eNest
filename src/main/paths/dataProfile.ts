@@ -1,3 +1,4 @@
+/** 保存本次启动固定的数据根；隔离环境不允许用普通数据根迁移重定向持久化位置。 */
 import { isAbsolute } from 'node:path'
 import { resolveLocalUserPath } from './userPath'
 

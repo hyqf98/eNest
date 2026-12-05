@@ -1,4 +1,4 @@
-/** Host authorization metadata must never be readable or writable as plugin business settings. */
+/** 业务设置不能触及宿主授权元数据或对象原型属性。 */
 const RESERVED_PLUGIN_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   'permissionGrants',
   '__proto__',

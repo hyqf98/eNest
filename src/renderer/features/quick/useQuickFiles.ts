@@ -1,3 +1,4 @@
+// 原生文件能力可用时才打开专用界面，关闭后恢复之前 Quick 高度；旧能力探测结果随订阅失效。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { shellApi } from '@renderer/services/shellApi'
 

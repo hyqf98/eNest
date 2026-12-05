@@ -1,3 +1,4 @@
+/* 氛围叠加只作用于文本类字段与选择框，不把滑块、勾选和文件控件当作输入背景。 */
 :root.has-bg-media.has-bg-atmosphere .s-card :is(input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='color']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']), textarea, .ui-select-trigger) {
   background: var(--atmosphere-field);
 }

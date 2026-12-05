@@ -4,6 +4,7 @@ import { ipcRenderer } from 'electron'
 import * as IpcChannels from '@shared/types/ipc'
 import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
 
+/** 转发可信壳上的授权决定；请求归属、有效期和持久化由宿主复核。 */
 export const permissionsBridge = {
   respondPermissionRequest: async (
     requestId: string,

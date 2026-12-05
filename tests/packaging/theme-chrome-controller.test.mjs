@@ -1,3 +1,4 @@
+// 检查当前主题、版本和视图身份后才派发装饰动作；自绘页面不能因此获得完整窗口权限。
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'

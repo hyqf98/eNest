@@ -1,3 +1,4 @@
+/** 在主进程执行插件 HTTP 请求，统一超时、流式回执及响应配额，不向渲染器开放网络。 */
 import { net as electronNet } from 'electron'
 import { randomUUID } from 'node:crypto'
 import type { PluginEventPayload } from '@shared/types/ipc/pluginEvents'

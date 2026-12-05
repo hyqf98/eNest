@@ -1,3 +1,4 @@
+// 标准 Quick 快捷键以候选卡片显示；已有组合无法匹配预设时仍保留自定义录制。
 import { useEffect, useState } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { ShortcutRecorder } from './ShortcutRecorder'

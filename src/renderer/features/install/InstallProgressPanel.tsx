@@ -1,3 +1,4 @@
+// 根据安装任务的阶段和进度渲染列表；关闭已完成结果只影响显示，不更改宿主任务。
 import { useEffect, useRef, useState } from 'react'
 import type { InstallProgressItem } from '@shared/types/install'
 import { shellApi } from '@renderer/services/shellApi'

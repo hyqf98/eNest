@@ -1,3 +1,4 @@
+// 只向启动器发信号，观察 Vite 与 Electron 子进程能否一起释放。
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'

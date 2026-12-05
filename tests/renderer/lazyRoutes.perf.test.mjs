@@ -1,3 +1,4 @@
+// 沿入口依赖图检查冷启动不加载延迟页面，并核对快照适配器仍转发强制刷新选项。
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -5,6 +6,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import vm from 'node:vm'
 import { build } from 'esbuild'
+import { rawShaderLoader } from '../fixtures/raw-shader-loader.mjs'
 
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -21,6 +23,7 @@ test('shell and native overlay cold graphs exclude lazily-loaded routes and sett
     entryPoints: entryPaths.map(path => `src/renderer/${path}`),
     bundle: true, write: false, splitting: true, minify: true, format: 'esm', platform: 'browser', metafile: true,
     outdir: join(root, '.perf-in-memory-only'), tsconfig: join(root, 'tsconfig.web.json'), loader: { '.css': 'empty', '.png': 'file' },
+    plugins: [rawShaderLoader],
     define: { 'process.env.NODE_ENV': '"production"' },
   })
   const outputs = result.metafile.outputs

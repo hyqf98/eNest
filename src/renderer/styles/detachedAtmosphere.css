@@ -1,2 +1,3 @@
+/* 独立插件窗只在颜色氛围启用时替换标题栏和输入栏的材质变量。 */
 :root.has-bg-atmosphere .detached-titlebar,
 :root.has-bg-atmosphere .detached-quick-bar { background: var(--atmosphere-surface); }

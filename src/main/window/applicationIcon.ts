@@ -1,3 +1,4 @@
+/** 解析随系统配色切换的窗口与托盘图标；macOS 由应用包声明处理，不在运行期覆盖。 */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BaseWindow, nativeTheme } from 'electron'

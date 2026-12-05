@@ -1,3 +1,4 @@
+// 插件模式公告只恢复输入所有者；校验运行代次后才能转发恢复期间的输入草稿。
 import type { QuickInputMessage, QuickInputState } from '@shared/types/plugin-tools'
 
 type InputChangeMessage = Extract<QuickInputMessage, { type: 'change' }>
@@ -9,7 +10,6 @@ export interface QuickPluginInputSnapshot {
 export interface QuickPluginInputUpdate { accepted: boolean; message?: InputChangeMessage }
 type QueryChange = { target: 'search' | 'ignored' } | { target: 'plugin'; message?: InputChangeMessage }
 
-/** A mode announcement restores input ownership; it never requests a return to search. */
 export class QuickPluginInputSession {
   private owner: string | null = null
   private input: QuickInputState | null = null
@@ -53,7 +53,7 @@ export class QuickPluginInputSession {
   change(value: string): QueryChange {
     if (!this.owner) return { target: 'search' }
     if (this.status === 'hydrating') {
-      // Revalidate the runtime before forwarding text typed during a hidden-window restore.
+      // 恢复时先暂存输入；收到当前插件运行代次后再决定是否投递草稿。
       this.draft = { value, generation: this.input?.generation ?? null }
       return { target: 'plugin' }
     }

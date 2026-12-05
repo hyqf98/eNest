@@ -1,4 +1,4 @@
-/** User-owned plugin bindings. Native registration is lazy and never launches a plugin. */
+/** 管理用户配置的插件快捷键；注册不预启插件，只有热键被触发或用户显式启动才进入启动流程。 */
 import { randomUUID } from 'node:crypto'
 import { normalizeAccelerator, normalizeUserShortcut } from '@shared/input/accelerator'
 import type {

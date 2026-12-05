@@ -1,3 +1,4 @@
+// 在等待能力或目标恢复时切换所有者，确认迟到的回贴不会操作新的窗口。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

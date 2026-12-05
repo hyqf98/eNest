@@ -1,3 +1,4 @@
+// 在隔离配置目录检查设备登录、离线冷启动及退出后的状态是否一致。
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'

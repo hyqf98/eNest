@@ -1,6 +1,6 @@
 import { resolvePluginViews, type PluginLaunchMode, type PluginLaunchTarget, type PluginViewsConfig } from '@shared/types/plugin/presentation'
 
-/** Layout fallback is independent of the native container that will own the View. */
+/** 按插件声明选择布局或回退值，不在此处决定 WebContentsView 的实际挂载位置。 */
 export function resolvePluginLayoutMode(
   views: Partial<PluginViewsConfig> | null | undefined,
   requested: PluginLaunchMode

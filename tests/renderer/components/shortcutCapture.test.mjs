@@ -1,3 +1,4 @@
+// 检验录制租约在按键结束、取消、超时、失焦和卸载时归还，不能留下失效快捷键。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'

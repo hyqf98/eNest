@@ -1,7 +1,4 @@
-/**
- * LanguageSelect — 语言分段选择（中文 | English）
- * 受控组件；复用 .segmented 样式，value 为 Locale。
- */
+/** 中文和英文使用共享分段控件，以当前 locale 为受控值，把变更交给调用方而不直接持久化。 */
 import { Segmented } from '@renderer/components/ui/Segmented'
 import type { Locale } from '@renderer/i18n'
 

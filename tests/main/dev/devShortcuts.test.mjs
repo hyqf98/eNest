@@ -1,3 +1,4 @@
+// 区分调试工具组合键与普通输入，重载动作不因按键自动重复而再次触发。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

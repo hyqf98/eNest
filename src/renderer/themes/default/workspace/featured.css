@@ -1,4 +1,4 @@
-/* 产品横幅：三卡居中轮播。中间完整呈现，两侧缩小模糊，--product-reveal 连续驱动。 */
+/* 精选轮播三卡居中，两侧缩小模糊，由 --product-reveal 连续驱动；滚动层与背景材质分离，卡片和导航按钮保留命中。 */
 .product-carousel {
   --product-gap: 18px;
   /* 侧卡露出的宽度：太窄看不出是什么，太宽会把中间卡挤瘦。 */
@@ -22,8 +22,6 @@
   margin: 0;
   box-sizing: border-box;
   border-radius: 16px;
-  /* 上下留白给缩放/模糊与投影空间；横向多留出侧卡缩放的溢出。 */
-  clip-path: inset(0 -40px 10px -40px round 14px);
   scrollbar-width: none;
   scroll-snap-type: x mandatory;
   scroll-behavior: auto;
@@ -73,11 +71,7 @@
   transform: scale(calc(0.92 + var(--product-reveal) * 0.08));
   filter: blur(calc((1 - var(--product-reveal)) * 2.4px)) saturate(calc(0.88 + var(--product-reveal) * 0.12));
   opacity: calc(0.62 + var(--product-reveal) * 0.38);
-  box-shadow:
-    0 2px 6px color-mix(in srgb, var(--text) calc((1 - var(--product-reveal)) * 4%), transparent),
-    0 calc(6px + var(--product-reveal) * 14px) calc(18px + var(--product-reveal) * 28px)
-      color-mix(in srgb, var(--text) calc(6% + var(--product-reveal) * 12%), transparent);
-  transition: border-color var(--product-duration) ease, box-shadow var(--product-duration) ease;
+  transition: border-color var(--product-duration) ease;
 }
 
 /* 悬停侧卡时把它提升为完整呈现（鼠标指向哪张就看清哪张）。 */

@@ -1,3 +1,4 @@
+/** 将插件提供的数据写入用户选定的保存目标；兼容旧 blob 方法但复用同一资产实现。 */
 import { randomUUID } from 'node:crypto'
 import { writeFile, rename, rm } from 'node:fs/promises'
 import { basename } from 'node:path'

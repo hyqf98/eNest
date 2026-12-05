@@ -1,3 +1,4 @@
+// Quick 辅助菜单将外观、设置和文件入口转换为受限动作；不授予菜单项系统权限。
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import enestIcon from '@renderer/assets/enest-mark.png'
 import { Button } from '@renderer/components/ui/Button'

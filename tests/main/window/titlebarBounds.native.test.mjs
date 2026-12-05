@@ -1,3 +1,4 @@
+// 真实原生子视图不得盖住标题栏唤回带；展开后其内容边界应重回标题栏下方。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'

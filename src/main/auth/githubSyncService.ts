@@ -1,3 +1,4 @@
+/** 按账号记录同步仓库和本地基线；在插件安装锁内传输快照，遇到冲突或运行中的插件不直接覆盖。 */
 import { kvStore } from '@main/db/sqliteService'
 import { getAppPathsGeneration, retainAppPaths } from '@main/paths/pathsService'
 import { pluginHost } from '@main/plugin/PluginHost'

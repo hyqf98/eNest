@@ -1,3 +1,4 @@
+// 登记列表区分提供方、实际映射与可禁用入口；同一插件可有多个独立声明。
 import { useMemo } from 'react'
 import type { OpenWithEntryRow, OpenWithListResult, OpenWithRow } from '@shared/types/openWith'
 import { Button } from '@renderer/components/ui/Button'

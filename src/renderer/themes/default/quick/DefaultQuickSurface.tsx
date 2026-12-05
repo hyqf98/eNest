@@ -1,17 +1,15 @@
-/** Source-bundled default Quick provider; no shell API, launch paths or plugin payloads. */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import gsap from 'gsap'
+/** 源码内置 Quick 主题负责输入呈现和结果布局，只消费公开目录与快照，不接触 shell API、启动路径或插件载荷。 */
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { QuickCommandKind } from '@shared/types/quick'
 import type { QuickThemeAction, QuickThemeActionResult, QuickThemeItem, QuickThemeSnapshot } from '@shared/types/quickTheme'
 import { QUICK_BAR_AREA_H, QUICK_BORDER_WIDTH, QUICK_CONTENT_HEIGHT, QUICK_CORNER_RADIUS, QUICK_GRID_COLUMNS, QUICK_HEIGHT, QUICK_HOME_HEIGHT, QUICK_HOME_ROWS, QUICK_WIDTH } from '@shared/quick/geometry'
 import { IS_MAC } from '@shared/platform'
 import { normalizeSearchText } from '@shared/input/search'
-import { d, dy, ease } from '@renderer/gsap/marketMotion'
-import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
 import { useI18n } from '@renderer/hooks/useI18n'
+import { PluginIcon } from '@renderer/components/PluginIcon'
 import { Button } from '@renderer/components/ui/Button'
-import { FileMark, FileSearchResults, useFileResults } from '@renderer/themes/default/FileSearchResults'
-import { resolveFileSearchKey } from '@renderer/themes/default/fileSearchKeys'
+import { FileMark, FileSearchResults, useFileResults } from '@renderer/themes/default/file-search/FileSearchResults'
+import { resolveFileSearchKey } from '@renderer/themes/default/file-search/fileSearchKeys'
 import type { SearchFiles } from '@shared/types/fileSearch'
 import { SearchField } from '@renderer/components/SearchField'
 import { QuickPluginGrip } from '@renderer/features/quick/QuickPluginGrip'
@@ -33,6 +31,7 @@ export interface DefaultQuickSurfaceProps {
   fileInput: string | null
   snapshot: QuickThemeSnapshot
   gripIcon?: string
+  openingItemId?: string
   active: boolean
   /** Compatibility policy for v1 themes which only replace presentation. */
   searchActive?: boolean
@@ -80,13 +79,20 @@ function ItemIcon({ item }: { item: QuickThemeItem }) {
   </span>
 }
 
+function LaunchIcon({ opening, children }: { opening: boolean; children: ReactNode }) {
+  return <span className="quick-launch-icon" data-opening={opening || undefined} aria-hidden="true">
+    {children}
+    {opening && <span className="quick-spinner quick-launch-ring" />}
+  </span>
+}
+
 function HighlightTitle({ text, query }: { text: string; query: string }) {
   const q = query.trim().toLocaleLowerCase(), index = q ? text.toLocaleLowerCase().indexOf(q) : -1
   return index < 0 ? <>{text}</> : <>{text.slice(0, index)}<mark>{text.slice(index, index + q.length)}</mark>{text.slice(index + q.length)}</>
 }
 
 export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, DefaultQuickSurfaceProps>(function DefaultQuickSurface(
-  { snapshot, gripIcon, active, searchActive = active, catalogPending = false, retryRevision = 0, privateState, onAction, fileSearch, fileInput }, ref
+  { snapshot, gripIcon, openingItemId, active, searchActive = active, catalogPending = false, retryRevision = 0, privateState, onAction, fileSearch, fileInput }, ref
 ) {
   const rootRef = useRef<HTMLDivElement>(null), inputRef = useRef<HTMLInputElement>(null), panelRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null), marketRef = useRef<HTMLButtonElement>(null)
@@ -97,7 +103,6 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
   useEffect(() => { if (searchActive) refreshUsage() }, [searchActive, snapshot.shown, refreshUsage])
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [columns, setColumns] = useState(QUICK_GRID_COLUMNS)
-  const reducedMotion = useReducedMotion()
   const { t, locale } = useI18n()
   const english = locale === 'en-US'
   const composing = useRef(false)
@@ -139,6 +144,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
   const { groups, visibleItems, overflowCount } = useMemo(() => getQuickSearchResults(allGroups, columns, searching, snapshot.expanded), [allGroups, columns, searching, snapshot.expanded])
   const index = quickSelectionIndex(visibleItems, snapshot.selectedId)
   const selected = visibleItems[index]
+  const openingItem = active && snapshot.busy && openingItemId ? visibleItems.find(item => item.id === openingItemId) : undefined
   const busy = snapshot.loading || policyPending || content.pending
   const showMarketEmpty = searching && !kind && showResults && !busy && !snapshot.composing && !displayError
     && !ranked.some(item => item.kind === 'app' || item.kind === 'plugin')
@@ -193,7 +199,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
     const x = Math.min(Math.max(nameTip.x, half + 10), Math.max(window.innerWidth - half - 10, half + 10))
     tip.style.left = `${x}px`
     tip.style.top = `${Math.max(nameTip.top - tip.offsetHeight - 8, 8)}px`
-  }, [nameTip])
+  }, [nameTip, snapshot.busy, showResults])
   useEffect(() => {
     const panel = panelRef.current
     if (!panel) return
@@ -201,20 +207,6 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
     panel.addEventListener('scroll', hide, { passive: true })
     return () => panel.removeEventListener('scroll', hide)
   }, [])
-  useLayoutEffect(() => {
-    const panel = panelRef.current
-    const results = panel?.querySelector<HTMLElement>('.quick-results')
-    if (!panel || !results || !showResults || reducedMotion) return
-    const context = gsap.context(() => {
-      // Prepare while hidden, then settle once on visibility. QuickShown and query
-      // updates must not blank an already-painted input or restart this motion.
-      // Move the inner results only: the measured panel stays at its native bounds.
-      gsap.set(results, { y: dy(5) })
-      if (active) gsap.to(results, { y: 0, duration: d(0.18), ease: ease('power3.out'), clearProps: 'transform' })
-    }, panel)
-    return () => context.revert()
-  }, [active, showResults, reducedMotion])
-
   useLayoutEffect(() => {
     const panel = panelRef.current
     if (!active || !panel || plugin) return
@@ -240,7 +232,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
     return () => { observer.disconnect(); cancelAnimationFrame(frame) }
   }, [active, Boolean(plugin), searching, visibleItems.length, columns, snapshot.expanded, overflowCount, showMarketEmpty, snapshot.shown, dispatch])
 
-  const select = (next: number) => { if (visibleItems[next]) void dispatch({ type: 'select', id: visibleItems[next].id }) }
+  const select = (next: number) => { if (!snapshot.busy && visibleItems[next]) void dispatch({ type: 'select', id: visibleItems[next].id }) }
   const open = (item: QuickThemeItem, mainWindow = false) => dispatch({ type: 'open', id: item.id, ...(mainWindow ? { container: 'shell' as const } : {}) })
   const changeQuery = (value: string) => {
     void dispatch({ type: 'query', query: value })
@@ -367,7 +359,11 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
         </div></div>}
       </div>
       {displayError && <div className="quick-error" role="alert">{displayError}<button type="button" onClick={() => void dispatch({ type: 'retry' })}>重试</button></div>}
-      {plugin?.loading && !displayError && <div className="quick-plugin-loading" role="status" aria-live="polite"><span className="quick-spinner" aria-hidden="true" /><span>正在启动 {plugin.title}…</span></div>}
+      {plugin?.loading && !displayError && <div className="quick-plugin-loading" role="status">
+        <LaunchIcon opening><PluginIcon slot="tab" size={44} src={gripIcon} fallbackSrc={plugin.icon} glyph={plugin.glyph || Array.from(plugin.title)[0] || '⌥'} /></LaunchIcon>
+        <span>{english ? `Opening ${plugin.title}…` : `正在启动 ${plugin.title}…`}</span>
+      </div>}
+      {showResults && <span className="sr-only" role="status">{openingItem && (english ? `Opening ${openingItem.title}…` : `正在打开 ${openingItem.title}…`)}</span>}
       {showResults && <div className="quick-panel" data-home={!searching} ref={panelRef}>
         <div id="quick-results" className="quick-results" role="listbox" aria-label={searching ? '搜索结果' : '常用应用与插件'} aria-busy={busy}>
           {groups.map(group => <div key={group.id} className="quick-result-group" role="group" aria-labelledby={`quick-group-${group.id}`}>
@@ -376,13 +372,13 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
               const position = group.offset + offset
               // 网格里只放图标 + 名称：副标题那排小字在 8 列宽的一格里必然被省略号
               // 切碎，读不了还占高度；完整说明由选中时的 nameTip 胶囊 / aria-label 承载。
-              const active = index === position
-              return <button key={item.id} id={`quick-item-${position}`} type="button" role="option" aria-selected={active} tabIndex={-1} data-index={position} data-quick-command
-                className={`quick-item quick-result${active ? ' active' : ''}`}
+              const opening = openingItem?.id === item.id
+              const highlighted = openingItem ? opening : index === position
+              return <button key={item.id} id={`quick-item-${position}`} type="button" role="option" aria-selected={highlighted} aria-busy={opening || undefined} tabIndex={-1} data-index={position} data-quick-command
+                className={`quick-item quick-result${highlighted ? ' active' : ''}`}
                 aria-label={item.subtitle ? `${item.title} · ${item.subtitle}` : item.title} disabled={snapshot.busy}
                 onMouseMove={event => { if (event.movementX || event.movementY) select(position) }} onMouseDown={event => event.preventDefault()} onClick={() => void open(item)}>
-                <ItemIcon item={item} /><span className="quick-item-copy"><span className="quick-item-title"><HighlightTitle text={item.title} query={query} /></span></span>
-                {snapshot.busy && selected?.id === item.id && <span className="quick-item-opening" aria-label="打开中" />}
+                <LaunchIcon opening={opening}><ItemIcon item={item} /></LaunchIcon><span className="quick-item-copy"><span className="quick-item-title"><HighlightTitle text={item.title} query={query} /></span></span>
               </button>
             })}</div>
           </div>)}
@@ -398,7 +394,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
         {!displayError && !showMarketEmpty && !visibleItems.length && !files.items.length && !files.pending && <div className="quick-empty"><span>{busy ? '正在查找应用与插件…' : searching ? '没有找到匹配项' : '暂时没有常用应用或插件'}</span><small>{busy ? '正在补齐搜索结果，请稍候' : searching ? '试试应用名称、插件名或指令关键词' : '搜索并打开后会显示在这里'}</small>
           {!busy && <button type="button" onClick={() => void dispatch({ type: 'refresh-apps' })}>重新扫描应用</button>}</div>}
       </div>}
-      {nameTip && <div className="quick-name-tip" ref={tipRef} role="tooltip">{nameTip.title}</div>}
+      {nameTip && !snapshot.busy && !plugin && <div className="quick-name-tip" ref={tipRef} role="tooltip">{nameTip.title}</div>}
     </div>
   </div>
 })

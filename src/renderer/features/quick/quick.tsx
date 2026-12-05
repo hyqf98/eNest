@@ -1,3 +1,4 @@
+// Quick 独立文档的挂载点，使用自己的样式和外观同步，不等待主窗口工作区启动。
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QuickLauncherApp } from './QuickLauncherApp'

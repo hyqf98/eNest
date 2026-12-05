@@ -1,3 +1,4 @@
+/** 从当前有效的声明式贡献生成导航入口；收到宿主发放的入口 ID 后重新核对插件构建与表面。 */
 import type { OrbRailState } from '@shared/types/ipc/orbRail'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'

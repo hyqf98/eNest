@@ -1,3 +1,4 @@
+// 每次探测对应一个完整组合键，关闭录制或键值变化后不得将旧结果用于当前草稿。
 import { useCallback, useEffect, useState } from 'react'
 import type { ShortcutProbeResult } from '@shared/types/shortcuts'
 import { useI18n } from '@renderer/hooks/useI18n'

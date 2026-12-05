@@ -7,6 +7,7 @@ import type { ProxyTestResult } from '@shared/types/ipc/proxy'
 import type { ProxyConfig } from '@shared/types/proxy'
 import type { HardwareAccelSetResult, HardwareAccelState, LoginItemSetResult, LoginItemState, ProxySetResult, ShellSettingsSection } from '@shared/types/shell'
 
+/** 主壳可维护全局设置与宿主集成；主题的设置页只使用其独立的受限桥。 */
 export const settingsBridge = {
   getSettings: () => ipcRenderer.invoke(IpcChannels.ShellGetSettings),
   fileSearchPreferences: request => ipcRenderer.invoke(IpcChannels.FileSearchPreferences, request),

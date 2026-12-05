@@ -1,3 +1,4 @@
+// 覆盖官方和自建 GitHub 客户端的认证流选择，防止残留配置把官方凭据送往错误的交换端。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

@@ -1,12 +1,13 @@
+// 核对默认主题字体、基础控件和材质的有效级联，同时保留宿主窗口的几何边界。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { transform } from 'esbuild'
 
 const css = readFileSync(new URL('../../../src/renderer/styles/appearance.css', import.meta.url), 'utf8')
-const workspaceCss = readFileSync(new URL('../../../src/renderer/themes/default/defaultWorkspace.css', import.meta.url), 'utf8')
+const workspaceCss = readFileSync(new URL('../../../src/renderer/themes/default/workspace/defaultWorkspace.css', import.meta.url), 'utf8')
 const entry = readFileSync(new URL('../../../src/renderer/themes/default/workspace/homeClient.ts', import.meta.url), 'utf8')
-const view = readFileSync(new URL('../../../src/renderer/themes/default/DefaultWorkspace.tsx', import.meta.url), 'utf8')
+const view = readFileSync(new URL('../../../src/renderer/themes/default/workspace/DefaultWorkspace.tsx', import.meta.url), 'utf8')
 
 test('default plugin restores original typography, nested controls and shared page styles', () => {
   assert.match(css, /--radius-md:calc\(var\(--appearance-control-radius\) \+ 4px\)/)

@@ -1,3 +1,4 @@
+// 分段按钮按稳定值切换，保留互斥选择语义；不复制调用方维护的业务筛选状态。
 import * as ToggleGroupPrimitive from '@radix-ui/react-toggle-group'
 
 export interface SegmentedOption<T extends string> {

@@ -1,4 +1,4 @@
-/** Keyboard capture owns a bounded host suspension, including late IPC replies. */
+/** 录制期间用有限时的宿主暂停租约抑制已注册快捷键；结束后晚到的租约也必须释放。 */
 export interface ShortcutKeyEvent {
   code: string
   key: string

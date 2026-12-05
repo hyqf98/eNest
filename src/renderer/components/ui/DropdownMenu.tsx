@@ -1,3 +1,4 @@
+// 统一下拉菜单的焦点管理与语义；行内更多菜单复用同一行为而非各做一套键盘绑定。
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 import * as MenuPrimitive from '@radix-ui/react-dropdown-menu'
 

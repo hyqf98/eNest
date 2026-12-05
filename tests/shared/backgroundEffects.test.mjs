@@ -1,3 +1,4 @@
+// 内置与插件背景效果使用隔离标识；关停选项、默认值和有限参数均须稳定。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -22,31 +23,35 @@ const video = { id: 'film', name: 'Film', renderer: 'video', video: `enest://plu
 const pack = (id = 'night', backgroundEffects = [preset, video]) => ({ id, name: id, source, mode: 'dark', tokens: {}, backgroundEffects })
 
 test('built-ins retain their selected names, default, and explicit off state', () => {
-  assert.deepEqual(effects.listBackgroundEffects().map(effect => effect.id), ['fold', 'aurora', 'orbit', 'ripple', 'tunnel'])
-  assert.equal(effects.DEFAULT_BACKGROUND_EFFECT, 'tunnel')
+  assert.deepEqual(effects.listBackgroundEffects().map(effect => effect.id), ['saturn', 'saturn-storm', 'ink-ferry', 'prism', 'fold', 'aurora', 'orbit', 'ripple'])
+  assert.equal(effects.DEFAULT_BACKGROUND_EFFECT, 'saturn')
+  assert.equal(effects.resolveBackgroundEffect('saturn').renderer, 'scenery')
+  assert.equal(effects.resolveBackgroundEffect('saturn-storm').renderer, 'scenery')
+  assert.equal(effects.resolveBackgroundEffect('ink-ferry').renderer, 'scenery')
   assert.equal(effects.resolveBackgroundEffect('ripple').name, '液态波纹')
-  assert.equal(effects.resolveBackgroundEffect('tunnel').name, '光域隧道')
-  for (const selection of [undefined, '', 'missing', 'plugin:orphaned']) assert.equal(effects.resolveBackgroundEffect(selection).id, 'tunnel')
+  assert.equal(effects.resolveBackgroundEffect('prism').renderer, 'grid')
+  for (const selection of [undefined, '', 'missing', 'plugin:orphaned']) assert.equal(effects.resolveBackgroundEffect(selection).id, 'saturn')
   assert.equal(effects.resolveBackgroundEffect('none'), null)
   const listed = effects.listBackgroundEffects()
   listed[0].name = 'mutated'
-  assert.equal(effects.resolveBackgroundEffect('fold').name, '空间折叠')
+  assert.equal(effects.resolveBackgroundEffect('saturn').name, '土星环影')
+  assert.equal(effects.resolveBackgroundEffect('prism').name, '柔光方格')
 })
 
 test('plugin effect IDs are stable, collision-free and cannot replace a built-in', () => {
-  const builtinName = { ...preset, id: 'tunnel' }
+  const builtinName = { ...preset, id: 'prism' }
   const packs = [pack('a:b', [builtinName]), pack('a%3Ab', [builtinName])]
   const ids = effects.listBackgroundEffects(packs).map(effect => effect.id)
-  assert.equal(new Set(ids).size, 7)
-  assert.ok(ids.includes(`plugin:${source}:a%3Ab:tunnel`))
-  assert.ok(ids.includes(`plugin:${source}:a%253Ab:tunnel`))
-  assert.equal(effects.resolveBackgroundEffect('tunnel', packs).source, undefined)
-  const selected = effects.resolveBackgroundEffect(effects.getPluginBackgroundEffectId(source, 'a:b', 'tunnel'), packs)
+  assert.equal(new Set(ids).size, effects.BUILTIN_BACKGROUND_EFFECTS.length + 2)
+  assert.ok(ids.includes(`plugin:${source}:a%3Ab:prism`))
+  assert.ok(ids.includes(`plugin:${source}:a%253Ab:prism`))
+  assert.equal(effects.resolveBackgroundEffect('prism', packs).source, undefined)
+  const selected = effects.resolveBackgroundEffect(effects.getPluginBackgroundEffectId(source, 'a:b', 'prism'), packs)
   assert.equal(selected.source, source)
   assert.equal(selected.preset, 'aurora')
   selected.colors[0] = '#000000'
   assert.equal(packs[0].backgroundEffects[0].colors[0], '#071B20')
-  assert.equal(effects.listBackgroundEffects([pack(), pack()]).length, 7)
+  assert.equal(effects.listBackgroundEffects([pack(), pack()]).length, effects.BUILTIN_BACKGROUND_EFFECTS.length + 2)
 })
 
 test('preset data is bounded, finite, explicit and rejects executable or unknown fields', () => {
@@ -56,7 +61,7 @@ test('preset data is bounded, finite, explicit and rejects executable or unknown
     null, [], { ...preset, id: 'plugin:fold' }, { ...preset, id: '../escape' }, { ...preset, id: 'a'.repeat(49) },
     { ...preset, name: '' }, { ...preset, name: ' padded ' }, { ...preset, name: 'a'.repeat(65) },
     { ...preset, description: 'a'.repeat(201) }, { ...preset, description: 'line\nbreak' },
-    { ...preset, renderer: 'shader', shader: 'void main(){}' }, { ...preset, script: 'alert(1)' },
+    { ...preset, renderer: 'shader', shader: 'void main(){}' }, { id: 'ink-ferry', name: 'Ink', renderer: 'scenery' }, { ...preset, script: 'alert(1)' },
     { ...preset, url: 'https://example.test' }, { ...preset, source: 'enest.builtin' },
     { ...preset, preset: 'custom' }, { ...preset, logoStyle: 'javascript:alert(1)' },
     ...[0, 0.249, 2.01, NaN, Infinity, -Infinity, '1'].map(speed => ({ ...preset, speed })),

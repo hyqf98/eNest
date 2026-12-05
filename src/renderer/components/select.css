@@ -1,3 +1,5 @@
+/* 下拉和取色弹层通过 Portal 脱离卡片裁切；高亮是当前导航项，选中是已提交值，两者分别着色。 */
+
 /* 触发器聚焦：柔光环沿 border-radius 贴合；矩形 outline 只在 forced-colors 下退回系统描边。 */
 .ui-select-trigger:focus-visible { outline: 2px solid transparent; outline-offset: 0; border-color: var(--accent); box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .ui-select-pop.ui-select-portal { box-sizing: border-box; right: auto; width: max(var(--radix-select-trigger-width, 180px), 180px); z-index: 1200; padding: 4px; overscroll-behavior: contain; animation: none; box-shadow: var(--shadow-float); }

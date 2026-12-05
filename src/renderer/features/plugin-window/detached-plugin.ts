@@ -1,3 +1,4 @@
+// 独立窗口文档只驱动边框、操作条和背景；插件内容、输入权限和跨窗安置仍由宿主控制。
 import type { DetachedPluginState, PluginWindowCommand } from '@shared/types/plugin-window'
 import type { QuickInputState } from '@shared/types/plugin-tools'
 import { renderWindowControls } from '@renderer/components/windowControlButtons'
@@ -7,10 +8,12 @@ import { startBackgroundEffect } from '@renderer/background/backgroundEffect'
 import { bindBackgroundVideoPlayback } from '@renderer/background/videoPlayback'
 import { retainBackgroundResource } from '@renderer/background/backgroundLifetime'
 import { validateBackgroundEffects } from '@shared/theme/backgroundEffects'
+import { bindBackdropMotion } from '@renderer/themes/default/backdropMotion'
+import { bindSceneryLayer } from '@renderer/themes/default/scenery/sceneryLayer'
 import { backgroundAtmosphereStyle, syncBackgroundAtmosphere, syncBackgroundAtmosphereTheme } from '@renderer/components/backgroundAtmosphere'
-import { bindPluginDragSource } from '@renderer/services/pluginWindowDrag'
+import { bindPluginDragSource } from '@renderer/features/plugin-window/pluginWindowDrag'
 import './detached-plugin.css'
-import '@renderer/styles/plugin-window-drag.css'
+import '@renderer/features/plugin-window/plugin-window-drag.css'
 import '@renderer/styles/backgroundEffect.css'
 import '@renderer/styles/appearance.css'
 
@@ -55,7 +58,7 @@ function syncBackground(): void {
       clearBackground?.(); clearBackground = undefined; backgroundContainer = undefined
       return
     }
-    syncBackgroundAtmosphere(backgroundContainer, appearance?.background, !!effect)
+    if (effect?.renderer !== 'grid' && effect?.renderer !== 'scenery') syncBackgroundAtmosphere(backgroundContainer, appearance?.background, !!effect)
     return
   }
   backgroundSignature = signature
@@ -68,6 +71,15 @@ function syncBackground(): void {
   container.className = 'background-effect detached-background'
   container.setAttribute('aria-hidden', 'true')
   document.body.prepend(container)
+  if (effect?.renderer === 'grid' || effect?.renderer === 'scenery') {
+    container.classList.add(effect.renderer === 'grid' ? 'prism-grid' : 'scenic-effect')
+    container.dataset.backgroundEffect = effect.id
+    const animate = !reduced && level !== 'low' && continuous
+    const motion = effect.renderer === 'scenery' ? bindSceneryLayer(container, effect.id, animate)
+      : animate ? bindBackdropMotion(container) : undefined
+    clearBackground = () => { motion?.dispose(); container.remove() }
+    return
+  }
   syncBackgroundAtmosphere(container, appearance?.background, !!effect)
   if (!effect) { clearBackground = () => container.remove(); return }
   const failed = () => container.classList.add('background-effect--fallback')

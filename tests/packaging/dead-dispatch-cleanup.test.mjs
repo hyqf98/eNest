@@ -1,3 +1,4 @@
+// 在权限与主进程路由表间核对唯一处理者，避免重复分支遮蔽真实通道。
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'

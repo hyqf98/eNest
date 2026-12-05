@@ -1,6 +1,6 @@
 /**
- * marketMotion — 共用动画预算与宿主通知、更新弹窗的 GSAP 编排。
- * 三档参数统一由 motionTokens 提供，尊重系统减少动态效果设置。
+ * 按 motionTokens 统一换算 GSAP 的时长、位移和缓动。
+ * 宿主通知和更新弹框使用同一动画预算，并尊重系统减少动态效果设置。
  */
 import gsap from 'gsap'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'

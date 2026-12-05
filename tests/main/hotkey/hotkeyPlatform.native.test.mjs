@@ -1,3 +1,4 @@
+// 在真实桌面检查不同快捷键的系统注册、归属及释放，不能由其他平台代验。
 /** Isolated native registration check; no account, shell data or OS key injection. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

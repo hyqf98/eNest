@@ -3,6 +3,7 @@ import { ipcRenderer } from 'electron'
 import * as IpcChannels from '@shared/types/ipc'
 import type { GithubLoginSessionPayload, GithubProfileState } from '@shared/types/ipc/account'
 
+/** 可信壳可查看登录和同步进度；凭据保留在宿主，桥只传账号 ID、请求和状态。 */
 export const accountsBridge = {
   getAccountState: () => ipcRenderer.invoke(IpcChannels.ShellAccountState),
   copyGithubDeviceCode: () => ipcRenderer.invoke(IpcChannels.ShellGithubCopyCode),

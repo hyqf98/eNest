@@ -1,0 +1,95 @@
+/* 原画与岸亭共享画幅和裁切；夜色从江心向岸边收暗，保留远山层次和水面的反光。 */
+.scenic-effect[data-background-effect='ink-ferry'] {
+  container-type: inline-size;
+  --scene-ground: #e7e4d5;
+  --scene-image: url('./ink-river.webp');
+  --scene-focus: 62% 50%;
+  --ink-hull: url('./skiff.svg');
+  --ink-figure: url('./boatman.svg');
+  --ink-pole: url('./bamboo-pole.svg');
+}
+.scenic-effect[data-background-effect='ink-ferry']::before {
+  background-image: url('./river-landing.svg'), var(--scene-image), var(--river-wash, none);
+  background-blend-mode: var(--river-blend, normal), var(--river-blend, normal), normal;
+}
+:root[data-theme='dark'] .scenic-effect[data-background-effect='ink-ferry'] {
+  --scene-ground: #364c52;
+  --river-blend: multiply;
+  --river-wash: radial-gradient(ellipse at 72% 56%, #a5bbc3, #829aa7 28%, #647d8a 56%, #425966 84%, #354b58);
+  --quick-water-wash: linear-gradient(170deg, #95a9b0, #778e98 43%, #526a75);
+  --scene-veil: linear-gradient(96deg, #0d1b24b8, #1526306e 34%, transparent 64%), linear-gradient(0deg, #152c3869, transparent 27%);
+  --vessel-light: saturate(.6) brightness(.76);
+}
+.ink-skiff, .ink-vessel, .ink-boatman, .ink-skiff::after, .ink-boatman::before, .ink-boatman::after {
+  position: absolute; pointer-events: none;
+}
+.ink-skiff {
+  left: 66%; bottom: 11%; width: min(23.5%, 410px); aspect-ratio: 320 / 140;
+  --stroke-time: calc(var(--appearance-bg-duration, 34s) / 7);
+  --river-step: 3.5cqw;
+}
+.ink-vessel, .ink-boatman, .ink-boatman::before, .ink-boatman::after { inset: 0; }
+.ink-vessel, .ink-boatman::before, .ink-boatman::after, .bg-effect-thumbnail .ink-skiff {
+  background-position: center; background-size: contain; background-repeat: no-repeat;
+}
+.ink-vessel { background-image: var(--ink-hull); transform-origin: 48% 68%; filter: var(--vessel-light, none); }
+.ink-boatman { transform-origin: 73.1% 42.1%; }
+.ink-boatman::before { content: ''; background-image: var(--ink-pole); transform-origin: 76.6% 30%; }
+.ink-boatman::after { content: ''; background-image: var(--ink-figure); }
+.ink-skiff::after {
+  content: ''; left: 89.4%; top: 74.2%; width: 19%; height: 5.4%; translate: -50% -50%;
+  background: url('./pole-ripple.svg') center / 100% 100% no-repeat; opacity: .64;
+}
+.bg-effect-thumbnail .ink-skiff {
+  left: auto; right: 5%; bottom: 3%; width: 34%;
+  background-image: var(--ink-figure), var(--ink-pole), var(--ink-hull); filter: var(--vessel-light, none);
+}
+.bg-effect-thumbnail .ink-skiff::after { content: none; }
+
+/* 一篙一段水面：水圈留在落点，舟在这一段内向左滑行。换段时船位连续，只有完全出画后才从右岸重新入画。 */
+@media (prefers-reduced-motion: no-preference) {
+  .scenic-effect[data-backdrop-motion] .ink-skiff {
+    animation: ink-crossing calc(var(--stroke-time) * 40) steps(40, end) calc(var(--stroke-time) * -10) infinite;
+  }
+  .scenic-effect[data-backdrop-motion] .ink-vessel { animation: ink-glide var(--stroke-time) linear infinite; }
+  .scenic-effect[data-backdrop-motion] .ink-boatman { animation: ink-lean var(--stroke-time) ease-in-out infinite; }
+  .scenic-effect[data-backdrop-motion] .ink-boatman::before { animation: ink-plant var(--stroke-time) ease-in-out infinite; }
+  .scenic-effect[data-backdrop-motion] .ink-skiff::after {
+    left: 83%; animation: ink-ripple var(--stroke-time) ease-out infinite;
+  }
+  .scenic-effect[data-backdrop-motion] :is(.ink-skiff, .ink-vessel, .ink-boatman),
+  .scenic-effect[data-backdrop-motion] .ink-boatman::before,
+  .scenic-effect[data-backdrop-motion] .ink-skiff::after { animation-play-state: var(--scene-play, running); }
+  :root:is([data-anim='medium'], [data-anim='high']) .bg-effect-card:is(.active, :hover, :focus-visible):not(:disabled) .ink-skiff {
+    animation: ink-glide 3s ease-in-out 2 alternate;
+    --river-step: 18%;
+  }
+}
+@keyframes ink-crossing {
+  from { transform: translateX(calc(var(--river-step) * 10)); }
+  to { transform: translateX(calc(var(--river-step) * -30)); }
+}
+@keyframes ink-glide {
+  0% { transform: translate(0, 0); }
+  16% { transform: translate(calc(var(--river-step) * -.10), .3%) rotate(.18deg); }
+  64% { transform: translate(calc(var(--river-step) * -.65), .6%) rotate(-.22deg); }
+  100% { transform: translate(calc(-1 * var(--river-step)), 0); }
+}
+@keyframes ink-lean {
+  0%, 100% { transform: rotate(2deg); }
+  16% { transform: rotate(4deg); }
+  64% { transform: rotate(-5deg); }
+  80% { transform: rotate(-3deg); }
+}
+@keyframes ink-plant {
+  0%, 100% { transform: rotate(8deg) translate(-2.9%, -9.6%); }
+  16% { transform: rotate(9deg) translate(-1.3%, -4.2%); }
+  64% { transform: rotate(-3deg) translate(1.2%, 4%); }
+  80% { transform: rotate(-5deg) translate(-3.5%, -11.6%); }
+}
+@keyframes ink-ripple {
+  0%, 15% { opacity: 0; transform: scale(.18, .38); }
+  23% { opacity: .84; transform: scale(.49, .62); }
+  62% { opacity: .43; transform: scale(1, .95); }
+  92%, 100% { opacity: 0; transform: scale(1.45, 1.08); }
+}

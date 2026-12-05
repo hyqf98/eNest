@@ -1,3 +1,4 @@
+// 动态设置注册复用公开类型，主题分享必须是显式布尔值而非绕过类型的任意字段。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

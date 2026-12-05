@@ -1,3 +1,4 @@
+/** 核验剪贴板历史的旧来源及接收方，只移交受限的原始文档和图片，提交标记不删除旧数据。 */
 import { constants } from 'node:fs'
 import { open, lstat, mkdir, rename, rm, readdir } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'

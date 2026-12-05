@@ -1,8 +1,10 @@
+/** 管理 Workspace 原生视图的预热、路由确认、原子交接与故障恢复；主题页面不持有宿主窗口权限。 */
 import { WebContentsView } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import { DEFAULT_THEME_IDENTITY } from '@shared/theme/defaultTheme/package'
 import { compositeThemeColor, parseThemeColor } from '@shared/theme/colors'
+import { SETTINGS_FRAME_BUDGET_MS } from '@shared/theme/settingsTransitionFrame'
 import type { HomeSurfaceState } from '@shared/types/homeSurface'
 import type { HomeReadyPayload } from '@shared/types/home'
 import type { WorkspaceNavigationAck, WorkspacePage, WorkspaceRoute } from '@shared/types/workspace'
@@ -39,6 +41,7 @@ interface Runtime {
   sentAppearanceKey: string
   key: string
   view: WebContentsView
+  readonly webContentsId: number
   ready: boolean
   visible: boolean
   activityRevision: number
@@ -113,6 +116,7 @@ export class HomeSurfaceManager {
   private recoverySuspended = false
   private recoveryRevision = 0
   private retryFlight: Promise<void> | null = null
+  private frameFlight?: { runtime: Runtime; revision: number; route: Runtime['route']; result: Promise<string | null> }
   private windowVisible = true
   private readonly contentsListeners = new Set<ContentsListener>()
   private readonly faultListeners = new Set<(message: string) => void>()
@@ -182,6 +186,7 @@ export class HomeSurfaceManager {
       sentAppearanceKey: '',
       key: runtimeKey,
       view,
+      webContentsId: view.webContents.id,
       ready: false,
       visible: false,
       activityRevision: 0,
@@ -565,6 +570,33 @@ export class HomeSurfaceManager {
   get isRecoverySuspended(): boolean { return this.recoverySuspended }
   get recoveryEpoch(): number { return this.recoveryRevision }
 
+  /** 只为可见的内置 Workspace 限时取帧；合并同代次请求，导航、视图换代或超限均返回空。 */
+  async getTransitionFrame(): Promise<string | null> {
+    const runtime = this.current
+    if (!runtime || runtime.reference.source !== BUILT_IN_HOME_SOURCE) return null
+    const contents = runtime.view.webContents
+    const route = runtime.route
+    const revision = runtime.activityRevision
+    const available = () => runtime === this.current && runtime.route === route && runtime.activityRevision === revision
+      && contents && !contents.isDestroyed() && this.isContentsActive(runtime.webContentsId)
+    if (!available()) return null
+    const pending = this.frameFlight
+    if (pending) return pending.runtime === runtime && pending.revision === revision && pending.route === route ? pending.result : null
+    const deadline = performance.now() + SETTINGS_FRAME_BUDGET_MS
+    const result = contents.capturePage().then(frame => {
+      if (!available() || frame.isEmpty() || performance.now() >= deadline) return null
+      const { width, height } = frame.getSize()
+      const ratio = Math.min(1, 1920 / width, 1200 / height)
+      const image = ratio < 1 ? frame.resize({ width: Math.max(1, Math.round(width * ratio)) }) : frame
+      if (performance.now() >= deadline) return null
+      const jpeg = image.toJPEG(92)
+      return jpeg.length <= 2 * 1024 * 1024 && performance.now() < deadline ? `data:image/jpeg;base64,${jpeg.toString('base64')}` : null
+    }).catch(() => null)
+    this.frameFlight = { runtime, revision, route, result }
+    try { return await result }
+    finally { this.frameFlight = undefined }
+  }
+
   getAppearanceForContents(wcId: number): unknown {
     const runtime = [this.current, this.preparing].find(item => item?.view.webContents.id === wcId)
     return runtime && !runtime.retired
@@ -651,7 +683,7 @@ export class HomeSurfaceManager {
     if (!runtime) return
     if (runtime.retired) return
     runtime.retired = true
-    invalidateHomeSearchHandles(runtime.view.webContents.id)
+    invalidateHomeSearchHandles(runtime.webContentsId)
     this.cancelNavigation(runtime, new Error('Workspace surface is retired'))
     this.failReadyWaiters(runtime, new Error('Home preparation was retired'))
     try { runtime.view.setVisible(false) } catch { /* already retired */ }
@@ -661,7 +693,7 @@ export class HomeSurfaceManager {
     } catch { /* window may be closing */ }
     try {
       const wc = runtime.view.webContents
-      if (!wc.isDestroyed()) {
+      if (wc && !wc.isDestroyed()) {
         revokeTrustedSurface(wc)
         wc.close({ waitForBeforeUnload: false })
       }

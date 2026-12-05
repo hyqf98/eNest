@@ -5,7 +5,7 @@ import { extractFile, listPackage, uncache } from '@electron/asar'
 import { Arch } from 'builder-util'
 import { verifyPackagedNative } from './native-release.mjs'
 
-// Plugin protocols and their drivers belong to plugin-owned runtime bundles.
+// 插件协议及驱动应随对应插件交付；检查实际 ASAR，不能仅凭构建配置断言包内没有它们。
 const pluginPackages = new Set([
   '@clickhouse/client', '@duckdb/node-api', '@duckdb/node-bindings', '@tdengine/websocket',
   'amqplib', 'cassandra-driver', 'csv-parse', 'kafkajs', 'lossless-json', 'mongodb',
@@ -51,7 +51,7 @@ export function verifyShellArchive(archive) {
     verifyShellArchiveEntries(entries)
     for (const entry of entries) {
       const path = entry.replaceAll('\\', '/').replace(/^\//, '')
-      // ASAR lookup uses the build platform's path separator, unlike the policy checks.
+      // 策略统一检查斜杠路径，实际 ASAR 查询则要求构建平台本地的分隔符。
       if (/^out\/.*\.(?:[cm]?js|html)$/.test(path)) verifyShellBundleSource(path, extractFile(archive, normalize(path)).toString('utf8'))
     }
   } finally { uncache(archive) }
@@ -81,7 +81,7 @@ export async function verifyElectronResources({ platform, appOutDir, resourcesDi
       if (!await hasLicense(join(resourcesDir, file))) throw new Error(`Missing or empty Electron license: ${file}`)
     }
     const baseLocales = ['en', 'zh_CN', 'zh_TW']
-    // Chromium adds grammatical-gender resources; these never replace required base locales.
+    // Chromium 的语法性别资源是增补项，不能把它们当作必需的基础语言包。
     const genderVariants = [...baseLocales, 'en_GB'].flatMap(locale =>
       ['FEMININE', 'MASCULINE', 'NEUTER'].map(suffix => `${locale}_${suffix}`))
     await verifyLocales(resourcesDir, '.lproj', baseLocales, ['en_GB'])
@@ -123,7 +123,7 @@ export default async function afterPack(context) {
     : [join(context.appOutDir, platform === 'win32' ? 'ffmpeg.dll' : 'libffmpeg.so')]
   const arch = Arch[context.arch]
   await verifyPackagedNative({ platform, arch, appOutDir: context.appOutDir, resourcesDir, executable, runtimeBinaries })
-  // Keep the locator outside the signed app; final hashes are sampled again after packaging/signing.
+  // 定位信息留在应用包外；签名与打包结束后会重读最终字节，不能为记清单再修改已签名文件。
   const local = path => relative(context.outDir, path).replaceAll('\\', '/')
   await writeFile(join(context.outDir, `.native-payload-${platform}-${arch}.json`), JSON.stringify({ schemaVersion: 1, platform, arch,
     appOutDir: local(context.appOutDir), resourcesDir: local(resourcesDir), executable: local(executable), runtimeBinaries: runtimeBinaries.map(local) }, null, 2) + '\n')

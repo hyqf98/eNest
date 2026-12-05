@@ -1,3 +1,4 @@
+// 在主窗走通应用、动态提供者及市场详情的不同搜索入口。
 /** Build first, then ENEST_HOME_SEARCH_SMOKE=1 node --test tests/main/launcher/homeSearch.smoke.test.mjs.
  * ENEST_HOME_SEARCH_ARTIFACTS selects a persistent evidence directory.
  * This opt-in smoke opens a real scanned app only when ENEST_HOME_SEARCH_APP is supplied. */

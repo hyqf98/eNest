@@ -1,4 +1,4 @@
-/* Fixed read-only sampler. No task ports, command lines, process names or user data leave it. */
+/* 只返回进程身份与内存计数；采样前后复核启动时间，避免将复用的 PID 记到原进程。 */
 #include <libproc.h>
 #include <sys/proc_info.h>
 #include <sys/resource.h>

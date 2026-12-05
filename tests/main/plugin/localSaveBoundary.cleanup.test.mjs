@@ -1,3 +1,4 @@
+// 保存对话框由用户选择目标；插件可建议文件名，不能借默认目录获得额外文件权限。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

@@ -2,7 +2,7 @@ import type { AppearanceColorMode, AppearanceComponents, AppearanceFonts } from 
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import type { QuickActionId, QuickCommandKind, QuickContentMatch, QuickImageContext, QuickPluginPresentation } from './quick'
 
-/** Package-relative entry owned by the declaring theme. The host owns native geometry. */
+/** 入口相对主题包且归声明方所有；原生窗口几何仍由宿主控制。 */
 export interface ThemeQuickReference { version: 1; entry: string }
 export interface QuickThemeAppearance {
   mode: AppearanceColorMode
@@ -17,7 +17,7 @@ export interface QuickThemeConfig {
   url: string
   appearance: QuickThemeAppearance
 }
-/** Bounded provider-private JSON. The host does not interpret the provider's schema. */
+/** 受配额限制的提供者私有 JSON；宿主只用 revision 比较写入，不解释内容结构。 */
 export interface QuickStateSnapshot { revision: number; value: unknown }
 /** Legacy data is available only to the trusted bundled provider on its first import. */
 export interface QuickProviderStateSnapshot extends QuickStateSnapshot { legacy?: unknown }
@@ -25,14 +25,14 @@ export type QuickProviderStateRequest =
   | { providerKey: string | null; operation: 'read' }
   | { providerKey: string | null; operation: 'write'; expectedRevision: number; value: unknown }
   | { providerKey: null; operation: 'keys'; identities: string[] }
-/** A successful native launch fact, not an instruction to maintain any particular history model. */
+/** 只记录原生启动成功的事实，不限定提供者如何维护最近使用。 */
 export interface QuickThemeOpenedReceipt {
   sequence: number
   stateKey: string
   at: number
   query: string
 }
-/** Opaque handles expire whenever the current result set changes. No launch paths or payloads. */
+/** 结果更新后旧句柄失效；不会向主题泄露启动路径或载荷。 */
 export interface QuickThemeItem {
   id: string
   kind: QuickCommandKind
@@ -90,7 +90,7 @@ export type QuickThemeAction =
   | { type: 'query'; query: string }
   | { type: 'filter'; kind: QuickCommandKind | null }
   | { type: 'select'; id: string }
-  /** A provider selects and orders only current catalog handles; it cannot supply launch data. */
+  /** 提供者只用当前目录句柄选择、排序，不能自编启动数据。 */
   | { type: 'results'; catalogRevision: number; queryRevision: number; items: Array<{ id: string; title?: string; group?: string }>; selectedId?: string | null; hiddenCount?: number; emptyMarket?: boolean; expanded?: boolean }
   | { type: 'composition'; active: boolean }
   | { type: 'open'; id: string; container?: 'quick' | 'shell' }
@@ -103,7 +103,7 @@ export type QuickThemeAction =
   | { type: 'layout'; columns: number; height: number; pluginGrip?: { x: number; y: number } }
   | { type: 'key'; key: string; shift?: boolean; meta?: boolean; ctrl?: boolean; alt?: boolean }
 export interface QuickThemeActionResult { ok: boolean; error?: string; state?: QuickStateSnapshot }
-/** Only available inside an isolated ThemePackV2.quick page, never an ordinary plugin page. */
+/** 仅隔离的 Quick 主题页可用，普通插件页没有此接口。 */
 export interface EnestQuickApi {
   ready(): void
   getState(): Promise<QuickThemeSnapshot>

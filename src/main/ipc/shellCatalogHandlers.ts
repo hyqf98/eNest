@@ -1,3 +1,4 @@
+/** 分发插件目录、包管理及 README 读取；展示资源跟随匹配版本，不直接读取页面给出的文件。 */
 import { handleShellIpc } from '@main/ipc/ipcSecurity'
 import { readFile } from 'node:fs/promises'
 import { IpcChannels } from '@shared/types/ipc'
@@ -5,7 +6,7 @@ import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { resolvePluginFile } from '@main/plugin/pluginPaths'
-import { fetchMarketReadme } from '@main/plugin/marketClient'
+import { fetchMarketReadme } from '@main/plugin/market/marketClient'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { enqueueInstall, enqueueInstallFromUrl, getInstallQueueState } from '@main/plugin/installQueue'
 import { uninstallPlugin } from '@main/plugin/PluginUninstaller'

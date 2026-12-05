@@ -1,3 +1,4 @@
+// 流句柄绑定后端所有者与文件身份；检查大文件有界读取和句柄越界拒绝。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

@@ -1,3 +1,4 @@
+/** 保存文件名检索偏好，按调用表面取消过期查询；结果动作仅接受同一会话发出的短期 ID。 */
 import { randomUUID } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'

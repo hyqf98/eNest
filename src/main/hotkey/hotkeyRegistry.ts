@@ -1,4 +1,4 @@
-/** Own all native shortcuts here so capture and disposal preserve exact ownership. */
+/** 集中管理原生快捷键的占用、冲突和录制租约，恢复或注销时按原归属处理。 */
 import { globalShortcut } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { normalizeAccelerator } from '@shared/input/accelerator'

@@ -1,3 +1,4 @@
+/* 原生表单与轻量控件共用标签、边框、禁用和选择结构；门户弹层样式另行补齐。 */
 .switch {
   width: 40px;
   height: 24px;
@@ -23,7 +24,7 @@
   background: var(--accent);
   border-color: transparent;
 }
-.switch.on::after { transform: translateX(16px); }
+.switch.on::after { background: var(--accent-contrast); transform: translateX(16px); }
 
 /* —— 自定义下拉（向下弹出） —— */
 .ui-select {

@@ -1,3 +1,4 @@
+// 名称索引在 Worker 内构建和增量维护，让拼音准备及评分不占用输入线程。
 import { normalizeSearchText } from '@shared/input/search'
 import { matchPreparedPluginTextPrefix, preparePluginTextAliases, preparePluginTextQuery } from '@shared/plugin/textInput'
 import { compareQuickNameRanks, prepareQuickSearchNames, rankQuickName } from './nameMatching'

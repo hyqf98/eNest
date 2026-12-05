@@ -1,3 +1,4 @@
+// 为实际应用采样准备隔离配置、插件及输出目录，使数据能关联到具体构建和场景。
 /** Opt-in, serial real-app probe. Never imported by production or the historical test suite. */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -207,7 +208,7 @@ const __filename=${JSON.stringify(join(root, 'out/main/index.js'))};const __dirn
           contents: await readFile(args.path, 'utf8'), loader: 'text'
         }))
         builder.onResolve({ filter: /^[^./]/ }, args => {
-          if (/^@(main|shared|preload)\//.test(args.path)) return undefined
+          if (/^@(main|shared|preload|renderer)\//.test(args.path)) return undefined
           if (args.path === 'electron' || args.path.startsWith('node:')) return { path: args.path, external: true }
           return { path: args.path, namespace: 'installed-native-dependency' }
         })

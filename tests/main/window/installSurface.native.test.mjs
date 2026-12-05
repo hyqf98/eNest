@@ -1,3 +1,4 @@
+// 在原生插件视图上方验证安装包拖放，同时确保普通编辑器拖放不被截走。
 /** Build first, then ENEST_INSTALL_SURFACE_SMOKE=1 node --test tests/main/window/installSurface.native.test.mjs. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

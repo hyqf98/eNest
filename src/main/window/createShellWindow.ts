@@ -1,11 +1,11 @@
-import { pathToFileURL } from 'node:url'
-import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
 /**
  * createShellWindow — 壳子窗口创建与管理
  * 职责：创建无边框主窗口，挂载 shell WebContentsView，管理预加载脚本路径解析与事件推送。
  * 被 index.ts 在 app.whenReady 后调用；PluginHost / pluginHandlers 通过 sendShellEvent 推送事件。
  * 关键依赖：共享窗口尺寸、shellPreload（渲染层桥接）。
  */
+import { pathToFileURL } from 'node:url'
+import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
 import { join } from 'node:path'
 import {
   app,

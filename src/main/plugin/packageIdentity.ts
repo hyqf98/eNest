@@ -1,3 +1,4 @@
+/** 依据 manifest schema 校验包标识和版本，以语义版本优先级选择可替换当前构建的候选。 */
 import manifestSchema from '@shared/plugin/schemas/plugin-manifest.schema.json'
 
 const idPattern = new RegExp(manifestSchema.properties.id.pattern)

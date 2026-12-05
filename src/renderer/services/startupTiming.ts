@@ -1,3 +1,4 @@
+// 仅在开发环境用当前渲染文档的单调时钟记录启动阶段；不能与主进程时戳直接相减。
 type StartupPhase = 'appearance-hydrated' | 'splash-mounted' | 'workspace-prepared' | 'splash-done'
 
 const recorded = new Set<StartupPhase>()

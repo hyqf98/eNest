@@ -1,3 +1,4 @@
+// 使用插件自己的开发包验证调试与日志路径，移除开发登记不能删除其持久数据。
 /** Build the shell and real SSH plugin before ENEST_DEVELOPER_SMOKE=1. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

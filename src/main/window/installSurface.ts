@@ -1,3 +1,4 @@
+/** 在发起窗口上呈现原生插件安装拖放和进度；状态仅发给持有相应安装任务的表面。 */
 import { app, BaseWindow, ipcMain, WebContentsView, type IpcMainEvent, type View } from 'electron'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'

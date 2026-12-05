@@ -1,3 +1,4 @@
+// 用真实 Electron 视图测量挂载、切换、释放与进程内存；注册表等服务由隔离夹具提供，不测端到端帧率。
 /**
  * Native PluginHost lifecycle benchmark. Run with Node, not electron-vite:
  * node tests/main/plugin/PluginHost.native-bench.mjs --output .cache/verification/plugin-host-lifecycle/evidence.json

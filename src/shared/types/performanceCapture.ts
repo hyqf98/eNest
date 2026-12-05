@@ -1,5 +1,6 @@
 import type { PluginMemoryProcess } from '@shared/types/pluginMemory'
 
+/** 单次性能采集同时受采样时长、条数和保留字节数限制。 */
 export const PERFORMANCE_CAPTURE_LIMITS = { intervalMs: 5000, durationMs: 10 * 60_000, maxSamples: 121, maxBytes: 4 * 1024 * 1024 } as const
 export type PerformanceCaptureStopReason = 'manual' | 'time-limit' | 'sample-limit' | 'size-limit' | 'shutdown'
 
@@ -35,7 +36,7 @@ export interface PerformanceCaptureMainEventLoop {
   sampleCount: number
   /** Raw histogram nanoseconds converted to milliseconds; null when the interval has no samples. */
   delayMs: { p50: number | null; p95: number | null; max: number | null }
-  /** Interval event-loop active/idle time in milliseconds and utilization in [0, 1], not process CPU. */
+  /** 当前区间的事件循环活动/空闲毫秒数及 0–1 利用率，不等同于进程 CPU。 */
   eventLoopUtilization: { activeMs: number; idleMs: number; utilization: number } | null
 }
 

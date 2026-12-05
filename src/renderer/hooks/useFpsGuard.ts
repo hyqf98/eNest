@@ -1,14 +1,13 @@
 /**
- * useFpsGuard — 高动画档 FPS 守卫（仅降低本次运行的有效强度）
- * 职责：仅 high 档、允许动态效果且窗口可见并聚焦时启用 rAF 采样；滑动窗口（逐秒桶 × 5 秒）统计帧率，
- * 连续 5 秒平均 FPS < 45 → 请求宿主运行时性能限制，不改写用户保存的动画强度。
- * 隐藏、失焦和减少动态效果时停止采样；退出时释放监听器。
+ * 仅在背景动效启用、高动画档且窗口可见并聚焦时安排 rAF 采样；系统减动偏好优先。
+ * 5 秒滑动窗口平均低于 45 FPS 时，请求宿主降低本次运行的有效档位，不改写保存值。
+ * 隐藏或失焦时清空采样，不把窗口节流算成低帧率；退出时释放监听器。
  */
 import { useEffect } from 'react'
 import { useReducedMotion } from '@renderer/hooks/useAnimationLevel'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { shellApi } from '@renderer/services/shellApi'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 
 /** 触发降级的平均 FPS 阈值 */
 const FPS_THRESHOLD = 45

@@ -1,3 +1,4 @@
+// 设置快照仅投影显式可分享字段和受限资源，不能把完整私有设置交给主题。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

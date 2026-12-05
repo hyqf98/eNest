@@ -356,6 +356,10 @@
             },
             "additionalProperties": false
           },
+          "widget": {
+            "const": true,
+            "description": "仅在宿主原生小组件选择器中提供，须声明 command activation 并将 cmds 留空。"
+          },
           "activation": {
             "oneOf": [
               {
@@ -393,6 +397,30 @@
         },
         "additionalProperties": false,
         "allOf": [
+          {
+            "if": {
+              "required": [
+                "widget"
+              ]
+            },
+            "then": {
+              "required": [
+                "activation"
+              ],
+              "properties": {
+                "activation": {
+                  "properties": {
+                    "type": {
+                      "const": "command"
+                    }
+                  }
+                },
+                "cmds": {
+                  "maxItems": 0
+                }
+              }
+            }
+          },
           {
             "if": {
               "required": [
@@ -1391,6 +1419,21 @@
           ],
           "description": "主题控制的宿主标签页样式；省略时classic。"
         },
+        "settingsTransition": {
+          "enum": [
+            "slide",
+            "fade",
+            "none"
+          ]
+        },
+        "detailTransition": {
+          "enum": [
+            "pop",
+            "card",
+            "fade",
+            "none"
+          ]
+        },
         "tabOpacity": {
           "type": "number",
           "minimum": 0,
@@ -1443,7 +1486,7 @@
               },
               "fields": {
                 "type": "array",
-                "maxItems": 48,
+                "maxItems": 50,
                 "items": {
                   "$ref": "#/$defs/themeSettingsField"
                 }
@@ -2008,6 +2051,8 @@
                   "contentWidth",
                   "columns",
                   "tabStyle",
+                  "settingsTransition",
+                  "detailTransition",
                   "tabOpacity",
                   "tabAutoHide"
                 ]

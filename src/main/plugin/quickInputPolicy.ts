@@ -1,3 +1,4 @@
+/** 仅在插件工作台且非输入法组合状态时拦截 Quick 快捷动作，编辑类上下文保留自身按键。 */
 import type { PluginInputContext } from '@shared/types/local-files'
 
 export function quickInputAction(

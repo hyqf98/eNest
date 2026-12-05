@@ -1,3 +1,4 @@
+// 取消导出后，迟到的元数据或图标结果不能签发新授权或撤掉同代其他导出。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

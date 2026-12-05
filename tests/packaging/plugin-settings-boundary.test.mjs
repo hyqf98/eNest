@@ -1,3 +1,4 @@
+// 区分插件私有值、页面动作与宿主保留键；不同设置入口必须遵守相同写入边界。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

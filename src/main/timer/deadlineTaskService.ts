@@ -1,3 +1,4 @@
+/** 按插件归属持久化并调度通用截止时间任务；状态与回执一并提交，重启后的运行任务按暂停恢复。 */
 import { randomUUID } from 'node:crypto'
 import { kvStore, runInTransaction } from '@main/db/sqliteService'
 import { logWarn } from '@main/logs/logService'

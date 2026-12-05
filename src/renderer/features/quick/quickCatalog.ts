@@ -1,9 +1,33 @@
+// 目录索引同时保留原生身份与主题公开投影；启动时从可信目录重建请求，不接受主题提交的插件目标。
 import type { QuickCommand, QuickImageContext, QuickInputSelection, QuickOpenRequest } from '@shared/types/quick'
 import type { QuickThemeAction, QuickThemeCatalogItem, QuickThemeItem } from '@shared/types/quickTheme'
 import { publicLaunchAliases } from '@shared/input/search'
 import { isPublishedIconDataUrl } from '@shared/plugin/iconSource'
 
 export interface QuickCatalogRecord { id: string; command: QuickCommand; icon?: string }
+
+function buildCatalogIndex(records: QuickCatalogRecord[]) {
+  const catalog = publicQuickCatalog(records)
+  const byId = new Map<string, QuickCatalogRecord>(), descriptors = new Map<string, QuickThemeCatalogItem>()
+  const owners = new Map<string, QuickCommand>(), providers = new Set<string>()
+  for (const [index, record] of records.entries()) {
+    const { command } = record
+    byId.set(record.id, record)
+    descriptors.set(record.id, catalog[index])
+    if (command.group === 'provider') providers.add(record.id)
+    else if (command.kind === 'plugin' && command.pluginId && !owners.has(command.pluginId)) owners.set(command.pluginId, command)
+  }
+  return { catalog, byId, descriptors, owners, providers }
+}
+
+const indexes = new WeakMap<QuickCatalogRecord[], ReturnType<typeof buildCatalogIndex>>()
+export function quickCatalogIndex(records: QuickCatalogRecord[]) {
+  const cached = indexes.get(records)
+  if (cached) return cached
+  const index = buildCatalogIndex(records)
+  indexes.set(records, index)
+  return index
+}
 
 export function updateQuickCatalog(commands: QuickCommand[], nonce: string, previous: QuickCatalogRecord[] = []): QuickCatalogRecord[] {
   const known = new Map(previous.map(record => [record.command.id, record]))
@@ -16,11 +40,11 @@ export function updateQuickCatalog(commands: QuickCommand[], nonce: string, prev
 
 /** A theme can project current descriptors, not mint an executable target or replay another query. */
 export function projectQuickThemeResults(
-  catalog: QuickThemeCatalogItem[], request: Extract<QuickThemeAction, { type: 'results' }>,
+  byId: ReadonlyMap<string, QuickThemeCatalogItem>, request: Extract<QuickThemeAction, { type: 'results' }>,
   expected: { catalogRevision: number; queryRevision: number }
 ): QuickThemeItem[] | null {
   if (request.queryRevision !== expected.queryRevision || request.catalogRevision !== expected.catalogRevision || request.items.length > 100) return null
-  const byId = new Map(catalog.map(item => [item.id, item])), seen = new Set<string>(), items: QuickThemeItem[] = []
+  const seen = new Set<string>(), items: QuickThemeItem[] = []
   for (const item of request.items) {
     const descriptor = byId.get(item.id)
     if (!descriptor || seen.has(item.id)) return null

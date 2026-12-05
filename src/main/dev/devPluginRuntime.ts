@@ -1,4 +1,4 @@
-/** Local source plans survive instance closes; only actual opens prepare their runtime entries. */
+/** 维护开发源码登记的代次和按需准备任务；关掉插件实例不会删除登记，下次打开再准备入口。 */
 import type { DevServerEnsureOptions } from './devServerManager'
 import { resolveDevPluginEntry, type InspectedDevSource, type ResolvedDevEntry } from './devPluginEntry'
 

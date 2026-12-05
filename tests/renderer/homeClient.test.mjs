@@ -1,3 +1,4 @@
+// 覆盖隔离 Workspace 的依赖图、先订阅后读取与导航 ACK，不给主题引入完整壳 API。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
@@ -8,17 +9,19 @@ import vm from 'node:vm'
 import { build } from 'esbuild'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { rawShaderLoader } from '../fixtures/raw-shader-loader.mjs'
 
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const controllerBundle = await build({
-  entryPoints: [join(root, 'src/renderer/themes/default/WorkspaceController.ts')],
+  entryPoints: [join(root, 'src/renderer/themes/default/workspace/WorkspaceController.ts')],
   bundle: true, write: false, platform: 'browser', format: 'cjs', tsconfig: join(root, 'tsconfig.web.json'),
 })
 const workspaceBundle = await build({
-  stdin: { contents: `export {DefaultWorkspace,workspacePluginPresentation} from '@renderer/themes/default/DefaultWorkspace';export {DefaultThemeBackground} from '@renderer/themes/default/DefaultThemeBackground'`, resolveDir: root },
+  stdin: { contents: `export {DefaultWorkspace,workspacePluginPresentation} from '@renderer/themes/default/workspace/DefaultWorkspace';export {DefaultThemeBackground} from '@renderer/themes/default/DefaultThemeBackground'`, resolveDir: root },
   bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external',
   tsconfig: join(root, 'tsconfig.web.json'), loader: { '.css': 'empty' },
+  plugins: [rawShaderLoader],
 })
 
 function snapshot(revision = 1, generation = 1, theme = 'default') {
@@ -84,11 +87,12 @@ test('default Workspace retains no shell API, host state, mock data or privilege
   const result = await build({ entryPoints: [join(root, 'src/renderer/themes/default/workspace/homeClient.ts')],
     bundle: true, write: false, platform: 'browser', format: 'esm', metafile: true,
     tsconfig: join(root, 'tsconfig.web.json'), loader: { '.css': 'empty' },
+    plugins: [rawShaderLoader],
   })
   const inputs = Object.keys(result.metafile.inputs)
-  assert.deepEqual(inputs.filter(path => /services\/(?:shellApi|mock|notifyService|confirmAction)|stores\/shellStore|features\/settings\/SettingsSurfaceController|themes\/default\/settings\/DefaultSettingsPage|hooks\/useAppearance\.ts/.test(path)), [])
-  for (const name of ['DefaultWorkspace', 'DefaultThemeBackground', 'DefaultBackgroundEffect', 'WorkspaceController']) {
-    assert.ok(inputs.some(path => path.includes(`/themes/default/${name}.`)), name)
+  assert.deepEqual(inputs.filter(path => /services\/(?:shellApi|mock)|stores\/shellStore|features\/(?:notification\/notifyService|modal\/confirmAction|settings\/SettingsSurfaceController)|themes\/default\/settings\/DefaultSettingsPage|hooks\/useAppearance\.ts/.test(path)), [])
+  for (const source of ['workspace/DefaultWorkspace.tsx', 'DefaultThemeBackground.tsx', 'DefaultBackgroundEffect.tsx', 'workspace/WorkspaceController.ts']) {
+    assert.ok(inputs.some(path => path.endsWith(`/themes/default/${source}`)), source)
   }
   const entry = await readFile(join(root, 'src/renderer/themes/default/workspace/homeClient.ts'), 'utf8')
   assert.match(entry, /releaseAppearanceResources\(\)/)

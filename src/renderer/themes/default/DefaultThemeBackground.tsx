@@ -1,3 +1,4 @@
+// 默认主题将已解析的外观选择为程序化效果、色层或媒体；暂停时交给共享资源租期处理。
 import { useEffect, useRef } from 'react'
 import type { BackgroundConfig } from '@shared/types/appearanceRegistration'
 import type { HomeResolvedAppearance } from '@shared/types/home'
@@ -53,7 +54,7 @@ export function DefaultThemeBackground({ appearance, paused = false, launch = fa
   if (effect) return <DefaultBackgroundEffect key={identity} effect={{ ...effect, ...(effect.renderer === 'preset' ? { speed: appearance.background.speed } : {}) }}
     level={appearance.animation.effective} continuous={appearance.animation.continuous} background={media} launch={launch} paused={paused} className={className} referenceSize={referenceSize} />
   if (!media?.value || media.type === 'none') return null
-  return <div key={identity} className={className} style={{ visibility: paused ? 'hidden' : undefined }} aria-hidden>
+  return <div key={identity} className={className} data-background-media-paused={paused || undefined} aria-hidden>
     {media.type === 'color' ? <div className="app-bg-fill" style={backgroundAtmosphereStyle(media) ?? undefined} />
       : <Media media={media} paused={paused} launch={launch} animate={!reducedMotion && appearance.animation.effective !== 'low' && appearance.animation.continuous} />}
   </div>

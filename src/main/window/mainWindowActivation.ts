@@ -1,3 +1,4 @@
+/** 区分系统激活和用户主动点击托盘：前者不应抢走正在由 Quick 管理的焦点。 */
 import type { BaseWindow } from 'electron'
 import { shouldSuppressMainWindowActivation } from './createQuickWindow'
 

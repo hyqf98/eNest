@@ -1,3 +1,4 @@
+/** 接入用户插件快捷键的录制、冲突探测与保存；录制租约随可信文档失焦或销毁回收。 */
 import type { WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import type { PluginShortcutInput } from '@shared/types/shortcuts'

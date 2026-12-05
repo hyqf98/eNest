@@ -1,3 +1,4 @@
+// React 将使用记录绑定到当前私有状态客户端；客户端切换时销毁旧写入会话。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { emptyDefaultQuickUsage, type DefaultQuickOpened } from './usagePolicy'
 import { createDefaultQuickUsageSession, type DefaultQuickStateClient } from './usageState'

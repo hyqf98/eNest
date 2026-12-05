@@ -1,3 +1,4 @@
+// 计算默认 Quick 展开前后的条目预算；跨组另起一行，因此不能只按总条目数截断。
 import type { QuickGridEntry, QuickGridGroup } from './grid'
 
 /** Each group starts a new grid row, including a short final row. */

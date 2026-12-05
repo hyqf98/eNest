@@ -1,3 +1,4 @@
+/* 外观选项卡的主题、字体、背景和动效预览独立呈现选中与停用状态；卡片几何保持一致。 */
 .appearance-settings { min-width: 0; }
 .appearance-settings-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 /* 卡间距交给 stack 的 gap，抵消设置页通用 .s-card 的下外边距 */
@@ -51,7 +52,7 @@
 .appearance-theme-check {
   position: absolute; top: 6px; right: 6px; display: grid; place-items: center;
   width: 18px; height: 18px; border-radius: 50%;
-  color: #fff; background: var(--accent); font-size: calc(11px * var(--appearance-font-scale, 1)); line-height: 1;
+  color: var(--accent-contrast); background: var(--accent); font-size: calc(11px * var(--appearance-font-scale, 1)); line-height: 1;
   box-shadow: 0 1px 4px rgba(0, 0, 0, .28);
   opacity: 0; transform: scale(.7); transition: opacity .16s ease, transform .16s ease;
 }

@@ -1,3 +1,4 @@
+/** 对本地用户输入做跨平台字面路径解析；显式指定相对路径基准，不执行命令也不授予访问。 */
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 

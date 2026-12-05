@@ -1,4 +1,4 @@
-/* 首页布局、搜索与插件卡片。标题栏和左下设置入口由 app.css 管理。 */
+/* 目录卡片、分组和搜索共用内容列；顶部留白由 Workspace 布局统一分配，壳标题栏和设置入口不在此定义。 */
 
 .page-home { background: transparent; }
 .page-home .home-scroll {
@@ -146,10 +146,10 @@
   border-color: color-mix(in srgb, var(--text) 14%, transparent);
 }
 .page-home .home-toolbar .chip.active {
-  background: color-mix(in srgb, var(--accent) 86%, var(--surface));
-  color: var(--accent-contrast);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 18%, transparent);
-  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  box-shadow: none;
 }
 
 .grid {
@@ -344,11 +344,7 @@
 .card-switch-slot { display: grid; place-items: center; width: 34px; }
 .card-switch-slot:empty { display: none; }
 .card-actions:has(.card-switch) { grid-template-columns: minmax(0, 1fr) 34px auto; }
-.page-home .card-actions .btn-primary {
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-  box-shadow: none;
+.page-home .card-actions .btn-ghost {
   border-radius: 999px;
   padding: 0 14px;
   height: max(30px, 2.2em);
@@ -358,13 +354,6 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   flex-shrink: 0;
-}
-.page-home .card-actions .btn-primary:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--link);
-  box-shadow: none;
-  filter: none;
 }
 .page-home .card-actions .btn:focus-visible,
 .page-home .card-switch:focus-visible,

@@ -1,12 +1,6 @@
 /**
- * TabBarFields —— 「设置 → 主题 → 标签栏」分区
- *
- * 标签栏是壳的导航形态（经典顶栏 / 悬浮圆轨）与标题栏自动隐藏。
- * 它此前在「设置 → 通用」里，与标题栏透明度分处两页；两者同属"顶栏怎么呈现"，
- * 现在统一放到主题页的背景透明度分区之后。
- *
- * 归属仍是壳：读取默认主题 profile 的 layout 绑定，切换第三方主题不会改变选择，
- * 也不会丢会话标签。
+ * 「设置 → 主题 → 标签栏」通过默认主题 profile 的 layout 绑定编辑经典顶栏、悬浮圆轨和自动隐藏。
+ * 导航布局属于壳，按已解析的外观快照生效；切换第三方主题不重置偏好或会话标签。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'

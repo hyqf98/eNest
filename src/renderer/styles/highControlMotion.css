@@ -1,3 +1,4 @@
+/* 高档在按钮与开关上添加更明显的移动和弹性，后续减动规则仍有最终覆盖权。 */
 :root[data-anim="high"] .switch::after {
   transition: transform 0.24s cubic-bezier(0.22, 1.4, 0.36, 1);
 }

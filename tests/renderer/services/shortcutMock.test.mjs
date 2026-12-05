@@ -1,3 +1,4 @@
+// 预览快捷键实现也要保留别名、冲突及失败回滚语义，但不触碰系统注册状态。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'

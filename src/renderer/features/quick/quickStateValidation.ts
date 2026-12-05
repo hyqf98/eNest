@@ -1,3 +1,4 @@
+// 在跨表面传输前限制私有 JSON 的体积和节点数，拒绝污染对象或越界的键。
 import type { QuickStateSnapshot } from '@shared/types/quickTheme'
 
 const MAX_BYTES = 128 * 1_024

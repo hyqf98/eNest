@@ -1,7 +1,8 @@
+/** 为原生壳接入持久化设置、数据根、应用行为及系统设置，业务状态仍由各服务管理。 */
 import { legacyCanvasExport } from '@main/settings/legacyCanvasExport'
 import { getTrustedSurfaceRole, handleShellIpc } from '@main/ipc/ipcSecurity'
 import { configureFileSearch } from '@main/launcher/fileSearchService'
-import { applyPluginMemoryMonitorSetting } from '@main/plugin/pluginMemoryMonitor'
+import { applyPluginMemoryMonitorSetting } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import { writeFile } from 'node:fs/promises'
 import { dialog } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
@@ -62,6 +63,7 @@ export function registerShellSettingsHandlers(): void {
 
   handleShellIpc(IpcChannels.ShellSetSettings, async (_e, partial) => {
     if (partial?.general && 'fileSearch' in partial.general) throw new Error('File search requires the native preferences API')
+    if (partial?.general && 'hardwareAcceleration' in partial.general) throw new Error('GPU rendering requires the dedicated settings API')
     if (partial && typeof partial === 'object' && ('mcp' in partial || 'mcpToken' in partial
       || partial.general && typeof partial.general === 'object' && ('mcp' in partial.general || 'mcpToken' in partial.general))) {
       throw new Error('MCP security settings require the dedicated native API')
@@ -212,20 +214,6 @@ export function registerShellSettingsHandlers(): void {
   })
 
   handleShellIpc(IpcChannels.ShellClearOrphanData, () => clearOrphanData())
-
-  // —— 硬件加速 ——
-
-  handleShellIpc(IpcChannels.ShellGetHardwareAccel, () => ({
-    enabled: settingsStore.getAll().general.hardwareAcceleration !== false
-  }))
-
-  handleShellIpc(IpcChannels.ShellSetHardwareAccel, async (_e, enabled: boolean) => {
-    const all = settingsStore.getAll()
-    await settingsStore.setAll({
-      general: { ...all.general, hardwareAcceleration: enabled !== false }
-    })
-    return { needRestart: true as const }
-  })
 
   // —— 开机自启 ——
 

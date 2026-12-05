@@ -1,4 +1,4 @@
-/** Runtime resources belong to one incarnation, never merely to a plugin id. */
+/** 将资源、活动与取消信号绑定到插件的具体运行代次，不因插件 ID 相同而共享所有权。 */
 export interface RuntimeOwner {
   readonly pluginId: string
   readonly generation: number

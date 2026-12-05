@@ -1,8 +1,9 @@
+/** 把已装、开发和远程插件条目整理成 Workspace 目录与详情，不向首页暴露真实资源路径。 */
 import { CONTRIB_SCHEMA_VERSION } from '@shared/types/plugin/contributions'
 import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 import type { HomeCatalog, HomeCatalogCard, HomeCatalogItem, HomeDetail, HomeRuntimeConfig } from '@shared/types/home'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
-import type { CatalogResources } from '@main/plugin/catalogResources'
+import type { CatalogResources } from '@main/plugin/market/catalogResources'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { logWarn } from '@main/logs/logService'
 import { homeCatalogResourceUrl } from './homeSecurity'

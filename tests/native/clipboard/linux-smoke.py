@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 在 Xvfb 内检查选择区传输和目标窗口回贴，不能当成真实桌面环境的验收。
 """Linux-only protocol/Xvfb regression checks; not a real-desktop acceptance test."""
 import json
 import os

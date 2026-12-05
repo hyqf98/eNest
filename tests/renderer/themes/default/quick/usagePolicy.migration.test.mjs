@@ -1,3 +1,4 @@
+// 旧历史只在主题提供者内解释，最近项与查询偏好均需限定来源和保留上限。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

@@ -1,8 +1,9 @@
+/** 将当前目录版本的插件图标解析成启动器可展示的结果，不把包内路径直接交给调用方。 */
 import { constants } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { resolvePluginFile } from '@main/plugin/pluginPaths'
-import { catalogResourceKey, catalogResourceMime, validCatalogImage } from '@main/plugin/catalogResources'
+import { catalogResourceKey, catalogResourceMime, validCatalogImage } from '@main/plugin/market/catalogResources'
 
 const MAX_ICON_BYTES = 512 * 1_024
 const cache = new Map<string, string>()

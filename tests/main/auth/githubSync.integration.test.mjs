@@ -1,3 +1,4 @@
+// 用两个独立数据根检验发布、恢复和冲突保留，包括恢复中断后的回滚。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'

@@ -1,3 +1,4 @@
+// 检查命令声明解析中的转义、标志和长度限制，并保留已有文本与文件特征的匹配语义。
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

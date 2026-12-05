@@ -1,8 +1,10 @@
-/** Default-theme settings navigation; tab state and subscriptions share the page lifetime. */
-import { lazy, Suspense, useEffect, useMemo } from 'react'
-import type { ReactNode } from 'react'
+// 以页级状态维持设置页签与草稿；低频分区按需加载，首屏落地后才交回主窗层级。
+import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { useI18n } from '@renderer/hooks/useI18n'
+import { useAppearanceStore } from '@renderer/hooks/useAppearance'
+import { SettingsPanelTransition } from './SettingsPanelTransition'
+import { useSettingsEntryMotion } from './settingsMotion'
 import { SettingsTabs } from './SettingsTabs'
 import { GeneralSettingsSection } from './GeneralSettingsSection'
 import { PluginSettingsSection } from './PluginSettingsSection'
@@ -23,12 +25,29 @@ const QuickSettingsSection = lazy(() => import('./QuickSettingsSection').then(mo
 const PluginMemorySection = lazy(() => import('./PluginMemorySection').then(module => ({ default: module.PluginMemorySection })))
 const DefaultAppsSection = lazy(() => import('@renderer/themes/default/settings/open-with/DefaultAppsSection').then(module => ({ default: module.DefaultAppsSection })))
 
-export function DefaultSettingsPage() {
+const systemTabs = [
+  { id: 'general', label: 'settings.tabs.general', Icon: SettingsIcon },
+  { id: 'profile', label: 'settings.tabs.profile', Icon: UserIcon },
+  { id: 'appearance', label: 'settings.tabs.appearance', Icon: PaletteIcon },
+  { id: 'quick', label: 'settings.tabs.quick', Icon: KeyboardIcon },
+  { id: 'dev', label: 'settings.tabs.dev', Icon: TerminalIcon },
+  { id: 'plugin-data', label: 'settings.tabs.pluginData', Icon: DatabaseIcon },
+] as const
+
+export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: () => Promise<void>; readHomeFrame?: () => Promise<string | null> }) {
   const settingsTab = useShellStore((s) => s.settingsTab)
   const setSettingsTab = useShellStore((s) => s.setSettingsTab)
   const plugins = useShellStore((s) => s.plugins)
-  const { t } = useI18n()
-  const installed = plugins.filter((p) => p.installed)
+  const transition = useAppearanceStore(state => state.appearance.layout.settingsTransition ?? 'slide')
+  const { t, locale } = useI18n()
+  const installed = useMemo(() => plugins.filter(plugin => plugin.installed), [plugins])
+  const panelTab = useDeferredValue(settingsTab)
+  const panelPending = panelTab !== settingsTab
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null)
+  const pageRef = useSettingsEntryMotion(panel !== null, transition, onPainted, readHomeFrame)
+  useLayoutEffect(() => {
+    if (panel) panel.inert = panelPending
+  }, [panel, panelPending])
 
   const general = useGeneralSettings()
   const { pluginSections, pluginSettings, handlePluginSetting } = usePluginSettings()
@@ -55,28 +74,36 @@ export function DefaultSettingsPage() {
     }
   }, [settingsTab, settingsPlugins, setSettingsTab])
 
-  const TABS = [
-    { id: 'general', label: t('settings.tabs.general'), icon: <SettingsIcon size={14} strokeWidth={1.7} /> },
-    { id: 'profile', label: t('settings.tabs.profile'), icon: <UserIcon size={14} strokeWidth={1.7} /> },
-    { id: 'appearance', label: t('settings.tabs.appearance'), icon: <PaletteIcon size={14} strokeWidth={1.7} /> },
-    { id: 'quick', label: t('settings.tabs.quick'), icon: <KeyboardIcon size={14} strokeWidth={1.7} /> },
-    { id: 'dev', label: t('settings.tabs.dev'), icon: <TerminalIcon size={14} strokeWidth={1.7} /> },
-    { id: 'plugin-data', label: t('settings.tabs.pluginData'), icon: <DatabaseIcon size={14} strokeWidth={1.7} /> },
-  ] as const
-
-  const allTabs = [
-    ...TABS.map((x) => ({ id: x.id as string, label: x.label, icon: x.icon as ReactNode })),
+  const allTabs = useMemo(() => [
+    ...systemTabs.map(({ id, label, Icon }) => ({ id, label: t(label), icon: <Icon size={14} strokeWidth={1.7} /> })),
     ...settingsPlugins.map((p) => ({
       id: `p:${p.id}`,
       label: p.name,
       icon: <PluginIcon className="settings-tab-plugin-icon" slot="tab" size={16} src={p.icon ?? undefined} glyph={p.glyph} style={{ background: p.color }} />,
     })),
-  ]
-  const selectedPlugin = settingsTab.startsWith('p:')
-    ? installed.find(plugin => plugin.id === settingsTab.slice(2)) : undefined
+  ], [settingsPlugins, t, locale])
+  const renderPanel = (tab: string) => {
+    switch (tab) {
+      case 'general': return <>
+        <GeneralSettingsSection settings={general} updates={updates} />
+        <Suspense fallback={null}><DefaultAppsSection /><McpServiceSection /><PluginMemorySection /></Suspense>
+      </>
+      case 'profile': return <ProfileSection />
+      case 'appearance': return <AppearanceSettingsSection />
+      case 'quick': return <QuickSettingsSection />
+      case 'dev': return <DevConsoleSection />
+      case 'plugin-data': return <PluginDataSection />
+      default: {
+        const plugin = settingsPlugins.find(item => `p:${item.id}` === tab)
+        return plugin ? <PluginSettingsSection pluginId={plugin.id} title={plugin.name}
+          sections={pluginSections.filter(section => section.pluginId === plugin.id)}
+          values={pluginSettings[plugin.id] ?? {}} onCommit={handlePluginSetting} /> : null
+      }
+    }
+  }
 
   return (
-    <section className="page page-settings" data-scrollbar="auto-hide">
+    <section ref={pageRef} className="page page-settings" data-scrollbar="auto-hide">
       <div className="settings-shell">
         <div className="settings-header">
           <h1>{t('settings.title')}</h1>
@@ -89,34 +116,10 @@ export function DefaultSettingsPage() {
           onChange={setSettingsTab}
         />
 
-        {/* 懒加载区块的占位只画空壳：首进「通用」要等三个 chunk，短暂空白无感，
-            一闪而过的「加载中」文字才会被眼睛捕获。 */}
         <Suspense fallback={<div className="settings-section-loading" role="status" aria-busy="true" />}>
-        {settingsTab === 'profile' && <ProfileSection />}
-        {settingsTab === 'general' && <GeneralSettingsSection settings={general} updates={updates} />}
-
-        {settingsTab === 'general' && <DefaultAppsSection />}
-
-        {settingsTab === 'general' && <McpServiceSection />}
-
-        {settingsTab === 'general' && <PluginMemorySection />}
-
-        {settingsTab === 'appearance' && <AppearanceSettingsSection />}
-
-        {settingsTab === 'quick' && <QuickSettingsSection />}
-
-        {settingsTab === 'dev' && <DevConsoleSection />}
-
-        {settingsTab === 'plugin-data' && <PluginDataSection />}
-
-        {selectedPlugin && <PluginSettingsSection
-          key={selectedPlugin.id}
-          pluginId={selectedPlugin.id}
-          title={selectedPlugin.name}
-          sections={pluginSections.filter(section => section.pluginId === selectedPlugin.id)}
-          values={pluginSettings[selectedPlugin.id] ?? {}}
-          onCommit={handlePluginSetting}
-        />}
+          <div ref={setPanel} aria-busy={panelPending}>
+            <SettingsPanelTransition tab={panelTab} tabs={allTabs} preset={transition} renderPanel={renderPanel} />
+          </div>
         </Suspense>
       </div>
     </section>

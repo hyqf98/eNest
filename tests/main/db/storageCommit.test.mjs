@@ -1,3 +1,4 @@
+// 检验按插件提交的持久化屏障、批次的原子性，以及写入失败后的状态回滚。
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -114,5 +115,22 @@ test('key-count and aggregate batch budgets reject before altering existing data
     api.commitPluginStorage('alpha', [{ op: 'remove', key: '0' }, { op: 'set', key: 'replacement', value: true }])
     assert.throws(() => api.commitPluginStorage('beta', Array.from({ length: 17 }, (_, i) => ({ op: 'set', key: `${i}`, value: 'x'.repeat(512 * 1024 - 2) }))), /8 MiB/)
     assert.equal(api.getPluginStorageValue('beta', '0'), undefined)
+  })
+})
+
+test('buffered key quota observes tombstones and writes made outside the KV cache', async () => {
+  await fixture(async (api, db) => {
+    const insert = db.prepare('INSERT INTO plugin_storage(plugin_id,key,value) VALUES (?,?,?)')
+    for (let index = 0; index < 1000; index++) insert.run('alpha', String(index), 'true')
+    api.setPluginStorageValue('alpha', '0', false)
+    api.removePluginStorageValue('alpha', '1')
+    api.setPluginStorageValue('alpha', 'replacement', true)
+    assert.throws(() => api.setPluginStorageValue('alpha', '1', true), /quota/)
+    api.setPluginStorageValue('beta', '1', true)
+    insert.run('alpha', 'external', 'true')
+    api.setPluginStorageValue('alpha', 'external', false)
+    assert.throws(() => api.setPluginStorageValue('alpha', 'overflow', true), /quota/)
+    api.flushPluginStorage('alpha')
+    assert.equal(api.getStorageDiagnostics().dirtyKeys, 1)
   })
 })

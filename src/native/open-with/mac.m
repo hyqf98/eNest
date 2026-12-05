@@ -1,5 +1,5 @@
 /*
- * Fixed, read-only default-handler switcher for macOS 12+.
+ * 通过 macOS 12+ 的 NSWorkspace 接口设置扩展名或 URL 协议的默认应用。
  *
  * Usage: open-with-helper <ext|scheme> <value> <bundlePath>
  * Prints {"status":"ok"} or {"status":"error","message":"..."} and exits nonzero on failure.

@@ -1,4 +1,4 @@
-/** Five part-by-part assemblies, using the exact application mark geometry. */
+/** 沿用应用标识的原始几何拆分 SVG 部件，五种开屏组装动效共享同一套锚点。 */
 import type { BackgroundEffectPreset } from '@shared/types/appearanceRegistration';
 interface Part {
     group: SVGGElement;

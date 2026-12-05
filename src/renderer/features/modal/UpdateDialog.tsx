@@ -1,15 +1,11 @@
 /**
- * UpdateDialog — 应用更新弹框
- * 展示版本对比与 Release Notes（MarkdownView 渲染 GitHub Release body），
- * 点击「立即更新」开始下载（进度条），完成后一键「保存插件数据并重启安装」。
- * 状态来源：主进程 update-status 事件（shellApi.onEvent）；入口目前仅在设置页
- * （插件视图已隐藏，无原生层遮挡问题）。
- * 依赖：updateDialogStore、marketMotion、MarkdownView、shellApi、notifyService。
+ * 更新弹框展示版本对比、发布说明和下载进度，处理取消、重试与关闭动画。
+ * 通过 update-status 事件跟踪宿主更新器；下载完成后可保存插件数据并重启安装。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ReleaseNotes } from './ReleaseNotes'
-import { useUpdateDialogStore } from '@renderer/stores/updateDialogStore'
+import { useUpdateDialogStore } from '@renderer/features/modal/updateDialogStore'
 import { playUpdateDialogIn, playUpdateDialogOut } from '@renderer/gsap/marketMotion'
 import { shellApi } from '@renderer/services/shellApi'
 import { useI18n } from '@renderer/hooks/useI18n'

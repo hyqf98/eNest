@@ -1,3 +1,4 @@
+/* 由视口宽度调整设置内容和卡片间距；Orb 模式仍保留专用边距。 */
 @media (min-width: 1440px) {
 
   .settings-shell,

@@ -1,4 +1,4 @@
-# Build/run from the repository root:
+# 从仓库根目录构建。验证阶段使用虚拟桌面；最终镜像不继承开发依赖，用以暴露缺失的动态库。
 # docker build -f src/native/clipboard/linux-bundle.Dockerfile -t enest-clipboard-bundle-test .
 # printf '%s\n' '{"id":1,"command":"capabilities"}' | docker run --rm -i enest-clipboard-bundle-test
 FROM node:22-bookworm-slim AS dependencies

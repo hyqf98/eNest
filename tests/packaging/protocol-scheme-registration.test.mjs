@@ -1,3 +1,4 @@
+// 所有协议必须在 Electron ready 前统一登记，重复注册不能覆盖此前声明的权限。
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'

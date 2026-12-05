@@ -1,3 +1,4 @@
+// 原生授权可合并同时到达的请求，但决议必须对应当前插件已声明的敏感能力。
 import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'

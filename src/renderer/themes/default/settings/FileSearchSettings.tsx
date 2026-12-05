@@ -1,3 +1,4 @@
+// 展示文件名检索的开关、工作状态和重建操作；实际索引范围和启用状态由宿主负责。
 import { useEffect, useRef, useState } from 'react'
 import type { FileSearchPreferenceRequest, FileSearchPreferences } from '@shared/types/fileSearch'
 import { Button } from '@renderer/components/ui/Button'
@@ -7,7 +8,7 @@ import { IS_WINDOWS } from '@shared/platform'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { shellApi } from '@renderer/services/shellApi'
 import { Field } from './SettingsFields'
-import '@renderer/themes/default/fileSearch.css'
+import '@renderer/themes/default/file-search/fileSearch.css'
 
 export function FileSearchSettings() {
   const english = useI18n().locale === 'en-US', label = english ? 'File search' : '文件检索'

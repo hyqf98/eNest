@@ -1,3 +1,4 @@
+/** 把系统剪贴板变化转换为按订阅者发放的限时快照，并协调宿主发起的文本、图片和文件写入。 */
 import { ClipboardItem, clipboard, nativeImage } from 'electron'
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'

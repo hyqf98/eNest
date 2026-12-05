@@ -1,3 +1,4 @@
+// 按目标平台选取后端发行包；后端暴露的进程与端点仍须验证当前运行代次。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -46,7 +47,7 @@ function controlFixture() {
   }
   const { PluginBackendControl, descendantsOf } = load('src/main/plugin/pluginBackendControl.ts', {
     electron: { session: { defaultSession: { resolveProxy: async () => 'PROXY 127.0.0.1:7890' } } },
-    './pluginProcessMemory': { sampleProcessMemory: async () => rows },
+    '@main/plugin/diagnostics/pluginProcessMemory': { sampleProcessMemory: async () => rows },
     './pluginSessionPolicy': { allowPluginEndpoint: (...args) => { const endpoint = { args, closed: false }; endpoints.push(endpoint); return () => { endpoint.closed = true } } },
     './pluginOwnedProcesses': { registerPluginProcess: item => { registrations.add(item); return () => registrations.delete(item) } }
   }, { kill: (...args) => killed.push(args) })

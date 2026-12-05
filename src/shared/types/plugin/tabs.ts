@@ -4,9 +4,9 @@ export interface PluginTab {
   title: string
   color: string
   glyph: string
-  /** Package icon URL; null explicitly selects the runtime glyph override. */
+  /** 插件包图标 URL；显式 `null` 时以运行时字形为准。 */
   icon?: string | null
-  /** Runtime badge text, empty when cleared. */
+  /** 运行时角标文本；清除后为空。 */
   badge?: string
 }
 

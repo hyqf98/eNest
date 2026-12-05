@@ -1,4 +1,4 @@
-/* orb 轨道：给左侧把手/圆球留出安全边距，避免正文被永久遮挡 */
+/* Orb 模式下设置与开发页为左侧原生导航轨道和把手留出安全边距，避免正文被遮挡。 */
 .tab-orb .settings-shell,
 .tab-orb .dev-shell {
   padding-left: max(var(--page-pad), 28px);

@@ -1,15 +1,13 @@
 /**
- * Host-owned workspace navigation targets.
- *
- * The catalog is one surface: its internal views (marketplace / installed, category
- * filters, search scope) belong to the Home provider, not to the host route. Only real
- * navigations the host must be able to replay after a crash or provider switch live here.
+ * 宿主只持有崩溃或切换提供者后仍需重放的目录/详情导航。
+ * 市场与已安装筛选、分类和搜索范围都留在提供者本地，不扩成宿主路由。
  */
 export type WorkspacePage = 'catalog' | 'detail'
 export type WorkspaceRoute =
   | { page: 'catalog' }
   | { page: 'detail'; pluginId: string }
 
+/** 回执必须匹配本次导航的请求 ID 和页面代次；过期回执不确认新页面。 */
 export interface WorkspaceNavigationAck {
   generation: number
   requestId: string

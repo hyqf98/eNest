@@ -7,6 +7,7 @@ import type { AppearanceSnapshot } from '@shared/types/appearance'
 import type { QuickCommandKind, QuickInputContextRequest, QuickInputContextResult, QuickOpenRequest, QuickOpenResult, QuickSearchResult } from '@shared/types/quick'
 import type { Unsubscribe } from '@shared/types/pluginApi/system'
 
+/** Quick 控制器负责原生搜索、输入会话和窗口交互；隔离主题页不直接获得此桥。 */
 export const quickControllerBridge = {
   searchFiles: request => ipcRenderer.invoke(IpcChannels.QuickFiles, request),
   getAppearance: () => ipcRenderer.invoke(IpcChannels.ShellGetAppearance) as Promise<AppearanceSnapshot>,

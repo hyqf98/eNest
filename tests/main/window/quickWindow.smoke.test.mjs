@@ -1,3 +1,4 @@
+// 在真实 Quick 中连续经过搜索、进入插件、退出和迁移，核对各状态的原生高度。
 /**
  * Build first, then:
  * ENEST_QUICK_SMOKE=1 node --test tests/main/window/quickWindow.smoke.test.mjs

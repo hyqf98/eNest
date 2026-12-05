@@ -1,4 +1,4 @@
-/** Generic native display capture. Selection, encoding and presentation belong to plugins. */
+/** 提供通用原生屏幕采集，并验证显示器身份与抓取大小；区域选择和呈现由插件决定。 */
 import { desktopCapturer, nativeImage, screen } from 'electron'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { permissionService } from '@main/plugin/PermissionService'

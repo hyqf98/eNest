@@ -4,6 +4,7 @@ import type { NativeShellApi, RAIL_METHODS } from '@shared/types/shellApi'
 import { expectOk } from '@preload/bridges/result'
 import { dockBridge } from './dock'
 
+/** 在停靠球能力上增加侧栏导航和标签操作；布局最终以原生窗口状态为准。 */
 export const railBridge = {
   ...dockBridge,
   goHome: () => expectOk(ipcRenderer.invoke(IpcChannels.ShellGoHome)),

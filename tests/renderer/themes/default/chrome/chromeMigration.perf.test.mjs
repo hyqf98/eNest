@@ -1,3 +1,4 @@
+// 检查标签展示和样式只有默认主题拥有，同时保留激活、关闭、惰性与崩溃状态。
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -44,10 +45,10 @@ test('default tab presentation retains home, activation, close, lazy and crash s
   const imports = {
     react: { useEffect() {}, useMemo: create => create(), useRef: initial => ({ current: initial }) },
     gsap: {}, '@renderer/stores/shellStore': { useShellStore: selector => selector(state) },
-    '@renderer/gsap/marketMotion': { animateTabIn() {} },
+    '@renderer/themes/default/motion/workspaceMotion': { animateTabIn() {} },
     '@renderer/components/icons': { HouseIcon() {}, RotateCwIcon() {}, XIcon() {} },
     '@renderer/components/PluginIcon': { PluginIcon() {} }, '@shared/plugin/marketPresentation': { PLUGIN_ICON_DISPLAY_TAB: 20 },
-    '@renderer/services/pluginWindowDrag': { bindPluginDragSource() {}, bindPluginDropTarget() {} },
+    '@renderer/features/plugin-window/pluginWindowDrag': { bindPluginDragSource() {}, bindPluginDropTarget() {} },
     './api': loadApi(),
   }
   vm.runInNewContext(ts.transpileModule(read('src/renderer/themes/default/chrome/TabStrip.tsx'), {

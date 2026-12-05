@@ -1,3 +1,4 @@
+// 对比离屏、失焦和直接操作等状态，确认自动播放与媒体释放不会破坏手动导航。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -11,7 +12,8 @@ const require = createRequire(import.meta.url)
 const sourceCache = new Map()
 
 function load(path, imports = {}, globals = {}) {
-  if (!sourceCache.has(path)) sourceCache.set(path, ts.transpileModule(readFileSync(new URL(path, new URL("../../src/renderer/", import.meta.url)), 'utf8'), {
+  const file = new URL(path, new URL('../../src/renderer/', import.meta.url))
+  if (!sourceCache.has(path)) sourceCache.set(path, ts.transpileModule(readFileSync(file, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText)
   const module = { exports: {} }
@@ -19,6 +21,7 @@ function load(path, imports = {}, globals = {}) {
     require(name) {
       if (name in imports) return imports[name]
       if (name === 'react' || name === 'react/jsx-runtime') return require(name)
+      if (/^\.\/[^/]+\.(?:vert|frag)\?raw$/.test(name)) return readFileSync(new URL(name.slice(0, -4), file), 'utf8')
       if (name.endsWith('.css')) return {}
       throw Error(`Unexpected import ${name} in ${path}`)
     }, ...globals }, { filename: path })
@@ -267,7 +270,6 @@ function backgroundFixture(options = {}) {
   class Observer { constructor() { observers.push(this) } observe() {} disconnect() { this.disconnected = true } }
   const { startBackgroundEffect } = load('./background/backgroundEffect.ts', {
     '@shared/theme/colors': { parseThemeColor: () => [246, 246, 244, 1] },
-    './shaders': { BACKGROUND_FRAGMENT_SHADER: 'uniform float time,opening;', BACKGROUND_VERTEX_SHADER: '' },
   }, { document, window, ResizeObserver: Observer, MutationObserver: Observer,
     requestAnimationFrame: callback => { pending.set(++id, callback); return id }, cancelAnimationFrame: id => pending.delete(id),
     getComputedStyle: () => ({ getPropertyValue: () => '#f6f6f4' }),

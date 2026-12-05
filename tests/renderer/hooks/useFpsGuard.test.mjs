@@ -1,3 +1,4 @@
+// 只有可见、聚焦且启用高档动效时采样，恢复焦点不能启动第二条动画帧循环。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -45,7 +46,7 @@ function fixture({ level = 'high', reduced = false, focused = true, hidden = fal
       },
       setSettings: async value => { legacyWrites.push(value) },
     } },
-    '@renderer/services/notifyService': { notify: { info: (...args) => notices.push(args) } },
+    '@renderer/features/notification/notifyService': { notify: { info: (...args) => notices.push(args) } },
   }
   const module = { exports: {} }
   new Function('require', 'module', 'exports', 'document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame', source)(

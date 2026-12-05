@@ -1,3 +1,4 @@
+/** 为 Workspace 的资源 URL 和贡献引用提供边界校验，避免将原生文件位置交给页面。 */
 import { isAbsolute, relative, resolve } from 'node:path'
 
 const SOURCE_PATTERN = /^[a-z0-9]+(?:\.[a-zA-Z0-9-]+)+$/

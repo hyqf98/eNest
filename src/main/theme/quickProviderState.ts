@@ -1,3 +1,4 @@
+/** 用宿主解析的来源与主题包建立私有状态命名空间；受限 JSON 写入须核对期望修订。 */
 import { createHmac, randomBytes } from 'node:crypto'
 import { types } from 'node:util'
 import type { QuickStateSnapshot } from '@shared/types/quickTheme'

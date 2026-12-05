@@ -1,3 +1,4 @@
+// 拖柄只承接插件跨窗口拖放及图标展示，不截获 Quick 输入框文字与搜索手势。
 import type { CSSProperties, ReactNode } from 'react'
 import type { QuickPluginPresentation } from '@shared/types/quick'
 import { PluginIcon } from '@renderer/components/PluginIcon'

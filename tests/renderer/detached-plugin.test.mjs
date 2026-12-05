@@ -1,3 +1,4 @@
+// 独立窗的外观和元数据异步刷新不能覆盖用户刚输入的文本或新一代插件状态。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -120,7 +121,7 @@ async function fixture(initialState = state()) {
         const record = { canvas, options, disposed: false }; backgroundStarts.push(record)
         return () => { record.disposed = true }
       } }
-      if (id === '@renderer/services/pluginWindowDrag') return { bindPluginDragSource: () => () => {} }
+      if (id === '@renderer/features/plugin-window/pluginWindowDrag') return { bindPluginDragSource: () => () => {} }
       throw new Error(id)
     }
   })
@@ -237,7 +238,7 @@ test('refreshes preserve an active IME composition and send only its final value
 })
 
 test('dock controls are icon-only buttons with exact tooltips and accessible names', () => {
-  const html = readFileSync(new URL('../../src/renderer/detached-plugin.html', import.meta.url), 'utf8')
+  const html = readFileSync(new URL('../../src/renderer/features/plugin-window/detached-plugin.html', import.meta.url), 'utf8')
   for (const [id, label] of [['dock-shell', '收回主窗口'], ['dock-quick', '收回小窗口']]) {
     const button = html.match(new RegExp(`<button id="${id}"([^>]*)>([\\s\\S]*?)<\\/button>`))
     assert.ok(button, id)
@@ -514,7 +515,7 @@ app.whenReady().then(()=>{const win=new BrowserWindow({show:false,width:720,heig
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
     app = await electron.launch({ executablePath: createRequire(import.meta.url)('electron'), args: [script], env, timeout: 15000 })
     const page = await app.firstWindow()
-    const html = readFileSync(new URL('../../src/renderer/detached-plugin.html', import.meta.url), 'utf8').replace(/<script[^>]*>[\s\S]*?<\/script>/g, '')
+    const html = readFileSync(new URL('../../src/renderer/features/plugin-window/detached-plugin.html', import.meta.url), 'utf8').replace(/<script[^>]*>[\s\S]*?<\/script>/g, '')
     const css = readCss(new URL('../../src/renderer/features/plugin-window/detached-plugin.css', import.meta.url))
     await page.setContent(html); await page.addStyleTag({ content: css })
     const controls = await build({ entryPoints: ['src/renderer/components/windowControlButtons.ts'], tsconfig: 'tsconfig.web.json',

@@ -1,3 +1,4 @@
+/* 目录搜索的输入附件、分类与结果列表自成布局，宿主句柄与启动状态不编码进样式。 */
 .market-search-header .search-wrap { width: min(100%, 520px); }
 .home-search-input-chips { display: flex; align-items: center; flex-shrink: 0; gap: 5px; max-width: 45%; overflow-x: auto; padding: 4px 2px; }
 .home-search-input-chip { position: relative; display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); }

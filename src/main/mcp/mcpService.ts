@@ -1,3 +1,4 @@
+/** 维护仅在本机监听的 MCP HTTP 服务、鉴权和连接会话，由分发器执行业务调用。 */
 import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { app, clipboard } from 'electron'
@@ -120,7 +121,7 @@ async function buildSession(serviceRevision: number): Promise<Session> {
         .map(item => ({ pluginId: item.id, name: item.manifest.name, version: item.manifest.version,
           description: item.manifest.description ?? '', category: item.manifest.category ?? '',
           enabled: item.enabled, dev: item.dev,
-          featureCount: item.manifest.features?.length ?? 0,
+          featureCount: item.manifest.features?.filter(feature => !feature.widget).length ?? 0,
           mcpToolCount: item.manifest.contributes?.mcpTools?.length ?? 0 }))
       const page = { plugins, total: plugins.length }
       return protocolResult({ content: [{ type: 'text', text: JSON.stringify(page) }], structuredContent: page })
@@ -135,7 +136,7 @@ async function buildSession(serviceRevision: number): Promise<Session> {
       const pluginId = String(input.pluginId ?? '')
       const descriptor = pluginRegistry.getInstalledDescriptors().find(item => item.id === pluginId)
       if (!descriptor) return protocolResult({ content: [{ type: 'text', text: `Unknown plugin: ${pluginId}` }], isError: true } as CallToolResult)
-      const features = (descriptor.manifest.features ?? []).map(feature => ({ code: feature.code, ...(feature.title ? { title: feature.title.trim() } : {}), explain: feature.explain ?? '',
+      const features = (descriptor.manifest.features ?? []).filter(feature => !feature.widget).map(feature => ({ code: feature.code, ...(feature.title ? { title: feature.title.trim() } : {}), explain: feature.explain ?? '',
         cmds: (feature.cmds ?? []).filter((name): name is string => typeof name === 'string').slice(0, 16),
         ...(feature.activation ? { activation: feature.activation.type } : {}) }))
       const launchEntries = launchIndexEntries().filter(item => item.pluginId === pluginId)

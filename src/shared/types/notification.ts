@@ -16,7 +16,7 @@ export interface NotificationOptions {
   duration?: number
 }
 
-/** New and legacy toast calls share one payload and one rendering path. */
+/** 新旧 toast 调用共用同一载荷与渲染链路，旧字段仅为兼容别名。 */
 export interface PluginToastOptions extends NotificationOptions {
   /** @deprecated Use body. */
   message?: string
@@ -32,7 +32,7 @@ export interface NotificationItem {
   position: NotificationPosition
   level: NotificationLevel
   duration: number
-  /** Host assigned identity; plugins cannot impersonate another source. */
+  /** 通知来源由宿主赋值，插件不能自行冒用别的来源。 */
   source?: string
 }
 

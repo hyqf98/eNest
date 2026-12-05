@@ -1,12 +1,10 @@
+/**
+ * 插件权限核对：基础能力按统一策略识别，敏感能力同时核对 manifest 与授权。
+ * 原生确认完成后再验实例和文档代次，不能把旧请求的回执用于新页面。
+ */
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { isBuiltinCapability } from '@shared/pluginPermissionPolicy'
 import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, interactionError, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
-/**
- * PluginPermissions — 插件权限校验
- * 职责：放行内置基础能力，检查敏感能力的 manifest 声明，断言调用是否被授权。
- * 被 pluginHandlers 在分发前调用。
- * 关键依赖：PluginManifest、PluginPermission。
- */
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import type { PluginPermission } from '@shared/types/plugin/permissions'
 

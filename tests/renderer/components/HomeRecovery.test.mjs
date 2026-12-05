@@ -1,3 +1,4 @@
+// 只有真实失败才展示首页恢复操作；过期读取不能把已经恢复的状态覆盖回失败。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

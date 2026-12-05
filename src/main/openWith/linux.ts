@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+/** 使用安装包桌面入口与 MIME 声明检测、注册 Linux 打开方式，不在开发态写系统默认项。 */
 import { constants } from 'node:fs'
 import { access, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'

@@ -4,7 +4,7 @@ import type { QuickInputMessage, QuickInputState } from './plugin-tools'
 import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import type { ResolvedBackgroundEffect } from '@shared/theme/backgroundEffects'
 
-/** Presentation mode stays compatible with the plugin SDK; placement is host-only. */
+/** 插件布局模式兼容 SDK；真正挂载到哪个原生容器只由宿主决定。 */
 export type PluginPlacement =
   | { kind: 'shell' }
   | { kind: 'quick' }
@@ -70,7 +70,7 @@ export interface PluginDropTarget {
 }
 export interface PluginDragFeedback {
   active: boolean
-  /** Correlates feedback with the host-owned drag session, including its final event. */
+  /** 与宿主持有的拖动会话关联，结束反馈也沿用同一令牌。 */
   token?: string
   pluginId?: string
   target?: 'shell' | 'quick' | 'outside' | null
@@ -80,7 +80,7 @@ export interface PluginDragFeedback {
   localPoint?: WindowPoint
 }
 export type PluginWindowEvent = { type: 'state'; state: DetachedPluginState } | { type: 'shell'; event: ShellEventPayload }
-/** Rectangles are renderer-local DIP; only main resolves their native surface origin. */
+/** 拖放矩形是表面局部 DIP 坐标，只有主进程换算原生窗口的屏幕原点。 */
 export interface PluginWindowsApi {
   /** Protect visible docking surfaces between pointer-down and the drag threshold. */
   armDrag(pluginId: string | null): void

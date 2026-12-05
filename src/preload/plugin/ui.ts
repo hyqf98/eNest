@@ -7,6 +7,7 @@ import type { FloatWindowOptions, PluginPlacementChangeEvent, PluginPlacementKin
 import { call } from './rpc'
 import { onPluginEvent, offPluginEvent } from './events'
 
+/** 将插件的界面意图交给宿主；兼容顶层方法与 `ui` 方法走同一 RPC。 */
 export const uiApi = {
   setTitle: (title: string) => call<boolean>('ui.setTitle', [title]),
   setIcon: (icon: string) => call<boolean>('ui.setIcon', [icon]),

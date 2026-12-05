@@ -1,3 +1,4 @@
+// 观察轮播连续帧、手势接缝与离屏暂停，避免单看最终索引漏掉闪帧。
 /** Opt-in frame-level motion regression; real catalog and actual browser input. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

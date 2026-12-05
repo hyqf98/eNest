@@ -1,3 +1,4 @@
+/** 将内部调用失败映射为有限的 MCP 错误码，回执不透传异常、堆栈或敏感内容。 */
 import type { McpErrorCode, McpToolResult } from '@shared/types/mcp'
 
 export class McpFailure extends Error {

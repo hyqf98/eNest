@@ -1,3 +1,4 @@
+// 区分可安全重试的读取与结果不确定的写入，检查限流和取消不会触发盲目重放。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'

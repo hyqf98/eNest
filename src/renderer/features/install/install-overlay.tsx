@@ -1,3 +1,4 @@
+// 透明原生安装层订阅任务与停留状态；业务插件在原生视图内也能被独立提示覆盖。
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { InstallSurfaceState } from '@shared/types/install'

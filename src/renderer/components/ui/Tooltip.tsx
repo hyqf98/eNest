@@ -1,3 +1,4 @@
+// 统一工具提示的触发方式和弹层样式；提示内容不抢占触发控件的交互职责。
 import type { ReactNode } from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 import './ui.css'

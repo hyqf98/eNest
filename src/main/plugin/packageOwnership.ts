@@ -1,3 +1,4 @@
+/** 安装、升级或卸载前核对版本目录和 manifest 身份；与已登记源码重叠的路径不归安装管理。 */
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { existingOwnedDirectory } from '@main/paths/ownedDirectory'

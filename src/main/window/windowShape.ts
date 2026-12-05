@@ -1,3 +1,4 @@
+/** 按平台设置窗口圆角裁剪与原生命中区域；最大化、全屏或 Windows 贴靠时改为直角。 */
 import { screen, type BaseWindow, type Rectangle, type View } from 'electron'
 import { isWaylandWindowSystem } from './linuxWindowSystem'
 

@@ -1,3 +1,4 @@
+// 后端入口限于已声明包内文件，遇到越界路径或符号链接时不得启动进程。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, mkdir, writeFile, rm, symlink, realpath } from 'node:fs/promises'

@@ -1,4 +1,5 @@
 'use strict'
+// 一个进程只处理一条加解密请求。密钥从系统凭据库取得，不通过父进程消息传输。
 const { createCipheriv, createDecipheriv, randomBytes } = require('node:crypto')
 const port = process.parentPort
 if (!port) throw new Error('Account storage requires a host port')
@@ -23,5 +24,6 @@ port.once('message', ({ data }) => {
     }
     port.postMessage(output)
   } catch { port.postMessage(null) }
+  // 消息已经复制，成功或失败都不再保留这次调用的明文与密钥缓冲区。
   finally { key?.fill(0); candidate?.fill(0); input?.fill(0); output?.fill(0) }
 })

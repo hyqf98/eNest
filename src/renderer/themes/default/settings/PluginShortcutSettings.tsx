@@ -1,7 +1,8 @@
+// 按插件及入口管理快捷键；冲突、录制和注册结果交给统一快捷键链路。
 import { useEffect, useRef, useState } from 'react'
 import type { PluginShortcutBinding, PluginShortcutInput, PluginShortcutState, PluginShortcutsSnapshot } from '@shared/types/shortcuts'
 import { shellApi } from '@renderer/services/shellApi'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { ShortcutRecorder } from './ShortcutRecorder'

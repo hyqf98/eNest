@@ -1,3 +1,4 @@
+// 分开验证夹具可构建和原生首页可用；后者还需检查角色拒绝与浮层回收。
 /**
  * Build first, then run this suite alone:
  * ENEST_HOME_SURFACE_NATIVE=1 node --test tests/main/home/homeSurface.native.test.mjs

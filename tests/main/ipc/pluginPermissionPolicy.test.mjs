@@ -1,3 +1,4 @@
+// 区分插件私有基础能力与敏感权限；显式选中的文件只授予相应句柄。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

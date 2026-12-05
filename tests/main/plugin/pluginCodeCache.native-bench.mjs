@@ -1,3 +1,4 @@
+// 在隔离分区对比自定义协议的代码缓存，使用生成的确定性脚本而非用户插件数据。
 /**
  * Isolated Electron custom-protocol code-cache probe (run with Node).
  * node tests/main/plugin/pluginCodeCache.native-bench.mjs --output .cache/verification/plugin-code-cache/evidence.json

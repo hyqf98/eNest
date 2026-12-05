@@ -1,9 +1,6 @@
 /**
- * icons.paths — Lucide SVG 路径与字符串模板工具（纯数据/字符串，无 React）
- * 供两处共享，避免路径逐字重复：
- * - components/icons.tsx（React 内联组件，JSX）
- * - orb-overlay.ts（无 React 的独立 vite entry，字符串模板 DOM 内联）
- * 路径按 Lucide v1 设计规范手写（24 网格），描边默认 @shared UI_ICON_STROKE_WIDTH。
+ * React 图标和原生覆盖文档共享 SVG 路径与字符串模板，本模块不依赖 React。
+ * 路径遵循 Lucide 的 24 网格规范，默认描边取自共享窗口令牌 UI_ICON_STROKE_WIDTH。
  */
 import { UI_ICON_STROKE_WIDTH } from '@shared/window/chrome'
 

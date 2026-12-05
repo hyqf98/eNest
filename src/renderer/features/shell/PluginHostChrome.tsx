@@ -1,11 +1,7 @@
 /**
- * PluginHostChrome — 插件宿主 Chrome（Tab 打开后的插件视图壳）
- * 顶部 plugin-bar 显示插件名；主体保留启动状态、错误信息与恢复操作。
- * 支持 manifest.ui.chrome 三档：default（48px 标准条）/ minimal（28px 细条）/ none（无条，全幅）。
- * 实际插件内容由 main 侧 WebContentsView 覆盖本层（pointer-events: none）。
- * orb 模式下插件内容全宽渲染（inset 0），左侧圆轨为顶层 WebContentsView 悬浮覆盖。
- * Tab 态：lazy（占位，点击 Tab 加载）与 crashed（崩溃面板 + 重试按钮）。
- * 依赖：shellStore（tabs/activeTabId/plugins/pluginReady/pluginError）。
+ * 插件宿主栏展示插件名、启动占位及错误恢复；实际正文在主进程的 WebContentsView 中。
+ * manifest.ui.chrome 支持 default（48px）、minimal（28px）和 none（全幅）。
+ * Orb 模式下插件内容全宽，左侧圆轨用独立原生视图置顶；惰性标签和崩溃状态仍由壳反馈。
  */
 import { useShellStore } from '@renderer/stores/shellStore'
 import type { PluginChromeMode } from '@shared/types/plugin/presentation'
@@ -94,7 +90,7 @@ export function PluginHostChrome() {
         </div>
       )}
       {pluginReady && !pluginError && (
-        <div style={{ flex: 1, pointerEvents: 'none' }} aria-hidden="true" />
+        <div className="plugin-host-spacer" aria-hidden="true" />
       )}
     </div>
   )

@@ -9,6 +9,7 @@ import type { MarketInstallResult } from '@shared/types/plugin/marketInstall'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import type { Unsubscribe } from '@shared/types/pluginApi/system'
 
+/** 主壳管理安装、卸载与更新；独立安装浮层不加载这些管理操作。 */
 export const installationBridge = {
   uninstallPlugin: (pluginId: string) =>
     expectOk(ipcRenderer.invoke(IpcChannels.ShellUninstallPlugin, pluginId)),

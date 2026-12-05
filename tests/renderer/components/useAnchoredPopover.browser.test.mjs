@@ -1,3 +1,4 @@
+// 滚动弹层自身不应重算锚点；滚动祖先则应跟踪触发元素的新位置。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'

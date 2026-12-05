@@ -1,3 +1,4 @@
+/** 创建及恢复独立插件窗及其标题栏；实例仍由插件宿主管理，窗体接收受限的呈现快照。 */
 import { app, type BaseWindow, nativeTheme, screen, WebContentsView, type View, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

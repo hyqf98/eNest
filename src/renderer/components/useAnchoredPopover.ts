@@ -1,3 +1,4 @@
+// 弹层按视口固定定位以避开滚动容器裁切；下方放不下时才比较可用上方空间。
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react'
 
 /** Viewport portals escape scrolling cards and flip near the bottom edge. */

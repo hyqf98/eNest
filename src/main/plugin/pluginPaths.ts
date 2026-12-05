@@ -1,3 +1,4 @@
+/** 将插件资源相对路径解析到受限的包根；源码预览另用固定映射，不公开工具链或依赖目录。 */
 import { lstat, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { isPluginAssetPath } from '@shared/plugin/contract'

@@ -1,3 +1,4 @@
+// 把原生探测的注册、冲突和等待状态转成可读反馈；反馈本身不会保存快捷键。
 import type { ShortcutProbeResult } from '@shared/types/shortcuts'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { formatAccelerator } from './shortcutCapture'

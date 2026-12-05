@@ -1,3 +1,4 @@
+// 用 React StrictMode 的重复挂载检查背景画布和视频资源能否成对释放。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync } from 'node:fs'

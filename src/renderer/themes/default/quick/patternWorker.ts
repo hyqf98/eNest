@@ -1,3 +1,4 @@
+// 短生命周期 Worker 逐条执行文本规则，阶段和命中分开回报，主页面可保留超时前已得到的结果。
 import type { QuickContentMatch } from '@shared/types/quick'
 
 interface PatternRequest { text: string; rules: Array<QuickContentMatch & { id: string }> }

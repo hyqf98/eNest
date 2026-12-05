@@ -1,5 +1,5 @@
-/** The bundled appearance loads directly; native Home readiness gates the launch animation handoff. */
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+/** 主窗启动以外观加载、首页 ready 和路由 ACK、开屏结束为交接门禁；各自完成不能提前显示主界面。 */
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ShellLayout } from './ShellLayout'
 import { NotificationHost } from '@renderer/features/notification/NotificationHost'
 import { Splash } from './Splash'
@@ -7,8 +7,9 @@ import { AppBackground } from './AppBackground'
 import { Button } from '@renderer/components/ui/Button'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
+import { DEFAULT_THEME_IDENTITY } from '@shared/theme/defaultTheme/package'
 import { useAppearanceSync } from '@renderer/hooks/useAppearanceSync'
-import { useDuplicatePluginNotice } from '@renderer/hooks/useDuplicatePluginNotice'
+import { useDuplicatePluginNotice } from '@renderer/features/shell/useDuplicatePluginNotice'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { initMotion } from '@renderer/gsap/marketMotion'
 import { shellApi } from '@renderer/services/shellApi'
@@ -30,6 +31,7 @@ export default function App() {
   const { hydrate: hydrateI18n, t } = useI18n()
   const hydrateAppearance = useAppearanceStore((state) => state.hydrate)
   const hydrated = useAppearanceStore((state) => state.hydrated)
+  const builtinHome = useAppearanceStore(state => state.appearance.home.source === DEFAULT_THEME_IDENTITY.source)
   const hydrateSessionTabs = useShellStore((s) => s.hydrateSessionTabs)
   const [splashDone, setSplashDone] = useState(shouldSkipSplash)
   const [previewSplash, setPreviewSplash] = useState(false)
@@ -72,11 +74,16 @@ export default function App() {
   }, [quick, workspaceReady, previewSplash])
 
   useEffect(() => {
-    if (quick) return
+    // 内置首页停留到设置页完成绘制；第三方首页没有静帧交接路径，需按视图直接隐藏。
+    if (quick || (workspaceReady && !previewSplash && view === 'settings' && builtinHome)) return
     void shellApi.setHomeVisible?.(workspaceReady && !previewSplash && view === 'home')
       .catch(() => undefined)
     if (!workspaceReady) void shellApi.hidePlugins?.().catch(() => undefined)
-  }, [quick, workspaceReady, previewSplash, view])
+  }, [quick, workspaceReady, previewSplash, view, builtinHome])
+
+  const revealSettings = useCallback(async () => {
+    if (useShellStore.getState().view === 'settings') await shellApi.setHomeVisible?.(false).catch(() => undefined)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -120,7 +127,7 @@ export default function App() {
     }
   }, [previewSplash])
 
-  // Prepare behind the launch animation; only ready + route ACK permits handoff.
+  // 开屏期间并行准备原生首页；宿主收到新代次的路由 ACK 后才允许交接。
   useEffect(() => {
     if (quick || startupStatus !== 'ready') return
     let cancelled = false
@@ -158,7 +165,7 @@ export default function App() {
       </section>}
       {workspaceReady && previewSplash && <Splash preview onDone={() => setPreviewSplash(false)} />}
       <div ref={bootRef} className={`app-boot${workspaceReady ? ' ready' : ''}`} aria-hidden={!workspaceReady || previewSplash}>
-        {workspaceReady && <ShellLayout />}
+        {workspaceReady && <ShellLayout onSettingsPainted={revealSettings} />}
       </div>
       <NotificationHost />
     </>

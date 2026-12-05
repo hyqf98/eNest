@@ -1,3 +1,4 @@
+// 在被测 Electron 进程中收集原生指标；无法归属或缺失的读数不冒充零值。
 /** Main-process-only companion to the opt-in runner; no renderer injection, test IPC or globals. */
 import { app, BaseWindow, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
@@ -6,8 +7,8 @@ import { writeFileSync } from 'node:fs'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { installFromFolder } from '@main/plugin/PluginInstaller'
-import { getPluginDiagnostics } from '@main/plugin/pluginDiagnostics'
-import { getPluginMemoryDiagnosticSnapshot } from '@main/plugin/pluginMemoryMonitor'
+import { getPluginDiagnostics } from '@main/plugin/diagnostics/pluginDiagnostics'
+import { getPluginMemoryDiagnosticSnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import { getMainWindow, getShellWebContents, sendShellEvent } from '@main/window/createShellWindow'
 import { homeSurfaceManager } from '@main/home/HomeSurfaceManager'
 import { settingsStore } from '@main/settings/SettingsStore'

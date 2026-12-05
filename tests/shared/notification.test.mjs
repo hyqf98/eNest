@@ -1,3 +1,4 @@
+// 把新旧通知归一为同一份受限契约，拒绝可启动自定义协议或含凭据的链接。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

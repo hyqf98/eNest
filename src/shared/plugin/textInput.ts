@@ -4,7 +4,7 @@ import { normalizeSearchText } from '@shared/input/search'
 
 export const PLUGIN_TEXT_QUERY_MAX_LENGTH = 4096
 
-/** Existing unrestricted text consumers opt in; regex/media-only/name-only features do not. */
+/** 兼容旧的无限制文本触发声明；正则、媒体或仅名称触发不自动取得文本输入。 */
 export function resolvePluginFeatureInput(feature: Pick<PluginFeature, 'input' | 'cmds'>): PluginFeatureInput | undefined {
   if (feature.input) return { type: 'text', trigger: feature.input.trigger }
   return feature.cmds.some(command => typeof command === 'object' && command.type === 'over' && command.exclude === undefined)
@@ -22,7 +22,7 @@ export function preparePluginTextAliases(aliases: readonly string[]): string[][]
   return aliases.map(normalizeSearchText).filter(Boolean).map(alias => alias.split(' '))
 }
 
-/** Literal matching retains original body offsets; workers prepare query once and aliases per revision. */
+/** 用规范化词匹配最长前缀，但按原始偏移截取正文，避免改写用户输入。 */
 export function matchPreparedPluginTextPrefix(
   { raw, words }: ReturnType<typeof preparePluginTextQuery>, aliases: readonly (readonly string[])[]
 ): { text: string; trigger: string } | undefined {
@@ -40,7 +40,7 @@ export function matchPluginTextPrefix(query: string, aliases: readonly string[])
   return matchPreparedPluginTextPrefix(preparePluginTextQuery(query), preparePluginTextAliases(aliases))
 }
 
-/** Main derives this from the selected native command, never from theme-authored input metadata. */
+/** 主进程根据选中的原生目录项推导输入，不采信主题自行提供的文本声明。 */
 export function buildPluginTextInput(query: string | undefined, aliases: readonly string[], declaration: PluginFeatureInput | undefined): QuickEnterInput | undefined {
   if (!declaration || typeof query !== 'string' || !query.trim()) return undefined
   const raw = query.slice(0, PLUGIN_TEXT_QUERY_MAX_LENGTH)

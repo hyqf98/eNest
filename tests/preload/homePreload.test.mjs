@@ -1,3 +1,4 @@
+// 首页只获得受限桥，并完整转交携带代次的事件信封，不放开插件或主窗 API。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

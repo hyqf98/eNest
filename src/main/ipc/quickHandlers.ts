@@ -1,11 +1,8 @@
-import { handleShellIpc, onShellIpc } from '@main/ipc/ipcSecurity'
 /**
- * quickHandlers — 快捷启动 IPC
- * 职责：注册 quick:* 通道：toggle/hide/search/open/scan-apps/config/hotkeys。
- * 被 index.ts 在 app.whenReady 后调用 registerQuickHandlers。
- * 关键依赖：createQuickWindow、quickHotkey、commandIndex、appScanner、appLauncher、
- * pluginHost、settingsStore、sendShellEvent。
+ * Quick 主进程 IPC：提供启动目录、搜索来源、受限输入和文件结果，不接管主题的排序策略。
+ * 搜索、窗口准备和异步启动分别核对会话代次，退场后的旧结果不能写到新会话。
  */
+import { handleShellIpc, onShellIpc } from '@main/ipc/ipcSecurity'
 import type { IpcMainInvokeEvent } from 'electron'
 import { getQuickInputState, handleQuickInput } from '@main/plugin/quickInputService'
 import type { QuickInputMessage } from '@shared/types/plugin-tools'

@@ -7,8 +7,8 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useShellStore } from '@renderer/stores/shellStore'
-import { notify } from '@renderer/services/notifyService'
-import { confirmAction } from '@renderer/services/confirmAction'
+import { notify } from '@renderer/features/notification/notifyService'
+import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { shellApi } from '@renderer/services/shellApi'
 import type { MissingDevPlugin } from '@shared/types/ipc/development'
 import { useI18n } from '@renderer/hooks/useI18n'
@@ -270,7 +270,7 @@ export function DevConsoleSection() {
 
       <div className="s-card">
         <div className="dev-card-head">
-          <h2 style={{ margin: 0 }}>{t('devConsole.logs')}</h2>
+          <h2 className="dev-log-heading">{t('devConsole.logs')}</h2>
           <div className="dev-card-head-actions">
             <span className="tag">{devLogs.length}</span>
             <button

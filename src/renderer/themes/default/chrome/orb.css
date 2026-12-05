@@ -1,7 +1,5 @@
-/* orb-overlay — 透明悬浮视图；窗口宽度固定，展开只切 class */
-/* 主题：token 变量（--surface/--text-2/--danger/--border-strong…）由主进程随 orb-state 注入；
-   未到达时按 data-theme 用近似兜底。注意：不要设置 color-scheme ——
-   它会改写 Chromium 画布基色，可能破坏透明视图。 */
+/* Orb 原生导航是定宽透明覆盖视图；展开只切换 class，只有轨道及控件可见，不遮挡插件正文。
+   主题令牌由主进程随 orb-state 注入，未到达时按 data-theme 兜底；不要设 color-scheme，以免 Chromium 改写透明画布基色。 */
 html,
 body {
   margin: 0;

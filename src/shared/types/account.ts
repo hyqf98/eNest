@@ -1,11 +1,11 @@
 import type { UserProfile } from '@shared/types/accountProfile'
 
-/** A browser callback or an explicitly enabled device-code provider. */
+/** 区分浏览器回调和设备码会话；设备码仅用于宿主启用该流程的提供者。 */
 export type AccountLoginSession =
   | { mode: 'web'; verificationUri: string; expiresInSeconds: number }
   | { mode: 'device'; userCode: string; verificationUri: string; expiresInSeconds: number; copied?: boolean }
 
-/** Providers are supplied by the host; plugins cannot add account login handlers. */
+/** 登录提供者由宿主登记，不开放给插件注册账号处理器。 */
 export interface AccountLoginProvider {
   id: string
   name: string

@@ -1,7 +1,7 @@
+/** 将 Quick 提供方私有状态接到宿主数据库；字段含义与保留策略由各主题自己决定。 */
 import { kvStore, runInTransaction } from '@main/db/sqliteService'
 import { QuickProviderStateStore } from './quickProviderState'
 
-/** A native persistence adapter only; provider schemas and retention live in their themes. */
 export const quickProviderStates = new QuickProviderStateStore({
   get: key => kvStore.kvGet(key),
   set: (key, value) => kvStore.kvSet(key, value),

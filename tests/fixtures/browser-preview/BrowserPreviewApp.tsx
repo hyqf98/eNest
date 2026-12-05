@@ -1,3 +1,4 @@
+// 用开发用的桥接夹具组合工作区、Quick 和设置；这里的路由不决定 Electron 的启动行为。
 /** Explicit browser-only composition; native views and security flows are not simulated acceptance. */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { TitleBar } from '@renderer/features/shell/TitleBar'
@@ -9,7 +10,7 @@ import { UpdateDialog } from '@renderer/features/modal/UpdateDialog'
 import { PluginHostChrome } from '@renderer/features/shell/PluginHostChrome'
 import { useAppearanceSync } from '@renderer/hooks/useAppearanceSync'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
-import { useShellEvents } from '@renderer/hooks/useShellEvents'
+import { useShellEvents } from '@renderer/features/shell/useShellEvents'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { initMotion } from '@renderer/gsap/marketMotion'

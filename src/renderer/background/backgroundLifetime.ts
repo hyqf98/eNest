@@ -1,3 +1,4 @@
+// 可见时才创建资源，隐藏时暂停并短暂保留；回到前台仍需判断租期，不能依赖后台计时器准点运行。
 export interface BackgroundResource {
   setPaused(paused: boolean): void
   dispose(): void
@@ -5,7 +6,6 @@ export interface BackgroundResource {
 
 const HIDDEN_RETENTION_MS = 10_000
 
-/** One surface owns one resource; a hidden surface may retain it briefly, never run it. */
 export function retainBackgroundResource(
   create: () => BackgroundResource,
   { paused = false, retainMs = HIDDEN_RETENTION_MS }: { paused?: boolean; retainMs?: number } = {},
@@ -36,7 +36,7 @@ export function retainBackgroundResource(
       }
       return
     }
-    // Chromium can throttle hidden timers; an overdue lease must not be revived.
+    // Chromium 会节流后台计时器；在定时回调之前恢复也不能复用已过期的资源。
     if (retainedUntil && performance.now() >= retainedUntil) release()
     clearTimeout(releaseTimer)
     releaseTimer = undefined

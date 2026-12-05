@@ -1,3 +1,4 @@
+// 不同操作系统的等价按键组合必须归入同一注册身份；非法组合在调用原生层前拒绝。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

@@ -1,3 +1,4 @@
+// classic 的原生可点击区域须等待确认；其边界不能阻挡系统按钮或尾部操作。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

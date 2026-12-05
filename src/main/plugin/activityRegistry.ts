@@ -1,4 +1,4 @@
-/** Host-owned activity leases. A renderer cannot keep itself alive by claiming work. */
+/** 由宿主持有活动租约并在归零时通知休眠策略；插件渲染器不能靠自报活动阻止回收。 */
 type Activity = { key: string; reason: string; startedAt: number; owners: Set<symbol> }
 const activities = new Map<string, Map<string, Activity>>()
 const listeners = new Set<(pluginId: string) => void>()

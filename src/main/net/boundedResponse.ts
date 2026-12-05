@@ -1,3 +1,4 @@
+/** 按声明长度和实际流字节数双重限制缓冲；超限或读取失败时释放响应流。 */
 export async function boundedResponse(response: Response, limit: number): Promise<Buffer> {
   const reader = response.body?.getReader()
   if (!reader) throw new Error('响应为空')

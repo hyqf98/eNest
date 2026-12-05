@@ -1,3 +1,4 @@
+/** 仅记录首次启动的关键阶段，以 Electron 实际就绪为零点；原生可见不代表首帧已绘制。 */
 import { performance } from 'node:perf_hooks'
 import { logInfo } from './logService'
 
@@ -18,10 +19,8 @@ let startedAt: number | undefined
 let completed = false
 const recorded = new Set<StartupPhase>()
 
-/** First boot milestones only; native visibility does not assert that pixels have painted. */
-export function markStartupPhase(phase: StartupPhase, detail?: string): void {
+export function markStartupPhase(phase: StartupPhase, detail?: string, now = performance.now()): void {
   if (completed || recorded.has(phase)) return
-  const now = performance.now()
   if (phase === 'app-ready') startedAt = now
   if (startedAt === undefined) return
   recorded.add(phase)

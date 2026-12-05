@@ -1,3 +1,4 @@
+/** 统一写入插件 Tab 和独立窗的恢复记录；窗口呈现位置不决定逻辑会话能否跨重启保留。 */
 import type { DetachedWindowSession, PluginWindowGeometry, SessionTabRef } from '@shared/types/plugin/session'
 import { normalizeDetachedWindowSession, normalizeWindowGeometry } from '@shared/window/state'
 
@@ -12,7 +13,6 @@ export interface PluginWindowSessionSnapshot {
   sessionActivePluginId: string
 }
 
-/** One main-process writer; placement never determines whether a session survives restart. */
 export class PluginWindowSession {
   private tabs = new Map<string, SessionTabRef>()
   private active = ''

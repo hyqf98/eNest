@@ -1,8 +1,11 @@
+/* 设置控制器提供可信工具栏与隔离框架空间；故障提示覆盖在角落，不改动设置页流布局。 */
 .settings-surface-controller { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 /* 主题设置工具栏：正常态是顶部一条极轻的导航行；
    失败态不再占据整条顶栏（那会在页首压出一条难看的横条），
    改成右下角的浮动提示，用户仍能一键重试。 */
 .settings-surface-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 20px 4px; color: var(--text-2); font-size: 12px; }
+.settings-surface-toolbar .gpu-rendering-setting { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+.settings-surface-toolbar .gpu-rendering-setting .desc { margin: 2px 0 0; color: var(--text-2); }
 .settings-surface-toolbar[role='status'] {
   position: absolute;
   right: 18px;
@@ -18,4 +21,4 @@
 .settings-surface-controller { position: relative; }
 .settings-theme-frame { display: block; flex: 1; width: 100%; min-height: 0; border: 0; visibility: hidden; pointer-events: none; background: transparent; }
 .settings-surface-status { padding: 32px; color: var(--text-2); line-height: 1.6; }
-.settings-surface-controller > .page-settings { flex: 1; min-height: 0; overflow: auto; }
+.settings-surface-controller > .page-settings { flex: 1; min-height: 0; }

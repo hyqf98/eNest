@@ -1,6 +1,6 @@
 import type { PluginStoredFilesApi } from '@shared/types/file-stream'
 
-/** Plugin-private storage contracts; filesystem paths never grant file access. */
+/** 插件私有存储使用不透明 ID 定位资源；文件系统路径不是访问凭据。 */
 export interface PluginBlob { id: string; bytes: number }
 
 export type PluginAssetMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
@@ -57,7 +57,7 @@ export type PluginStorageOperation =
   | { op: 'remove'; key: string; value?: never }
 
 export interface PluginStorageCommitReceipt {
-  /** Unique receipt, not a CAS token or a cross-domain transaction identifier. */
+  /** 唯一提交回执，不是比较写入令牌，也不标记跨资源事务。 */
   commitId: string
   committedAt: number
   /** Distinct keys committed, including the plugin's previously queued changes. */
@@ -70,9 +70,9 @@ export interface PluginStorageApi extends PluginKeyValueStorageApi {
   assets: PluginAssetsApi
   /** Completed private outputs created by files.stream; no raw paths are accepted. */
   files: PluginStoredFilesApi
-  /** Commit this plugin's prior queued KV writes with a SQLite FULL WAL sync. */
+  /** 等待当前插件先前排队的 KV 写入通过 SQLite FULL WAL 同步持久化。 */
   flush(): Promise<PluginStorageCommitReceipt>
-  /** Atomically commit 1-100 unique-key changes together with prior queued writes. */
+  /** 将 1–100 个不重复键的变更与此前排队的 KV 写入一并原子提交。 */
   commit(operations: PluginStorageOperation[]): Promise<PluginStorageCommitReceipt>
   /** Clears persistent KV only; images, settings, session data and secrets are not removed. */
   clear(): Promise<boolean>

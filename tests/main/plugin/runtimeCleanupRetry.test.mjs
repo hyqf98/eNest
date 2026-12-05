@@ -1,3 +1,4 @@
+// 清理失败保留这一代实例的记录，重试只回收此前未释放的资源。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

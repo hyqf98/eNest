@@ -1,3 +1,4 @@
+// 名称浮层进入前先申请原生视图拓宽；指针离开或宿主收回区域时清理，防止幽灵命中。
 export function createOrbCaption(dispatch: (open: boolean) => Promise<void>) {
   /**
    * 插件名提示：原生 `title` 的弹出延迟由操作系统决定（约 0.5s 起，无法配置），

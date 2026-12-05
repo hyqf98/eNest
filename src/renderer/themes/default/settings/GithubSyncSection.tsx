@@ -1,3 +1,4 @@
+// GitHub 同步页区分认证、已连接和同步进度；令牌与远端操作经宿主服务，不写入普通表单。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@renderer/components/ui/Button'
 import { Checkbox } from '@renderer/components/ui/Checkbox'
@@ -5,7 +6,7 @@ import { Input } from '@renderer/components/ui/Input'
 import { Select } from '@renderer/components/ui/Select'
 import { Switch } from '@renderer/components/ui/Switch'
 import { useI18n } from '@renderer/hooks/useI18n'
-import { confirmAction } from '@renderer/services/confirmAction'
+import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { shellApi } from '@renderer/services/shellApi'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { formatBytes } from '@shared/format/bytes'

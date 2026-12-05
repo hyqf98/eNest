@@ -1,4 +1,4 @@
-/** Lifecycle and host event forwarding, including Promise-settled save/close ACKs. */
+/** 分发插件生命周期与宿主事件；保存、关闭等操作的回执关联到宿主请求和监听器结果。 */
 import { ipcRenderer } from 'electron'
 import { BEFORE_CLOSE_ACK_LOCAL_CAP_MS, SAVE_REQUEST_ACK_LOCAL_CAP_MS } from '@shared/plugin/lifecycle'
 import type { SaveRequestedEvent, SaveRequestedData } from '@shared/types/notice'
@@ -132,6 +132,7 @@ export function bindPluginEventBridge(): void {
         emit(payload.type, { windowId: payload.windowId, data: payload.data })
         break
       }
+      case 'localFiles.inbox': emit(payload.type, payload.data); break
       case 'auxiliary.closed': {
         emit(payload.type, { windowId: payload.windowId })
         break

@@ -1,4 +1,4 @@
-/** Native launch directory and provider transport. Search policy belongs to the selected theme. */
+/** 提供原生启动目录、动态检索来源和打开目标校验；排序、推荐与匹配策略由所选主题决定。 */
 import type { QuickCommand, QuickCommandKind, QuickContentMatch, QuickContentType, QuickOpenRequest, QuickSearchPhase } from '@shared/types/quick'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { pluginProtocolUrl } from '@shared/plugin/identity'
@@ -94,7 +94,7 @@ export function buildPluginCommands(): QuickCommand[] {
   const items: QuickCommand[] = []
   for (const manifest of installedManifests()) {
     const pluginId = manifest.id, icon = pluginProtocolUrl(pluginId, manifest.icon)
-    const features = manifest.features ?? [], userAliases = getPluginLaunchAliases(pluginId)
+    const features = (manifest.features ?? []).filter(feature => !feature.widget), userAliases = getPluginLaunchAliases(pluginId)
     if (!features.length) {
       items.push({ kind: 'plugin', id: `plugin:${pluginId}:`, title: manifest.name,
         subtitle: manifest.description || '', pluginId, icon, aliases: [...userAliases, manifest.name, manifest.id], type: 'text', buildRevision: pluginRegistry.getBuildRevision(pluginId) })
@@ -189,7 +189,9 @@ function providerCommands(results: ProviderResult[], nativeFiles = false): Quick
   for (const result of results) {
     if (!enabled.has(result.pluginId)) continue
     const manifest = pluginRegistry.getManifest(result.pluginId)
+    const widgetCodes = new Set(manifest?.features?.filter(feature => feature.widget).map(feature => feature.code))
     for (const item of result.items.slice(0, 100)) {
+      if (typeof item?.code === 'string' && widgetCodes.has(item.code.slice(0, 256))) continue
       if (nativeFiles && typeof item?.id === 'string' && isAbsolute(item.id) && item.title === basename(item.id) && item.subtitle === dirname(item.id) && (item.payload as { path?: unknown } | null)?.path === item.id) continue
       const title = typeof item?.title === 'string' ? item.title.trim().slice(0, 256) : ''
       if (!title) continue

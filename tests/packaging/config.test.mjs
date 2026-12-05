@@ -1,3 +1,4 @@
+// 用已安装的 electron-builder 配置模式约束发布选项，而不是以能解析 YAML 就算通过。
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'

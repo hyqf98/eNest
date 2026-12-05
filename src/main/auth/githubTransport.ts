@@ -1,3 +1,4 @@
+/** 统一 GitHub API 的代理、响应配额与超时处理；只对只读请求做有限的临时故障重试。 */
 import { net } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { boundedResponse } from '@main/net/boundedResponse'

@@ -1,3 +1,4 @@
+// 原生授权完成时再次检查会话，旧页面不能借迟到的确认取得新工作区访问权。
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'

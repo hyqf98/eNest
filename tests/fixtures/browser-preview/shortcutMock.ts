@@ -1,3 +1,4 @@
+// 在预览存储中模拟快捷键登记、冲突和通知；不会向操作系统注册按键。
 import { normalizeUserShortcut } from '@shared/input/accelerator'
 import { IS_MAC, IS_WINDOWS } from '@shared/platform'
 import type { PluginSummary } from '@shared/types/plugin/market'

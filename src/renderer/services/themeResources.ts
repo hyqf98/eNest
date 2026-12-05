@@ -1,3 +1,4 @@
+// 外观颜色转换保留原透明度，媒体地址按渲染协议解析；最终资源权限不在此判断。
 import { THEME_TOKEN_PRESETS } from '@shared/theme/presets'
 import { parseThemeColor } from '@shared/theme/colors'
 

@@ -1,3 +1,4 @@
+// 异步凭据存储不可用或只剩明文回退时应拒绝持久化，旧密文仍按安全路径迁移。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs'

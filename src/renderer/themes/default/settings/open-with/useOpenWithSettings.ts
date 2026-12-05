@@ -1,7 +1,8 @@
+// 负责关联草稿与宿主列表的同步、提交和刷新；旧媒体类型和扩展名依统一模型校验。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OpenWithActionResult, OpenWithEntryRow, OpenWithKey, OpenWithListResult, OpenWithRow } from '@shared/types/openWith'
 import type { useI18n } from '@renderer/hooks/useI18n'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import { shellApi } from '@renderer/services/shellApi'
 import { copy, type SaveOutcome } from './openWithModel'
 

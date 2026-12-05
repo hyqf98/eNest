@@ -1,3 +1,4 @@
+// 关闭检索需取消在途查询；打开动作复核结果身份，而不是信任名字相同的另一文件。
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'

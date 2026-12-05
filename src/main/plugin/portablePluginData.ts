@@ -1,3 +1,4 @@
+/** 将插件 KV 与私有文件编解码成同步快照；文件与数据库分步提交时以恢复日志保护回滚。 */
 import { kvStore, runInDurableTransaction } from '@main/db/sqliteService'
 import { readPortableStorage, restorePortableStorage, validatePortableStorage, type PortableStorage } from '@main/db/pluginStorage'
 import { logWarn } from '@main/logs/logService'

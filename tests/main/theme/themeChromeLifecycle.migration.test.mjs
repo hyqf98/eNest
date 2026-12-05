@@ -1,3 +1,4 @@
+// 主题装饰资源的 URL 按运行代次隔离，而 Electron 分区按来源与装饰部位复用。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

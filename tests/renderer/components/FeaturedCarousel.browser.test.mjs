@@ -1,3 +1,4 @@
+// 已安装推荐项启动插件，未安装项打开详情；手势与原生焦点变化不应打断合法轮播。
 /** Opt-in real catalog interaction and native Electron blur regression. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

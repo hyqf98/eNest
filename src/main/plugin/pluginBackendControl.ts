@@ -1,6 +1,7 @@
+/** 管理原生后台的就绪握手、资源及系统进程归属；PID 重用不继承旧进程授权。 */
 import type { PluginRuntimeScope } from './PluginRuntimeScope'
 import { allowPluginEndpoint } from './pluginSessionPolicy'
-import { sampleProcessMemory, type ProcessMemorySample } from './pluginProcessMemory'
+import { sampleProcessMemory, type ProcessMemorySample } from '@main/plugin/diagnostics/pluginProcessMemory'
 import { registerPluginProcess } from './pluginOwnedProcesses'
 import { session } from 'electron'
 import { PluginBackendCapabilities } from './pluginBackendCapabilities'

@@ -1,3 +1,4 @@
+// 离散主题选项按声明的预览语义渲染；留好未知风格的普通选项兜底。
 import { useId, type CSSProperties } from 'react'
 import { BUILTIN_BACKGROUND_EFFECTS, type ResolvedBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { paletteById } from '@shared/theme/defaultTheme/backgroundPalettes'
@@ -8,9 +9,17 @@ import { useI18n } from '@renderer/hooks/useI18n'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { Button } from '@renderer/components/ui/Button'
 
-/** Static SVG previews keep the settings grid free of animation loops and WebGL contexts. */
+/** 画景卡只用小图；中高档短暂演示取景或舟的位移，不另建画布或加载整幅照片。 */
 function EffectThumbnail({ effect }: { effect: ResolvedBackgroundEffect }) {
   const id = useId().replace(/:/g, '')
+  if (effect.renderer === 'scenery') {
+    return <span className="bg-effect-thumbnail scenic-effect" data-background-effect={effect.id} aria-hidden="true">
+      {effect.id === 'ink-ferry' && <span className="ink-skiff" />}
+    </span>
+  }
+  if (effect.renderer === 'grid') {
+    return <span className="bg-effect-thumbnail prism-grid" aria-hidden="true" />
+  }
   if (effect.renderer === 'video') {
     return (
       <span className="bg-effect-thumbnail bg-effect-video" aria-hidden="true">
@@ -75,7 +84,7 @@ function EffectThumbnail({ effect }: { effect: ResolvedBackgroundEffect }) {
   )
 }
 
-/** Static previews never run theme markup, animation loops or WebGL contexts. */
+/** 预览不运行第三方主题代码，也不创建视频或 WebGL 实例。 */
 function OptionThumbnail({ option, palettes, gradientCards }: { option: ThemeSettingOption; palettes?: ReadonlyArray<ThemeBackgroundPaletteDeclaration>; gradientCards: boolean }) {
   const preview = option.preview
   const swatchClass = gradientCards ? 'theme-gradient-preview' : 'bg-effect-thumbnail'
@@ -86,10 +95,10 @@ function OptionThumbnail({ option, palettes, gradientCards }: { option: ThemeSet
     const background = `linear-gradient(135deg, ${preview.stops[0]}, ${preview.stops[1]})`
     return <span className={swatchClass} style={{ background }} aria-hidden="true" />
   }
-  const effect = BUILTIN_BACKGROUND_EFFECTS.find(item => item.id === option.value)
-  if (effect) return <EffectThumbnail effect={effect} />
   // 含本主题声明的配色，这样自定义 palette 不是一排占位符。
   const palette = paletteById(option.value, palettes)
+  const effect = !gradientCards && BUILTIN_BACKGROUND_EFFECTS.find(item => item.id === option.value)
+  if (effect) return <EffectThumbnail effect={effect} />
   if (palette) return <span className={swatchClass} style={{ background: palette.swatch }} aria-hidden="true" />
   return <span className="bg-effect-thumbnail bg-effect-none" aria-hidden="true">—</span>
 }

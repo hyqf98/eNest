@@ -1,3 +1,4 @@
+// 把预览目录与 Quick 搜索结果接到同一输入框，供没有原生窗口的目录页交互。
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import type { QuickCommand } from '@shared/types/quick'

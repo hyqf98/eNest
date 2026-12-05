@@ -1,3 +1,4 @@
+/** 校验发布包及依赖清单的 CPU/系统目标，并为市场下载提供对应平台的索引候选。 */
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 

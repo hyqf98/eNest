@@ -1,3 +1,4 @@
+// 把外观投影到不同 DOM 表面时保留来源大小写和 Quick 的几何，不沿用上一主题标记。
 import assert from 'node:assert/strict'
 import { readCss } from '../../fixtures/read-css.mjs'
 import test from 'node:test'

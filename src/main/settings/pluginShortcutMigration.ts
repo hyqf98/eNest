@@ -1,7 +1,7 @@
+/** 将旧启动设置中的 hotkey 幂等拆到快捷键绑定；缺失或失败的插件仍留给用户修复。 */
 import type { PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
 import type { PluginShortcutBinding } from '@shared/types/shortcuts'
 
-/** Idempotent migration; failed/absent plugins remain visible for the user to repair. */
 export function migratePluginShortcuts(launch: PluginLaunchSettings = {}, stored: unknown = []): {
   pluginLaunch: PluginLaunchSettings
   pluginShortcuts: PluginShortcutBinding[]

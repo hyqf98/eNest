@@ -1,3 +1,4 @@
+/** 集中为运行实例登记资源回收任务；退役时释放所属资源，未落盘的存储保留待重试。 */
 import type { Session } from 'electron'
 import type { PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { releasePluginEndpoints } from '@main/plugin/pluginSessionPolicy'

@@ -1,7 +1,8 @@
+// 更新订阅跟随整页生命周期而不是当前标签；原生新事件优先于迟回的初始化读数。
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useUpdateDialogStore } from '@renderer/stores/updateDialogStore'
+import { useUpdateDialogStore } from '@renderer/features/modal/updateDialogStore'
 import { useI18n } from '@renderer/hooks/useI18n'
-import { toastStore } from '@renderer/hooks/useToast'
+import { toastStore } from '@renderer/features/notification/useToast'
 import { shellApi } from '@renderer/services/shellApi'
 import type { UpdateStatePayload } from '@shared/types/ipc/update'
 

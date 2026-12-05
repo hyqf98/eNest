@@ -1,3 +1,4 @@
+// 浏览器预览使用文档内拖放提示；存在原生安装表面时不重复覆盖插件窗口。
 import './install.css'
 import { useInstallDrop } from './useInstallDrop'
 

@@ -1,3 +1,4 @@
+/** 构建隔离的插件原生视图和会话；导航、主题注入与就绪回调只处理当前文档。 */
 import { session, WebContentsView, type WebContents } from 'electron'
 import { resolvePreload, sendShellEvent } from '@main/window/createShellWindow'
 import { applyProxyToPluginPartition } from '@main/proxy/proxyService'

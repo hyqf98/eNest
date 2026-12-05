@@ -1,8 +1,9 @@
+// 账户入口呈现登录提供方、用户资料和退出状态，授权与账号数据留在宿主。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { shellApi } from '@renderer/services/shellApi'
 import { useI18n } from '@renderer/hooks/useI18n'
 import type { AccountState } from '@shared/types/account'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import enestMark from '@renderer/assets/enest-mark.png'
 import { GithubSyncSection } from './GithubSyncSection'
 import './account.css'

@@ -1,3 +1,4 @@
+// 选择器的句柄、取消及关闭均绑定后端生命周期；迟到的选择不得恢复已撤销资格。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

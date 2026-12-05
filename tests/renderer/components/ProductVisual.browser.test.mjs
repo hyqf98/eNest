@@ -1,3 +1,4 @@
+// 等待下一张截图解码时保留上一帧；画廊输入与无障碍导航不能误触外层卡片。
 /** ENEST_PRODUCT_VISUAL_TEST=1 node --test tests/renderer/components/ProductVisual.browser.test.mjs */
 import assert from 'node:assert/strict'
 import test from 'node:test'

@@ -1,3 +1,4 @@
+/* 确认与更新覆盖页复用基础 Markdown、控件和动效片段；按原级联顺序加载，媒体规则保留在末尾。 */
 @import '@renderer/styles/markdown.css';
 @import '@renderer/styles/shellWidgets.css';
 @import '@renderer/styles/controlMotion.css';

@@ -1,3 +1,4 @@
+// 对齐 Chromium 与 Node 的代理设置，并检查撤销代理时能恢复继承的进程环境。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

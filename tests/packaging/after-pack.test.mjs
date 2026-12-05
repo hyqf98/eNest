@@ -1,3 +1,4 @@
+// 核对打包后实际资源、依赖与许可证；必须拦住已迁出的业务驱动而不是删通用依赖。
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

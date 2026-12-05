@@ -1,4 +1,4 @@
-/* Semantic V2 materials apply to existing controls, never to host window geometry. */
+/* 仅在非旧版外观下用 V2 语义令牌呈现表面与控件；不覆盖兼容主题或更改宿主窗口几何。 */
 :root[data-appearance-theme][data-appearance-legacy='false'] {
   --radius-sm: var(--appearance-control-radius);
   --radius-md:calc(var(--appearance-control-radius) + 4px);

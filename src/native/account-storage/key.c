@@ -3,6 +3,7 @@
 
 extern int enest_account_key(const char *channel, const unsigned char *candidate, unsigned char result[32]);
 
+/* 开发版和安装版分别取钥；空缓冲区只读，32 字节候选值才可用于首次创建。 */
 static napi_value get_account_key(napi_env env, napi_callback_info info) {
     size_t argc = 2, length = 0;
     napi_value args[2], output;

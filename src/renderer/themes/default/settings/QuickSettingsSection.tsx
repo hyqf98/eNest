@@ -1,8 +1,9 @@
+// 呈现 Quick 唤起、内容输入与插件打开相关偏好；快捷键注册以宿主回执为准。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { QuickHotkeyConfig } from '@shared/types/quick'
 import type { ShortcutProbeResult } from '@shared/types/shortcuts'
 import { shellApi } from '@renderer/services/shellApi'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { HotkeyPresetCards, QUICK_PRESET_HOTKEYS } from './HotkeyPresetCards'
 import { PluginShortcutSettings } from './PluginShortcutSettings'

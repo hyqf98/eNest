@@ -1,3 +1,4 @@
+/* Quick 外层绘制输入区域、拖柄与插件承载态；内置和第三方主题的内容样式独立。 */
 :root[data-surface='quick'],
 :root[data-surface='quick'] body,
 :root[data-surface='quick'] #root,

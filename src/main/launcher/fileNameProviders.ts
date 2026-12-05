@@ -1,3 +1,4 @@
+/** 按平台选择文件名索引或扫描用户选定目录；只匹配名称，不读取文件内容。 */
 import { execFile, spawn } from 'node:child_process'
 import { lstat, opendir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'

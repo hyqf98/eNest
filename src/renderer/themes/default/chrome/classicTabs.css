@@ -1,4 +1,4 @@
-/* Safari 风格 Tab 条：空白可拖窗口；Tab 按钮本体 no-drag */
+/* Safari 风格经典标签条支持横向滚动；留白可拖窗口，标签和关闭按钮为 no-drag，保留独立命中区。 */
 .tab-strip {
   position: relative;
   display: flex;

@@ -1,3 +1,4 @@
+// 方格与画景只用 CSS；需要画布的预设按可见性申请资源，不跨实例复用 WebGL 上下文。
 import { useEffect, useRef, useState } from 'react'
 import type { ResolvedBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { startBackgroundEffect, type BackgroundReferenceSize } from '@renderer/background/backgroundEffect'
@@ -6,6 +7,8 @@ import { retainBackgroundResource, type BackgroundResource } from '@renderer/bac
 import type { AnimationLevel, BackgroundConfig } from '@shared/types/appearanceRegistration'
 import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
 import { backgroundAtmosphereStyle, backgroundAtmosphereWashStyle } from '@renderer/components/backgroundAtmosphere'
+import { bindBackdropMotion } from './backdropMotion'
+import { bindSceneryLayer } from '@renderer/themes/default/scenery/sceneryLayer'
 import '@renderer/styles/backgroundEffect.css'
 
 interface Props {
@@ -19,7 +22,6 @@ interface Props {
   referenceSize?: BackgroundReferenceSize
 }
 
-/** Each effect owns a fresh canvas, including React StrictMode's setup/cleanup cycle. */
 export function DefaultBackgroundEffect({ effect, level, background, className = '', launch = false, paused = false, continuous = true, referenceSize }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -28,15 +30,28 @@ export function DefaultBackgroundEffect({ effect, level, background, className =
   const pausedRef = useRef(paused)
   pausedRef.current = paused
   const reducedMotion = useReducedMotion()
-  const atmosphere = backgroundAtmosphereStyle(background)
+  const grid = effect.renderer === 'grid'
+  const scenery = effect.renderer === 'scenery' ? effect.id : undefined
+  const cssMotion = grid || scenery
+  const atmosphere = cssMotion ? null : backgroundAtmosphereStyle(background)
   const [failed, setFailed] = useState(false)
-  const staticVideo = reducedMotion || level === 'low' || !continuous
+  const staticMotion = reducedMotion || level === 'low' || !continuous
   const preset = effect.renderer === 'preset' ? effect.preset : undefined
   const speed = effect.renderer === 'preset' ? effect.speed : undefined
   const [color0, color1, color2] = effect.renderer === 'preset' ? effect.colors ?? [] : []
   const videoSource = effect.renderer === 'video' ? effect.video : undefined
   const videoPoster = effect.renderer === 'video' ? effect.poster : undefined
   useEffect(() => { setFailed(false) }, [videoSource, videoPoster])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const motion = scenery ? bindSceneryLayer(container, scenery, !staticMotion, pausedRef.current, launch)
+      : grid && !staticMotion ? bindBackdropMotion(container, pausedRef.current, launch) : undefined
+    if (!motion) return
+    resourceRef.current = motion
+    return () => { resourceRef.current = null; motion.dispose() }
+  }, [scenery, grid, staticMotion, launch])
 
   useEffect(() => {
     setFailed(false)
@@ -63,7 +78,7 @@ export function DefaultBackgroundEffect({ effect, level, background, className =
 
   useEffect(() => {
     const video = videoRef.current
-    if (!video || !videoSource || staticVideo) return
+    if (!video || !videoSource || staticMotion) return
     setFailed(false)
     const lifetime = retainBackgroundResource(() => {
       setFailed(false)
@@ -78,18 +93,18 @@ export function DefaultBackgroundEffect({ effect, level, background, className =
     }, { paused: pausedRef.current, retainMs: launch ? 0 : undefined })
     resourceRef.current = lifetime
     return () => { resourceRef.current = null; lifetime.dispose() }
-  }, [videoSource, videoPoster, staticVideo, launch])
+  }, [videoSource, videoPoster, staticMotion, launch])
 
   useEffect(() => {
     const image = posterRef.current
-    if (!image || !videoPoster || !staticVideo) return
+    if (!image || !videoPoster || !staticMotion) return
     const lifetime = retainBackgroundResource(() => {
       image.src = videoPoster
       return { setPaused() {}, dispose() { image.removeAttribute('src') } }
     }, { paused: pausedRef.current, retainMs: launch ? 0 : undefined })
     resourceRef.current = lifetime
     return () => { resourceRef.current = null; lifetime.dispose() }
-  }, [videoSource, videoPoster, staticVideo, launch])
+  }, [videoSource, videoPoster, staticMotion, launch])
 
   useEffect(() => { resourceRef.current?.setPaused(paused) }, [paused])
 
@@ -99,11 +114,10 @@ export function DefaultBackgroundEffect({ effect, level, background, className =
    * 于是标题栏与设置卡片调到透明后，露出的只有 body 的纯色底——
    * 看起来就像"透明没生效"。canvas 侧已改为暂停时保留静态首帧。
    */
-  return <div ref={containerRef} className={`background-effect ${className}${failed ? ' background-effect--fallback' : ''}`}
+  return <div ref={containerRef} className={`background-effect ${className}${grid ? ' prism-grid' : ''}${scenery ? ' scenic-effect' : ''}${failed ? ' background-effect--fallback' : ''}`}
     data-background-effect={effect.id} aria-hidden>
-    {effect.renderer === 'video' && (staticVideo
-      ? effect.poster && <img ref={posterRef} alt="" draggable={false}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', visibility: failed ? 'hidden' : undefined }}
+    {effect.renderer === 'video' && (staticMotion
+      ? effect.poster && <img ref={posterRef} className="background-effect-poster" alt="" draggable={false}
           onError={() => setFailed(true)} />
       : <video ref={videoRef} key={effect.video} muted loop playsInline preload="auto" />)}
     {atmosphere && <>

@@ -1,6 +1,8 @@
+// 为外观浏览器用例构建受控入口和服务替身，隔离真实宿主设置与原生窗口。
 import { existsSync } from 'node:fs'
 import { build } from 'esbuild'
 import { readCss } from '../../fixtures/read-css.mjs'
+import { rawShaderLoader } from '../../fixtures/raw-shader-loader.mjs'
 
 export const chrome = process.env.ENEST_CHROME_EXECUTABLE ?? [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium',
@@ -41,11 +43,11 @@ const output = await build({
   ` },
   tsconfig: 'tsconfig.web.json', bundle: true, write: false, platform: 'browser', format: 'iife',
   define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.css': 'empty' },
-  plugins: [{ name: 'appearance-schema-fixture', setup(builder) {
+  plugins: [rawShaderLoader, { name: 'appearance-schema-fixture', setup(builder) {
     const adapters = {
       '@renderer/hooks/useFpsGuard': 'export const useFpsGuard=()=>{};',
       '@renderer/stores/shellStore': 'export const useShellStore=selector=>selector({view:"home",pluginReady:false});',
-      '@renderer/services/notifyService': 'export const notify={error(){},info(){},success(){}};',
+      '@renderer/features/notification/notifyService': 'export const notify={error(){},info(){},success(){}};',
       '@renderer/services/shellApi': `export const shellApi={getAppearance:async()=>window.appearanceFixture.snapshot(),
         updateThemeProfile:patch=>window.appearanceFixture.update(patch),setAppearanceMode:mode=>window.appearanceFixture.mode(mode),
         activateTheme:async()=>window.appearanceFixture.snapshot(),onEvent:()=>()=>{},

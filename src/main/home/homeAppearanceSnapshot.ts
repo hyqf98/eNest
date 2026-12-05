@@ -1,9 +1,9 @@
-import type { ResolvedAppearance } from '@shared/types/appearance'
+/** 从权威外观生成 Workspace 可读快照，只转交公开材质、媒体引用与必要布局参数。 */
+import type { ResolvedAppearance, ThemePackV2 } from '@shared/types/appearance'
 import { type BackgroundConfig } from '@shared/types/appearanceRegistration'
 import type { HomeAppearanceSnapshot } from '@shared/types/home'
 import { publicAppearanceFonts, publicAppearanceMedia } from '@main/theme/appearanceResources'
 import { declaredPalettePaints } from '@shared/theme/appearance'
-import type { ThemePackV2 } from '@shared/types/appearance'
 import { themePackRegistry } from '@main/theme/themePacks'
 
 function boundedBackgroundValue(value: unknown, minimum = 0, maximum = 1): number | undefined {
@@ -30,12 +30,10 @@ function homeMedia(value: BackgroundConfig | null, declaredPaints?: ReadonlySet<
 /** Keep only rendering values; the theme/profile/font bags stay host-private. */
 export function getHomeAppearanceSnapshot(candidate: ResolvedAppearance): HomeAppearanceSnapshot {
   const selectedFonts = new Set([candidate.fonts.body, candidate.fonts.heading, candidate.fonts.mono].flatMap(stack => stack.split(',').map(value => value.trim().replace(/^(["'])(.*)\1$/, '$2'))))
-  // The snapshot re-applies the publication filter after appearanceService; carry the active
-  // pack's declared palette paints so a theme's own atmosphere is not dropped here. Match on
-  // source + id, because another plugin may register a pack with the same id.
+  // Workspace 单独过滤媒体，激活预览与已发布快照都按实际呈现的主题取色板。
   const pack = themePackRegistry.getByIdentity(candidate.theme)
   const activePack = (pack as Partial<ThemePackV2> | null)?.schemaVersion === 2 ? pack as ThemePackV2 : undefined
-  const declaredPaints = declaredPalettePaints(activePack)
+  const declaredPaints = declaredPalettePaints(activePack, candidate.theme)
   const fonts = (candidate.resources?.fonts ?? publicAppearanceFonts(candidate.fonts)).slice(0, 8)
     .filter(font => typeof font.family === 'string' && font.family.length <= 128 && !/[\u0000-\u001f\u007f]/.test(font.family) && selectedFonts.has(font.family) && /^enest:\/\/appearance\/font\/[a-f0-9]{64}$/.test(font.url))
     .map(font => ({ family: font.family, url: font.url.replace('enest://', 'enest-home://') }))
@@ -91,6 +89,7 @@ export function getHomeAppearanceSnapshot(candidate: ResolvedAppearance): HomeAp
       layout: {
         variant: candidate.layout.variant,
         tabStyle: candidate.layout.tabStyle,
+        ...(candidate.layout.detailTransition ? { detailTransition: candidate.layout.detailTransition } : {}),
         density: candidate.layout.density,
         gap: candidate.layout.gap,
         sidebarWidth: candidate.layout.sidebarWidth,

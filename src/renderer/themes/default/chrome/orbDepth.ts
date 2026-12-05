@@ -1,3 +1,4 @@
+// 将指针或激活项作为视觉焦点，按条目中心距离量化景深；焦点带保持可读。
 const ORB_DEPTH_MAX = 4
 const ORB_FOCUS_BAND_UNITS = 1.05
 

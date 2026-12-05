@@ -1,3 +1,4 @@
+// 检查旧快捷键键名只迁移一次，并保留模式、别名及暂未安装插件的记录。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

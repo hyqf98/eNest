@@ -1,3 +1,4 @@
+/** 为单次 OAuth 授权提供回环回调；只有匹配状态的请求能消耗会话，成功页须等凭据提交。 */
 import { createServer, type ServerResponse } from 'node:http'
 
 /** One-use local callback. Invalid requests never consume the outstanding login. */

@@ -1,3 +1,4 @@
+/* 程序化效果作为开屏背景时复用主题令牌，并给品牌舞台增加不拦截输入的背光。 */
 .background-effect.splash-field { opacity: 1; }
 .splash--effect { --splash-bg: var(--bg); --splash-text: var(--text); --splash-accent: var(--accent); }
 .splash--effect .splash-stage::before {

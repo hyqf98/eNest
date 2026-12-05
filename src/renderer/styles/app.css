@@ -1,4 +1,4 @@
-/* Ordered style entry. Fragment order preserves the original selector/declaration cascade. */
+/* 主窗的有序样式入口；主题、公共控件和响应式覆盖按原顺序合成，迁移文件不得改变级联。 */
 @import '@renderer/themes/default/settings/settingsBase.css';
 @import './markdown.css';
 @import './frameBackground.css';
@@ -41,4 +41,4 @@
 @import './reducedMotion.css';
 @import '@renderer/themes/default/settings/developerResponsive.css';
 @import './markdownMedia.css';
-@import './homeRecovery.css';
+@import '@renderer/features/shell/homeRecovery.css';

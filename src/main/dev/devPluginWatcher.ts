@@ -1,4 +1,4 @@
-/** Registration owns source watching; ordinary Tab watches are only a runtime fallback. */
+/** 优先由源码登记持有文件监听，未登记的开发 Tab 才在运行期补挂；临近变更合并后再重载。 */
 import { watch, type FSWatcher } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'

@@ -1,3 +1,4 @@
+/* 快捷键分区共用计数、冲突和录制样式；按键组合与说明的排布在窄屏也可读。 */
 .shortcut-settings { display: grid; gap: 20px; }
 .shortcut-settings .s-card { margin: 0; min-width: 0; }
 .shortcut-section-head .hint { margin-bottom: 18px; }

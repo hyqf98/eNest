@@ -1,4 +1,4 @@
-/* Developer controls wrap with the available panel; paths never widen the window. */
+/* 窄设置面板中的源码配置自动换行；长路径可断开显示，不扩大窗体最小宽度。 */
 .dev-source-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.75rem; margin-block:1rem; }
 .dev-source-options label { display:flex; flex-direction:column; gap:.4rem; min-width:0; color:var(--text-2); font-size:.85rem; }
 .dev-source-options input,

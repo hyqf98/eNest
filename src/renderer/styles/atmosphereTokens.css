@@ -1,5 +1,4 @@
-/* These are derived paints, never replacements for a theme's semantic tokens.
-   The opaque theme base bounds text contrast even with an arbitrary custom color. */
+/* 氛围色派生表面、描边和文本变量，不替换基础主题令牌；即使用自定义颜色，实色主题底色也约束文字对比度。 */
 :root.has-bg-atmosphere {
   --atmosphere-surface-veil: color-mix(in srgb, var(--surface) calc(100% - var(--atmosphere-strength, 0) * 18%), transparent);
   --atmosphere-field-veil: color-mix(in srgb, var(--surface-2) calc(100% - var(--atmosphere-strength, 0) * 10%), transparent);

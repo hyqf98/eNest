@@ -1,3 +1,4 @@
+// 截图 URL 列表变更即重建图库状态，详情与全屏预览共用当前索引并分别管理焦点。
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'

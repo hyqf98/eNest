@@ -21,10 +21,13 @@ export interface PickFileOptions {
 
 export interface HardwareAccelState {
   enabled: boolean
+  /** 与本次启动采用的偏好比较，不受 Chromium 自动回退到软件渲染的影响。 */
+  needRestart: boolean
 }
 
-export interface HardwareAccelSetResult {
-  needRestart: boolean
+export interface HardwareAccelSetResult extends HardwareAccelState {
+  /** 偏好已经保存，但插件未确认保存或未能发起重启；均保留当前会话。 */
+  restartIssue?: 'plugin-save' | 'manual-restart'
 }
 
 /**

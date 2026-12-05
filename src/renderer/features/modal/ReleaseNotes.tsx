@@ -1,3 +1,4 @@
+// 发布说明的 HTML 经过共享净化器，其他内容进入 Markdown 呈现，均不直接挂载原始节点。
 import { useMemo, type ReactNode } from 'react'
 import { safeRichText } from '@renderer/services/safeRichText'
 import { MarkdownView } from '@renderer/components/MarkdownView'

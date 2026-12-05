@@ -1,7 +1,7 @@
 import type { PluginEnterPayload } from '@shared/types/plugin/lifecycle'
 import type { PluginLaunchTarget } from '@shared/types/plugin/presentation'
 
-/** Execution is independent of the layout used when a view is actually presented. */
+/** 激活方式决定执行命令还是显示视图，与真正呈现视图时选用的布局独立。 */
 export type PluginFeatureActivation = { type: 'view'; target?: PluginLaunchTarget } | { type: 'command' }
 export interface PluginActivationDeclaration {
   indexSync?: boolean
@@ -13,7 +13,7 @@ export interface PluginActivationDeclaration {
   resident?: { setting: string; code: string; default?: boolean }
 }
 export type PluginActivationContext = 'view' | 'command' | 'index-sync' | 'resident'
-export type PluginActivationReason = 'quick' | 'workspace' | 'shortcut' | 'settings' | 'open-with' | 'launcher' | 'mcp' | 'index-sync' | 'resident-restore' | 'resident-setting'
+export type PluginActivationReason = 'quick' | 'workspace' | 'shortcut' | 'settings' | 'open-with' | 'launcher' | 'mcp' | 'index-sync' | 'resident-restore' | 'resident-setting' | 'widget'
 
 /** Public searchable text and a private, small business reference; never credentials. */
 export interface PluginLaunchIndexEntry {

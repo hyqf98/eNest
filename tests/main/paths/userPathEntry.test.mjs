@@ -1,3 +1,4 @@
+// 从开发插件加载与数据根设置入口验证同一套路径展开，并保留旧相对目录语义。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, mkdir, readFile, realpath, rm } from 'node:fs/promises'

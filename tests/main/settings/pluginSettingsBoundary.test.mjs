@@ -1,3 +1,4 @@
+// 插件自定义字段不能伪装成敏感授权，也不能用特殊键污染设置对象。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

@@ -1,3 +1,4 @@
+/** 采集插件的未保存状态并并行请求保存；只有匹配操作的成功回执才清除脏标记。 */
 import { randomUUID } from 'node:crypto'
 import type { WebContents, WebContentsView } from 'electron'
 import { SAVE_REQUEST_ACK_TIMEOUT_MS } from '@shared/plugin/lifecycle'

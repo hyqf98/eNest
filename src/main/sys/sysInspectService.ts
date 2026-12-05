@@ -1,12 +1,8 @@
-import { confirmPluginOperation } from '@main/plugin/PluginPermissions'
 /**
- * sysInspectService — 本机进程 / 端口查看宿主服务（sys.inspect 权限）
- * 职责：解析 `ps -axo ...`（darwin）与 `lsof -nP -iTCP -sTCP:LISTEN`（darwin）
- *      输出；Linux 探测式回退 ps / ss / netstat；sys.kill 需 sys.control 与宿主原生确认
- *      且禁止 kill 壳子自身进程与 PID 1；采样 1s 防抖缓存。
- * 被 pluginHandlers 分发调用（method 以 sys.* 开头）。
- * 关键依赖：node:child_process（零新依赖）。
+ * 宿主按平台采样本机进程、CPU 与监听端口；短时缓存合并重复请求。
+ * 结束进程另需控制权限及原生确认，并在执行前复核进程身份。
  */
+import { confirmPluginOperation } from '@main/plugin/PluginPermissions'
 import { execFile } from 'node:child_process'
 import { cpus } from 'node:os'
 import { join } from 'node:path'

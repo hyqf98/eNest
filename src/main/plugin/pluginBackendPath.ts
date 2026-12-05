@@ -1,3 +1,4 @@
+/** 验证包内原生后台入口并限制解析范围；后台代码路径不会经插件静态资源协议公开。 */
 import { lstatSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isPluginAssetPath } from '@shared/plugin/contract'

@@ -1,3 +1,4 @@
+/** 按已安装 macOS 应用包声明注册文件和链接关联；系统不允许时返回用户操作指引。 */
 import { constants } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'

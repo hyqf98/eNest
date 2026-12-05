@@ -1,3 +1,4 @@
+// 逐个在沙箱内启动官方发行包并释放原生实例，验证对象不是开发目录。
 /** Load all actual official dist packages in a temporary production shell profile. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

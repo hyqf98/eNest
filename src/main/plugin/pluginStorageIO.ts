@@ -1,3 +1,4 @@
+/** 写入后同步目录元数据以确认更新；Windows 不打开目录文件描述符。 */
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 

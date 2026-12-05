@@ -1,3 +1,4 @@
+// 运行时关联按插件持有；同版本重扫保留登记，但不允许把自己的路由设为默认。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

@@ -1,3 +1,4 @@
+// 保存的窗口边界可能合法地落在负坐标；恢复时区分多屏几何与损坏的数据。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EventEmitter } from 'node:events'

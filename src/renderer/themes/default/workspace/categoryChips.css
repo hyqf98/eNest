@@ -1,3 +1,4 @@
+/* 分类标签在窄容器内横向滚动；溢出标记控制边缘提示和方向按钮。 */
 .category-filter {
   container-type: inline-size;
   display: grid;

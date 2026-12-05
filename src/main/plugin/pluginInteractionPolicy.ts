@@ -1,5 +1,7 @@
+/** 管理实例和文档代次的原生交互资格；后台或 MCP 租约存在时不能把普通请求当成用户手势。 */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
+import type { AuxiliaryOpen, WidgetPlacement } from '@shared/types/auxiliary'
 
 export type PluginInteractionErrorCode = 'needs-consent' | 'permission-denied' | 'interaction-required'
 
@@ -16,6 +18,7 @@ interface Policy {
 }
 
 const policies = new WeakMap<PluginRuntimeScope, Policy>()
+const widgetOpens = new WeakMap<PluginRuntimeScope, { placement: WidgetPlacement; signal: AbortSignal; epoch: number; claimed: boolean }>()
 const rpcContext = new AsyncLocalStorage<ReadonlyMap<PluginRuntimeScope, { epoch: number; interactiveUntil: number; signal?: AbortSignal }>>()
 let nativeInteractions = 0
 
@@ -103,6 +106,35 @@ export function grantAuxiliaryInteraction(scope: PluginRuntimeScope, durationMs 
   const until = Date.now() + Math.max(100, Math.min(60_000, durationMs))
   value.interactiveUntil = until
   return () => { if (value.interactiveUntil === until) value.interactiveUntil = 0 }
+}
+
+/** 当次原生选择只授权目标实例在选区打开一个普通窗口，不授予通用手势。 */
+export function grantWidgetOpen(scope: PluginRuntimeScope, placement: WidgetPlacement, signal: AbortSignal): () => void {
+  resolveScope(scope)
+  const grant = { placement, signal, epoch: getInteractionEpoch(scope), claimed: false }
+  widgetOpens.set(scope, grant)
+  return () => { if (widgetOpens.get(scope) === grant) widgetOpens.delete(scope) }
+}
+
+export function claimWidgetOpen(scope: PluginRuntimeScope, input: AuxiliaryOpen): (() => void) | undefined {
+  const grant = widgetOpens.get(scope)
+  if (!grant) return undefined
+  const assertCurrent = (): void => {
+    resolveScope(scope)
+    if (widgetOpens.get(scope) !== grant || grant.signal.aborted || grant.epoch !== getInteractionEpoch(scope) || hasNonInteractiveLease(scope)) {
+      throw interactionError('interaction-required', 'Widget placement is no longer authorized')
+    }
+  }
+  assertCurrent()
+  const { displayId, bounds } = grant.placement
+  const requested = input?.bounds
+  if (grant.claimed || !requested || input.displayId !== displayId || requested.x !== bounds.x || requested.y !== bounds.y
+    || requested.width !== bounds.width || requested.height !== bounds.height || input.visible === false
+    || input.capture || input.alwaysOnTop === true || input.parentWindowId !== undefined || input.placement && input.placement !== 'window') {
+    throw interactionError('interaction-required', 'Widget placement authorizes one ordinary window within the selected bounds')
+  }
+  grant.claimed = true
+  return assertCurrent
 }
 
 export function isNonInteractive(owner: PluginRuntimeScope | string): boolean {

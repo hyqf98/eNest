@@ -1,3 +1,4 @@
+/** 从固定位置读取兼容的旧计时容器，按所有者转存原始载荷；业务解释留给插件，来源不删除。 */
 import { constants } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -37,7 +38,6 @@ async function readLegacyPayload(): Promise<string | null> {
   } finally { await file.close() }
 }
 
-/** One-way ownership migration only: the plugin, not the shell, interprets this opaque payload. */
 export async function migrateLegacyTimerPayloads(): Promise<void> {
   const db = kvStore.getDatabase()
   if (!db) throw new Error('Deadline storage unavailable')

@@ -1,3 +1,4 @@
+// 设置项共用标签、提示与卡片容器，但字段的业务校验和归属留给各分区。
 export function Field({
   label,
   desc,

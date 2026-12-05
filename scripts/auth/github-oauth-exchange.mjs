@@ -1,4 +1,4 @@
-/** Publisher-side example. Run behind HTTPS; never distribute the secret with eNest. */
+/** 发布者部署在 HTTPS 后面的 OAuth 交换端示例；客户端密钥不得随桌面壳分发。 */
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 

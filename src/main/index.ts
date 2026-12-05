@@ -1,20 +1,16 @@
+/**
+ * Electron 主进程入口。就绪前固定数据环境并配置原生启动选项；就绪后按顺序导入数据、读取设置、
+ * 注册协议、IPC 与插件能力，再创建壳窗口。普通退出等待资源收尾，开发信号退出优先释放全局热键。
+ */
 import '@main/paths/startupProfile'
 import { registerNotificationHandlers } from '@main/window/notificationOverlay'
 import { registerInstallSurfaceHandlers } from '@main/window/installSurface'
 import { registerModalSurfaceHandlers } from '@main/window/modalSurface'
 import { disposeNativeClipboard } from '@main/clipboard/nativeClipboard'
-/**
- * Main entry — Electron 主进程入口
- * 职责：ready 前按设置决策硬件加速；ready 后创建数据目录、执行迁移、加载设置/KV 库/主题包，
- * 初始化插件协议与插件注册表，创建壳子窗口并注册 IPC 处理器。
- * 被 Electron 运行时直接加载，是整个主进程的启动点。
- * 关键依赖：hardwareAcceleration、pathsService、migrate、sqliteService、themePacks、
- * PluginRegistry、PluginHost、SettingsStore、createShellWindow。
- */
 import { app, BaseWindow, globalShortcut, Notification } from 'electron'
 import { join } from 'node:path'
 import { registerSchemesAsPrivileged, initPluginProtocol } from '@main/plugin/pluginProtocol'
-import { applyHardwareAccelerationBeforeReady } from '@main/hardwareAcceleration'
+import { applyHardwareAccelerationBeforeReady } from '@main/settings/hardwareAcceleration'
 import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { ensureAppDirs } from '@main/paths/pathsService'
 import { migrateToDataRoot } from '@main/paths/migrate'
@@ -34,7 +30,7 @@ import { destroyTray, ensureTray, setTrayHandlers, updateTrayIcon } from '@main/
 import { watchSystemIcons } from '@main/window/applicationIcon'
 import { showMainWindowFromTray, showMainWindowOnActivate } from '@main/window/mainWindowActivation'
 import { pluginHost } from '@main/plugin/PluginHost'
-import { applyPluginMemoryMonitorSetting, startPluginMemoryMonitor, stopPluginMemoryMonitor } from '@main/plugin/pluginMemoryMonitor'
+import { applyPluginMemoryMonitorSetting, startPluginMemoryMonitor, stopPluginMemoryMonitor } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import { broadcastNotice } from '@main/plugin/shellNotices'
 import { disposeGithubSession, onGithubAuthenticated, refreshProfileOnBoot } from '@main/auth/githubAuthService'
 import { restoreGithubOnLogin, waitForGithubSync } from '@main/auth/githubSyncService'
@@ -47,6 +43,7 @@ import { restoreDevPlugins } from '@main/dev/DevConsole'
 import { disposeDevPluginPreparations } from '@main/dev/devPluginRuntime'
 import { stopAllDevServers } from '@main/dev/devServerManager'
 import { registerShellHandlers } from '@main/ipc/shellHandlers'
+import { registerHardwareAccelerationHandlers } from '@main/ipc/hardwareAccelerationHandlers'
 import { registerPluginHandlers } from '@main/ipc/pluginHandlers'
 import { registerQuickHandlers } from '@main/ipc/quickHandlers'
 import { registerPluginWindowHandlers } from '@main/ipc/pluginWindowHandlers'
@@ -85,8 +82,8 @@ import { mcpService } from '@main/mcp/mcpService'
 
 registerSchemesAsPrivileged()
 
-// 硬件加速必须在 app ready 之前根据 settings.json 决策
-applyHardwareAccelerationBeforeReady()
+// 必须在 app ready 之前只读设置并决定是否禁用硬件加速。
+const gpuEnabledAtStartup = applyHardwareAccelerationBeforeReady()
 
 // win32：AppUserModelId 决定通知归属（未设置时通知可能显示为 Electron 默认名/被折叠）
 if (process.platform === 'win32') {
@@ -251,14 +248,19 @@ let quitPhase: 'idle' | 'draining' | 'complete' = 'idle'
 void app.whenReady().then(async () => {
   if (!gotLock) return
   try {
+    const appReadyAt = performance.now()
+    watchDevParentProcess()
+    const migration = await migrateToDataRoot(app.getPath('userData')).catch(error => {
+      console.warn('[eNest] 旧数据未导入，原目录已保留：', error)
+      return 'skipped'
+    })
     ensureAppDirs()
     // 日志服务在数据目录就绪后立刻初始化，后续 boot / install 全部落盘
     initLogService()
     logInfo('main', 'ready')
-    markStartupPhase('app-ready')
-    watchDevParentProcess()
-    await migrateToDataRoot()
-    logInfo('main', 'migrate ok')
+    // 日志在目录就绪后才落盘；启动耗时仍从 Electron 实际 ready 的时刻计算。
+    markStartupPhase('app-ready', undefined, appReadyAt)
+    if (migration !== 'skipped') logInfo('main', `legacy root ${migration}`)
     await settingsStore.load()
     // 代理需在创建窗口/启动 updater 前应用，确保首批网络请求走代理
     await applyProxyFromSettings()
@@ -393,6 +395,7 @@ void app.whenReady().then(async () => {
     registerNotificationHandlers()
     registerModalSurfaceHandlers()
     registerShellHandlers()
+    registerHardwareAccelerationHandlers(gpuEnabledAtStartup)
     registerPluginHandlers()
     registerMcpHandlers()
     registerQuickHandlers()

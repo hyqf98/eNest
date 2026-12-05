@@ -1,8 +1,11 @@
+/** 唯一内置主题随宿主编译，不从插件仓安装；浅色、深色共用身份和设置声明。 */
 import type { ThemePackV2 } from '@shared/types/appearance'
 import type { PluginContributes } from '@shared/types/plugin/contributions'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { THEME_TOKEN_PRESETS } from '@shared/theme/presets'
+import { BUILTIN_BACKGROUND_EFFECTS, DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
 import { DEFAULT_BACKGROUND_PALETTES } from '@shared/theme/defaultTheme/backgroundPalettes'
+import { DAYMIST_PALETTE, DAYMIST_SOLID_COLOR, DAYMIST_TOKENS } from './daymist'
 
 export const DEFAULT_THEME_IDENTITY = Object.freeze({ source: 'enest.builtin', id: 'default' } as const)
 export const DEFAULT_BODY_FONT = '"Inter", "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
@@ -16,11 +19,11 @@ const fonts = {
 }
 const components = { controlRadius: 10, cardRadius: 18, panelRadius: 24, borderWidth: 1 }
 const background = {
-  media: null, effect: 'orbit', texture: 'none', intensity: 1, speed: 1, direction: 0,
+  media: null, effect: DEFAULT_BACKGROUND_EFFECT, texture: 'none', intensity: 1, speed: 1, direction: 0,
   warmth: 0.5, grain: 0.12, scale: 1, wash: 0.35,
-  kind: 'none' as const, palette: 'theme' as const, color: '#bd542b', opacity: 0.85, fit: 'cover' as const,
+  kind: 'gradient' as const, palette: 'theme', color: DAYMIST_SOLID_COLOR, opacity: 0.85, fit: 'cover' as const,
 }
-const layout = { variant: 'default', tabStyle: 'classic' as const, density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 3 }
+const layout = { variant: 'default', tabStyle: 'classic' as const, settingsTransition: 'slide' as const, detailTransition: 'pop' as const, density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 3 }
 const notifications = { layout: 'card' as const, accent: 'stripe' as const, radius: 16, borderWidth: 1, density: 1, shadow: 'soft' as const }
 const splash = { type: 'brand' as const, media: null, opacity: 0.55 }
 const tokenLabels = {
@@ -30,25 +33,26 @@ const tokenLabels = {
 } as const satisfies Record<string, readonly [string, string]>
 
 function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
-  const tokens = { ...THEME_TOKEN_PRESETS[mode] }
+  const tokens: Record<string, string> = { ...THEME_TOKEN_PRESETS[mode], ...DAYMIST_TOKENS[mode] }
   // Link color follows accent until a theme/profile explicitly overrides it.
   delete tokens['--link']
   return tokens
 }
 
+const lightTokens = defaultTokens('light')
 const pack: ThemePackV2 = {
-  id: 'default', name: 'eNest 默认主题', nameEn: 'eNest Default', source: DEFAULT_THEME_IDENTITY.source, mode: 'system', version: 3,
-  description: '原始 eNest 布局、中性灰表面与铜橙强调色，完整保留背景、字体和启动外观设置。',
-  descriptionEn: 'The original eNest layout with neutral grey surfaces and a copper accent; background, font and launch appearance settings are all preserved.',
-  schemaVersion: 2, tokens: {},
+  id: 'default', name: 'eNest 默认主题', nameEn: 'eNest Default', source: DEFAULT_THEME_IDENTITY.source, mode: 'system', version: 5,
+  description: '默认以卡西尼号实拍的土星环影为背景。也可选水墨行舟或柔光方格；控件配色不随画景改变。',
+  descriptionEn: 'Cassini’s photograph of Saturn is the default backdrop. Ink River and Prism Grid are alternatives; switching scenes leaves control colors unchanged.',
+  schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE],
   quick: { version: 1, entry: 'index.html' },
   settingsPage: { version: 1, entry: 'index.html' },
   variants: {
-    light: { tokens: defaultTokens('light'), fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: 'medium' },
+    light: { tokens: lightTokens, fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: 'medium' },
     dark: { tokens: defaultTokens('dark'), fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: 'medium' },
   },
   settings: {
-    version: 4,
+    version: 7,
     groups: [
       {
         id: 'colors', title: '色彩微调', titleEn: 'Color tuning',
@@ -56,7 +60,7 @@ const pack: ThemePackV2 = {
         descriptionEn: 'Saved separately for the current light or dark mode; transparent borders keep their alpha.',
         fields: Object.entries(tokenLabels).map(([token, [label, labelEn]]) => ({
           key: `color${token.slice(2).split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')}`,
-          label, labelEn, type: 'token' as const, default: THEME_TOKEN_PRESETS.light[token],
+          label, labelEn, type: 'token' as const, default: token === '--link' ? lightTokens['--accent'] : lightTokens[token],
           binding: { target: 'token' as const, key: token as keyof typeof tokenLabels },
         })),
       },
@@ -65,15 +69,15 @@ const pack: ThemePackV2 = {
         description: '氛围色与媒体背景共用一处；启动画面在共享背景动效关闭后独立生效。',
         descriptionEn: 'Atmosphere colors and media backgrounds share one place; the splash takes effect on its own once the shared background effect is off.',
         fields: [
-          { key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select', default: 'none', options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '渐变氛围', labelEn: 'Gradient', value: 'gradient' }, { label: '纯色', labelEn: 'Solid color', value: 'color' }, { label: '图片', labelEn: 'Image', value: 'image' }, { label: '视频', labelEn: 'Video', value: 'video' }], binding: { target: 'background', key: 'kind' } },
-          { key: 'backgroundPalette', label: '氛围配色', labelEn: 'Atmosphere palette', type: 'select', default: 'theme', options: DEFAULT_BACKGROUND_PALETTES.map(palette => ({ label: palette.name, labelEn: palette.nameEn, value: palette.id })), binding: { target: 'background', key: 'palette' }, visibleWhen: { field: 'backgroundType', equals: 'gradient' } },
-          { key: 'backgroundColor', label: '自定义纯色', labelEn: 'Custom solid color', type: 'color', default: '#bd542b', binding: { target: 'background', key: 'color' }, visibleWhen: { field: 'backgroundType', equals: 'color' } },
+          { key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select', default: background.kind, options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '渐变氛围', labelEn: 'Gradient', value: 'gradient' }, { label: '纯色', labelEn: 'Solid color', value: 'color' }, { label: '图片', labelEn: 'Image', value: 'image' }, { label: '视频', labelEn: 'Video', value: 'video' }], binding: { target: 'background', key: 'kind' } },
+          { key: 'backgroundPalette', label: '氛围配色', labelEn: 'Atmosphere palette', type: 'select', default: background.palette, options: [...DEFAULT_BACKGROUND_PALETTES, DAYMIST_PALETTE].map(palette => ({ label: palette.name, labelEn: palette.nameEn, value: palette.id })), binding: { target: 'background', key: 'palette' }, visibleWhen: { field: 'backgroundType', equals: 'gradient' } },
+          { key: 'backgroundColor', label: '自定义纯色', labelEn: 'Custom solid color', type: 'color', default: background.color, binding: { target: 'background', key: 'color' }, visibleWhen: { field: 'backgroundType', equals: 'color' } },
           // 图片/视频与背景动效互斥：动效开启时媒体层画不出来，媒体生效时动效被跳过。
           // 两边都只禁用不清空，用户切回另一侧时原配置还在。
           { key: 'media', label: '背景图片或视频', labelEn: 'Background image or video', type: 'media', default: null, binding: { target: 'background', key: 'media' }, disabledWhen: { field: 'backgroundEffect', equals: 'none', not: true } },
           { key: 'backgroundOpacity', label: '氛围 / 媒体不透明度', labelEn: 'Atmosphere / media opacity', type: 'slider', default: 0.85, min: 0, max: 1, step: 0.01, binding: { target: 'background', key: 'opacity' } },
           { key: 'backgroundFit', label: '媒体填充方式', labelEn: 'Media fit', type: 'select', default: 'cover', help: '仅控制图片和视频，不改变氛围配色与背景动效。', helpEn: 'Only affects images and videos; it does not change the atmosphere palette or background effect.', options: [{ label: '填满', labelEn: 'Fill', value: 'cover' }, { label: '完整显示', labelEn: 'Fit whole', value: 'contain' }], binding: { target: 'background', key: 'fit' } },
-          { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: 'orbit', options: [{ label: '关闭', labelEn: 'Off', value: 'none' }, { label: '空间折叠', labelEn: 'Spatial fold', value: 'fold' }, { label: '极光绸缎', labelEn: 'Aurora silk', value: 'aurora' }, { label: '引力光环', labelEn: 'Gravity orbit', value: 'orbit' }, { label: '液态波纹', labelEn: 'Liquid ripple', value: 'ripple' }], binding: { target: 'background', key: 'effect' }, disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] },
+          { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: background.effect, help: '土星与水墨保留原画色彩；低动画档或系统减少动态效果时，画面保留，动作停止。', helpEn: 'Saturn and Ink River retain their own colors. Low or reduced motion keeps the scene still.', options: [{ label: '关闭', labelEn: 'Off', value: 'none' }, ...BUILTIN_BACKGROUND_EFFECTS.map(effect => ({ label: effect.name, labelEn: effect.nameEn, value: effect.id }))], binding: { target: 'background', key: 'effect' }, disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] },
           { key: 'splashType', label: '启动画面', labelEn: 'Splash screen', type: 'select', default: 'brand', options: [
             { label: '品牌色', labelEn: 'Brand color', value: 'brand', description: '墨绿底色配浅鼠尾草色标志，与当前主题配色无关，深色界面下也不会变成深底。', descriptionEn: 'Deep green ground with a pale sage mark. It is independent of the current theme palette and never turns into a dark ground in dark mode.' },
             { label: '主题色', labelEn: 'Theme color', value: 'none', description: '跟随当前主题的页面背景与强调色，切换深浅模式或修改配色后一起变化。', descriptionEn: 'Follows the current theme page background and accent, updating together when you switch light/dark or change colors.' },
@@ -118,6 +122,12 @@ const pack: ThemePackV2 = {
           { key: 'gap', label: '内容间距', labelEn: 'Content gap', type: 'slider', default: 16, min: 0, max: 32, step: 1, binding: { target: 'layout', key: 'gap' } },
           { key: 'columns', label: '目录列数', labelEn: 'Catalog columns', type: 'slider', default: 3, min: 1, max: 6, step: 1, binding: { target: 'layout', key: 'columns' } },
           { key: 'motion', label: '动画强度', labelEn: 'Motion intensity', type: 'select', default: 'medium', help: '低档减少过渡与轮播动效，高档启用完整动画', helpEn: 'Low reduces transitions and carousel motion; high enables the full animation set.', options: [{ label: '低', labelEn: 'Low', value: 'low' }, { label: '中', labelEn: 'Medium', value: 'medium' }, { label: '高', labelEn: 'High', value: 'high' }], binding: { target: 'animation', key: 'level' } },
+          { key: 'settingsTransition', label: '设置页切换', labelEn: 'Settings page transition', type: 'select', default: layout.settingsTransition,
+            help: '从窗口右边缘逐渐展开设置。切换标签时标题和标签栏不动，只有正文按标签顺序过渡。', helpEn: 'Reveal settings from the right window edge. When switching tabs, only the content changes, following the tab order.',
+            options: [{ label: '边缘渐入', labelEn: 'Edge reveal', value: 'slide' }, { label: '交叉淡化', labelEn: 'Crossfade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' }], binding: { target: 'layout', key: 'settingsTransition' } },
+          { key: 'detailTransition', label: '插件详情弹出', labelEn: 'Plugin detail transition', type: 'select', default: layout.detailTransition,
+            help: '用于插件市场的详情窗口，关闭时沿原方向收起。', helpEn: 'Applies to marketplace details. Closing follows the opening path in reverse.',
+            options: [{ label: '轻弹', labelEn: 'Pop', value: 'pop' }, { label: '卡片展开', labelEn: 'From card', value: 'card' }, { label: '淡入淡出', labelEn: 'Fade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' }], binding: { target: 'layout', key: 'detailTransition' } },
         ],
       },
       {
@@ -152,11 +162,10 @@ function deepFreeze<T>(value: T): T {
   return value
 }
 
-/** Compiled host package; never installed or loaded from the plugin repository. */
 export const DEFAULT_THEME_PACKAGE = deepFreeze({
   id: DEFAULT_THEME_IDENTITY.source,
   name: 'eNest 默认主题',
-  version: '3.0.0',
+  version: '3.2.0',
   contributes: {
     themePacks: [pack],
     homePages: [{ source: DEFAULT_THEME_IDENTITY.source, id: 'home', version: 1, entry: 'home.html', variants: ['default'] }],

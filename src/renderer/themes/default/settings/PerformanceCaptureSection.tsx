@@ -1,3 +1,4 @@
+// 性能采集表单仅发出宿主诊断请求，明确展示来源、输出路径和阶段，不在页面内自行测量。
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@renderer/components/ui/Button'
 import { useI18n } from '@renderer/hooks/useI18n'

@@ -1,3 +1,4 @@
+// Markdown 图片只能走当前插件已声明的资源或截图槽位，不把文中任意 URL 当作授权。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'

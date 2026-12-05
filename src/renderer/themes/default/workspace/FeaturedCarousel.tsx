@@ -1,4 +1,4 @@
-/** 首页产品横幅：空闲时自动切换，悬停与用户操作时暂停阅读计时。 */
+/** 精选轮播分别管理滚动层与截图内容；空闲时自动翻页，悬停或操作时暂停阅读计时。 */
 import { memo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PluginPresentation } from './pluginPresentation'

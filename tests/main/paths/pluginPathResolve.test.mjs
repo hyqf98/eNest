@@ -1,3 +1,4 @@
+// 复用本机路径的拒绝规则，同时保留合法插件文件名中的空格。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

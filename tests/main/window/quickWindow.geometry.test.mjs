@@ -1,3 +1,4 @@
+// 区分首页两行、搜索与插件三种原生尺寸，隐藏状态的快照不能覆盖下次展开高度。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'

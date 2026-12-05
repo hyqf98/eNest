@@ -1,3 +1,4 @@
+// Windows 按窗口尺寸与 DPI 复用圆角区域，平铺时释放；macOS 使用系统边角。
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'

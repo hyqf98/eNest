@@ -1,7 +1,7 @@
 import type { AnimationLevel, BackgroundConfig, CustomFontMeta, TabStyle, ThemeMode, ThemePack, ThemeTokens } from '@shared/types/appearanceRegistration'
 import type { SplashBackgroundConfig } from '@shared/types/splashAppearance'
 
-/** Source is assigned by the host, never trusted from a plugin request. */
+/** 来源由宿主根据贡献归属确定，不采信插件请求里的同名字段。 */
 export interface ThemeIdentity { source: string; id: string }
 export type AppearanceColorMode = 'light' | 'dark'
 export type ThemeSettingValue = string | number | boolean | BackgroundConfig | null
@@ -10,7 +10,9 @@ export type ThemeColorToken = '--bg' | '--surface' | '--surface-2' | '--surface-
 export type ThemeTabStripKey = 'tabOpacity' | 'tabAutoHide'
 /** Which window edge the orb rail docks to. The native view bounds mirror this value. */
 export type ThemeOrbKey = 'orbDock'
-export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | ThemeTabStripKey | ThemeOrbKey
+export type SettingsPageTransition = 'slide' | 'fade' | 'none'
+export type PluginDetailTransition = 'pop' | 'card' | 'fade' | 'none'
+export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey
 export type ThemeBackgroundKind = 'none' | 'gradient' | 'color' | 'image' | 'video'
 export type ThemeBackgroundPalette = 'theme' | 'dawn' | 'mint' | 'linen' | 'peach' | 'ocean' | 'forest' | 'ink'
 /** A pack-declared atmosphere preset; both paints are validated before the pack is accepted. */
@@ -36,7 +38,7 @@ export interface ThemeNotificationStyle {
 }
 export type ThemeNotificationKey = keyof ThemeNotificationStyle
 
-/** Declarative bindings are semantic destinations, not CSS selectors or executable expressions. */
+/** 绑定只能指向宿主定义的外观语义，不能携带 CSS 选择器或可执行表达式。 */
 export type ThemeSettingBinding =
   | { target: 'token'; key: ThemeColorToken }
   | { target: 'layout'; key: ThemeLayoutKey }
@@ -48,12 +50,11 @@ export type ThemeSettingBinding =
   | { target: 'animation'; key: 'level' }
 
 /**
- * Declarative widget hint. The host still owns every control, its behaviour and its styles;
- * a pack only names the shape it prefers and the host falls back when the hint is unsupported.
+ * 主题包只声明控件呈现偏好；具体交互与样式由宿主负责，不支持时回退到标准控件。
  */
 export type ThemeSettingPresentation = 'segmented' | 'cards' | 'slider-cluster'
 
-/** A validated option thumbnail. Code is never executed; assets resolve inside the declaring plugin. */
+/** 选项缩略图仅接受已校验的色块或声明插件包内资源，不执行内容。 */
 export type ThemeSettingOptionPreview =
   | { kind: 'swatch'; stops: [string, string] }
   | { kind: 'asset'; src: string }
@@ -140,6 +141,8 @@ export interface AppearanceComponents { controlRadius: number; cardRadius: numbe
 export interface AppearanceLayout {
   variant: string
   tabStyle?: TabStyle
+  settingsTransition?: SettingsPageTransition
+  detailTransition?: PluginDetailTransition
   /** Titlebar background opacity, 0–1; labels, icons and window controls stay opaque. */
   tabOpacity?: number
   /** Setting-card background opacity, 0–1; text and controls stay opaque. */
@@ -191,7 +194,7 @@ export interface ThemeVariant {
   animation: AnimationLevel
 }
 
-/** V1 fields remain present as a compatibility view for older consumers. */
+/** V2 以各模式和设置声明为准；保留 V1 字段供旧消费者读取。 */
 export interface ThemePackV2 extends ThemePack {
   schemaVersion: 2
   version: number
@@ -219,7 +222,7 @@ export interface ThemeProfile {
   schemaVersion: number
   values: Record<string, ThemeSettingValue>
   colors: Partial<Record<AppearanceColorMode, Partial<Record<ThemeColorToken, string>>>>
-  /** Removed/invalid values are retained for recovery but never applied. */
+  /** 被删除或已不合法的值留在隔离区供恢复，不参与外观解析。 */
   quarantined: Record<string, { value: unknown; reason: string; schemaVersion: number }>
 }
 

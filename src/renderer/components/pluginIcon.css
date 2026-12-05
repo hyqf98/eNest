@@ -1,0 +1,3 @@
+/* 主窗和独立弹窗共用位图尺寸；本机应用图标使用 contain，避免裁掉非方形图形或系统留白。 */
+.plugin-icon > img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.plugin-icon-contain > img { object-fit: contain; }

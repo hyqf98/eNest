@@ -1,3 +1,4 @@
+/** 限并发恢复独立窗的壳面，只有代次仍有效才提交；首次激活时再恢复实际插件实例。 */
 import type { DetachedWindowSession } from '@shared/types/plugin/session'
 import { createDetachedWindow, destroyDetachedWindow, getDetachedWindow, getDetachedWindowSession, presentRestoredDetachedWindow } from '@main/window/detachedPluginWindows'
 import { logWarn } from '@main/logs/logService'

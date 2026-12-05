@@ -1,3 +1,4 @@
+/** 使用系统加密后端包装凭据，系统钥匙串不可用时拒绝明文或固定密钥回退。 */
 import { safeStorage } from 'electron'
 
 const LINUX_SECURE_BACKENDS = new Set(['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6'])

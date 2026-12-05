@@ -1,3 +1,4 @@
+// 插件内存面板只在打开后读取宿主诊断快照并刷新；展示样本，不把它当作发行版基准。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@renderer/components/ui/Button'
 import { Input } from '@renderer/components/ui/Input'
@@ -5,7 +6,7 @@ import { Switch } from '@renderer/components/ui/Switch'
 import { Tooltip, TooltipProvider } from '@renderer/components/ui/Tooltip'
 import { PerformanceCaptureSection } from './PerformanceCaptureSection'
 import { useI18n } from '@renderer/hooks/useI18n'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
 import {
   normalizePluginMemoryMonitor,

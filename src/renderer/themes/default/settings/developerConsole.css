@@ -1,3 +1,5 @@
+/* 开发设置、MCP 服务和诊断卡片共用操作与状态排布；日志和长路径留在可滚动区域。 */
+
 /* ========== Dev Console Section（设置 → 开发者） ========== */
 .dev-card-head {
   display: flex;
@@ -10,6 +12,7 @@
 .dev-card-head h2 {
   margin: 0 0 3px;
 }
+.s-card .dev-card-head > .dev-log-heading { margin: 0; }
 
 .dev-head-actions {
   display: flex;
@@ -236,7 +239,8 @@
 }
 
 .mcp-card-head-copy { min-width: 0; flex: 1 1 auto; }
-.page-settings .s-card .mcp-card-head h2 { margin: 0; }
+.page-settings .s-card .mcp-card-head h2,
+.page-settings .s-card .mcp-calls-title { margin: 0; }
 .mcp-card-head .hint,
 .page-settings .s-card .mcp-card-head .hint { margin: 6px 0 0; max-width: 58ch; }
 

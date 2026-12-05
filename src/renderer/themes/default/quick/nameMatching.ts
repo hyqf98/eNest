@@ -1,3 +1,4 @@
+// 索引预处理连续名称、拼音和首字母；查询按相关性及稳定顺序排名，而非任意子序列匹配。
 import { pinyin } from 'pinyin-pro'
 import { normalizeSearchText } from '@shared/input/search'
 import type { QuickNameRow } from './nameSearchTypes'

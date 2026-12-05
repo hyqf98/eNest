@@ -1,3 +1,4 @@
+// 首次外观读取应由订阅者共享；失败释放在途请求，后续刷新仍可重试。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -26,7 +27,7 @@ function fixture() {
       return { getState, setState }
     } },
     '@renderer/services/shellApi': { shellApi: { getAppearance: () => { const read = deferred(); reads.push(read); return read.promise } } },
-    '@renderer/services/notifyService': { notify: { error() {} } },
+    '@renderer/features/notification/notifyService': { notify: { error() {} } },
     '@renderer/services/appearanceDom': { applyAppearanceToDom: value => applied.push(value) },
     '@shared/theme/appearance': {
       migrateAppearanceSettings: () => ({ active: identity, profiles: { default: snapshot(0).profile } }),

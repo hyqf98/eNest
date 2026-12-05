@@ -1,3 +1,4 @@
+/** 为 Quick 主题的隔离页面发布受限入口、资源与外观；主题更替时撤销旧来源的句柄和手势。 */
 import { randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, realpath, stat } from 'node:fs/promises'

@@ -1,4 +1,7 @@
+/** 将剪贴板、屏幕和系统工具调用路由给宿主服务；权限与交互资格按实例核对。 */
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
+import { importGrantedFile } from '@main/plugin/importPrivateFile'
+import { manageImageInbox, takeInboxImage } from '@main/plugin/localImageInbox'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { bindQuickInputHost, clearQuickInput, configureQuickInput, escapeQuickInput } from '@main/plugin/quickInputService'
 import { savePluginFile } from '@main/plugin/pluginFiles'
@@ -19,6 +22,7 @@ import type { PluginStoredFileReadOptions, PluginStoredFileExportOptions } from 
 import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 
 export const PLUGIN_TOOL_PERMISSIONS: Record<string, PluginPermission | null> = {
+  'storage.files.import': 'fs.read', 'localFiles.imageInbox': 'fs.read', 'localFiles.takeInboxImage': 'fs.read',
   'quickInput.configure': null, 'quickInput.release': null, 'quickInput.escape': null, 'quickInput.readContext': null, 'ui.openSettings': null,
   'storage.blobs.put': 'storage.local', 'storage.blobs.get': 'storage.local', 'storage.blobs.remove': 'storage.local',
   'storage.assets.put': 'storage.local', 'storage.assets.list': 'storage.local', 'storage.assets.get': 'storage.local', 'storage.assets.remove': 'storage.local', 'storage.assets.delete': 'storage.local',
@@ -72,6 +76,9 @@ function pasteOwner(pluginId: string): PasteOwner {
 export async function dispatchPluginTool(pluginId: string, method: string, args: unknown[]): Promise<unknown> {
   const first = args[0] as never
   switch (method) {
+    case 'storage.files.import': return importGrantedFile(pluginId, String(args[0] ?? ''))
+    case 'localFiles.imageInbox': return manageImageInbox(pluginId, String(args[0] ?? ''))
+    case 'localFiles.takeInboxImage': return takeInboxImage(pluginId, String(args[0] ?? ''))
     case 'quickInput.configure': return configureQuickInput(pluginId, first as QuickInputConfig)
     case 'quickInput.release': clearQuickInput(pluginId); return true
     case 'quickInput.escape': assertInteractive(pluginId); return escapeQuickInput(pluginId)

@@ -1,0 +1,3 @@
+<!doctype html>
+<!-- 安装覆盖页拥有独立入口和 CSP，由宿主调度，避免主窗与原生插件视图的层级冲突。 -->
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*"><title>eNest 插件安装</title></head><body><div id="root"></div><script type="module" src="/features/install/install-overlay.tsx"></script></body></html>

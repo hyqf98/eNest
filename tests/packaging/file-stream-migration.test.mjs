@@ -1,3 +1,4 @@
+// 分片写入必须按序，并在异步 I/O 前预留配额；完成文件保留但旧代不能再占用流。
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'

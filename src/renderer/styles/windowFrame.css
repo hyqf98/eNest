@@ -1,3 +1,4 @@
+/* 主窗的边框、标题栏与插件承载区使用同一几何令牌；前景交互和原生拖区不能重叠。 */
 @import '@renderer/components/windowControls.css';
 
 /* 插件宿主占位层仍用轻毛玻璃 */
@@ -40,6 +41,7 @@
   overflow: hidden;
   border-radius: inherit;
 }
+.app-bg--pending { background: var(--bg); }
 
 /* 纯色/渐变铺满层（必须占满，否则切换不生效） */
 .app-bg-fill {

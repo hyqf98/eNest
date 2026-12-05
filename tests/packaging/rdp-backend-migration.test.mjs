@@ -1,3 +1,4 @@
+// 桌面协议由插件组装；宿主仅传输通用字节流，不能因特定业务协议而增加专属分发。
 import assert from 'node:assert/strict'
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

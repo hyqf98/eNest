@@ -1,3 +1,4 @@
+/** 维护外观字体和媒体的公开标识、可选来源与原生导入；不把本地文件路径交给主题。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, linkSync, unlinkSync } from 'node:fs'
 import { copyFile, mkdir, open, realpath, stat } from 'node:fs/promises'

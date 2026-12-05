@@ -1,3 +1,4 @@
+// 指针静止时关闭按钮不能被导航栏的形变移走，直到用户真正离开才收拢。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

@@ -1,3 +1,4 @@
+// 控件先等待主题设置载入，拖动只预览、提交才持久化；失败后可按同一档案重试。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

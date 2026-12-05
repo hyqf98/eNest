@@ -1,4 +1,4 @@
-/** Legacy module now only owns Quick search preferences; shortcut bindings live separately. */
+/** 管理插件搜索别名和启动布局偏好；兼容旧生命周期入口，原生绑定仍交由快捷键模块。 */
 import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
 import type { PluginLaunchPatch, PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
 import { settingsStore } from '@main/settings/SettingsStore'

@@ -1,10 +1,7 @@
 /*
- * detail — 默认主题插件详情弹窗样式
- * 使用方：默认主题 PluginDetailView / PluginDetailModal(.detail-*)。
- * 布局契约：
- *   - overlay 全屏 fixed，z-index 150（低于 Toast 200，高于壳子内容）
- *   - modal 宽 min(840px, 92vw)，高 max 86vh，正文独立滚动
- * 依赖：tokens.css 语义色 / 圆角 / 阴影。
+ * 默认主题详情分隔遮罩、滚动正文和操作栏，保持容器几何供卡片到详情的过渡测量。
+ * 全屏遮罩 z-index 150，高于壳内容、低于通知；弹层默认宽 min(840px, 92vw)、高至 86vh，正文独立滚动。
+ * 颜色、圆角和阴影取自主题语义令牌。
  */
 
 /* ========== Overlay / Modal ========== */
@@ -90,6 +87,7 @@
 .detail-icon .plugin-icon-glyph { color: inherit; text-shadow: none; }
 
 .detail-header > [data-detail-icon] { flex-shrink: 0; }
+.detail-header > [data-detail-icon-muted] { opacity: 0.6; }
 
 .detail-meta {
   flex: 1 1 200px;
@@ -380,8 +378,8 @@
 }
 
 .detail-launch-seg button.active {
-  background: var(--accent, #f97316);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-contrast);
   opacity: 1;
 }
 

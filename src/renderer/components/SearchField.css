@@ -1,3 +1,4 @@
+/* 通用搜索框在悬停和键盘焦点时分别调整边线与背景；前置图标、输入和尾部操作不改变外部布局。 */
 .search-box {
   display: flex;
   align-items: center;

@@ -1,8 +1,7 @@
 /**
- * icons — 壳子 UI chrome 线性图标（Lucide 派生，内联 SVG）
- * 选定库：Lucide（ISC）https://lucide.dev — 24 网格、细描边、currentColor、可内联。
- * 不引 npm 依赖：路径按 Lucide v1 设计规范手写内联，便于 tree-shake 与本地演进。
- * 描边默认 1.6（区间 1.5–1.75），圆角 linecap/linejoin，适配浅色精致桌面 UI。
+ * 壳界面的 React 线性图标，与原生覆盖页共享内联 SVG 路径，不引入 npm 图标依赖。
+ * 路径沿用 Lucide（ISC，https://lucide.dev）的 24 网格和 currentColor 规范；
+ * 默认描边 1.6，使用圆角线端与转角。
  */
 import type { SVGProps } from 'react'
 import { ICON_STROKE_WIDTH } from '@renderer/icons.paths'

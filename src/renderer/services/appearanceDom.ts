@@ -1,3 +1,4 @@
+// 把已解析外观投影为各窗口可共享的 DOM 属性和令牌；替换时清掉旧属性、媒体与字体状态。
 import type { HomeResolvedAppearance, HomeAppearanceSnapshot } from '@shared/types/home'
 import { appearanceStyleProperties, DEFAULT_NOTIFICATION_STYLE } from '@shared/theme/appearance'
 import { applyLevelToDefaults } from '@renderer/gsap/marketMotion'
@@ -9,7 +10,7 @@ let appliedMediaKey = ''
 let appliedLevel: HomeResolvedAppearance['animation']['effective'] | undefined
 const fonts = new Map<string, { face: FontFace; url: string }>()
 
-/** Called by an isolated workspace when its renderer is retired. */
+/** 隔离工作区退出时调用，卸载本渲染文档拥有的字体资源。 */
 export function releaseAppearanceResources(): void {
   for (const entry of fonts.values()) document.fonts.delete(entry.face)
   fonts.clear()

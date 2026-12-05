@@ -1,3 +1,4 @@
+// 将原生独立表面与内嵌经典标签适配到同一受限接口；不把主壳 store 引入原生导航文档。
 import type { OrbRailState } from '@shared/types/ipc/orbRail'
 import type { ThemeChromeApi, ThemeChromePart, ThemeChromeSnapshot } from '@shared/types/themeChrome'
 

@@ -1,3 +1,4 @@
+/** 为隔离主题设置页提供受限字段描述及原生手势核对；跨插件写入必须再经可信确认。 */
 import { createHash, randomBytes } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { extname } from 'node:path'

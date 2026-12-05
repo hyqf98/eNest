@@ -1,1 +1,2 @@
+/* 仅在媒体与色彩氛围同时存在时给原生插件壳占位区叠加材质。 */
 :root.has-bg-media.has-bg-atmosphere .isolate-panel { background: var(--atmosphere-surface); }

@@ -1,3 +1,4 @@
+/* 已连接账户覆盖通用账户卡片的头像和同步信息布局，未连接态继续使用账户基础样式。 */
 .account-page.is-connected { padding: 12px 0 24px; }
 .account-page.is-connected .account-card { width: min(100%, 720px); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 3px 16px; padding: 20px; text-align: start; border-radius: 16px; box-shadow: none; }
 .account-page.is-connected .account-brand { display: none; }

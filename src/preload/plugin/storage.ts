@@ -3,6 +3,7 @@ import type { EnestPluginApi } from '@shared/types/pluginApi'
 import { call } from './rpc'
 import { subscribePluginEvent } from './events'
 
+/** 按插件实例转发私有资源操作；KV 的提交回执不能替代文件流的结束回执。 */
 export const storageApi = {
   deadlineTasks: {
     start: input => call('deadlineTasks.start', [input]),
@@ -15,6 +16,7 @@ export const storageApi = {
   },
   storage: {
     files: {
+      import: handleId => call('storage.files.import', [handleId]),
       list: options => call('storage.files.list', [options]),
       get: (id, options) => call('storage.files.get', [id, options]),
       remove: id => call('storage.files.remove', [id]),

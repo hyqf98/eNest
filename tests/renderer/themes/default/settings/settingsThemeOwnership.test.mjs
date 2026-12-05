@@ -1,3 +1,4 @@
+// 检查默认设置组件及样式只留一份实现，迁移后草稿、错误状态与延迟适配仍可达。
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

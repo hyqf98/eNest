@@ -1,4 +1,4 @@
-/** Global effect and color atmosphere combine; image/video backgrounds display with effects off. */
+/** 宿主兜底背景组合媒体和色彩层，关闭程序化效果不等于关闭背景图片或视频。 */
 import { useEffect, useRef, useState } from 'react'
 import type { BackgroundConfig } from '@shared/types/appearanceRegistration'
 import { resolveMediaSrc } from '@renderer/services/themeResources'
@@ -88,7 +88,7 @@ export function AppBackground({ paused: externallyPaused = false }: { paused?: b
   }, [])
   const paused = externallyPaused || covered || !visible || reducedMotion || appearance.animation.effective === 'low' || !appearance.animation.continuous
   const media = appearance.background.media
-  if (!hydrated) return <div className="app-bg" style={{ background: 'var(--bg)' }} aria-hidden />
+  if (!hydrated) return <div className="app-bg app-bg--pending" aria-hidden />
   if (appearance.background.kind !== undefined || BUILTIN_BACKGROUND_EFFECTS.some(effect => effect.id === appearance.background.effect)) {
     return <DefaultThemeBackground appearance={appearance} paused={externallyPaused || covered || !visible} />
   }

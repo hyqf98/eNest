@@ -1,4 +1,4 @@
-/** Read the host-resolved animation level; settings are owned by the theme schema. */
+/** 组件订阅宿主解析后的有效动画档位，不自行缓存主题设置；系统减动偏好由共享 hook 读取。 */
 import { getAnimLevel } from '@renderer/gsap/marketMotion'
 import { useSyncExternalStore } from 'react'
 export { useReducedMotion } from './useReducedMotion'

@@ -1,4 +1,4 @@
-# One fixed, read-only CIM query. Only identity and byte counters are serialized.
+# 单次只读 CIM 查询只导出进程身份与内存字节数，不采集命令行或用户数据。
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)

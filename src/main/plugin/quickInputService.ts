@@ -1,3 +1,4 @@
+/** 管理插件复用 Quick 输入框时的值与动作；消息必须匹配当前持有者及运行代次。 */
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { sendShellEvent } from '@main/window/createShellWindow'
 import type { QuickInputConfig, QuickInputMessage, QuickInputState } from '@shared/types/plugin-tools'

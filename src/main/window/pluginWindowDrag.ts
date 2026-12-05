@@ -1,3 +1,4 @@
+/** 管理跨插件容器的拖动预览、命中和落点；提交前复核来源、原生布局与实例代次。 */
 import { randomUUID } from 'node:crypto'
 import { BaseWindow, screen, WebContentsView, type WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
@@ -12,6 +13,8 @@ import { acquireQuickInteraction, getQuickWebContents, getQuickWindow } from '@m
 import { acquireOrbDragExpansion, getOrbDragSurface } from '@main/window/orbRailViews'
 import { constrainDetachedBounds, getDetachedChrome, getDetachedWindow, getPluginForDetachedSender, observeDetachedWindows } from '@main/window/detachedPluginWindows'
 import { getTrustedSurfaceRole } from '@main/ipc/ipcSecurity'
+import dragPreviewTemplate from '@renderer/features/plugin-window/dragPreview.html?raw'
+import dragPreviewCss from '@renderer/features/plugin-window/dragPreview.css?raw'
 
 interface Surface { window: BaseWindow; bounds: WindowRect; contents: WebContents }
 interface Registration { contents: WebContents; targets: PluginDropTarget[] }
@@ -185,11 +188,15 @@ function tick(active: DragSession): void {
   active.preview.setPosition(Math.round(point.x + 14), Math.round(point.y + 18), false)
   broadcast(active, { active: true, pluginId: active.pluginId, point, target: result.hit?.kind ?? (result.inside || !active.leftOrigin ? null : 'outside'), index: result.hit?.index })
 }
+// 独立预览没有 preload；静态模板在构建时内联，运行期只填已转义文本和验证过的图标。
+const dragPreviewDocument = dragPreviewTemplate.replace('{{styles}}', () => dragPreviewCss)
+const escapeText = (value: string) => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
+
 function previewHtml(title: string, icon?: string, glyph?: string): string {
-  const escaped = title.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
-  const safeGlyph = String(glyph || '⌥').slice(0, 4).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
-  const badge = isPublishedIconDataUrl(icon) ? `<img class="icon" src="${icon}" alt="">` : `<span class="glyph">${safeGlyph}</span>`
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>html,body{margin:0;background:transparent;color:#f5f7fa;font:13px system-ui}main{margin:4px;border:1px solid #ffffff35;border-radius:12px;overflow:hidden;background:#24333aee;box-shadow:0 3px 12px #0005}header{height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.icon,.glyph{display:block;width:20px;height:20px;flex:none;border-radius:5px}.glyph{font-style:normal;text-align:center;font-size:18px;line-height:20px;color:#70d7c3}#capture{display:none;width:232px;height:122px;object-fit:cover;object-position:top;background:#172126}</style></head><body><main><header>${badge}${escaped}</header><img id="capture"></main></body></html>`
+  const hasIcon = isPublishedIconDataUrl(icon)
+  const fields: Record<string, string> = { title: escapeText(title), glyph: escapeText(String(glyph || '⌥').slice(0, 4)),
+    iconAttributes: hasIcon ? `src="${icon}"` : 'hidden', glyphVisibility: hasIcon ? 'hidden' : '' }
+  return dragPreviewDocument.replace(/\{\{(title|glyph|iconAttributes|glyphVisibility)\}\}/g, (_, key: string) => fields[key])
 }
 export function beginPluginWindowDrag(senderId: number, pluginId: string): { token: string } | null {
   if (session || !canSurfaceManagePlugin(senderId, pluginId) || pluginHost.hasWindowInteraction(pluginId)) return null
@@ -242,7 +249,7 @@ export function beginPluginWindowDrag(senderId: number, pluginId: string): { tok
     void contents.capturePage().then(capture => {
       if (session !== active || previewContents.isDestroyed() || capture.isEmpty()) return
       const image = capture.resize({ width: 464 }).toDataURL()
-      void previewContents.executeJavaScript(`(()=>{const image=document.getElementById('capture');image.src=${JSON.stringify(image)};image.style.display='block'})()`).catch(() => {})
+      void previewContents.executeJavaScript(`(()=>{const image=document.getElementById('capture');image.src=${JSON.stringify(image)};image.hidden=false})()`).catch(() => {})
     }).catch(() => {})
   })().catch(() => { if (session === active && !active.ending) cancelPluginWindowDrag() })
   tick(active)

@@ -20,4 +20,6 @@ export interface PluginFeature {
   /** Omitted: an unrestricted over declaration enables compatible prefix input; other names stay unchanged. */
   input?: PluginFeatureInput
   activation?: import('@shared/types/pluginLaunch').PluginFeatureActivation
+  /** 只从原生小组件选择器执行；须声明 command activation，cmds 留空。 */
+  widget?: true
 }

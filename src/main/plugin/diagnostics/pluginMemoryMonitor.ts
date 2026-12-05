@@ -1,0 +1,311 @@
+/** 按插件和原生表面归属采集内存，区分诊断快照与按配置运行的内存提醒。 */
+import { app, webContents } from 'electron'
+import { settingsStore } from '@main/settings/SettingsStore'
+import { pluginRegistry } from '@main/plugin/PluginRegistry'
+import { pluginHost } from '@main/plugin/PluginHost'
+import { homeSurfaceManager } from '@main/home/HomeSurfaceManager'
+import { getPluginOwnedProcesses } from '@main/plugin/pluginOwnedProcesses'
+import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
+import { sampleProcessMemory } from '@main/plugin/diagnostics/pluginProcessMemory'
+import { getMainWindow } from '@main/window/createShellWindow'
+import { getNativeClipboardProcessId } from '@main/clipboard/nativeClipboard'
+import { getBackgroundMemoryOwners } from '@main/plugin/pluginBackgroundRuntime'
+import { getAuxiliaryMemoryOwners } from '@main/window/pluginAuxiliaryWindows'
+import { showNotification } from '@main/window/notificationOverlay'
+import { logWarn } from '@main/logs/logService'
+import { normalizePluginMemoryMonitor, type PluginMemoryEntry, type PluginMemoryProcess, type PluginMemorySnapshot, type PluginProcessKind } from '@shared/types/pluginMemory'
+
+const INTERVAL_MS = 5000
+const MiB = 1024 * 1024
+/** A same-level repeat needs both this cooldown and real growth beyond the last alerted footprint. */
+const ALERT_COOLDOWN_MS = 15 * 60_000
+/** Long-run repeat for usage that is high but stable and already alerted at this level. */
+const ALERT_STABLE_COOLDOWN_MS = 6 * 60 * 60_000
+const ALERT_REGROWTH_BYTES = 256 * MiB
+const ALERT_REGROWTH_RATIO = 1.25
+interface Ownership { pluginId: string; kind: PluginProcessKind; identity: string }
+interface History { signature: string; peak: number; firstHighAt: number; lastAlert: number; lastAlertBytes: number; level: PluginMemoryEntry['alert'] }
+interface AlertCandidate { entry: PluginMemoryEntry; record: History; measured: number }
+const history = new Map<string, History>()
+const trackedDescendants = new Map<number, { startedAt: number; owners: Ownership[] }>()
+const noticeOwner = {}
+let timer: ReturnType<typeof setTimeout> | undefined
+let flight: { epoch: number; done: Promise<void> } | undefined
+let active = false
+let epoch = 0
+let lastErrorAt = 0
+let snapshot: PluginMemorySnapshot = emptySnapshot()
+
+function preferences() { return settingsStore.getPluginMemoryMonitorSettings() }
+function emptySnapshot(): PluginMemorySnapshot {
+  return { sampledAt: null, intervalMs: INTERVAL_MS, settings: normalizePluginMemoryMonitor(), totalMemoryBytes: null,
+    hostMemoryBytes: null, sharedMemoryBytes: null, unavailableProcessCount: 0, plugins: [], processes: [] }
+}
+function sumKnown(processes: PluginMemoryProcess[]): number | null {
+  return processes.some(item => item.memoryBytes === null) ? null : processes.reduce((sum, item) => sum + item.memoryBytes!, 0)
+}
+
+function rendererOwners(workspaces = homeSurfaceManager.getMemoryOwners()) {
+  return [...pluginHost.getMemoryOwners(), ...workspaces, ...getBackgroundMemoryOwners(), ...getAuxiliaryMemoryOwners()]
+}
+
+function rootsForSample(renderers = rendererOwners(), children = getPluginOwnedProcesses()): Map<number, Ownership[]> {
+  const roots = new Map<number, Ownership[]>()
+  const add = (pid: number, owner: Ownership) => {
+    if (!Number.isInteger(pid) || pid <= 0) return
+    const owners = roots.get(pid) ?? []
+    if (!owners.some(item => item.pluginId === owner.pluginId && item.kind === owner.kind)) owners.push(owner)
+    roots.set(pid, owners)
+  }
+  for (const owner of renderers) {
+    const wc = webContents.fromId(owner.wcId)
+    if (!wc || wc.isDestroyed()) continue
+    try {
+      add(wc.getOSProcessId(), { pluginId: owner.pluginId, kind: 'renderer', identity: `wc:${owner.wcId}` })
+      for (const frame of wc.mainFrame.framesInSubtree) add(frame.osProcessId, { pluginId: owner.pluginId, kind: 'renderer', identity: `wc:${owner.wcId}` })
+      const tools = wc.devToolsWebContents
+      if (tools && !tools.isDestroyed()) add(tools.getOSProcessId(), { pluginId: owner.pluginId, kind: 'renderer', identity: `wc:${owner.wcId}` })
+    } catch { /* Navigation may detach a frame during this sample. */ }
+  }
+  for (const child of children) add(child.pid, { pluginId: child.pluginId, kind: child.kind, identity: `${child.kind}:${child.generation ?? 'dev'}:${child.pid}` })
+  return roots
+}
+
+function formatAmount(bytes: number): string {
+  return bytes >= 1024 * MiB ? `${(bytes / (1024 * MiB)).toFixed(1)} GiB` : `${Math.round(bytes / MiB)} MiB`
+}
+
+/** A level-crossing sustained for two samples, or an escalation from a previously alerted warning. */
+function shouldAlert(entry: PluginMemoryEntry, record: History, measured: number, now: number): boolean {
+  if (entry.alert !== 'warning' && entry.alert !== 'critical') return false
+  if (entry.status === 'closing') return false
+  if (now - record.firstHighAt < INTERVAL_MS * 2) return false
+  if (!record.lastAlert) return true
+  if (entry.alert === 'critical' && record.level !== 'critical') return true
+  if (now - record.lastAlert >= ALERT_STABLE_COOLDOWN_MS) return true
+  const grown = measured >= Math.max(record.lastAlertBytes + ALERT_REGROWTH_BYTES, record.lastAlertBytes * ALERT_REGROWTH_RATIO)
+  return now - record.lastAlert >= ALERT_COOLDOWN_MS && grown
+}
+
+/** One notification per sample cycle no matter how many plugins crossed their threshold. */
+function alertCandidates(candidates: AlertCandidate[], now: number): void {
+  if (!candidates.length) return
+  const en = settingsStore.getLocale() === 'en-US'
+  const critical = candidates.some(item => item.entry.alert === 'critical')
+  let body: string
+  if (candidates.length === 1) {
+    const { entry, measured } = candidates[0]
+    const developmentBytes = entry.processes.reduce((total, item) => total + (item.kind === 'development' ? item.memoryBytes ?? 0 : 0), 0)
+    const development = developmentBytes ? (en ? `, including ${formatAmount(developmentBytes)} for the development server` : `，其中开发服务占 ${formatAmount(developmentBytes)}`) : ''
+    const shared = entry.sharedMemoryBytes ? (en ? ' (includes a shared process; attribution is not exclusive)' : '（含共享进程，不能全部归属于该插件）') : ''
+    const action = entry.canClose ? (en ? 'close the plugin to release its resources.' : '关闭插件释放资源。')
+      : (en ? 'switch themes to release its workspace.' : '切换主题释放首页资源。')
+    body = en ? `${entry.name} is using ${formatAmount(measured)}${development}${shared}. Open Settings > General to inspect it, or ${action}`
+      : `${entry.name} 当前占用 ${formatAmount(measured)}${development}${shared}。可到“设置 → 通用”查看详情，或${action}`
+  } else {
+    const sorted = [...candidates].sort((left, right) => right.measured - left.measured)
+    const names = sorted.slice(0, 3).map(item => item.entry.name).join(en ? ', ' : '、')
+    const top = formatAmount(sorted[0].measured)
+    const rest = sorted.length - Math.min(sorted.length, 3)
+    body = rest > 0
+      ? (en ? `${sorted.length} plugins (${names} and ${rest} more) show high memory usage, peaking at ${top}. Open Settings > General to inspect or close them.`
+        : `${names} 等 ${sorted.length} 个插件内存占用异常，最高 ${top}。可到“设置 → 通用”查看详情并关闭插件释放资源。`)
+      : (en ? `${sorted.length} plugins (${names}) show high memory usage, peaking at ${top}. Open Settings > General to inspect or close them.`
+        : `${names} 内存占用异常，最高 ${top}。可到“设置 → 通用”查看详情并关闭插件释放资源。`)
+  }
+  for (const { entry, measured } of candidates) {
+    const largest = [...entry.processes].sort((left, right) => (right.memoryBytes ?? 0) - (left.memoryBytes ?? 0)).slice(0, 12)
+    const details = largest.map(item => `${item.pid}:${item.kind}:${item.metric}:${item.memoryBytes ?? 'unknown'}${item.shared ? ':shared' : ''}`)
+    logWarn('plugin-memory', `${entry.pluginId}: ${formatAmount(measured)}, ${entry.alert}, processes=${entry.processCount}, largest=${details.join(',')}`)
+  }
+  try {
+    showNotification(getMainWindow(), { title: en ? 'High plugin memory usage' : '插件内存占用异常', body,
+      level: critical ? 'error' : 'warn', duration: 12000 }, { owner: noticeOwner, source: 'eNest' })
+    for (const { record, entry, measured } of candidates) {
+      record.lastAlert = now
+      record.lastAlertBytes = measured
+      record.level = entry.alert
+    }
+  } catch { /* A later sample retries when the shell notification surface is available. */
+  }
+}
+
+async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<number, Ownership[]>): Promise<void> {
+  let settings = preferences()
+  if (!settings.enabled && !diagnostic) { history.clear(); trackedDescendants.clear(); snapshot = { ...emptySnapshot(), settings }; return }
+  const runtimeGenerations = new Map([...roots.values()].flat().map(owner => [owner.pluginId, getRuntimeScope(owner.pluginId)?.owner.generation]))
+  const metrics = app.getAppMetrics()
+  const clipboardPid = getNativeClipboardProcessId()
+  const hostNativePids = new Set(clipboardPid ? [clipboardPid] : [])
+  const samples = await sampleProcessMemory([...new Set([...roots.keys(), ...trackedDescendants.keys(), ...metrics.map(item => item.pid), ...hostNativePids])])
+  if (sampleEpoch !== epoch || (!active && !diagnostic)) return
+  settings = preferences()
+  if (!settings.enabled && !diagnostic) { history.clear(); trackedDescendants.clear(); snapshot = { ...emptySnapshot(), settings }; return }
+  const workspaces = homeSurfaceManager.getMemoryOwners()
+  const runtimeOwners = rendererOwners(workspaces)
+  const currentRoots = rootsForSample(runtimeOwners)
+  if (getNativeClipboardProcessId() !== clipboardPid) hostNativePids.clear()
+  // Do not reattribute a late sample to a plugin instance that closed while the OS was sampling.
+  for (const [pid, owners] of roots) roots.set(pid, owners.filter(owner => currentRoots.get(pid)?.some(current => current.pluginId === owner.pluginId && current.identity === owner.identity)))
+  const byPid = new Map(samples.map(item => [item.pid, item]))
+  const metricByPid = new Map(metrics.map(item => [item.pid, item]))
+  const stalePids = new Set<number>()
+  for (const row of samples) {
+    if (row.startedAt || row.memoryBytes !== null) continue
+    try { process.kill(row.pid, 0) }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') stalePids.add(row.pid) }
+  }
+  for (const [pid, tracked] of trackedDescendants) {
+    const current = byPid.get(pid)
+    if (!current?.startedAt || current.startedAt !== tracked.startedAt) {
+      trackedDescendants.delete(pid)
+      continue
+    }
+    if (!roots.get(pid)?.length) roots.set(pid, tracked.owners)
+  }
+  const ownershipFor = (pid: number): Ownership[] => {
+    let current = pid
+    const visited = new Set<number>()
+    while (current > 0 && !visited.has(current)) {
+      visited.add(current)
+      const owners = roots.get(current)
+      if (owners?.length) return owners
+      if (current === process.pid) return []
+      const child = byPid.get(current)
+      const parent = child && byPid.get(child.parentPid)
+      if (child?.startedAt && parent?.startedAt && child.startedAt < parent.startedAt) return []
+      current = child?.parentPid ?? 0
+    }
+    return []
+  }
+  const hostSharedPids = new Set<number>()
+  const pluginContents = new Set(runtimeOwners.map(owner => owner.wcId))
+  for (const wc of webContents.getAllWebContents()) {
+    if (pluginContents.has(wc.id) || wc.isDestroyed()) continue
+    try { for (const frame of wc.mainFrame.framesInSubtree) hostSharedPids.add(frame.osProcessId) } catch { /* detached frame */ }
+  }
+  const processes: PluginMemoryProcess[] = []
+  for (const pid of new Set([...metricByPid.keys(), ...byPid.keys(), ...roots.keys()])) {
+    if (stalePids.has(pid)) continue
+    const owners = ownershipFor(pid)
+    const metric = metricByPid.get(pid)
+    if (!owners.length && !metric && !hostNativePids.has(pid)) continue
+    const sample = byPid.get(pid)
+    if (owners.length && sample?.startedAt && !currentRoots.has(pid)) trackedDescendants.set(pid, { startedAt: sample.startedAt, owners })
+    const fallback = metric?.memory.workingSetSize
+    const sameMetricProcess = !sample?.startedAt || !metric?.creationTime || Math.abs(sample.startedAt - metric.creationTime) < 1100
+    const residentFallback = sameMetricProcess && Number.isFinite(fallback) && fallback! >= 0 ? fallback! * 1024 : null
+    const memoryBytes = sample?.memoryBytes ?? residentFallback
+    const residentBytes = sample?.residentBytes ?? residentFallback
+    const pluginIds = [...new Set(owners.map(item => item.pluginId))].sort()
+    processes.push({ pid, startedAt: sample?.startedAt || metric?.creationTime || null, kind: owners[0]?.kind ?? 'host', pluginIds, shared: pluginIds.length > 1 || (pluginIds.length > 0 && hostSharedPids.has(pid)),
+      memoryBytes, residentBytes, metric: sample?.memoryBytes != null ? sample.metric : memoryBytes !== null ? 'resident' : 'unavailable' })
+  }
+  const now = Date.now()
+  const ids = new Set([...runtimeOwners.map(owner => owner.pluginId), ...processes.flatMap(item => item.pluginIds)])
+  const alertQueue: AlertCandidate[] = []
+  const plugins: PluginMemoryEntry[] = [...ids].map(pluginId => {
+    const owned = processes.filter(item => item.pluginIds.includes(pluginId))
+    const exclusive = owned.filter(item => !item.shared), shared = owned.filter(item => item.shared)
+    const memoryBytes = sumKnown(exclusive), sharedMemoryBytes = sumKnown(shared)
+    const status = pluginHost.isClosing(pluginId) ? 'closing' as const
+      : owned.length || runtimeOwners.some(owner => owner.pluginId === pluginId) ? 'running' as const : 'idle' as const
+    const generation = runtimeGenerations.get(pluginId)
+    const signature = generation === undefined
+      ? owned.map(item => `${item.pid}:${byPid.get(item.pid)?.startedAt ?? metricByPid.get(item.pid)?.creationTime ?? 0}`).sort().join('|')
+      : `runtime:${generation}`
+    const old = history.get(pluginId)
+    const record: History = old?.signature === signature ? old : {
+      signature, peak: old?.peak ?? 0, firstHighAt: old?.firstHighAt ?? 0, lastAlert: old?.lastAlert ?? 0, lastAlertBytes: old?.lastAlertBytes ?? 0, level: old?.level ?? 'normal'
+    }
+    const measured = owned.reduce((total, item) => total + (item.memoryBytes ?? 0), 0)
+    const threshold = settings.warningThresholdMiB * MiB
+    const alertLevel = measured >= Math.max(threshold * 2, 1024 * MiB) ? 'critical' as const
+      : measured >= threshold ? 'warning' as const : owned.some(item => item.memoryBytes === null) ? 'unavailable' as const : 'normal' as const
+    record.peak = Math.max(record.peak, measured)
+    record.firstHighAt = alertLevel === 'warning' || alertLevel === 'critical' ? record.firstHighAt || now : 0
+    if (alertLevel === 'normal') record.level = 'normal'
+    const entry: PluginMemoryEntry = { pluginId, name: pluginRegistry.get(pluginId)?.name ?? pluginId, status,
+      canClose: !workspaces.some(owner => owner.pluginId === pluginId), memoryBytes, sharedMemoryBytes,
+      peakMemoryBytes: record.peak, processCount: owned.length, unmeasuredProcessCount: owned.filter(item => item.memoryBytes === null).length,
+      alert: alertLevel, processes: owned }
+    if (settings.enabled && settings.alertsEnabled && shouldAlert(entry, record, measured, now)) alertQueue.push({ entry, record, measured })
+    history.set(pluginId, record)
+    return entry
+  }).sort((left, right) => (right.memoryBytes ?? 0) + (right.sharedMemoryBytes ?? 0) - (left.memoryBytes ?? 0) - (left.sharedMemoryBytes ?? 0) || left.name.localeCompare(right.name))
+  if (alertQueue.length) alertCandidates(alertQueue, now)
+  for (const id of history.keys()) if (!ids.has(id)) history.delete(id)
+  snapshot = { sampledAt: now, intervalMs: INTERVAL_MS, settings, totalMemoryBytes: sumKnown(processes.filter(item => item.pluginIds.length > 0)),
+    hostMemoryBytes: sumKnown(processes.filter(item => item.pluginIds.length === 0)), sharedMemoryBytes: sumKnown(processes.filter(item => item.shared)),
+    unavailableProcessCount: processes.filter(item => item.memoryBytes === null).length, plugins, processes }
+}
+
+type SampleMode = 'passive' | 'inspect' | 'diagnostic'
+async function sample(mode: SampleMode): Promise<void> {
+  const sampleEpoch = epoch
+  if (flight) {
+    if (flight.epoch === sampleEpoch) return flight.done
+    await flight.done
+    if (sampleEpoch === epoch) return sample(mode)
+    return
+  }
+  const onError = (error: unknown) => {
+    if (sampleEpoch !== epoch || (!active && mode !== 'diagnostic')) return
+    snapshot = { ...snapshot, settings: preferences(), error: String(error).slice(0, 300) }
+    if (Date.now() - lastErrorAt > 60_000) { lastErrorAt = Date.now(); logWarn('plugin-memory', `sampling failed: ${String(error)}`) }
+  }
+  try {
+    const renderers = rendererOwners(), children = getPluginOwnedProcesses()
+    if (mode === 'passive' && !renderers.length && !children.length && !trackedDescendants.size) {
+      history.clear()
+      if (snapshot.plugins.length || snapshot.error) snapshot = emptySnapshot()
+      return
+    }
+    const done = collect(sampleEpoch, mode === 'diagnostic', rootsForSample(renderers, children)).catch(onError).finally(() => { flight = undefined })
+    flight = { epoch: sampleEpoch, done }
+    return done
+  } catch (error) { onError(error) }
+}
+function schedule(loopEpoch: number): void {
+  if (!active || loopEpoch !== epoch) return
+  timer = setTimeout(() => { void sample('passive').finally(() => schedule(loopEpoch)) }, INTERVAL_MS)
+  timer.unref?.()
+}
+export function startPluginMemoryMonitor(): void {
+  if (active) return
+  active = true
+  const loopEpoch = ++epoch
+  void sample('passive').finally(() => schedule(loopEpoch))
+}
+export function stopPluginMemoryMonitor(): void {
+  active = false; epoch++
+  if (timer) clearTimeout(timer)
+  timer = undefined; history.clear(); trackedDescendants.clear(); snapshot = emptySnapshot()
+}
+
+/**
+ * Follow the persisted switch instead of sampling forever. A disabled monitor costs
+ * nothing per interval; the sampler keeps running while enabled so the UI stays live
+ * and the preference survives restarts without a settings read on the hot path.
+ */
+export function applyPluginMemoryMonitorSetting(): void {
+  if (preferences().enabled) startPluginMemoryMonitor()
+  else stopPluginMemoryMonitor()
+}
+export async function refreshPluginMemoryAfterClose(): Promise<void> {
+  if (flight) await flight.done
+  if (active) await sample('passive')
+}
+
+export async function getPluginMemorySnapshot(force = false): Promise<PluginMemorySnapshot> {
+  const settings = preferences()
+  if (active && (force || !snapshot.sampledAt || Date.now() - snapshot.sampledAt >= INTERVAL_MS || settings.enabled !== snapshot.settings.enabled)) await sample('inspect')
+  return structuredClone({ ...snapshot, settings })
+}
+
+/** Explicit bounded recording may sample even with alerts disabled, without changing preferences. */
+export async function getPluginMemoryDiagnosticSnapshot(): Promise<PluginMemorySnapshot> {
+  if (flight) await flight.done
+  if (!snapshot.sampledAt || snapshot.error || Date.now() - snapshot.sampledAt > 1000) await sample('diagnostic')
+  return structuredClone(snapshot)
+}

@@ -1,4 +1,4 @@
-/* Ordered style entry. Fragment order preserves the original selector/declaration cascade. */
+/* 先引入公共滚动条，再按外观语义和 Quick 表面缩小作用域；系统减动规则最后覆盖。 */
 @import '@shared/theme/scrollbar.css';
 @import './semanticAppearance.css';
 @import '@renderer/themes/default/quick/semanticAppearance.css';

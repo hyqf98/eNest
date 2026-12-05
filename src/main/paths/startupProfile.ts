@@ -1,3 +1,4 @@
+/** 作为启动首项初始化开发或验证使用的隔离数据目录，防止误用安装版用户数据。 */
 import { app } from 'electron'
 import { accessSync, constants, lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'

@@ -1,3 +1,4 @@
+/** 系统能力由宿主执行；预加载负责转发请求、取得原生拖放路径和检查启动器所需的用户手势。 */
 import { webUtils } from 'electron'
 import type { VaultSetResult } from '@shared/types/vault'
 import type { LocalFileHandle } from '@shared/types/local-files'
@@ -7,6 +8,7 @@ import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/scr
 import type { SysProcessInfo, SysPortInfo, LauncherTarget } from '@shared/types/pluginApi/system'
 import type { EnestPluginApi } from '@shared/types/pluginApi'
 import { call } from './rpc'
+import { subscribePluginEvent } from './events'
 
 export const captureApi = {
   clipboard: {
@@ -83,6 +85,11 @@ export const systemApi = {
     read: input => call<string>('localFiles.read', [input]),
     pick: (options) => call<LocalFileHandle[]>('localFiles.pick', [options ?? {}]),
     pickSave: (options) => call<LocalFileHandle | null>('localFiles.pickSave', [options ?? {}]),
+    confirmPaths: paths => call('localFiles.fromDrop', [paths]),
+    release: handleIds => call('localFiles.release', [handleIds]),
+    imageInbox: action => call('localFiles.imageInbox', [action]),
+    onInbox: callback => subscribePluginEvent('localFiles.inbox', callback),
+    takeInboxImage: token => call('localFiles.takeInboxImage', [token]),
     fromDrop: (files) => {
       const paths = Array.from(files).map((file) => webUtils.getPathForFile(file))
       if (paths.some((path) => !path)) return Promise.reject(new Error('only files dragged from this computer are supported'))

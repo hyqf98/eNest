@@ -1,4 +1,4 @@
-/** The default theme owns the original launch background and logo choreography. */
+/** 默认开屏编排品牌节点和背景；宿主页未就绪时保留交接门禁，预览可独立关闭。 */
 import { useCallback, useRef } from 'react'
 import { playSplash, type SplashHandles } from '@renderer/themes/default/motion/splashMotion'
 import type { HomeResolvedAppearance } from '@shared/types/home'

@@ -1,3 +1,4 @@
+// 统一原生和按需预览的调用形状；区分同步调用、异步调用及可在加载结束前取消的订阅。
 import type { ShellApi } from './shellApi'
 
 const ASYNC_METHODS = [
@@ -12,7 +13,7 @@ const ASYNC_METHODS = [
   'probePluginShortcut', 'launchPluginShortcut', 'beginShortcutCapture', 'endShortcutCapture', 'setPluginLaunch',
   'getOpenWithList', 'setOpenWithDefault', 'clearOpenWithDefault', 'routeOpenWith', 'setOpenWithEnabled', 'openOpenWithSystemSettings',
   'installMarketPlugin', 'getTheme', 'getAppearance', 'updateThemeProfile', 'activateTheme', 'setAppearanceMode',
-  'setHomeVisible', 'navigateWorkspace', 'retryHome', 'getHomeState', 'pickAppearanceMedia', 'importAppearanceFont',
+  'setHomeVisible', 'getHomeTransitionFrame', 'navigateWorkspace', 'retryHome', 'getHomeState', 'pickAppearanceMedia', 'importAppearanceFont',
   'removeAppearanceFont', 'openNativeModal', 'setAppearancePerformanceLimited', 'setTheme', 'loadDevPlugin',
   'forgetDevPlugin', 'reloadPlugin', 'setDevKillOnHide', 'openDevTools', 'listMissingDevPlugins',
   'getPluginCallTrace', 'getThemeSettingsConfig', 'getThemeSettingsSnapshot', 'setThemeSettingsActive',

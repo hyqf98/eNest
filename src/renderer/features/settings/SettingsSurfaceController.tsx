@@ -1,12 +1,26 @@
+// 负责选择可信本地设置页或隔离设置页；快照、动作校验和故障回退不委托给主题。
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@renderer/components/ui/Button'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { shellApi } from '@renderer/services/shellApi'
+import { GpuRenderingSetting } from './GpuRenderingSetting'
+import { waitForSettingsPaint } from './settingsPaint'
 import { useShellStore } from '@renderer/stores/shellStore'
 import type { NativeSettingsSection, ThemeSettingsAction, ThemeSettingsConfig, ThemeSettingsSnapshot, ThemeSettingsValue } from '@shared/types/themeSettings'
 import './settingsSurface.css'
 
 const DefaultSettingsPage = lazy(() => import('@renderer/themes/default/settings/DefaultSettingsPage').then(module => ({ default: module.DefaultSettingsPage })))
+
+function SettingsPainted({ notify }: { notify?: () => Promise<void> }) {
+  useLayoutEffect(() => {
+    if (!notify) return
+    const controller = new AbortController()
+    void waitForSettingsPaint(controller.signal).then(() => { if (!controller.signal.aborted) return notify() })
+    return () => controller.abort()
+  }, [notify])
+  return null
+}
+
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const only = (value: Record<string, unknown>, keys: string[]): boolean => Object.keys(value).every(key => keys.includes(key))
 function readAction(value: unknown): ThemeSettingsAction | null {
@@ -18,9 +32,9 @@ function readAction(value: unknown): ThemeSettingsAction | null {
   return { type: 'set', fieldId: value.fieldId, value: fieldValue as ThemeSettingsValue }
 }
 
-function SettingsFrame({ config, snapshot, onNative, refresh, onFailure }: {
+function SettingsFrame({ config, snapshot, onNative, refresh, onFailure, onPainted }: {
   config: ThemeSettingsConfig; snapshot: ThemeSettingsSnapshot; onNative: (section: NativeSettingsSection) => void
-  refresh: () => Promise<void>; onFailure: () => void
+  refresh: () => Promise<void>; onFailure: () => void; onPainted?: () => Promise<void>
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const publish = useRef<(() => void) | null>(null)
@@ -104,6 +118,7 @@ function SettingsFrame({ config, snapshot, onNative, refresh, onFailure }: {
       void action(message.id, value)
     }
     function connect(event: MessageEvent): void {
+      // 沙箱的 origin 不区分不同隔离文档，握手同时验证当前 frame、页面键和运行代次。
       if (disposed || event.source !== frame!.contentWindow || !consume(event)) return
       const message: unknown = event.data
       if (!record(message) || message.type !== 'enest-settings:connect') return
@@ -117,6 +132,7 @@ function SettingsFrame({ config, snapshot, onNative, refresh, onFailure }: {
         send({ type: 'state', state: latest.current.snapshot })
       } catch { fail() }
     }
+    // 旧文档即使保留了端口，新文档也没有资格继续使用这次设置会话。
     function load(): void { if (loaded) fail(); loaded = true }
     const observer = new ResizeObserver(active)
     const timer = window.setTimeout(fail, 8000)
@@ -129,7 +145,8 @@ function SettingsFrame({ config, snapshot, onNative, refresh, onFailure }: {
     frame.addEventListener('error', fail)
     return dispose
   }, [config.key, config.url, generation])
-  return <iframe className="settings-theme-frame" ref={frameRef} src={`${config.url}#generation=${generation}`} sandbox="allow-scripts" referrerPolicy="no-referrer" title="Theme settings (isolated)" aria-hidden={!ready} tabIndex={ready ? 0 : -1} />
+  return <><iframe className="settings-theme-frame" ref={frameRef} src={`${config.url}#generation=${generation}`} sandbox="allow-scripts" referrerPolicy="no-referrer" title="Theme settings (isolated)" aria-hidden={!ready} tabIndex={ready ? 0 : -1} />
+    {ready && <SettingsPainted notify={onPainted} />}</>
 }
 
 /**
@@ -145,8 +162,7 @@ function SettingsFrame({ config, snapshot, onNative, refresh, onFailure }: {
  *    首进大概率直接命中（原生设置页的懒加载 chunk 一并预取）；
  *  - `resolved` 记录"首趟 IPC 已结算"：主题没有设置页时 config 恒为
  *    null，那也是有效结果，不能每次挂载都退回 loading；
- *  - loading 分支只渲染空壳容器，不画「加载中」文字——短暂的空白
- *    不会被抓到眼睛，一闪而过的文字才会。
+ *  - loading 分支不触发原生首页的交接。
  */
 let cachedConfig: ThemeSettingsConfig | null = null
 let cachedSnapshot: ThemeSettingsSnapshot | null = null
@@ -162,8 +178,8 @@ void (async () => {
 })()
 
 /** Chooses the selected theme's presentation; native account/security dialogs never enter its realm. */
-export function SettingsSurfaceController() {
-  const { locale, t } = useI18n()
+export function SettingsSurfaceController({ onPainted }: { onPainted?: () => Promise<void> } = {}) {
+  const { locale } = useI18n()
   const en = locale === 'en-US'
   const [config, setConfig] = useState<ThemeSettingsConfig | null>(cachedConfig)
   const [snapshot, setSnapshot] = useState<ThemeSettingsSnapshot | null>(cachedSnapshot)
@@ -209,9 +225,9 @@ export function SettingsSurfaceController() {
     useShellStore.getState().setSettingsTab(section === 'theme' ? 'appearance' : section)
     setNative(true)
   }, [])
-  // 懒加载 fallback 与 loading 分支都只渲染空壳：短暂空白无感，一闪而过的
-  // 「加载中」文字才会被眼睛捕获（用户反馈的左上角闪烁就是它们）。
-  const fallback = <Suspense fallback={<div className="settings-surface-controller" role="status" aria-busy="true" />} ><DefaultSettingsPage /></Suspense>
+  const fallback = <Suspense fallback={<div className="settings-surface-controller" role="status" aria-busy="true" />}>
+    <DefaultSettingsPage onPainted={onPainted} readHomeFrame={shellApi.getHomeTransitionFrame} />
+  </Suspense>
   if (loading) return <div className="settings-surface-controller" role="status" aria-busy="true" />
   if (!config && !failed) return fallback
   if (failed || !config || !snapshot) return <div className="settings-surface-controller">
@@ -224,8 +240,9 @@ export function SettingsSurfaceController() {
   return <div className="settings-surface-controller">
     <div className="settings-surface-toolbar">
       {native ? <Button size="sm" variant="ghost" onClick={() => { setNative(false); void refresh() }}>{en ? 'Back to theme settings' : '返回主题设置'}</Button> : <span>{en ? 'Theme settings' : '主题设置'}</span>}
+      {!native && <GpuRenderingSetting />}
       <Button size="sm" variant="ghost" onClick={() => openNative('general')}>{en ? 'System & security' : '系统与安全设置'}</Button>
     </div>
-    {native ? fallback : <SettingsFrame key={config.key} config={config} snapshot={snapshot} onNative={openNative} refresh={refresh} onFailure={() => setFailed(true)} />}
+    {native ? fallback : <SettingsFrame key={config.key} config={config} snapshot={snapshot} onNative={openNative} refresh={refresh} onFailure={() => setFailed(true)} onPainted={onPainted} />}
   </div>
 }

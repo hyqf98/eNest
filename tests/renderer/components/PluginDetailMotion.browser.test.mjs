@@ -1,3 +1,4 @@
+// 以真实入口位置驱动详情转场，检查中断、改尺寸和减少动态效果后仍能正确结束。
 /** Actual App + real local catalog. ENEST_DETAIL_MOTION_TEST=1 node --test this-file. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

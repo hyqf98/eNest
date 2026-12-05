@@ -104,6 +104,7 @@ export interface ShellApi {
   activateTheme(identity: { source: string; id: string }): Promise<AppearanceSnapshot>
   setAppearanceMode(mode: ThemeMode): Promise<AppearanceSnapshot>
   setHomeVisible?(visible: boolean): Promise<void>
+  getHomeTransitionFrame?(): Promise<string | null>
   navigateWorkspace?(route: WorkspaceRoute): Promise<void>
   retryHome?(): Promise<void>
   getHomeState?(): Promise<import('@shared/types/homeSurface').HomeSurfaceState>
@@ -149,7 +150,9 @@ export interface ShellApi {
   clearPluginData?(pluginId?: string): Promise<import('@shared/types/appData').PluginDataClearResult>
   clearOrphanData?(): Promise<import('@shared/types/appData').OrphanDataClearResult>
   getPluginReadme(pluginId: string): Promise<string>
+  /** 返回持久化偏好及本次启动是否仍待重启，不探测显卡型号或驱动状态。 */
   getHardwareAcceleration(): Promise<HardwareAccelState>
+  /** 先保存，只有需要重启时才由宿主提示用户。推迟或未能重启不回滚已保存的偏好。 */
   setHardwareAcceleration(enabled: boolean): Promise<HardwareAccelSetResult>
   /** 读取系统开机自启实际状态；浏览器 mock 恒不可用（supported=false） */
   getLoginItem?(): Promise<LoginItemState>

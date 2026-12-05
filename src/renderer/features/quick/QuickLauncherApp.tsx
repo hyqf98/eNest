@@ -1,4 +1,4 @@
-/** Native Quick controller. Providers own rendering, matching, ranking and result layout. */
+/** Quick 宿主管理可见性、来源目录、插件输入和启动授权；主题自行检索、排序、布局和绘制。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { QuickCommand, QuickCommandKind, QuickOpenRequest, QuickPluginModeInfo } from '@shared/types/quick'
 import type { QuickThemeAction, QuickThemeActionResult, QuickThemeConfig, QuickThemeItem, QuickThemeOpenedReceipt, QuickThemeSnapshot } from '@shared/types/quickTheme'
@@ -7,7 +7,7 @@ import { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { isPublishedIconDataUrl } from '@shared/plugin/iconSource'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { shellApi } from '@renderer/services/shellApi'
-import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/services/pluginWindowDrag'
+import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/features/plugin-window/pluginWindowDrag'
 import type { DefaultQuickSurfaceHandle } from '@renderer/themes/default/quick/DefaultQuickSurface'
 import type { QuickThemeSurfaceHandle } from './QuickThemeSurface'
 import { QuickLauncherView } from './QuickLauncherView'
@@ -16,8 +16,8 @@ import { QuickSourceCache } from './quickSourceCache'
 import { useQuickAttachmentContext } from './useQuickAttachmentContext'
 import { useQuickFiles } from './useQuickFiles'
 import { createDefaultQuickStateClient, providerState } from './quickProviderState'
-import { buildQuickInputSelection, projectQuickThemeResults, publicQuickCatalog, quickRequestFromRecord, safeQuickIcon, updateQuickCatalog, type QuickCatalogRecord } from './quickCatalog'
-import '@renderer/styles/plugin-window-drag.css'
+import { buildQuickInputSelection, projectQuickThemeResults, quickCatalogIndex, quickRequestFromRecord, safeQuickIcon, updateQuickCatalog, type QuickCatalogRecord } from './quickCatalog'
+import '@renderer/features/plugin-window/plugin-window-drag.css'
 import './quickHost.css'
 
 type ThemeKey = Extract<QuickThemeAction, { type: 'key' }>
@@ -65,7 +65,7 @@ export function QuickLauncherApp() {
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [providersLoading, setProvidersLoading] = useState(false)
   const loading = catalogLoading || providersLoading
-  const [opening, setOpening] = useState(false)
+  const [opening, setOpening] = useState<{ itemId?: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [themeRefresh, setThemeRefresh] = useState(0)
@@ -98,7 +98,7 @@ export function QuickLauncherApp() {
 
   const retireProviders = useCallback(() => {
     const previous = current.current
-    const retired = new Set(previous.directory.records.filter(record => record.command.group === 'provider').map(record => record.id))
+    const retired = quickCatalogIndex(previous.directory.records).providers
     if (!retired.size) return
     const directory = { revision: previous.directory.revision + 1, records: previous.directory.records.filter(record => !retired.has(record.id)) }
     const items = previous.items.filter(item => !retired.has(item.id))
@@ -128,7 +128,7 @@ export function QuickLauncherApp() {
     searchSequence.current++
     void shellApi.quickSearch?.('', 0, undefined, 'cancel').catch(() => undefined)
     retireProviders()
-    // Retire authority synchronously, before another queued theme action can run.
+    // 先同步撤销旧结果的操作权限，再更新画面，避免排队的主题动作继续使用旧目录。
     if (!options?.keepItems) {
       current.current = { ...current.current, items: [], selectedId: null }
       setItems([]); setSelectedId(null)
@@ -166,8 +166,7 @@ export function QuickLauncherApp() {
 
   const onContextChange = useCallback(() => {
     explicitSelection.current = null
-    // Media changes rerank the existing catalog; clearing it would leave an empty
-    // directory until the query changes because no native search was requested.
+    // 附件变更只让现有目录重排；这里未请求宿主重建目录，清空会导致输入下一次变化前一直空白。
     queryRevision.current++
     current.current = { ...current.current, items: [], selectedId: null }
     setItems([]); setSelectedId(null); setExpanded(false); setHiddenCount(0); setEmptyMarket(false)
@@ -179,7 +178,10 @@ export function QuickLauncherApp() {
   useEffect(() => {
     const sync = () => {
       setVisible(!document.hidden)
-      if (document.hidden) { setFileInput(null); setFileMode(null); invalidate(); resetContext() }
+      if (document.hidden) {
+        setOpening(current => current?.itemId ? {} : current)
+        setFileInput(null); setFileMode(null); invalidate(); resetContext()
+      }
     }
     document.addEventListener('visibilitychange', sync)
     return () => document.removeEventListener('visibilitychange', sync)
@@ -192,7 +194,7 @@ export function QuickLauncherApp() {
     }
     const usesDefaultSurface = appearance.theme.source === DEFAULT_THEME_IDENTITY.source && appearance.theme.id === DEFAULT_THEME_IDENTITY.id
     if (usesDefaultSurface || !appearance.quick) {
-      // The source-built theme declares Quick support, but renders locally.
+      // 内置主题虽然也声明 Quick 能力，但实现随壳编译，不打开隔离页面。
       themeCache.invalidate()
       applyThemeConfig(null)
       return
@@ -201,8 +203,7 @@ export function QuickLauncherApp() {
     const revision = appearance.revision
     const read = themeCache.read(revision, async () => {
       const config = await shellApi.quickGetTheme?.()
-      // A declared surface can be temporarily unavailable during a development
-      // rebuild. Use the fallback now, but allow the next summon to retry.
+      // 开发重建期间主题表面可能暂时不可用：本次回退，下次呼出仍允许重试。
       if (!config) throw new Error('Quick theme is unavailable')
       return config
     })
@@ -227,7 +228,7 @@ export function QuickLauncherApp() {
       const element = target.closest<HTMLElement>('[data-quick-native-drag]'), pluginId = modeRef.current?.pluginId
       return element && pluginId ? { element, pluginId } : null
     })
-    // Geometry is host-owned, so a native plugin can also be dropped onto an isolated theme.
+    // 拖放命中区域在宿主层维护，不让隔离主题决定插件能否停入 Quick。
     const target = bindPluginDropTarget(bar, { kind: 'quick' })
     return () => { source(); target.dispose() }
   }, [])
@@ -286,12 +287,12 @@ export function QuickLauncherApp() {
     return () => { clearTimeout(timer); searchSequence.current++; void shellApi.quickSearch?.('', 0, undefined, 'cancel').catch(() => undefined) }
   }, [query, filter, fileSurface, filesEnabled, pluginMode, composing, refresh, shown, themeConfig?.key, visible, retireProviders])
 
-  const execute = useCallback(async (request: QuickOpenRequest): Promise<boolean> => {
+  const execute = useCallback(async (request: QuickOpenRequest, itemId?: string): Promise<boolean> => {
     if (openingRef.current) return false
     const isContextCurrent = captureContext()
     const owner = themeReadyRef.current ? themeKey.current : undefined
     const defaultPolicy = !themeReadyRef.current || !customSearchRef.current
-    openingRef.current = true; setOpening(true); setError(null)
+    openingRef.current = true; setOpening({ itemId }); setError(null)
     try {
       const result = await shellApi.quickOpen?.(request)
       if (!result?.ok) {
@@ -317,7 +318,7 @@ export function QuickLauncherApp() {
       setError(detail ? `无法打开：${detail}` : '无法打开，请稍后重试。')
       return false
     }
-    finally { openingRef.current = false; setOpening(false) }
+    finally { openingRef.current = false; setOpening(null) }
   }, [captureContext, refreshSources, resetContext])
 
   const escapePlugin = useCallback((): Promise<boolean> => {
@@ -376,7 +377,7 @@ export function QuickLauncherApp() {
         if (event.mode === null && modeRef.current === null) return
         modeRef.current = event.mode; setPluginMode(event.mode)
         restorePluginInput(event.mode?.pluginId ?? null)
-        setFilter(null); invalidate(); setOpening(false)
+        setFilter(null); invalidate(); setOpening(null)
         requestAnimationFrame(() => focus())
       } else if (event.type === 'quick-plugin-presentation') {
         const { title, glyph, icon, packageIcon } = event.presentation
@@ -414,7 +415,8 @@ export function QuickLauncherApp() {
     return () => { acceptInitialUpdate = false; inputSession.restore(null); retireContext(); offEvent?.(); offShown?.() }
   }, [applyPluginInput, focus, inputSession, invalidate, refreshContext, refreshSources, refreshTheme, resetContext, restorePluginInput, retireContext, setFileMode])
 
-  const catalog = useMemo(() => publicQuickCatalog(directory.records), [directory.records])
+  const index = quickCatalogIndex(directory.records)
+  const catalog = index.catalog
   useEffect(() => {
     const controller = new AbortController()
     iconController.current = controller
@@ -423,7 +425,7 @@ export function QuickLauncherApp() {
   }, [refresh])
   useEffect(() => { iconRequests.current.clear() }, [shown, refresh])
   useEffect(() => {
-    const records = items.map(item => directory.records.find(record => record.id === item.id))
+    const records = items.map(item => index.byId.get(item.id))
       .filter((record): record is QuickCatalogRecord => Boolean(record && !record.icon && !iconRequests.current.has(iconKey(record))))
       .slice(0, Math.max(0, 256 - iconRequests.current.size))
     if (!records.length) return
@@ -433,7 +435,7 @@ export function QuickLauncherApp() {
     void (async () => {
       const native = [...new Set(records.flatMap(record => {
         const command = record.command.group === 'provider'
-          ? directory.records.find(entry => entry.command.kind === 'plugin' && entry.command.group !== 'provider' && entry.command.pluginId === record.command.pluginId)?.command
+          ? index.owners.get(record.command.pluginId ?? '')
           : record.command
         return command && (command.kind === 'app' || command.kind === 'plugin') ? [command.id] : []
       }))]
@@ -453,24 +455,29 @@ export function QuickLauncherApp() {
         catalogIconCache.set(id, icon)
       }
       setDirectory(previous => ({ ...previous, records: previous.records.map(record => byId.get(iconKey(record)) ? { ...record, icon: byId.get(iconKey(record)) } : record) }))
-      setItems(previous => previous.map(item => {
-        const record = current.current.directory.records.find(record => record.id === item.id)
-        const icon = record && byId.get(iconKey(record))
-        return icon ? { ...item, icon } : item
-      }))
+      setItems(previous => {
+        const latest = quickCatalogIndex(current.current.directory.records)
+        return previous.map(item => {
+          const record = latest.byId.get(item.id), icon = record && byId.get(iconKey(record))
+          return icon ? { ...item, icon } : item
+        })
+      })
     })().catch(() => undefined)
-  }, [items, directory.records])
+  }, [items, index])
 
   const authorized = useCallback(async (trusted: boolean) => trusted || Boolean(themeConfig && await shellApi.quickAuthorizeTheme?.(themeConfig.key)), [themeConfig])
   const pasteFromClipboard = useCallback(() => mutateContext({ operation: 'read-clipboard' }), [mutateContext])
   const openHandle = useCallback(async (id: string, container?: 'quick' | 'shell') => {
     if (!current.current.items.some(item => item.id === id)) return false
-    const record = current.current.directory.records.find(record => record.id === id)
-    const request = record && quickRequestFromRecord(record, query, container)
+    const record = quickCatalogIndex(current.current.directory.records).byId.get(id)
+    if (!record) return false
+    const request = quickRequestFromRecord(record, query, container)
     if (!request) return false
-    const selection = request.kind === 'plugin' && record
-      ? buildQuickInputSelection(contextRef.current, record.command, query) : undefined
-    return execute(selection ? { ...request, ...(selection ? { input: selection } : {}) } : request)
+    if (request.kind === 'plugin') {
+      const selection = buildQuickInputSelection(contextRef.current, record.command, query)
+      if (selection) return execute({ ...request, input: selection }, id)
+    }
+    return execute(request, id)
   }, [execute, query])
 
   const keyAction = useCallback(async (input: ThemeKey, trusted: boolean): Promise<QuickThemeActionResult> => {
@@ -557,7 +564,9 @@ export function QuickLauncherApp() {
       return { ok: true }
     }
     if (request.type === 'results') {
-      const visible = projectQuickThemeResults(catalog, request, { queryRevision: queryRevision.current, catalogRevision: current.current.directory.revision })
+      const directory = current.current.directory
+      if (request.catalogRevision !== directory.revision || request.queryRevision !== queryRevision.current) return { ok: false }
+      const visible = projectQuickThemeResults(quickCatalogIndex(directory.records).descriptors, request, { queryRevision: queryRevision.current, catalogRevision: directory.revision })
       if (!visible) return { ok: false }
       if (!trusted) { customSearchRef.current = true; setCustomSearch(true) }
       const previous = current.current, keep = trusted ? explicitSelection.current : previous.selectedId
@@ -603,7 +612,7 @@ export function QuickLauncherApp() {
     if (request.type === 'plugin-focus') { await shellApi.quickOpen?.({ kind: 'plugin-tab', pluginId: mode.pluginId }); return { ok: true } }
     if (request.type === 'plugin-detach') return detachPlugin()
     return { ok: false }
-  }, [authorized, catalog, changeQuery, detachPlugin, escapePlugin, execute, fileInput, filesEnabled, filter, invalidate, keyAction, mutateContext, openHandle, pasteFromClipboard, query, refreshSources, refreshTheme, resetContext, restorePluginInput, retireProviders, selectItem, setFileMode, themeConfig])
+  }, [authorized, changeQuery, detachPlugin, escapePlugin, execute, fileInput, filesEnabled, filter, invalidate, keyAction, mutateContext, openHandle, pasteFromClipboard, query, refreshSources, refreshTheme, resetContext, restorePluginInput, retireProviders, selectItem, setFileMode, themeConfig])
 
   const icon = pluginMode?.icon
   const pluginIcon = useMemo(() => isPublishedIconDataUrl(icon) ? icon : undefined, [icon])
@@ -611,7 +620,7 @@ export function QuickLauncherApp() {
   const gripIcon = safeQuickIcon(packageIcon) ? packageIcon : undefined
   const snapshot = useMemo<QuickThemeSnapshot>(() => ({
     fileSearchEnabled: filesEnabled,
-    version: 1, revision: ++snapshotRevision.current, query, filter, searching: Boolean(query.trim()), loading, busy: opening, composing,
+    version: 1, revision: ++snapshotRevision.current, query, filter, searching: Boolean(query.trim()), loading, busy: opening !== null, composing,
     error, items, catalog, catalogRevision: directory.revision, queryRevision: queryRevision.current, shown,
     opened: providerOpened && providerOpened.owner === themeConfig?.key ? providerOpened.receipt : null,
     selectedId, expanded, hiddenCount, emptyMarket, availableUpdateVersion,
@@ -626,7 +635,7 @@ export function QuickLauncherApp() {
     shown, providerOpened, themeConfig, selectedId, expanded, hiddenCount, emptyMarket, availableUpdateVersion, pluginMode, pluginIcon, pluginInput, inputContext, appearance, bounds, filesEnabled])
 
   return <QuickLauncherView root={root} nativeBar={nativeBar} defaultView={defaultView} remoteView={remoteView}
-    snapshot={snapshot} gripIcon={gripIcon} visible={visible} theme={themeConfig} themeReady={themeReady} customSearch={customSearch}
+    snapshot={snapshot} gripIcon={gripIcon} openingItemId={opening?.itemId} visible={visible} theme={themeConfig} themeReady={themeReady} customSearch={customSearch}
     catalogPending={catalogLoading} fileInput={fileInput} fileSurface={fileSurface} retryRevision={refresh} privateState={defaultPrivateState}
     action={action} onDetach={detachPlugin} onReady={ready => {
         if (!themeConfig || themeKey.current !== themeConfig.key) return

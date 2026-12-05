@@ -1,4 +1,4 @@
-/** Source registration is independent of installation. The shell starts dev servers and owns fallback watchers. */
+/** 编排开发插件的源码登记、恢复和运行准备；登记与安装独立，实际打开时才准备运行入口。 */
 import { existsSync } from 'node:fs'
 import { openDialogWithMemory } from '@main/settings/dialogMemory'
 import { resolveLocalUserPath } from '@main/paths/userPath'

@@ -1,3 +1,4 @@
+// 未启动插件也能读声明式缺省值；已保存的 false 和 0 不能按缺失处理。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

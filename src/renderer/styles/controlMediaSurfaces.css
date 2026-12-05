@@ -1,4 +1,4 @@
-/* 分类 / 背景类型 chip：仅未激活时加表面底色，激活态交回 .chip.active */
+/* 背景媒体下补足未选控件和表面的对比度；分类、背景类型与分段控件的选中色仍由各自控件定义。 */
 :root.has-bg-media .chip:not(.active) {
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   color: var(--text-2);

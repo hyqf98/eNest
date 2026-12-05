@@ -1,3 +1,4 @@
+// 区分本次会话的登录状态与可持久化密钥；凭据库锁定也不应落盘明文。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, mkdtempSync, rmSync, existsSync, writeFileSync } from 'node:fs'

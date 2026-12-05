@@ -1,3 +1,4 @@
+// 透明通知原生页仅接收卡片快照与必要动作，绘制样式和滚动不依赖主窗 DOM。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { NotificationOverlayState } from '@shared/types/notification'

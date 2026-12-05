@@ -1,4 +1,4 @@
-/** JSON business checkpoints; never renderer heaps, sockets or transactions. */
+/** 保存可校验的 JSON 会话快照及其预算，不保留渲染堆、网络连接或未提交事务。 */
 import { kvStore } from '@main/db/sqliteService'
 
 const PLUGIN_LIMIT = 8 * 1024 * 1024

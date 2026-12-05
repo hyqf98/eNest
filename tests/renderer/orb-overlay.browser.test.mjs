@@ -1,3 +1,4 @@
+// 连续切换 orb 停靠菜单和账号层，检查焦点归还以及旧头像请求不会覆盖新选择。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdir, writeFile, rm } from 'node:fs/promises'

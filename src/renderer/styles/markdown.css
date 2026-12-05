@@ -1,5 +1,4 @@
-/* Shared Markdown presentation for plugin README and host update notes. */
-/* ========== Markdown (GitHub-like) ========== */
+/* 发布说明、插件介绍和通知共享 GitHub 风格的 Markdown 排版，包括标题、表格、代码、链接和窄屏换行。 */
 .release-notes-html :is(h2, h3, h4) { margin: 1em 0 .4em; color: var(--text); font-size: 1.08em; }
 .release-notes-html :is(ul, ol) { padding-inline-start: 1.5em; margin-block: .5em; }
 .release-notes-html ul { list-style: disc; }

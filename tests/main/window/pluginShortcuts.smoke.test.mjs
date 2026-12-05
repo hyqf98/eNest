@@ -1,3 +1,4 @@
+// 从真实快捷键触发跨布局启动，核对迁移既有视图而不是新建业务实例。
 /** Build first. ENEST_SHORTCUT_SMOKE=1 node --test tests/main/window/pluginShortcuts.smoke.test.mjs */
 import assert from 'node:assert/strict'
 import test from 'node:test'

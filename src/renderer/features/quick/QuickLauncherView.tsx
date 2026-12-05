@@ -1,12 +1,12 @@
+// 按宿主快照展示内置或隔离主题；不可委托的原生拖柄和文件检索入口保留在可信表面。
 import { lazy, Suspense, type CSSProperties, type RefObject } from 'react'
 import { QUICK_BAR_AREA_H, QUICK_CORNER_RADIUS } from '@shared/quick/geometry'
 import type { QuickThemeAction, QuickThemeActionResult, QuickThemeConfig, QuickThemeSnapshot } from '@shared/types/quickTheme'
 import { shellApi } from '@renderer/services/shellApi'
-import type { DefaultQuickSurfaceHandle } from '@renderer/themes/default/quick/DefaultQuickSurface'
+import { DefaultQuickSurface, type DefaultQuickSurfaceHandle } from '@renderer/themes/default/quick/DefaultQuickSurface'
 import type { DefaultQuickStateClient } from '@renderer/themes/default/quick/usageState'
 import { QuickThemeSurface, type QuickThemeSurfaceHandle } from './QuickThemeSurface'
 
-const DefaultQuickSurface = lazy(() => import('@renderer/themes/default/quick/DefaultQuickSurface').then(module => ({ default: module.DefaultQuickSurface })))
 const QuickFileSearch = lazy(() => import('@renderer/themes/default/quick/QuickFileSearch').then(module => ({ default: module.QuickFileSearch })))
 
 interface QuickLauncherViewProps {
@@ -16,6 +16,7 @@ interface QuickLauncherViewProps {
   remoteView: RefObject<QuickThemeSurfaceHandle>
   snapshot: QuickThemeSnapshot
   gripIcon: string | undefined
+  openingItemId?: string
   visible: boolean
   theme: QuickThemeConfig | null
   themeReady: boolean
@@ -32,16 +33,14 @@ interface QuickLauncherViewProps {
   onBackFromFiles: () => void
 }
 
-export function QuickLauncherView({ root, nativeBar, defaultView, remoteView, snapshot, gripIcon, visible,
+export function QuickLauncherView({ root, nativeBar, defaultView, remoteView, snapshot, gripIcon, openingItemId, visible,
   theme, themeReady, customSearch, catalogPending, fileInput, fileSurface, retryRevision, privateState, action,
   onDetach, onReady, onFailure, onBackFromFiles }: QuickLauncherViewProps) {
   return <div ref={root} className="quick-host" data-mode={snapshot.plugin ? 'plugin' : 'list'}
     style={{ '--quick-bar-h': `${QUICK_BAR_AREA_H}px`, '--quick-radius': `${QUICK_CORNER_RADIUS}px` } as CSSProperties}>
     <div className="quick-default-provider" hidden={themeReady || fileSurface !== null}>
-      <Suspense fallback={<div role="status" aria-label="正在加载快捷启动" />}>
-        <DefaultQuickSurface ref={defaultView} snapshot={snapshot} gripIcon={gripIcon} active={visible && !themeReady && fileSurface === null} searchActive={fileSurface === null && (!themeReady || !customSearch)} catalogPending={catalogPending} fileInput={fileInput} fileSearch={shellApi.searchFiles}
-          retryRevision={retryRevision} privateState={privateState} onAction={request => action(request, true)} />
-      </Suspense>
+      <DefaultQuickSurface ref={defaultView} snapshot={snapshot} gripIcon={gripIcon} openingItemId={openingItemId} active={visible && !themeReady && fileSurface === null} searchActive={fileSurface === null && (!themeReady || !customSearch)} catalogPending={catalogPending} fileInput={fileInput} fileSearch={shellApi.searchFiles}
+        retryRevision={retryRevision} privateState={privateState} onAction={request => action(request, true)} />
     </div>
     {theme && <div hidden={fileSurface !== null}><QuickThemeSurface key={theme.key} ref={remoteView} config={theme} snapshot={snapshot} gripIcon={gripIcon} onDetach={onDetach}
       onAction={request => action(request)} onReady={onReady} onFailure={onFailure} /></div>}

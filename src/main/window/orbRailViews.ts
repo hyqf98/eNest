@@ -1,6 +1,3 @@
-import { raiseTransientViews } from '@main/window/transientViews'
-import { pathToFileURL } from 'node:url'
-import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
 /**
  * orbRailViews — orb 圆轨 / classic 设置侧签（互斥的主窗口顶层 WebContentsView）
  * 取代独立透明子窗方案：视图内是真实 DOM 鼠标事件，无穿透转发、无窗口焦点/层级问题。
@@ -11,6 +8,9 @@ import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
  * - z 序：WebContentsView 无显式置顶 API，插件视图挂载后需调 raiseOrbRailViews()
  *   按原生子视图顺序置顶，不摘除正在接收鼠标事件的轨道。
  */
+import { raiseTransientViews } from '@main/window/transientViews'
+import { pathToFileURL } from 'node:url'
+import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
 import { app, nativeTheme, screen, WebContentsView, type WebPreferences } from 'electron'
 import { join } from 'node:path'
 import { ORB_RAIL_CAPTION_EXTRA_W, ORB_RAIL_COLLAPSED_W, ORB_RAIL_EXPANDED_W, TITLEBAR_HEIGHT } from '@shared/window/chrome'

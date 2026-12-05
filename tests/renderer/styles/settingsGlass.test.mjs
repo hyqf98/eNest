@@ -1,3 +1,4 @@
+// 磨砂材质与文字、浮层各有层次；深色、减少透明度和动画降档不能遮盖选中态。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { transform } from 'esbuild'

@@ -1,3 +1,4 @@
+// 安装任务达到批次上限时仍须可访问，正在进行的任务优先展示。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

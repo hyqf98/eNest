@@ -1,3 +1,4 @@
+// 将当前输入与已声明内容规则交给可取消匹配；查询失效时不把旧命中混入结果。
 import { useEffect, useMemo, useState } from 'react'
 import type { QuickThemeCatalogItem } from '@shared/types/quickTheme'
 import { matchDefaultQuickContent } from './patternMatching'

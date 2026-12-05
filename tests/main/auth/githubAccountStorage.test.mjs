@@ -1,3 +1,4 @@
+// Windows 延用系统保护的已有密文，不应为该平台启动 Unix 凭据工作进程。
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'

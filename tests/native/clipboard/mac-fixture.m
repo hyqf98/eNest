@@ -1,3 +1,4 @@
+/* 为 macOS 剪贴板集成用例提供可聚焦的真实文本控件，并经标准输出回传观察值。 */
 #import <Cocoa/Cocoa.h>
 static void reply(id value) { NSData *json=[NSJSONSerialization dataWithJSONObject:value options:0 error:NULL]; fwrite(json.bytes,1,json.length,stdout); fputc('\n',stdout); fflush(stdout); }
 static NSMutableArray *keyEvents;

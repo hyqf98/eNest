@@ -1,3 +1,4 @@
+// 打包同步场景需要的宿主实现，并按场景准备隔离的账号存储与登录适配。
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
 import { copyFile, mkdir } from 'node:fs/promises'

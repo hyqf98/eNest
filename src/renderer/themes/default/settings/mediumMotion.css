@@ -1,4 +1,4 @@
-/* medium：设置/字体/开发者列表卡 hover 轻抬升（high 仍更强） */
+/* 中档只在可交互的设置卡片与开发列表提供轻抬升，不沿用高档的弹性参数。 */
 :root[data-anim="medium"] .s-card,
 :root[data-anim="medium"] .dev-plugin-item {
   transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.18s ease;

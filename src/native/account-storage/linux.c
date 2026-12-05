@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <string.h>
 
+/* 凭据服务要求解锁或弹窗时按不可用返回，不让后台自动登录打断桌面会话。 */
 typedef struct { SecretService parent; } QuietService;
 typedef struct { SecretServiceClass parent; } QuietServiceClass;
 G_DEFINE_TYPE(QuietService, quiet_service, SECRET_TYPE_SERVICE)

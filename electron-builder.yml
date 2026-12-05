@@ -37,7 +37,7 @@ extraResources:
 
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 
-# —— 由 scripts/generate-builder-associations.mjs 生成（源：build/open-with.json），请勿手改 ——
+# —— 由 scripts/packaging/generate-builder-associations.mjs 生成（源：build/open-with.json），请勿手改 ——
 # macOS: Info.plist CFBundleURLTypes / CFBundleDocumentTypes；Windows: NSIS 注册；Linux: .desktop MimeType
 protocols:
   - name: "eNest 打开方式"

@@ -1,3 +1,4 @@
+/** 为已启用、可调用的已装插件生成 MCP 工具目录；目录和 Schema 缓存绑定当前构建。 */
 import { createHash } from 'node:crypto'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { pluginHost } from '@main/plugin/PluginHost'

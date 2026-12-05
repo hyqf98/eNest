@@ -1,8 +1,7 @@
 /**
- * MarkdownView — 零依赖轻量 Markdown 渲染组件
- * 支持：一至三级标题、粗体/斜体、行内码、围栏代码块、无序/有序列表、GFM 表格、链接、分隔线、段落。
- * 安全策略：不注入原始 HTML；行内标记只解析转义后的文本节点，链接协议白名单。
- * 使用方：PluginDetailModal 的 README 正文。
+ * 为插件说明、发布日志和通知呈现 Markdown，支持一至三级标题、粗体、斜体、
+ * 行内码、围栏代码块、列表、GFM 表格、链接、分隔线和段落。
+ * 不注入原始 HTML；链接遵循协议白名单及表面限制，图片须符合独立的来源规则。
  */
 import { Fragment, type ReactNode } from 'react'
 

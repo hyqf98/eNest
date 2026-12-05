@@ -1,7 +1,4 @@
-/**
- * zh-CN — 简体中文词典
- * 键结构与 en-US.ts 保持一致；缺失键在 t() 中回退为键名。
- */
+/** 简体中文词典是壳文案和键结构的基准，也是缺少英文翻译时的回退；插值占位符须两边同名。 */
 import { windowControlLabels } from './windowControls'
 
 const zhCN = {
@@ -111,8 +108,13 @@ const zhCN = {
       hint: '语言、硬件加速与窗口行为',
       language: '语言',
       languageDesc: '界面显示语言',
-      hardwareAccel: '硬件加速',
-      hardwareAccelDesc: '关闭后需重启生效',
+      hardwareAccel: '开启 GPU 渲染',
+      hardwareAccelDesc: '更改后需重启 eNest 生效',
+      hardwareAccelPending: '已保存，下次启动 eNest 时生效。',
+      hardwareAccelPluginsUnsaved: '部分插件未确认保存，eNest 没有重启。请先保存工作；GPU 渲染设置已保留。',
+      hardwareAccelManualRestart: 'GPU 渲染设置已保存。请手动退出并重新打开 eNest 使其生效。',
+      hardwareAccelReadFailed: '未能读取 GPU 渲染设置，请重新打开设置。',
+      hardwareAccelSaveFailed: 'GPU 渲染设置未保存，已保留原值。',
       launchAtLogin: '开机自启',
       launchAtLoginDesc: '登录系统后自动启动 eNest；也可在系统设置中管理',
       launchAtLoginUnsupportedDesc: '当前环境不支持开机自启（开发模式或系统缺少自启目录）',
@@ -797,9 +799,6 @@ const zhCN = {
     recentCalls: '最近调用',
   },
   toasts: {
-    needRestart: '关闭后需重启生效',
-    hardwareEnabled: '已开启硬件加速，重启后生效',
-    hardwareDisabled: '已关闭硬件加速，重启后生效',
     pathCopied: '路径已复制到剪贴板',
     localeChanged: '语言已切换',
     installed: '已安装「{name}」',

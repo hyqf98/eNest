@@ -1,6 +1,6 @@
 /**
- * ShellLayout — 壳子主框架布局
- * classic 使用顶部标签与左下角头像入口；orb 使用首页、插件、设置合一的左侧圆轨。
+ * 编排主窗标签、宿主视图和覆盖层，DOM 高度变化时同步原生插件视图的边界。
+ * Classic 使用顶部标签和左下角头像入口；Orb 用左侧圆轨承载首页、插件和设置导航。
  */
 import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { TitleBar } from './TitleBar'
@@ -14,7 +14,7 @@ import { UpdateDialog } from '@renderer/features/modal/UpdateDialog'
 import { TITLEBAR_HEIGHT, TITLEBAR_REVEAL_HEIGHT } from '@shared/window/chrome'
 import { ConfirmDialog } from '@renderer/features/modal/ConfirmDialog'
 import { useShellStore } from '@renderer/stores/shellStore'
-import { useShellEvents } from '@renderer/hooks/useShellEvents'
+import { useShellEvents } from '@renderer/features/shell/useShellEvents'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { SettingsSurfaceController } from '@renderer/features/settings/SettingsSurfaceController'
@@ -40,7 +40,7 @@ function useShellScale(): void {
   }, [])
 }
 
-export function ShellLayout() {
+export function ShellLayout({ onSettingsPainted }: { onSettingsPainted: () => Promise<void> }) {
   useShellEvents()
   useShellScale()
   const { t } = useI18n()
@@ -137,7 +137,7 @@ export function ShellLayout() {
           <Suspense fallback={<div className="page" role="status" aria-busy="true"><div className="empty">{t('common.loading')}</div></div>}>
             {view === 'home' && <HomeRecovery />}
             {/* 设置由原生壳渲染层独占；主题 Workspace 不再提供设置页 */}
-            {view === 'settings' && <SettingsSurfaceController />}
+            {view === 'settings' && <SettingsSurfaceController onPainted={onSettingsPainted} />}
           </Suspense>
           {view === 'plugin' && <PluginHostChrome />}
         </div>

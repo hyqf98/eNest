@@ -1,3 +1,4 @@
+// 默认主题的多种 shader 与氛围层切换时应复用画布，而不是反复创建上下文。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { chromium } from 'playwright-core'

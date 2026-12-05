@@ -7,6 +7,11 @@ export const AuxiliaryContext = 'auxiliary:context'
 export const AuxiliaryMessage = 'auxiliary:message'
 export const AuxiliaryPost = 'auxiliary:post'
 export const AuxiliaryClose = 'auxiliary:close'
+export const AuxiliaryHitRegions = 'auxiliary:hit-regions'
+export const AuxiliaryDrop = 'auxiliary:drop'
+export const AuxiliaryPrepareDrag = 'auxiliary:prepare-drag'
+export const AuxiliaryStartDrag = 'auxiliary:start-drag'
+export const AuxiliaryPlaceWidget = 'auxiliary:place-widget'
 export const PluginWindowState = 'window:plugin-state'
 export const PluginWindowCommand = 'window:plugin-command'
 export const PluginWindowEvent = 'window:plugin-event'
@@ -73,6 +78,7 @@ export const ShellUpdateThemeProfile = 'shell:update-theme-profile'
 export const ShellActivateTheme = 'shell:activate-theme'
 export const ShellSetAppearanceMode = 'shell:set-appearance-mode'
 export const ShellSetHomeVisible = 'shell:set-home-visible'
+export const ShellGetHomeTransitionFrame = 'shell:get-home-transition-frame'
 export const ShellNavigateWorkspace = 'shell:navigate-workspace'
 export const ShellRetryHome = 'shell:retry-home'
 export const ShellGetHomeState = 'shell:get-home-state'
@@ -302,6 +308,11 @@ export const IpcChannels = {
   AuxiliaryMessage,
   AuxiliaryPost,
   AuxiliaryClose,
+  AuxiliaryHitRegions,
+  AuxiliaryDrop,
+  AuxiliaryPrepareDrag,
+  AuxiliaryStartDrag,
+  AuxiliaryPlaceWidget,
   PluginWindowState,
   PluginWindowCommand,
   PluginWindowEvent,
@@ -355,6 +366,7 @@ export const IpcChannels = {
   ShellActivateTheme,
   ShellSetAppearanceMode,
   ShellSetHomeVisible,
+  ShellGetHomeTransitionFrame,
   ShellNavigateWorkspace,
   ShellRetryHome,
   ShellGetHomeState,

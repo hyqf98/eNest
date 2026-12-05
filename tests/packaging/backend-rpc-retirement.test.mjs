@@ -1,3 +1,4 @@
+// 区分 RPC 请求和宿主控制的 ID 空间；旧代响应不能越过进程及其后代的回收屏障。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -54,7 +55,7 @@ function fixture() {
   } }
   const { PluginBackendControl } = load('src/main/plugin/pluginBackendControl.ts', {
     electron: { session: { defaultSession: { resolveProxy: async () => 'DIRECT' } } },
-    './pluginProcessMemory': { sampleProcessMemory: async () => rows.map(value => ({ ...value })) },
+    '@main/plugin/diagnostics/pluginProcessMemory': { sampleProcessMemory: async () => rows.map(value => ({ ...value })) },
     './pluginSessionPolicy': { allowPluginEndpoint: () => () => {} },
     './pluginOwnedProcesses': { registerPluginProcess }
   }, processMock)

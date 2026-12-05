@@ -1,3 +1,4 @@
+// 从系统视角检查 macOS 开发包身份，同时确保依赖中的原始 Electron 未被改写。
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'

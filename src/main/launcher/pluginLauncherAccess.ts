@@ -1,3 +1,4 @@
+/** 处理插件请求启动本地应用或其他插件的能力；原生选择及已固定目标均按调用者验证。 */
 import { randomUUID } from 'node:crypto'
 import { dialog, Menu, type BaseWindow, type MenuItemConstructorOptions } from 'electron'
 import { kvGet, kvSet } from '@main/db/sqliteService'

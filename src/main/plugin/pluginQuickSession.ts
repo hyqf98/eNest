@@ -1,6 +1,6 @@
+/** 区分 Quick 插件挂载和逻辑输入所有权；自动隐藏只改变可见性，显式退出才释放会话。 */
 export interface QuickSessionToken { pluginId: string; revision: number }
 
-/** Logical ownership survives auto-hide; visibility alone never ends a session. */
 export class PluginQuickSession {
   private owner: string | null = null
   private visible = false

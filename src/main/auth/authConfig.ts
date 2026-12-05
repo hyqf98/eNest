@@ -1,3 +1,4 @@
+/** 解析发布配置和本地覆盖项，决定 GitHub 登录方式；桌面构建不携带 OAuth 客户端密钥。 */
 import { app } from 'electron'
 import { clientId as officialClientId, slug as officialSlug } from './officialGithubApp.json'
 

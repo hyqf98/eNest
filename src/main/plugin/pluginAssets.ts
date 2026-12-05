@@ -1,3 +1,4 @@
+/** 管理插件私有图片及元数据的配额、读写和清理；旧 blob 路径仍共享同一所有者队列。 */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import { constants, lstat, mkdir, open, readdir, realpath, rename, rm, type FileHandle } from 'node:fs/promises'

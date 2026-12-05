@@ -1,3 +1,4 @@
+// 用沙箱插件区分无需弹窗的基础操作、用户选定文件和仍须授权的敏感操作。
 /** Build first, then ENEST_APP_SMOKE=1 node --test tests/main/plugin/pluginBuiltinCapabilities.smoke.test.mjs.
  * ENEST_BUILTIN_SMOKE_OUTPUT optionally writes public evidence outside the temporary profile. */
 import assert from 'node:assert/strict'

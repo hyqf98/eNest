@@ -1,3 +1,4 @@
+// 覆盖 ICNS 长度校验、短时间内重复取图的合并和不同系统图标来源的退化路径。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

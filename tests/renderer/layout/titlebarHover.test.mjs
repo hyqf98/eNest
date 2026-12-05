@@ -1,3 +1,4 @@
+// 区分唤回热区内的边界抖动和真正离开，键盘焦点留在标题栏时不应收起。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

@@ -1,2 +1,2 @@
-/* Quick retains one uninterrupted field/result material rather than a Home grid. */
+/* 仅在非旧版 Quick 表面应用语义令牌；输入和结果共享连续材质，不沿用首页网格或影响其他原生窗口。 */
 :root[data-surface='quick'][data-appearance-theme][data-appearance-legacy='false'] .quick-shell { background-color:var(--bg); }

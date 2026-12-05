@@ -1,3 +1,4 @@
+/** 为允许跟随主题的存活插件发布权威外观及样式，不维护独立可写的外观状态。 */
 import { nativeTheme, type WebContentsView } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { type PluginEventPayload } from '@shared/types/ipc/pluginEvents'

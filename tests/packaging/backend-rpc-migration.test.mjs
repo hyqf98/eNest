@@ -1,3 +1,4 @@
+// 检查 RPC 时限与诊断信息边界；关闭后必须等异步资源释放完才允许替换后端。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'

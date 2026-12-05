@@ -9,7 +9,7 @@
 import { readdir, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { PluginMarketCatalog } from '@main/plugin/pluginMarketCatalog'
+import { PluginMarketCatalog } from '@main/plugin/market/pluginMarketCatalog'
 import type { PluginContributes } from '@shared/types/plugin/contributions'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import type { PluginMarketStatus, PluginSummary } from '@shared/types/plugin/market'
@@ -24,7 +24,7 @@ import { installFromDirectory, installFromZip, withInstallLock, beginPluginInsta
 import {
   downloadPluginPackage,
   type MarketPluginSummary
-} from '@main/plugin/marketClient'
+} from '@main/plugin/market/marketClient'
 import {
   isEnabledSync,
   loadDisabledIds,
@@ -40,14 +40,14 @@ import { readDevPluginRecords } from '@main/dev/devPluginsStore'
 import { readPluginBuildRevision } from './pluginInstallTasks'
 import { compareVersions, isPackageId, isPackageVersion, selectsInstalledVersion } from './packageIdentity'
 export { compareVersions } from './packageIdentity'
-import { localCatalogResources, remoteCatalogResources, type CatalogResources } from './catalogResources'
+import { localCatalogResources, remoteCatalogResources, type CatalogResources } from '@main/plugin/market/catalogResources'
 import {
   manifestCategory,
   manifestScreenshots,
   marketTags,
   mergeMarketMetadata,
   remoteToSummary
-} from '@main/plugin/marketMetadata'
+} from '@main/plugin/market/marketMetadata'
 
 export interface InstalledPlugin {
   manifest: PluginManifest

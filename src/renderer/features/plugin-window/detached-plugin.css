@@ -1,3 +1,4 @@
+/* 独立窗样式只管理拖区、标题控件和插件输入栏；内容占位与原生正文区的尺寸保持一致。 */
 @import '@renderer/styles/tokens.css';
 @import '@renderer/components/windowControls.css';
 

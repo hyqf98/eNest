@@ -1,3 +1,4 @@
+/** 从开发源码或匹配的构建产物定位并验证主题入口，供登记使用而不提前启动开发服务。 */
 import { lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'

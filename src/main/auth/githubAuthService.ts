@@ -1,3 +1,4 @@
+/** 管理 GitHub 设备授权、回调登录、凭据刷新和账号切换；异步回执只提交到发起时的账号及数据环境。 */
 import { app, shell } from 'electron'
 import { existsSync, readFileSync, writeFileSync, unlinkSync, renameSync, rmSync } from 'node:fs'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'

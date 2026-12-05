@@ -1,3 +1,4 @@
+// 主题卡片预览经过限定的外观资料；只有确认态来自已应用主题，不把预览当成切换完成。
 import type { CSSProperties } from 'react'
 import type { AppearanceColorMode, ThemeIdentity, ThemePackV2 } from '@shared/types/appearance'
 import { themeProfileKey } from '@shared/theme/appearance'

@@ -1,3 +1,4 @@
+/* 窗口按钮占位与原生标题栏几何对齐；只有按钮接收指针，剩余留白仍可用作窗口拖动。 */
 :root { --window-controls-width: 84px; }
 
 .window-controls {

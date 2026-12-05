@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 模拟私有 D-Bus portal 验证会话和拒绝路径；不操作用户的真实桌面。
 """Exercise the Linux helper against a private fake portal, never a real desktop."""
 import json
 import os

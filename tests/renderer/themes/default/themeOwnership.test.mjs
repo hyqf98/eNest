@@ -1,3 +1,4 @@
+// 检查默认主题只有一处真实实现，并分别核对重定位后的模块依赖与样式级联顺序。
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
@@ -19,6 +20,9 @@ const moved = new Map([
   ['components/usePluginDetailMotion.ts', 'themes/default/workspace/usePluginDetailMotion.ts'],
   ['components/pluginPresentation.ts', 'themes/default/workspace/pluginPresentation.ts'],
   ['hooks/useProductCarousel.ts', 'themes/default/workspace/useProductCarousel.ts'],
+  ...['DefaultWorkspace.tsx', 'DefaultWorkspaceSearch.tsx', 'WorkspaceController.ts', 'defaultWorkspace.css'].map(name => [`themes/default/${name}`, `themes/default/workspace/${name}`]),
+  ['services/workspaceReadme.ts', 'themes/default/workspace/workspaceReadme.ts'],
+  ...['FileSearchResults.tsx', 'fileSearchKeys.ts', 'fileSearch.css'].map(name => [`themes/default/${name}`, `themes/default/file-search/${name}`]),
   ['components/PaperSplash.tsx', 'themes/default/PaperSplash.tsx'],
   ...['splashMotion', 'logoAssembly'].map(name => [`gsap/${name}.ts`, `themes/default/motion/${name}.ts`]),
   ...['detail', 'market', 'featured', 'productVisual', 'categoryChips', 'homeSearch'].map(name => [`styles/${name}.css`, `themes/default/workspace/${name}.css`]),
@@ -103,7 +107,7 @@ const orderedCss = new Map([
 ])
 
 test('default-theme presentation and launch implementations have one physical owner', () => {
-  assert.equal(moved.size, 22)
+  assert.equal(moved.size, 30)
   for (const [previous, current] of moved) {
     assert.equal(existsSync(join(renderer, previous)), false, previous)
     assert.equal(existsSync(join(renderer, current)), true, current)
@@ -122,7 +126,7 @@ test('relocated real TypeScript modules compile and resolve their local contract
     ...[...moved.values(), 'themes/default/motion/workspaceMotion.ts'].map(path => join(renderer, path)),
     ...[...fixtureMoved.values()].map(path => join(browserPreview, path)),
   ].filter(path => /\.tsx?$/.test(path))
-  assert.equal(modules.length, 23)
+  assert.equal(modules.length, 29)
   for (const filename of modules) {
     const source = readFileSync(filename, 'utf8')
     const compiled = ts.transpileModule(source, {
@@ -143,7 +147,7 @@ test('relocated real TypeScript modules compile and resolve their local contract
 
 test('restricted Workspace and native shell do not import the browser-only preview entry', () => {
   const modules = files(join(theme, 'workspace')).filter(path => /\.tsx?$/.test(path))
-  for (const path of [...modules, join(theme, 'DefaultWorkspace.tsx')]) {
+  for (const path of modules) {
     const source = readFileSync(path, 'utf8')
     assert.doesNotMatch(source, /@renderer\/(?:services\/shellApi|themes\/default\/workspace\/preview\/)|@test\//, path)
   }

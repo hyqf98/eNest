@@ -24,7 +24,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null
 }
 
-/** Checks portable shape and resource limits; the host still compiles the schema before use. */
+/** 检查可移植的声明形状与配额；实际调用仍使用宿主编译后的 schema。 */
 export function collectMcpSchemaIssues(value: unknown, input = false): string[] {
   try {
     if (!isRecord(value)) return ['must be a JSON Schema object']
@@ -95,7 +95,7 @@ export function collectMcpSchemaIssues(value: unknown, input = false): string[] 
   }
 }
 
-/** Shared by installation, the catalog and the generated standalone SDK validator. */
+/** 安装检查、工具目录与 SDK 共用声明约束；通过校验不代表已获得调用权限。 */
 export function collectMcpToolDeclarationIssues(value: unknown): string[] {
   if (value === undefined) return []
   if (!Array.isArray(value)) return ['contributes.mcpTools must be an array']

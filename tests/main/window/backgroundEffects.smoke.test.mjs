@@ -1,3 +1,4 @@
+// 在原生宿主检查背景偏好持久化、跨窗口传播，以及插件挂载或退出后的跟随行为。
 /** Build first. ENEST_BACKGROUND_SMOKE=1 node --test tests/main/window/backgroundEffects.smoke.test.mjs */
 import test from 'node:test'
 import assert from 'node:assert/strict'

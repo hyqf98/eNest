@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { ThemeChromeChannels, type ThemeChromeApi, type ThemeChromeSnapshot } from '@shared/types/themeChrome'
 
+/** 外部主题窗口控件仅获得快照和受限动作，不透出内置控件的管理桥。 */
 const api: ThemeChromeApi = {
   getSnapshot: () => ipcRenderer.invoke(ThemeChromeChannels.Snapshot),
   onSnapshot: listener => {

@@ -1,3 +1,4 @@
+/** 定义系统打开方式的跨平台能力、操作与状态契约，并为平台实现提供受限子进程调用。 */
 import { execFile } from 'node:child_process'
 import { app } from 'electron'
 import type { OpenWithActionResult, OpenWithRow, OpenWithStatus } from '@shared/types/openWith'

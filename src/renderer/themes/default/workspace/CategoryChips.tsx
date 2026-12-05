@@ -1,4 +1,4 @@
-/** 单行分类筛选；分类较多时局部滚动，保持首页工具栏高度。 */
+/** 单行分类筛选按实际溢出启用局部滚动，保持工具栏高度，边缘导航不改变已选分类。 */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import gsap from 'gsap'
 import { useAnimationLevel, useReducedMotion } from '@renderer/hooks/useAnimationLevel'

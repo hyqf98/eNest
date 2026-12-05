@@ -37,7 +37,8 @@ const MAX_COMMIT_OPERATIONS = 100
 
 interface CachedValue { pluginId: string; key: string; json: string; bytes: number }
 const cache = new Map<string, CachedValue>()
-const dirty = new Map<string, CachedValue | null>()
+const dirty = new Map<string, Map<string, CachedValue | null>>()
+let dirtyKeys = 0
 const dirtyPluginBytes = new Map<string, number>()
 let dirtyBytes = 0
 const pluginBytes = new Map<string, number>()
@@ -67,31 +68,36 @@ function remember(item: CachedValue): void {
     if (cacheBytes > GLOBAL_CACHE_BYTES || value.pluginId === item.pluginId) { evict(candidate); evictions++ }
   }
 }
-export function getStorageDiagnostics() { return { cacheBytes, dirtyKeys: dirty.size, dirtyBytes, pluginDirtyLimit: PLUGIN_DIRTY_BYTES, globalDirtyLimit: GLOBAL_DIRTY_BYTES, maxKeyBytes: MAX_KEY_BYTES, hits, misses, evictions, plugins: pluginBytes.size, lastFlushError } }
+export function getStorageDiagnostics() { return { cacheBytes, dirtyKeys, dirtyBytes, pluginDirtyLimit: PLUGIN_DIRTY_BYTES, globalDirtyLimit: GLOBAL_DIRTY_BYTES, maxKeyBytes: MAX_KEY_BYTES, hits, misses, evictions, plugins: pluginBytes.size, lastFlushError } }
 
 /** Count keys and tombstones too: failed disks must not permit unbounded retained IPC data. */
 function dirtySize(key: string, item: CachedValue | null): number {
   return Buffer.byteLength(key) + (item ? Buffer.byteLength(item.json) : 0) + 32
 }
-function deleteDirty(key: string): void {
-  if (!dirty.has(key)) return
-  const bytes = dirtySize(key, dirty.get(key)!)
-  const [id] = splitComposite(key)
+function deleteDirty(id: string, key: string): void {
+  const pending = dirty.get(id)
+  if (!pending?.has(key)) return
+  const bytes = dirtySize(composite(id, key), pending.get(key)!)
   dirtyBytes -= bytes
   const remaining = (dirtyPluginBytes.get(id) ?? 0) - bytes
   if (remaining) dirtyPluginBytes.set(id, remaining)
   else dirtyPluginBytes.delete(id)
-  dirty.delete(key)
+  pending.delete(key)
+  dirtyKeys--
+  if (!pending.size) dirty.delete(id)
 }
-function retainDirty(key: string, item: CachedValue | null): void {
-  const [id] = splitComposite(key)
-  const previous = dirty.has(key) ? dirtySize(key, dirty.get(key)!) : 0
-  const bytes = dirtySize(key, item)
+function retainDirty(id: string, key: string, item: CachedValue | null): void {
+  const pending = dirty.get(id) ?? new Map<string, CachedValue | null>()
+  const cacheKey = composite(id, key)
+  const previous = pending.has(key) ? dirtySize(cacheKey, pending.get(key)!) : 0
+  const bytes = dirtySize(cacheKey, item)
   const delta = bytes - previous
   if (delta > 0 && (dirtyBytes + delta > GLOBAL_DIRTY_BYTES || (dirtyPluginBytes.get(id) ?? 0) + delta > PLUGIN_DIRTY_BYTES)) {
     throw new Error('pending storage quota exceeded (8 MiB/plugin, 64 MiB/global); flush or retry after persistence recovers')
   }
-  dirty.set(key, item)
+  if (!pending.has(key)) dirtyKeys++
+  pending.set(key, item)
+  dirty.set(id, pending)
   dirtyBytes += delta
   dirtyPluginBytes.set(id, (dirtyPluginBytes.get(id) ?? 0) + delta)
 }
@@ -109,6 +115,8 @@ interface StorageStatements {
   remove: StatementSync
   clear: StatementSync
   selectOne: StatementSync
+  hasKey: StatementSync
+  countKeys: StatementSync
   selectKeys: StatementSync
 }
 let cachedStatements: { db: DatabaseSync; stmts: StorageStatements } | null = null
@@ -123,16 +131,12 @@ function statementsFor(db: DatabaseSync): StorageStatements {
     remove: db.prepare('DELETE FROM plugin_storage WHERE plugin_id = ? AND key = ?'),
     clear: db.prepare('DELETE FROM plugin_storage WHERE plugin_id = ?'),
     selectOne: db.prepare('SELECT value FROM plugin_storage WHERE plugin_id = ? AND key = ?'),
+    hasKey: db.prepare('SELECT 1 FROM plugin_storage WHERE plugin_id = ? AND key = ?'),
+    countKeys: db.prepare('SELECT COUNT(*) AS total FROM plugin_storage WHERE plugin_id = ?'),
     selectKeys: db.prepare('SELECT key FROM plugin_storage WHERE plugin_id = ?')
   }
   cachedStatements = { db, stmts }
   return stmts
-}
-
-/** 拆 `${pluginId}\u0000${key}` 复合键（pluginId/key 理论不含 \u0000） */
-function splitComposite(k: string): [string, string] {
-  const i = k.indexOf('\u0000')
-  return [k.slice(0, i), k.slice(i + 1)]
 }
 
 function scheduleFlush(): void {
@@ -142,22 +146,22 @@ function scheduleFlush(): void {
 
 /** Pending writes stay owned until the whole transaction commits. */
 function flushDirty(pluginId?: string): boolean {
-  const entries = [...dirty].filter(([key]) => pluginId === undefined || splitComposite(key)[0] === pluginId)
-  if (!entries.length) return true
+  const owners = pluginId === undefined ? [...dirty.keys()] : dirty.has(pluginId) ? [pluginId] : []
+  if (!owners.length) return true
   const db = kvStore.getDatabase()
   if (!db) { lastFlushError = 'storage backend unavailable'; console.error('[enest] storage backend unavailable; pending writes retained'); return false }
   try {
     const { upsert, remove } = statementsFor(db)
+    const batches = owners.map(id => [id, new Map(dirty.get(id)!)] as const)
     runInTransaction(db, () => {
-      for (const [key, value] of entries) {
-        const [id, storageKey] = splitComposite(key)
-        if (value) upsert.run(id, storageKey, value.json)
-        else remove.run(id, storageKey)
+      for (const [id, batch] of batches) for (const [key, value] of batch) {
+        if (value) upsert.run(id, key, value.json)
+        else remove.run(id, key)
       }
     })
-    for (const [key, value] of entries) {
-      if (dirty.get(key) !== value) continue
-      deleteDirty(key)
+    for (const [id, batch] of batches) for (const [key, value] of batch) {
+      if (dirty.get(id)?.get(key) !== value) continue
+      deleteDirty(id, key)
       if (value) remember(value)
     }
     lastFlushError = null
@@ -239,7 +243,8 @@ function readFileSafe(path: string): string {
 /** Read just the requested key; clean cache values are safe to evict. */
 export function getPluginStorageValue(pluginId: string, key: string): unknown {
   const id = composite(pluginId, key)
-  if (dirty.has(id)) { const item = dirty.get(id); return item ? JSON.parse(item.json) : undefined }
+  const pending = dirty.get(pluginId)
+  if (pending?.has(key)) { const item = pending.get(key); return item ? JSON.parse(item.json) : undefined }
   const cached = cache.get(id)
   if (cached) { hits++; cache.delete(id); cache.set(id, cached); return JSON.parse(cached.json) }
   misses++
@@ -251,27 +256,38 @@ export function getPluginStorageValue(pluginId: string, key: string): unknown {
   remember({ pluginId, key, json: row.value, bytes: Buffer.byteLength(row.value) + Buffer.byteLength(key) })
   return value
 }
+/** 先用数据库行数和该插件待提交项估算上下界，只有接近配额时才合并完整键集。 */
+function checkKeyQuota(pluginId: string, key: string): void {
+  const pending = dirty.get(pluginId), value = pending?.get(key)
+  if (value) return
+  const db = kvStore.getDatabase(), stmts = db && statementsFor(db)
+  if (value !== null && stmts?.hasKey.get(pluginId, key)) return
+  const count = Number(stmts?.countKeys.get(pluginId)?.total ?? 0), changes = pending?.size ?? 0
+  if (count + changes < MAX_KEYS_PER_PLUGIN) return
+  if (count - changes >= MAX_KEYS_PER_PLUGIN) throw new Error('storage quota exceeded')
+  const keys = new Set(stmts?.selectKeys.all(pluginId).map(row => String(row.key)))
+  for (const [storageKey, item] of pending ?? []) {
+    if (item) keys.add(storageKey)
+    else keys.delete(storageKey)
+  }
+  if (keys.size >= MAX_KEYS_PER_PLUGIN) throw new Error('storage quota exceeded')
+}
+
 export function setPluginStorageValue(pluginId: string, key: string, value: unknown): void {
   const id = composite(pluginId, key)
   validateWriteKey(key)
   const json = serializeJson(value)
   const bytes = Buffer.byteLength(json)
   if (bytes > MAX_VALUE_BYTES) throw new Error('storage quota exceeded')
-  const db = kvStore.getDatabase()
-  const keys = new Set(db ? (statementsFor(db).selectKeys.all(pluginId) as {key: string}[]).map((row) => row.key) : [])
-  for (const [compositeKey, pending] of dirty) {
-    const [pid, itemKey] = splitComposite(compositeKey)
-    if (pid === pluginId) { if (pending) keys.add(itemKey); else keys.delete(itemKey) }
-  }
-  if (!keys.has(key) && keys.size >= MAX_KEYS_PER_PLUGIN) throw new Error('storage quota exceeded')
-  retainDirty(id, { pluginId, key, json, bytes: bytes + Buffer.byteLength(key) })
+  checkKeyQuota(pluginId, key)
+  retainDirty(pluginId, key, { pluginId, key, json, bytes: bytes + Buffer.byteLength(key) })
   evict(id)
   scheduleFlush()
 }
 export function removePluginStorageValue(pluginId: string, key: string): void {
   const id = composite(pluginId, key)
   validateWriteKey(key)
-  retainDirty(id, null)
+  retainDirty(pluginId, key, null)
   evict(id)
   scheduleFlush()
 }
@@ -284,7 +300,7 @@ export function clearPluginStorage(pluginId: string): void {
     if (barrierDatabases.has(db)) db.prepare('DELETE FROM plugin_storage_barriers WHERE plugin_id = ?').run(pluginId)
   })
   for (const [key, item] of cache) if (item.pluginId === pluginId) evict(key)
-  for (const key of dirty.keys()) if (splitComposite(key)[0] === pluginId) deleteDirty(key)
+  for (const key of dirty.get(pluginId)?.keys() ?? []) deleteDirty(pluginId, key)
 }
 
 function commitEntries(pluginId: string, entries: Map<string, CachedValue | null>): PluginStorageCommitReceipt {
@@ -308,7 +324,7 @@ function commitEntries(pluginId: string, entries: Map<string, CachedValue | null
   }
   for (const [key, value] of entries) {
     const id = composite(pluginId, key)
-    deleteDirty(id)
+    deleteDirty(pluginId, key)
     evict(id)
     if (value) remember(value)
   }
@@ -319,12 +335,7 @@ function commitEntries(pluginId: string, entries: Map<string, CachedValue | null
 
 function pendingEntries(pluginId: string): Map<string, CachedValue | null> {
   composite(pluginId, '')
-  const entries = new Map<string, CachedValue | null>()
-  for (const [id, value] of dirty) {
-    const [owner, key] = splitComposite(id)
-    if (owner === pluginId) entries.set(key, value)
-  }
-  return entries
+  return new Map(dirty.get(pluginId))
 }
 
 /** Flush only this plugin's accepted writes; a fresh marker also covers earlier timed commits. */

@@ -1,3 +1,4 @@
+// 按导入顺序展开样式以检查实际级联，解析同目录路径与宿主源码别名。
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

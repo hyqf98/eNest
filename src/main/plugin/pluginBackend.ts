@@ -1,3 +1,4 @@
+/** 从当前运行实例的发布包解析原生后台入口；开发缺产物时报告构建问题，不回退到壳驱动。 */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveDevCommandPlan } from '@main/dev/devCommandResolver'

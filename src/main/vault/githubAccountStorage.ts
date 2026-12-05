@@ -1,3 +1,4 @@
+/** 封装 GitHub 账号凭据的非交互式系统存储；区分系统平台与开发环境，限时回收辅助进程。 */
 import { app, utilityProcess } from 'electron'
 import { join } from 'node:path'
 import { decryptCredential, encryptCredential } from './secureStorage'

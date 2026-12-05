@@ -1,1 +1,2 @@
+/* 系统要求减少动态效果时仅停止外观背景伪元素的动画，保留底色与材质。 */
 @media (prefers-reduced-motion:reduce) { .appearance-backdrop::before,.appearance-backdrop::after { animation:none !important; } }

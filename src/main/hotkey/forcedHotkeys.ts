@@ -1,9 +1,6 @@
 /**
- * Single writer of the low-level keyboard hook.
- *
- * Quick and plugin bindings each state which chords they want taken over; only this module writes
- * the hook. The hook holds one entry per virtual key and every write replaces the whole set, so two
- * owners writing it independently would erase each other on their next save.
+ * Quick 和插件分别声明希望接管的组合键，本模块是底层键盘钩子的唯一写入方。
+ * 辅助进程按虚拟键保存条目，每次写入替换整张表；若各自提交，后一方会抹掉另一方的绑定。
  */
 import { normalizeAccelerator } from '@shared/input/accelerator'
 import type { PluginShortcutBinding } from '@shared/types/shortcuts'

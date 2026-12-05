@@ -1,4 +1,4 @@
-/* high：设置卡片 / 字体卡 / 渐变卡 hover 抬升 */
+/* 高档允许设置卡片和开发列表出现较明显的抬升与阴影；系统减动覆盖仍在之后生效。 */
 :root[data-anim="high"] .s-card,
 :root[data-anim="high"] .dev-plugin-item {
   transition: transform 0.28s cubic-bezier(0.22, 1.2, 0.36, 1), box-shadow 0.28s, border-color 0.22s;

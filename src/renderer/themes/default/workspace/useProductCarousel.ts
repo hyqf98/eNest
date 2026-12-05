@@ -1,4 +1,4 @@
-/** 产品轮播：自动阅读计时、可中断位移与原生触屏滚动共用一个目标索引。 */
+/** 轮播按实际卡片宽度和滚动位置更新目标索引，供自动计时、可中断动画和原生触屏滚动共用；隐藏或手动操作时不自动推进。 */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react'
 import gsap from 'gsap'

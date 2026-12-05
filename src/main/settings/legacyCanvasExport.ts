@@ -1,3 +1,4 @@
+/** 将旧面板布局规范化成用户可显式导出的数据，不自动恢复旧面板或安装其中的插件。 */
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 

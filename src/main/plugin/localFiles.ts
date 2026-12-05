@@ -1,4 +1,4 @@
-/** User-selected file handles; no arbitrary-path filesystem API is exposed to plugins. */
+/** 管理用户选定目标产生的实例文件句柄；授权与刷新按归属校验，插件不能凭路径直接读写。 */
 import { randomUUID } from 'node:crypto'
 import { constants, existsSync, realpathSync, statSync } from 'node:fs'
 import { lstat, open, realpath, readdir, rename, stat } from 'node:fs/promises'
@@ -78,7 +78,7 @@ export async function grantLocalFile(
   return { id, name: basename(canonical), kind: info.isDirectory() ? 'directory' : 'file', size: info.size, displayPath: canonical }
 }
 
-export function releaseLocalFileHandles(pluginId: string, handles: LocalFileHandle[]): void {
+export function releaseLocalFileHandles(pluginId: string, handles: Pick<LocalFileHandle, 'id'>[]): void {
   const bag = grants.get(pluginId)
   for (const handle of handles) bag?.delete(handle.id)
 }
@@ -262,11 +262,13 @@ export async function resolveLocalDirectoryTarget(pluginId: string, handleId: st
   return target
 }
 
-export async function localFilesFromDrop(pluginId: string, paths: string[]): Promise<LocalFileHandle[]> {
+export async function localFilesFromDrop(pluginId: string, paths: string[], parentWindow?: Electron.BrowserWindow, guard?: () => void): Promise<LocalFileHandle[]> {
   assertInteractive(pluginId)
-  if (!Array.isArray(paths) || paths.length > 20 || paths.some((path) => typeof path !== 'string' || !isAbsolute(path))) throw new Error('invalid dropped files')
-  const assertOwner = guardOwner(pluginId)
-  const parent = pluginHost.getContainerWindow(pluginId)
+  if (!Array.isArray(paths) || !paths.length || paths.length > 20 || paths.some(path => typeof path !== 'string' || path.length > 32768 || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(path) || !isAbsolute(path))) throw new Error('invalid dropped files')
+  const scope = getRuntimeScope(pluginId)!, epoch = getInteractionEpoch(scope), owner = guardOwner(pluginId)
+  const assertOwner = (): void => { owner(); guard?.(); assertInteractionEpoch(scope, epoch) }
+  const container = pluginHost.getContainerWindow(pluginId)
+  const parent = parentWindow ?? (container?.isVisible() ? container : getAuxiliaryDialogParent(pluginId))
   if (!parent || parent.isDestroyed()) throw new Error('plugin window unavailable')
   const releaseWindow = pluginHost.acquireWindowInteraction(pluginId)
   const releaseFocus = acquireQuickInteraction()
@@ -275,7 +277,11 @@ export async function localFilesFromDrop(pluginId: string, paths: string[]): Pro
     const answer = await trackNativeInteraction(dialog.showMessageBox(parent, { type: 'question', message: '允许插件读取这些拖入的文件？', detail: paths.slice(0, 20).join('\n'), buttons: ['取消', '允许读取'], defaultId: 0, cancelId: 0 }))
     assertOwner()
     if (answer.response !== 1) return []
-    return Promise.all([...new Set(paths)].map((path) => grantLocalFile(pluginId, path, { writable: false })))
+    const handles: LocalFileHandle[] = []
+    try {
+      for (const path of new Set(paths)) handles.push(await grantLocalFile(pluginId, path, { writable: false }, assertOwner))
+      assertOwner(); return handles
+    } catch (error) { releaseLocalFileHandles(pluginId, handles); throw error }
   } finally { releaseWindow(); releaseFocus() }
 }
 

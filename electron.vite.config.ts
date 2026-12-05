@@ -5,6 +5,7 @@
  */
 import { defineConfig } from 'electron-vite'
 import { build as buildVite, loadEnv, type Plugin } from 'vite'
+import { rendererPages } from './scripts/build/renderer-pages'
 import officialGithubApp from './src/main/auth/officialGithubApp.json'
 import { PROJECT_DATA_DIR_NAME } from './src/shared/shell/application'
 import react from '@vitejs/plugin-react'
@@ -12,6 +13,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 const r = (...p: string[]) => resolve(process.cwd(), ...p)
+const rendererRoot = r('src/renderer')
 const preloadEntry = (name: string) => r(`src/preload/entries/${name}.ts`)
 
 /** main / preload / renderer 共用的路径别名 */
@@ -26,7 +28,7 @@ const sharedAlias = {
 /** 开发态 Vite 端口：避开 5173 等常用端口，减少与其它 vite/工具冲突 */
 const DEV_RENDERER_PORT = 27319
 
-/** A development-only entry, never an input of the production renderer build. */
+/** 浏览器预览仅作为开发服务器中间件挂载，不列入生产 renderer 的构建入口。 */
 function browserPreview(): Plugin {
   return {
     name: 'enest:browser-preview',
@@ -48,7 +50,7 @@ function browserPreview(): Plugin {
   }
 }
 
-/** Sandboxed windows only support a self-contained CommonJS preload. */
+/** 沙箱中的 preload 不能加载其他本地代码块，每个窗口入口须独立打成一个 CJS 文件。 */
 function sandboxedPreloads(production: boolean): Plugin {
   const entries = ['shellPreload', 'quickPreload', 'railPreload', 'dockPreload', 'pluginPreload', 'backgroundPreload', 'auxiliaryPreload', 'detachedPluginPreload', 'installPreload', 'notificationPreload', 'homePreload', 'modalPreload', 'themeChromePreload']
   return {
@@ -130,11 +132,11 @@ export default defineConfig(({ mode }) => {
     }
   },
   renderer: {
-    plugins: [react(), browserPreview()],
+    plugins: [rendererPages(rendererRoot), react(), browserPreview()],
     resolve: {
       alias: sharedAlias
     },
-    root: r('src/renderer'),
+    root: rendererRoot,
     server: {
       port: DEV_RENDERER_PORT,
       strictPort: true,
@@ -147,19 +149,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       // The Electron preset disables minification unless explicitly enabled.
-      minify: mode === 'production' ? 'oxc' : false,
-      rolldownOptions: {
-        input: {
-          index: r('src/renderer/index.html'),
-          quick: r('src/renderer/quick.html'),
-          'orb-overlay': r('src/renderer/orb-overlay.html'),
-          'install-overlay': r('src/renderer/install-overlay.html'),
-          'detached-plugin': r('src/renderer/detached-plugin.html'),
-          'notification-overlay': r('src/renderer/notification-overlay.html'),
-          'home': r('src/renderer/home.html'),
-          'modal-overlay': r('src/renderer/modal-overlay.html')
-        }
-      }
+      minify: mode === 'production' ? 'oxc' : false
     }
   }
   }

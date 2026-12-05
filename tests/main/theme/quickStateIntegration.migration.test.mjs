@@ -1,3 +1,4 @@
+// 主题私有 Quick 状态按已验证发送方选择命名空间，不能让请求自己指定所有者。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'

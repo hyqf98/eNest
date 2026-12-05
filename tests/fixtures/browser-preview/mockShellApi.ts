@@ -69,6 +69,7 @@ export function createMockApi(): ShellApi {
   const listeners = new Set<EventCb>()
   let theme = readMockTheme()
   let settings = readMockSettings()
+  const gpuEnabledAtStartup = settings.general?.hardwareAcceleration !== false
   const previewFilePreferences = (): FileSearchPreferences => {
     const stored = readMockSettings().general?.fileSearch as Partial<FileSearchPreferences> | undefined
     return { enabled: stored?.enabled === true, roots: [], paused: false, ...(stored?.everythingPort ? { everythingPort: stored.everythingPort } : {}) }
@@ -545,6 +546,7 @@ export function createMockApi(): ShellApi {
     },
     async setSettings(partial) {
       if (partial.general && 'fileSearch' in partial.general) throw new Error('File search requires the native preferences API')
+      if (partial.general && 'hardwareAcceleration' in partial.general) throw new Error('GPU rendering requires the dedicated settings API')
       if ('mcp' in partial || 'mcpToken' in partial || partial.general && ('mcp' in partial.general || 'mcpToken' in partial.general)) {
         throw new Error('MCP security settings require the dedicated native API')
       }
@@ -655,20 +657,29 @@ export function createMockApi(): ShellApi {
         '更多说明见 [eNest 开发文档](https://example.com/enest/docs)。',
       ].join('\n')
     },
-    async getHardwareAcceleration() {
+    async getHardwareAcceleration(): Promise<HardwareAccelState> {
       settings = readMockSettings()
-      const fromSettings = settings.general?.hardwareAcceleration
-      return { enabled: fromSettings !== false }
+      const enabled = settings.general?.hardwareAcceleration !== false
+      return { enabled, needRestart: enabled !== gpuEnabledAtStartup }
     },
-    async setHardwareAcceleration(enabled) {
-      const next = enabled !== false
+    async setHardwareAcceleration(enabled): Promise<HardwareAccelSetResult> {
+      if (typeof enabled !== 'boolean') throw new Error('Invalid general preference value')
       settings = readMockSettings()
+      const needRestart = enabled !== gpuEnabledAtStartup
+      if (enabled === (settings.general?.hardwareAcceleration !== false)) return { enabled, needRestart }
       settings = {
         ...settings,
-        general: { ...settings.general, hardwareAcceleration: next },
+        general: { ...settings.general, hardwareAcceleration: enabled },
       }
       writeMockSettings(settings)
-      return { needRestart: true }
+      emit({ type: 'settings-changed', generalKeys: ['hardwareAcceleration'] })
+      if (needRestart) {
+        const en = settings.general?.locale === 'en-US'
+        const refresh = window.confirm(en ? 'Setting saved. The desktop app requires a restart. Reload this browser preview now?'
+          : '设置已保存。桌面版需要重启 eNest 才能生效。现在刷新浏览器预览吗？')
+        if (refresh) window.location.reload()
+      }
+      return { enabled, needRestart }
     },
     async getProxy() {
       settings = readMockSettings()

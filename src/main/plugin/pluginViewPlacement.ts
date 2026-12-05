@@ -1,3 +1,4 @@
+/** 在壳、Quick 和独立容器之间移动同一原生视图；同插件迁移串行执行，失败尽力复原。 */
 import type { WebContentsView } from 'electron'
 import { pluginChromeBarHeight } from '@shared/window/chrome'
 import type { PluginUiConfig } from '@shared/types/plugin/presentation'

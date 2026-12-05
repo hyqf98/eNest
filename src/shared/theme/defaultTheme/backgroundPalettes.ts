@@ -1,7 +1,7 @@
 import type { ThemeBackgroundPaletteDeclaration } from '@shared/types/appearance'
 import { parseThemeColor } from '@shared/theme/colors'
 
-/** Built-in ids are the closed union; pack-declared presets add arbitrary safe ids at runtime. */
+/** 内置色板由固定表提供，主题包可以另行声明通过校验的 ID。 */
 interface BackgroundPalette { id: string; name: string; nameEn: string; css: string; swatch: string }
 
 const palettes: BackgroundPalette[] = [
@@ -18,7 +18,7 @@ const palettes: BackgroundPalette[] = [
 /** Original atmosphere presets, not theme identities or caller-authored CSS. */
 export const DEFAULT_BACKGROUND_PALETTES: ReadonlyArray<Readonly<BackgroundPalette>> = Object.freeze(palettes.map(palette => Object.freeze(palette)))
 
-/** The same function allowlist the renderer accepts, so a preset can never smuggle url() or a selector. */
+/** 色板只接受渲染器允许的 CSS 函数，不能装入 URL 或选择器。 */
 const PALETTE_PAINT_FUNCTIONS = new Set([
   'linear-gradient', 'radial-gradient', 'conic-gradient',
   'repeating-linear-gradient', 'repeating-radial-gradient', 'repeating-conic-gradient',
@@ -34,7 +34,7 @@ export function backgroundPaletteForCss(value: unknown): Readonly<BackgroundPale
   return DEFAULT_BACKGROUND_PALETTES.find(palette => palette.css === value)
 }
 
-/** Do not widen this to arbitrary CSS gradients: these values cross the Home bridge. */
+/** 穿过 Workspace 桥的旧色值只能是可解析的颜色或完整匹配内置色板的渐变。 */
 export function isSafeAppearanceBackgroundColor(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 1024 && (Boolean(parseThemeColor(value)) || Boolean(backgroundPaletteForCss(value)))
 }
@@ -51,7 +51,7 @@ export function isSafePalettePaint(value: unknown): value is string {
   return true
 }
 
-/** Built-in presets plus a pack's own declarations; host ids always win over a pack. */
+/** 主题色板只能补充内置表，发生 ID 冲突时保留宿主条目。 */
 export function paletteLibrary(
   declared?: ReadonlyArray<Readonly<ThemeBackgroundPaletteDeclaration>>,
 ): ReadonlyArray<Readonly<BackgroundPalette>> {

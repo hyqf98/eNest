@@ -27,7 +27,7 @@ export type PluginProcessKind = 'renderer' | 'backend' | 'development' | 'runtim
 
 export interface PluginMemoryProcess {
   pid: number
-  /** Unix milliseconds; null when unavailable. Used to distinguish a reused PID. */
+  /** 进程启动时间，单位为 Unix 毫秒，用于区分 PID 复用；不可得时为空。 */
   startedAt?: number | null
   kind: PluginProcessKind | 'host'
   pluginIds: string[]
@@ -42,7 +42,7 @@ export interface PluginMemoryEntry {
   name: string
   status: PluginMemoryStatus
   canClose: boolean
-  /** Shared processes are reported separately, never divided or counted as exclusive. */
+  /** 共享进程的内存单独报告，不均摊到插件，也不计入独占值。 */
   memoryBytes: number | null
   sharedMemoryBytes: number | null
   peakMemoryBytes: number

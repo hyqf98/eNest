@@ -1,3 +1,4 @@
+// 只跟随运行时依赖收集直接与传递许可证，排除类型导入和验证用依赖。
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

@@ -1,3 +1,4 @@
+// 在 Quick 与桌面之间复用真实插件运行时，检查其原生桥不因迁移而重置。
 /** Build shell + plugin packs first, then ENEST_TOOLS_NATIVE=1 node --test this file. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

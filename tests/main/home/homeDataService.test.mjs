@@ -13,7 +13,7 @@ const adapters = {
     export class WebContents extends EventEmitter { id=++ids; constructor(){super()} }
     let ids=0;`,
   '@main/plugin/PluginRegistry': `import {state} from 'fixture';
-    import {localCatalogResources,remoteCatalogResources} from '@main/plugin/catalogResources';
+    import {localCatalogResources,remoteCatalogResources} from '@main/plugin/market/catalogResources';
     export const pluginRegistry=state.registry;
     pluginRegistry.getCatalogResources??=id=>{
       const manifest=pluginRegistry.getAssetManifest(id);

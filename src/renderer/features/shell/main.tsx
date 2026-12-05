@@ -1,7 +1,5 @@
 /**
- * main — 渲染进程入口
- * 挂载 React 根节点，并按顺序引入设计 Token / 全局重置 / 组件样式 / 详情弹窗样式。
- * 无业务依赖；仅启动 App 与样式层。
+ * 主窗入口按既定顺序加载设计令牌与样式，注册滚动信号和语言持久化桥接，再挂载 React 根。
  */
 import React from 'react'
 import { createRoot } from 'react-dom/client'

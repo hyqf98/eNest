@@ -15,7 +15,7 @@ const model = await build({
   format: 'esm',
 })
 const builtins = await build({
-  entryPoints: [join(root, 'src/shared/theme/builtinThemes.ts')],
+  stdin: { contents: `export * from '@shared/theme/builtinThemes'; export { backgroundPalette } from '@shared/theme/defaultTheme/backgroundPalettes'`, resolveDir: root },
   tsconfig: join(root, 'tsconfig.node.json'),
   absWorkingDir: root,
   bundle: true,
@@ -26,8 +26,8 @@ const builtins = await build({
 
 const modelUrl = `data:text/javascript;base64,${Buffer.from(model.outputFiles[0].text).toString('base64')}`
 const builtinUrl = `data:text/javascript;base64,${Buffer.from(builtins.outputFiles[0].text).toString('base64')}`
-const { migrateAppearanceSettings, resolveAppearance, patchThemeProfile, themeProfileKey, appearanceStyleProperties } = await import(modelUrl)
-const { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY, DEFAULT_THEME_PACKAGE, DEFAULT_BODY_FONT, DEFAULT_MONO_FONT } = await import(builtinUrl)
+const { migrateAppearanceSettings, resolveAppearance, patchThemeProfile, themeProfileKey, appearanceStyleProperties, declaredPalettePaints } = await import(modelUrl)
+const { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY, DEFAULT_THEME_PACKAGE, DEFAULT_BODY_FONT, DEFAULT_MONO_FONT, backgroundPalette } = await import(builtinUrl)
 
 const legacy = {
   theme: { mode: 'system', overrides: {} },
@@ -47,7 +47,7 @@ test('one immutable installed default package contributes both appearance and th
   assert.equal(DEFAULT_THEME_IDENTITY.id, 'default')
   assert.equal(DEFAULT_THEME_PACKAGE.id, 'enest.builtin')
   assert.equal(DEFAULT_THEME_PACKAGE.name, 'eNest 默认主题')
-  assert.equal(DEFAULT_THEME_PACKAGE.version, '3.0.0')
+  assert.equal(DEFAULT_THEME_PACKAGE.version, '3.2.0')
   assert.equal(DEFAULT_THEME_PACKAGE.contributes.themePacks, BUILTIN_THEME_PACKS)
   assert.deepEqual(Object.keys(DEFAULT_THEME_PACKAGE.contributes), ['themePacks', 'homePages'])
   assert.deepEqual(DEFAULT_THEME_PACKAGE.contributes.homePages, [{ source: 'enest.builtin', id: 'home', version: 1, entry: 'home.html', variants: ['default'] }])
@@ -59,7 +59,7 @@ test('one immutable installed default package contributes both appearance and th
     assert.equal(pack.home.source, 'enest.builtin')
     assert.equal(pack.home.id, 'home')
     assert.equal(pack.home.variant, pack.id)
-    assert.equal(pack.settings.version, 4)
+    assert.equal(pack.settings.version, 7)
   }
 })
 
@@ -87,15 +87,15 @@ test('built-in packs resolve through the shared semantic appearance pipeline', (
   }
 })
 
-test('the default preserves original palettes, font stacks, radii and all original appearance controls', () => {
+test('the Saturn default preserves Daymist, the other palettes, font stacks, radii and appearance controls', () => {
   const required = ['backgroundType', 'backgroundPalette', 'backgroundColor', 'backgroundOpacity', 'backgroundFit', 'backgroundEffect', 'media', 'fontFamily', 'fontFamilyEn', 'monoFont', 'fontScale', 'splashType', 'splashMedia', 'splashOpacity', 'contentWidth', 'density', 'radius', 'cardRadius', 'panelRadius', 'borderWidth', 'motion', 'tabStyle', 'gap', 'columns', 'notificationLayout', 'notificationAccent', 'notificationRadius', 'notificationBorderWidth', 'notificationDensity', 'notificationShadow']
-  const original = {
-    light: { '--bg': '#f6f6f4', '--surface': '#ffffff', '--surface-2': '#eeefed', '--surface-3': '#e5e7e4', '--border': 'rgba(41,44,46,0.08)', '--border-strong': 'rgba(41,44,46,0.16)', '--text': '#292c2e', '--text-2': '#666c70', '--text-3': '#82888b', '--accent': '#bd542b', '--ok': '#318469', '--danger': '#c54f46', '--link': '#bd542b' },
-    dark: { '--bg': '#17191b', '--surface': '#202326', '--surface-2': '#292d31', '--surface-3': '#33383d', '--border': 'rgba(242,243,243,0.09)', '--border-strong': 'rgba(242,243,243,0.16)', '--text': '#f2f3f3', '--text-2': '#adb3b8', '--text-3': '#7e878f', '--accent': '#e98654', '--ok': '#77bfa4', '--danger': '#e79589', '--link': '#e98654' },
+  const expected = {
+    light: { '--bg': '#fbfafc', '--surface': '#ffffff', '--surface-2': '#f2f0f6', '--surface-3': '#e9e6ef', '--border': 'rgba(41,32,58,0.10)', '--border-strong': 'rgba(41,32,58,0.21)', '--text': '#211e2b', '--text-2': '#544e61', '--text-3': '#696273', '--accent': '#122420', '--accent-contrast': '#ffffff', '--ok': '#318469', '--danger': '#c54f46', '--link': '#122420' },
+    dark: { '--bg': '#191721', '--surface': '#24212d', '--surface-2': '#2e2a39', '--surface-3': '#393444', '--border': 'rgba(239,232,249,0.11)', '--border-strong': 'rgba(239,232,249,0.22)', '--text': '#f6f3fa', '--text-2': '#ccc4d8', '--text-3': '#b1a7c0', '--accent': '#e8f3ed', '--accent-contrast': '#292c2e', '--ok': '#77bfa4', '--danger': '#e79589', '--link': '#e8f3ed' },
   }
   for (const pack of BUILTIN_THEME_PACKS) {
     const fields = pack.settings.groups.flatMap(group => group.fields)
-    assert.equal(fields.length, 45)
+    assert.equal(new Set(fields.map(field => field.key)).size, fields.length)
     for (const key of required) {
       assert.ok(fields.some(field => field.key === key), `${pack.id} missing ${key}`)
     }
@@ -103,29 +103,46 @@ test('the default preserves original palettes, font stacks, radii and all origin
     for (const mode of ['light', 'dark']) {
       const settings = migrateAppearanceSettings({ version: 2, active: { source: pack.source, id: pack.id }, mode }, legacy)
       const appearance = resolveAppearance({ settings, pack, systemDark: mode === 'dark' })
-      for (const [token, value] of Object.entries(original[mode])) assert.equal(appearance.tokens[token], value, `${mode}/${token}`)
+      for (const [token, value] of Object.entries(expected[mode])) assert.equal(appearance.tokens[token], value, `${mode}/${token}`)
       assert.equal(appearance.fonts.body, DEFAULT_BODY_FONT)
       assert.equal(appearance.fonts.heading, DEFAULT_BODY_FONT)
       assert.equal(appearance.fonts.mono, DEFAULT_MONO_FONT)
       assert.equal(appearanceStyleProperties(appearance)['--font-size-base'], '14px')
       assert.deepEqual(appearance.components, { controlRadius: 10, cardRadius: 18, panelRadius: 24, borderWidth: 1 })
-      assert.equal(appearance.background.effect, 'tunnel')
+      assert.equal(appearance.background.effect, 'saturn')
       assert.equal(appearance.layout.contentWidth, 1520)
-      assert.equal(appearance.background.media, null)
+      assert.equal(appearance.background.kind, 'gradient')
+      assert.equal(appearance.background.palette, 'theme')
+      assert.equal(appearance.background.color, '#7040ac')
+      assert.deepEqual(appearance.background.media, { type: 'color', value: backgroundPalette('theme').css, opacity: 0.85, fit: 'cover' })
       assert.deepEqual(appearance.splash, { type: 'brand', media: null, opacity: 0.55 })
     }
     assert.notEqual(pack.variants.light.tokens['--bg'], pack.variants.dark.tokens['--bg'])
     assert.notEqual(pack.variants.light.tokens['--accent'], pack.variants.dark.tokens['--accent'])
-    assert.deepEqual(fields.find(field => field.key === 'backgroundEffect').options.map(option => option.value), ['none', 'fold', 'aurora', 'orbit', 'ripple', 'tunnel'])
-    assert.deepEqual(fields.find(field => field.key === 'backgroundPalette').options.map(option => option.value), ['theme', 'dawn', 'mint', 'linen', 'peach', 'ocean', 'forest', 'ink'])
+    assert.deepEqual(fields.find(field => field.key === 'backgroundEffect').options.map(option => option.value), ['none', 'saturn', 'saturn-storm', 'ink-ferry', 'prism', 'fold', 'aurora', 'orbit', 'ripple'])
+    assert.deepEqual(fields.find(field => field.key === 'backgroundPalette').options.map(option => option.value), ['theme', 'dawn', 'mint', 'linen', 'peach', 'ocean', 'forest', 'ink', 'daymist'])
     assert.deepEqual(fields.find(field => field.key === 'tabStyle').options.map(option => option.value), ['classic', 'orb'])
-    // 分组收敛为 5 组：启动画面并入背景，圆角/描边与通知合并，字段总量 45 项（含顶部标签栏的透明度与自动隐藏）
     assert.deepEqual(pack.settings.groups.map(group => group.id), ['colors', 'background', 'typography', 'layout', 'surfaces'])
     const backgroundGroup = pack.settings.groups.find(group => group.id === 'background')
     assert.deepEqual(backgroundGroup.fields.map(field => field.key), ['backgroundType', 'backgroundPalette', 'backgroundColor', 'media', 'backgroundOpacity', 'backgroundFit', 'backgroundEffect', 'splashType', 'splashMedia', 'splashOpacity'])
     const surfacesGroup = pack.settings.groups.find(group => group.id === 'surfaces')
     assert.deepEqual(surfacesGroup.fields.map(field => field.key), ['radius', 'cardRadius', 'panelRadius', 'borderWidth', 'notificationLayout', 'notificationAccent', 'notificationShadow', 'notificationRadius', 'notificationBorderWidth', 'notificationDensity'])
   }
+})
+
+test('fallback publishes only the selected owner’s paints even before the registry is ready', () => {
+  const settings = migrateAppearanceSettings(undefined, legacy)
+  const unavailable = { source: 'com.example.missing', id: 'default' }
+  const fallback = resolveAppearance({ settings: { ...settings, active: unavailable }, reducedMotion: true })
+  const paint = BUILTIN_THEME_PACKS[0].palettes.find(palette => palette.id === 'daymist').css
+  const foreignPaint = 'linear-gradient(90deg, #000, #fff)'
+  const foreign = { ...BUILTIN_THEME_PACKS[0], source: 'com.example.other', palettes: [{ id: 'own', name: 'Own', css: foreignPaint }] }
+  assert.equal(fallback.animation.continuous, false)
+  assert.equal(fallback.background.effect, 'saturn')
+  assert.deepEqual([...declaredPalettePaints(undefined, fallback.theme)], [paint])
+  assert.deepEqual([...declaredPalettePaints(foreign, fallback.theme)], [paint])
+  assert.equal(declaredPalettePaints(foreign, unavailable), undefined)
+  assert.deepEqual([...declaredPalettePaints(foreign, foreign)], [foreignPaint])
 })
 
 function destination(appearance, binding) {

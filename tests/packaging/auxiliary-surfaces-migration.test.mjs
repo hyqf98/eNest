@@ -1,3 +1,4 @@
+// 辅助页上下文限量且只消费一次；非法深度、循环值和过大二进制在视图加载前拒绝。
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'

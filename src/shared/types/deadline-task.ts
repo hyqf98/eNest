@@ -12,7 +12,7 @@ export interface DeadlineTaskPlan {
   autoAdvance?: boolean
   data?: DeadlineTaskData
 }
-/** A bounded cursor also permits a plugin to import its own paused legacy state. */
+/** 受限游标用于恢复任务进度，也允许插件导入自己过去的暂停状态。 */
 export interface DeadlineTaskStart extends DeadlineTaskPlan {
   paused?: boolean
   cursor?: { stepIndex: number; iteration: number; remainingMs: number; startedAt?: number | null }
@@ -29,7 +29,7 @@ export interface DeadlineTaskState {
   startedAt: number | null
   updatedAt: number
 }
-/** Execution receipts are immutable; their business meaning/edit history belongs to the plugin. */
+/** 宿主回执只记录实际执行事实，不可修改；业务解释和编辑历史由插件管理。 */
 export interface DeadlineTaskReceipt {
   id: string
   taskId: string

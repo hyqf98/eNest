@@ -1,3 +1,4 @@
+// 聚焦或点击后接管组合键采集；只有按键释放形成完整草稿，避免先按的修饰键触发提交。
 import { useEffect, useId, useRef, useState } from 'react'
 import { IS_MAC, IS_WINDOWS } from '@shared/platform'
 import { useI18n } from '@renderer/hooks/useI18n'

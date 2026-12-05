@@ -1,6 +1,5 @@
-/* Shared presentation for every plugin's settings.register fields.
-   控件宽度不在这里定义：右列宽度由 settings.css 的 --settings-control-width 单点控制，
-   宿主设置项与插件动态注册的设置项因此完全对齐（此前写死的 240px / 52% 是错位根因）。 */
+/* settings.register 的插件字段沿用设置卡片语义，按分节对齐说明与控件。
+   与宿主设置共用 settings.css 的 --settings-control-width，不另定右列宽度。 */
 .plugin-settings-card .plugin-settings-section {
   margin-top: 22px;
 }

@@ -1,4 +1,4 @@
-/* —— ≤400：极限窄屏 —— */
+/* 视口 ≤400px 时收紧面板两侧留白；Orb 模式仍在左侧为导航轨道保留空间。 */
 @media (max-width: 400px) {
   .settings-shell,
 .dev-shell {

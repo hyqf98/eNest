@@ -1,3 +1,4 @@
+/* 背景媒体与氛围兼用时只着色设置标签条的底板，保留当前标签自身的可见标识。 */
 :root.has-bg-media.has-bg-atmosphere .settings-tabs {
   background: var(--atmosphere-field);
 }

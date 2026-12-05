@@ -1,3 +1,4 @@
+// 默认主题拥有名称、粘贴匹配、推荐及排序策略；宿主提供可消费条目与启动成功事实。
 import type { QuickActionId, QuickCommandKind, QuickContentMatch, QuickImageContext } from '@shared/types/quick'
 import type { QuickNameRow } from './nameSearchTypes'
 

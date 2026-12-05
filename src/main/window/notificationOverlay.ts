@@ -1,3 +1,4 @@
+/** 以原生浮层呈现按设置定位的通知卡片；只有卡片命中区拦截鼠标，不遮住整个插件。 */
 import { app, BaseWindow, nativeTheme, shell, WebContentsView, type View, type WebContents, type WebPreferences } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

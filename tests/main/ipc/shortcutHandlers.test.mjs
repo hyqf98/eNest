@@ -1,3 +1,4 @@
+// 录制租约既绑定可信文档也依赖真实窗口焦点；失焦或换页后不得沿用。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EventEmitter } from 'node:events'

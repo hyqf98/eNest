@@ -1,3 +1,4 @@
+// 检查插件协议的长度边界和编码完整性，避免把协议解释搬回桌面壳。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

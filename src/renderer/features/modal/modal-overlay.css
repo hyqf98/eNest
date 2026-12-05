@@ -1,3 +1,4 @@
+/* 原生覆盖文档透明，背景遮罩及面板单独上色；不继承主窗的底色和圆角。 */
 html, body, #root { background:transparent !important; width:100%; height:100%; }
 html { color-scheme: normal !important; }
 .native-modal-backdrop { background:color-mix(in srgb,var(--text) 22%,transparent); backdrop-filter:none; }

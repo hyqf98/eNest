@@ -1,3 +1,4 @@
+// 原生窗口调整和 Vite 热更新都只应保留同一沙箱实例，不能为更新重开窗口。
 /** Native source/Vite-HMR + shell layout regression. Build before ENEST_APP_SMOKE=1. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

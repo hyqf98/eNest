@@ -1,9 +1,9 @@
+// 调用方负责验证并设置视频地址；这里根据页面可见性、焦点和外部暂停信号同步播放，释放时断开媒体源。
 interface BackgroundVideoPlaybackOptions {
   enabled: boolean
   onError: () => void
 }
 
-/** Installs playback listeners; callers validate and assign sources before sync(). */
 export function bindBackgroundVideoPlayback(
   video: HTMLVideoElement,
   { enabled, onError }: BackgroundVideoPlaybackOptions,
@@ -27,7 +27,7 @@ export function bindBackgroundVideoPlayback(
     if (disposed || mediaFailed) return
     if (paused || !enabled || document.hidden || !focused) video.pause()
     else void video.play().catch((error: unknown) => {
-      // Pausing can reject an outstanding play; autoplay denial keeps the poster.
+      // 暂停可能中断尚未完成的 play；自动播放被拒时保留现有画面，不当成媒体损坏。
       const name = error && typeof error === 'object' && 'name' in error ? error.name : ''
       if (name !== 'AbortError' && name !== 'NotAllowedError') fail()
     })

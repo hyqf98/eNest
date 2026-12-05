@@ -1,3 +1,4 @@
+// 启动配置和首页准备可与开屏并行，但不能绕过导航确认和开屏结束两个可见性条件。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -59,6 +60,7 @@ function fixture({ firstRun = false, search = '', delaySettings = false, delaySe
     react,
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
     '@renderer/hooks/useAppearanceSync': { useAppearanceSync() {} },
+    '@renderer/features/shell/useDuplicatePluginNotice': { useDuplicatePluginNotice() {} },
     '@renderer/hooks/useI18n': { useI18n: () => i18n },
     '@renderer/hooks/useAppearance': { useAppearanceStore: Object.assign(selector => selector(appearance), { getState: () => appearance }) },
     '@renderer/stores/shellStore': { useShellStore: Object.assign(selector => selector(shell), { getState: () => shell }) },

@@ -1,3 +1,4 @@
+/** 根据鼠标和键盘焦点展开经典设置侧签的原生命中区；离开后合并短暂的进出事件。 */
 import type { BaseWindow, WebContentsView } from 'electron'
 import { ORB_DOCK_REVEAL_W, ORB_DOCK_VIEW_H, ORB_DOCK_VIEW_W, TITLEBAR_HEIGHT } from '@shared/window/chrome'
 

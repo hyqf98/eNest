@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
+// 从同一 SVG 导出外观变体；运行时图片与安装包图标各有自己的消费路径。
 const icons = join(root, 'assets', 'icons')
 const source = readFileSync(join(icons, 'enest.svg'), 'utf8')
 const lightColors = {

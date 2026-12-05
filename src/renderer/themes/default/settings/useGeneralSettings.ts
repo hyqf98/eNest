@@ -1,9 +1,10 @@
+// 通用设置状态保留在页级以跨标签复用；写入前归一表单和平台默认值。
 import { useCallback, useEffect, useState } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import type { Locale } from '@renderer/i18n'
 import { shellApi } from '@renderer/services/shellApi'
-import { toastStore } from '@renderer/hooks/useToast'
-import { confirmAction } from '@renderer/services/confirmAction'
+import { toastStore } from '@renderer/features/notification/useToast'
+import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { formatBytes } from '@shared/format/bytes'
 import type { ProxyConfig, ProxyType } from '@shared/types/proxy'
 
@@ -25,7 +26,6 @@ function pickGeneral(settings: Awaited<ReturnType<typeof shellApi.getSettings>>)
   const g = settings.general ?? {}
   return {
     locale: (g.locale as Locale | undefined) ?? undefined,
-    hardwareAcceleration: g.hardwareAcceleration,
     dataRoot: g.dataRoot,
     closeBehavior: normalizeCloseBehavior(g.closeBehavior),
     notifyPosition: normalizeNotifyPosition(g.notifyPosition),
@@ -50,7 +50,6 @@ function normalizeProxyForm(
 export function useGeneralSettings() {
   const [hasLegacyCanvas, setHasLegacyCanvas] = useState(false)
   const { t, locale, setLocale } = useI18n()
-  const [hwAccel, setHwAccel] = useState(true)
   const [launchAtLoginSupported, setLaunchAtLoginSupported] = useState(false)
   const [launchAtLogin, setLaunchAtLogin] = useState(false)
   const [launchAtLoginError, setLaunchAtLoginError] = useState<string | null>(null)
@@ -64,7 +63,7 @@ export function useGeneralSettings() {
   const [proxyPort, setProxyPort] = useState('')
   const [testingProxy, setTestingProxy] = useState(false)
 
-  /** 读取通用设置 + 硬件加速 + 数据根路径 */
+  /** 读取通用设置和数据根路径。 */
   useEffect(() => {
     let cancelled = false
     void (async () => {
@@ -88,12 +87,6 @@ export function useGeneralSettings() {
           }
         } catch {
           /* 保持默认直连 */
-        }
-        if (shellApi.getHardwareAcceleration) {
-          const state = await shellApi.getHardwareAcceleration()
-          if (!cancelled) setHwAccel(state.enabled !== false)
-        } else {
-          setHwAccel(general.hardwareAcceleration !== false)
         }
         // 开机自启：以系统实际注册状态为准（主进程读取时会顺带把偏好同步成系统事实）。
         // dev 未打包 / Linux 无 autostart 目录 → supported=false，开关禁用只读。
@@ -135,23 +128,6 @@ export function useGeneralSettings() {
     },
     [setLocale, t],
   )
-
-  const handleHwAccel = useCallback(() => {
-    const next = !hwAccel
-    setHwAccel(next)
-    void (async () => {
-      try {
-        if (shellApi.setHardwareAcceleration) {
-          await shellApi.setHardwareAcceleration(next)
-        } else {
-          await shellApi.setSettings({ general: { hardwareAcceleration: next } })
-        }
-      } catch {
-        /* 忽略写入失败，UI 已乐观更新 */
-      }
-      toastStore.getState().push(next ? t('toasts.hardwareEnabled') : t('toasts.needRestart'))
-    })()
-  }, [hwAccel, t])
 
   /**
    * 开机自启切换：乐观更新 → 注册 → 以系统验证结果回滚。
@@ -356,11 +332,11 @@ export function useGeneralSettings() {
   }, [canChangeDataRoot, pendingRoot, migrating, t, locale])
 
   return {
-    hwAccel, launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
+    launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
     hasLegacyCanvas, exportLegacyCanvas: () => shellApi.exportLegacyCanvas?.().catch(error => toastStore.getState().push(String(error))),
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,
-    handleLocale, handleHwAccel, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition,
+    handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition,
     handleProxyType, handleProxyFieldBlur, handleTestProxy, handleOpenDataRoot
   }
 }

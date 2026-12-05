@@ -1,4 +1,4 @@
-/** Resolve the authoritative appearance snapshot and CSS properties. Public exports remain stable across the pure contract modules. */
+/** 合成宿主唯一的生效外观快照及 CSS 变量，注册校验与档案维护由相邻模块处理。 */
 import type {
   AppearanceBackground,
   AppearanceColorMode,
@@ -29,9 +29,9 @@ import {
   THEME_HOME_LEGACY,
   validMode,
   validTabStyle,
-} from './appearanceValues'
-import { migrateAppearanceSettings } from './appearanceMigration'
-import { cleanProfileShell, reconcileThemeProfile, themeProfileKey } from './appearanceProfiles'
+} from '@shared/theme/appearanceValues'
+import { migrateAppearanceSettings } from '@shared/theme/profile/migration'
+import { cleanProfileShell, reconcileThemeProfile, themeProfileKey } from '@shared/theme/profile/model'
 export { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 export {
   APPEARANCE_SCHEMA_VERSION,
@@ -39,10 +39,10 @@ export {
   THEME_HOME_LEGACY,
   DEFAULT_APPEARANCE_SPLASH,
   DEFAULT_NOTIFICATION_STYLE,
-} from './appearanceValues'
-export { validateThemePackV2, declaredPalettePaints } from './appearanceSchema'
-export { themeProfileKey, reconcileThemeProfile, patchThemeProfile } from './appearanceProfiles'
-export { migrateAppearanceSettings, completeLegacyPackBackground } from './appearanceMigration'
+} from '@shared/theme/appearanceValues'
+export { validateThemePackV2, declaredPalettePaints } from '@shared/theme/schema/pack'
+export { themeProfileKey, reconcileThemeProfile, patchThemeProfile } from '@shared/theme/profile/model'
+export { migrateAppearanceSettings, completeLegacyPackBackground } from '@shared/theme/profile/migration'
 
 type Diagnostic = ResolvedAppearance['diagnostics'][number]
 

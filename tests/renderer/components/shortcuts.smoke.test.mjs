@@ -1,3 +1,4 @@
+// 从设置页面走完录制、冲突与持久化流程，并收回验证期间创建的绑定。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync } from 'node:fs'
@@ -30,7 +31,7 @@ test('shortcut settings browser flow: installed plugin cards, recording, conflic
       localStorage.setItem('enest.settings.v1', JSON.stringify({ general: { locale: 'zh-CN', animationLevel: 'low', tabStyle: 'classic' }, quick: { enabled: false } }))
       sessionStorage.setItem('shortcut-fixture', '1')
     })
-    await page.goto('http://127.0.0.1:5189/')
+    await page.goto('http://127.0.0.1:5189/features/shell/index.html')
     await page.getByRole('button', { name: '设置', exact: true }).click()
     await page.getByRole('button', { name: '快捷键', exact: true }).click()
     const blocked = await page.evaluate(async () => {

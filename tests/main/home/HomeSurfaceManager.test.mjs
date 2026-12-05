@@ -1,3 +1,4 @@
+// 覆盖隐藏准备、路由确认与原生视图挂载的先后，以及保留标题栏唤回区域的布局。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

@@ -1,3 +1,4 @@
+/** 为 Windows 安装版登记文件或协议候选，实际系统默认值由用户在系统设置确认。 */
 import { existsSync } from 'node:fs'
 import { win32 } from 'node:path'
 import { app, shell } from 'electron'

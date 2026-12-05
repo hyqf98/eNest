@@ -1,3 +1,4 @@
+// Everything 只查显式选择的回环端口；重定向和代理不能把本地文件查询送往其他主机。
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'

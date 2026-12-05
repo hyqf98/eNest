@@ -1,7 +1,8 @@
+/** 提供开发插件登记、重载与诊断 IPC；开始、停止或导出性能采集只允许原生壳调用。 */
 import { getTrustedSurfaceRole, handleShellIpc } from '@main/ipc/ipcSecurity'
-import { getPluginDiagnostics } from '@main/plugin/pluginDiagnostics'
-import { getPluginMemorySnapshot } from '@main/plugin/pluginMemoryMonitor'
-import { startPerformanceCapture, getPerformanceCaptureState, stopPerformanceCapture, exportPerformanceCapture } from '@main/plugin/pluginPerformanceCapture'
+import { getPluginDiagnostics } from '@main/plugin/diagnostics/pluginDiagnostics'
+import { getPluginMemorySnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
+import { startPerformanceCapture, getPerformanceCaptureState, stopPerformanceCapture, exportPerformanceCapture } from '@main/plugin/diagnostics/pluginPerformanceCapture'
 import { type IpcMainInvokeEvent } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { toTabId } from '@shared/plugin/identity'

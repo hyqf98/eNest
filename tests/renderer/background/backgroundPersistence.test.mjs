@@ -1,3 +1,4 @@
+// 从 preload、持久化与浏览器预览三条路径检查背景选择；显式清空与未提供值含义不同。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'

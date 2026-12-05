@@ -1,3 +1,4 @@
+// 在惰性模板解析输入，再按标签和链接白名单重建 DOM；不挂载原节点，也不保留任意属性。
 import { safeNotificationLink } from '@shared/notifications/notification'
 
 const ALLOWED = new Set(['P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'CODE', 'PRE', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'H2', 'H3', 'H4', 'HR', 'A', 'SPAN', 'DIV', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD'])

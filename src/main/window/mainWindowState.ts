@@ -1,3 +1,4 @@
+/** 按显示器工作区恢复主窗几何，合并移动写入，并在退出时冻结最后有效快照。 */
 import { screen, type BaseWindow } from 'electron'
 import { settingsStore } from '@main/settings/SettingsStore'
 import type { PluginWindowGeometry } from '@shared/types/plugin/session'

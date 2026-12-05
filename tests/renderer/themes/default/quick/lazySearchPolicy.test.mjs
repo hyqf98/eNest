@@ -1,3 +1,4 @@
+// 打开 Quick 首页与粘贴媒体不应载入拼音词典；首次名字查询共享正在进行的加载。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

@@ -1,4 +1,4 @@
-# Fixed JSON-line protocol. User clipboard contents never become PowerShell code.
+# 剪贴板通过固定的逐行 JSON 协议收发；正文只作为数据，不交给 PowerShell 执行。
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)

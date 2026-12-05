@@ -1,3 +1,4 @@
+/** 管理按实例持有的 TCP 套接字和本机 WebSocket 桥，释放、限流和诊断统一归宿主。 */
 import { openHostProxy } from '@main/net/hostProxy'
 import { allowPluginEndpoint } from '@main/plugin/pluginSessionPolicy'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'

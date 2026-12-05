@@ -1,3 +1,4 @@
+// 区分自动隐藏和显式退出；恢复凭据必须匹配当前逻辑会话，即使后来切回同一插件。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

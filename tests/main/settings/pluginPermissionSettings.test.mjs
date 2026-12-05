@@ -1,3 +1,4 @@
+// 旧的基础能力拒绝记录不再阻断私有操作；敏感授权仍须经持久化再读取。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, rm } from 'node:fs/promises'

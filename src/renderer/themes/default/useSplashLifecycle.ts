@@ -1,3 +1,4 @@
+// 开屏播放和 ready 更新分开；就绪不重启动画，完成回调只结算一次。
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
 import type { SplashPlayback } from '@renderer/themes/default/motion/splashMotion'

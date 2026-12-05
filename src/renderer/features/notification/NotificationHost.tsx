@@ -1,8 +1,9 @@
+// 卡片消费已规范化通知；富文本先净化，复制走纯文本，暂停和退出不修改消息内容。
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { NotificationItem, NotificationPosition } from '@shared/types/notification'
 import { safeNotificationLink } from '@shared/notifications/notification'
-import { notifyStore } from '@renderer/services/notifyService'
-import { notificationPlainText, sanitizeNotificationHtml } from '@renderer/services/notificationContent'
+import { notifyStore } from '@renderer/features/notification/notifyService'
+import { notificationPlainText, sanitizeNotificationHtml } from '@renderer/features/notification/notificationContent'
 import { notifyIn, notifyOut, cancelNotifyMotion } from '@renderer/gsap/marketMotion'
 import { MarkdownView } from '@renderer/components/MarkdownView'
 import './notification.css'
@@ -15,18 +16,20 @@ async function copyPlainText(text: string): Promise<boolean> {
     await navigator.clipboard.writeText(text)
     return true
   } catch { /* fall through to the legacy selection copy */ }
+  const area = document.createElement('textarea')
   try {
-    const area = document.createElement('textarea')
+    area.className = 'notify-copy-buffer'
     area.value = text
     area.setAttribute('readonly', '')
     area.setAttribute('aria-hidden', 'true')
-    area.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0'
     document.body.append(area)
     area.select()
-    const copied = document.execCommand('copy')
+    return document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
     area.remove()
-    return copied
-  } catch { return false }
+  }
 }
 
 /** Shared by the native overlay and browser fallback; each card has its own pauseable clock. */

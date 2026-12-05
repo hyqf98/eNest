@@ -1,3 +1,4 @@
+// 预览优先使用内置图标快照，缺少对应 ID 时才生成替代图标。
 import { BUILTIN_PLUGIN_ICON_SVGS } from './builtinPluginIcons'
 
 /** Offline previews use the same artwork as plugin packages, without a runtime repository dependency. */

@@ -1,3 +1,4 @@
+// 把允许的纯色或渐变映射到单个背景属性，不把不受约束的 CSS 声明交给调用位置。
 import type { CSSProperties } from 'react'
 
 const SAFE_FUNCTIONS = new Set([

@@ -1,3 +1,4 @@
+// 原生轨道使用 DOM 模板和白名单展示字段；标题与角标作为文字写入，不直接当作标记拼接。
 import { LUCIDE_PATHS, lucideSvgMarkup } from '@renderer/icons.paths'
 
 export const ACCOUNT_ICON = lucideSvgMarkup(LUCIDE_PATHS.user)

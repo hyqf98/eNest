@@ -1,4 +1,4 @@
-/** Shared semantic defaults and safe value primitives; no host or renderer runtime dependencies. */
+/** 解析、迁移和声明校验共享同一组语义默认值与安全值规则，不依赖宿主或渲染运行时。 */
 import type { AppearanceColorMode, AppearanceSettings, AppearanceSplash, ThemeIdentity, ThemeNotificationStyle, ThemeVariant } from '@shared/types/appearance'
 import { BUILTIN_THEME_SOURCE, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import type { AnimationLevel, BackgroundConfig } from '@shared/types/appearanceRegistration'
@@ -13,7 +13,7 @@ export const THEME_PROFILE_LEGACY: ThemeIdentity = {
   id: 'legacy-custom',
 }
 
-/** Compatibility export for callers compiled before the single-default-theme migration. */
+/** 供合并为单一默认主题之前的调用方兼容旧首页标识。 */
 export const THEME_HOME_LEGACY = { source: BUILTIN_THEME_SOURCE, id: 'home', variant: DEFAULT_THEME_IDENTITY.id }
 
 export const COLOR_MODES: AppearanceColorMode[] = ['light', 'dark']

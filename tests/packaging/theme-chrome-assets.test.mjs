@@ -1,3 +1,4 @@
+// 主题装饰只读自身包内受限资产，拒绝跨目录和符号链接；声明与运行时规则须一致。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, mkdir, writeFile, symlink, rm, realpath } from 'node:fs/promises'

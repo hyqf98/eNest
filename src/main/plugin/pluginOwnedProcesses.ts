@@ -1,3 +1,4 @@
+/** 只登记和终止宿主实际创建的插件子进程；扫描发现的 PID 只用于诊断，不授予归属。 */
 import type { PluginProcessKind } from '@shared/types/pluginMemory'
 
 export interface PluginOwnedProcess {
@@ -17,7 +18,6 @@ interface Registration {
 
 const owned = new Set<Registration>()
 
-/** Only host-created children may be attributed or stopped; discovered PIDs never grant ownership. */
 export function registerPluginProcess(registration: Registration): () => void {
   owned.add(registration)
   return () => { owned.delete(registration) }

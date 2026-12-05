@@ -1,12 +1,6 @@
 /**
- * TabStrip — 标题栏内的多插件 Tab 条
- * 渲染「首页」固定 Tab + shellStore.tabs 中的插件 Tab；点击切换/关闭插件。
- * Tab 态：
- * - 普通激活/后台：常规样式
- * - lazy（惰性会话恢复占位）：静态半透明提示，title 提示「点击加载」
- * - crashed（渲染进程崩溃且不再自动重启）：红色小点 + 重试图标，点击重新 openPlugin
- * 依赖：shellStore（view/tabs/activeTabId/goHome/activateTab/closeTab）、animateTabIn。
- * 标题栏的自动隐藏与透明度由 TitleBar 统一处理，这里只负责 Tab 本身。
+ * 经典标签栏呈现固定首页和宿主受控插件标签；激活、关闭和跨窗拖放均走宿主操作。
+ * 惰性标签显示加载提示，崩溃标签显示标记与重试入口；显隐和透明度由标题栏外层统一处理。
  */
 import { useEffect, useMemo, useRef } from 'react'
 import gsap from 'gsap'
@@ -15,9 +9,9 @@ import { animateTabIn } from '@renderer/themes/default/motion/workspaceMotion'
 import { HouseIcon, RotateCwIcon, XIcon } from '@renderer/components/icons'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { PLUGIN_ICON_DISPLAY_TAB } from '@shared/plugin/marketPresentation'
-import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/services/pluginWindowDrag'
+import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/features/plugin-window/pluginWindowDrag'
 import { createDefaultChromeApi } from './api'
-import '@renderer/styles/plugin-window-drag.css'
+import '@renderer/features/plugin-window/plugin-window-drag.css'
 import './classicTabs.css'
 
 export function TabStrip() {

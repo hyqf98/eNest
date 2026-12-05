@@ -1,3 +1,4 @@
+/** 读取 Windows 本机 Everything 索引的有限文件名结果，并验证返回路径及当前查询归属。 */
 import { get } from 'node:http'
 import { win32 } from 'node:path'
 import { session } from 'electron'

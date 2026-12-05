@@ -6,6 +6,8 @@ import type { PluginBackgroundBridge, PluginBackgroundHandlers } from '@shared/t
 let handlers: PluginBackgroundHandlers | undefined
 let running = 0
 const searches = new Map<number, { cancelled: boolean; callbacks: Set<() => void> }>()
+
+/** 收发双方按 JSON 编码后的字节数算配额，不能用字符串长度代替。 */
 function bounded(value: unknown): void {
   if (new TextEncoder().encode(JSON.stringify(value)).byteLength > BACKGROUND_MESSAGE_LIMIT) throw new Error('Background message budget exceeded')
 }
@@ -18,7 +20,7 @@ ipcRenderer.on(IpcChannels.PluginBackgroundRequest, (_event, request: Background
     const search = searches.get(request.id)
     if (!search || search.cancelled) return
     search.cancelled = true
-    for (const callback of search.callbacks) { try { callback() } catch { /* Cancellation does not imply settlement. */ } }
+    for (const callback of search.callbacks) { try { callback() } catch { /* 已通知取消不代表请求已结束。 */ } }
     search.callbacks.clear()
     return
   }
@@ -79,6 +81,7 @@ const api: PluginBackgroundBridge = {
     void ipcRenderer.invoke(IpcChannels.PluginBackgroundReady).catch(() => { handlers = undefined })
   }
 }
+/** 后台页只注册当前文档的处理器，不获得普通插件页的前台或系统能力。 */
 export function exposeBackgroundBridge(): void {
   contextBridge.exposeInMainWorld('enestBackground', api)
 }

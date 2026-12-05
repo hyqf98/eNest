@@ -1,3 +1,4 @@
+// 首页补足目录匹配时不得打乱 Quick 排名，也不能把已停用插件转成可执行命令。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'

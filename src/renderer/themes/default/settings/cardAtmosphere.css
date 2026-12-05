@@ -1,1 +1,2 @@
+/* 媒体和色彩氛围共同启用时只补非设置页卡片的透明材质，避免覆盖设置页自己的表面。 */
 :root.has-bg-media.has-bg-atmosphere .s-card:not(.page-settings .s-card) { background: var(--atmosphere-surface); }

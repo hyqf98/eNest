@@ -1,3 +1,4 @@
+// 验证多模式快捷键共享已确认绑定，等价按键冲突和模式编辑不会误抢系统注册。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

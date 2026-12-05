@@ -1,9 +1,8 @@
 /// <reference types="vite/client" />
 
 /**
- * env — 渲染进程全局类型声明
- * 将 preload 注入的 `window.enestShell` 声明为可选 ShellApi，
- * 供 shellApi 在 Electron / 浏览器 mock 两种环境下安全取用。
+ * 声明各渲染文档的可选 preload 桥接；每个表面只能使用自身获得的受限能力。
+ * 没有原生桥接时，只有 DEV 浏览器预览可以加载独立夹具。
  */
 interface Window {
   /** preload 桥接的 shell 能力；仅 DEV 浏览器预览可在缺失时使用独立夹具。 */

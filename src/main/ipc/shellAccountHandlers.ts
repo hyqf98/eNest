@@ -1,3 +1,4 @@
+/** 注册壳账号及插件快照同步操作；兼容旧 GitHub 登录入口，令牌不随账号状态返回。 */
 import { getAccountState, loginAccount, cancelAccountLogin, logoutAccount } from '@main/auth/accountAuthService'
 import { cancelGithubSync, connectGithubRepository, disconnectGithubRepository, discoverGithubRepositories, githubSyncState, setGithubAutoRestore, syncGithubPlugins } from '@main/auth/githubSyncService'
 import { handleShellIpc } from '@main/ipc/ipcSecurity'

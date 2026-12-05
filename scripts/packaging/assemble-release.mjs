@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import yaml from 'js-yaml'
 import { verifyReleaseManifest } from './release-manifest.mjs'
 
+// 四个原生任务分别产生更新索引；合并时仍要保留架构与安装件的对应关系。
 export const releaseJobs = ['enest-mac-x64', 'enest-mac-arm64', 'enest-win-x64', 'enest-linux-x64']
 const allowedAsset = /\.(?:dmg|zip|exe|AppImage|deb|blockmap)$|^latest(?:-[a-z0-9-]+)?\.yml$|^release-manifest-(?:darwin|win32|linux)-(?:x64|arm64)\.json$/
 

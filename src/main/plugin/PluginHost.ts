@@ -1,11 +1,8 @@
-import { raiseTransientViews } from '@main/window/transientViews'
-import { PluginQuickSession } from './pluginQuickSession'
-import { forgetQuickEnterInput, rememberQuickEnterInput } from '@main/launcher/quickInputContext'
 /**
  * PluginHost — 插件运行时宿主
  * 职责：为每个打开的插件创建独立 WebContentsView / session partition，
- * 管理激活、关闭（立即销毁）、窗口缩放时的布局；
- * 负责 UI 标准落地：chrome 高度、背景透明、主题 Token 注入与变更广播；
+ * 协调激活、休眠、跨容器迁移及关闭；关闭先撤下视图，再在限时确认内回收资源。
+ * 视图创建、窗体恢复、资源清退、构建替换各由协作模块实现；此处保留共享实例状态及事务顺序。
  * 负责完整生命周期事件（enter/out/beforeClose/destroy）与状态机推进。
  * 被 createShellWindow / shellHandlers / quickHandlers 调用。
  * 关键依赖：PluginRegistry、pluginProtocol、PluginLifecycle（状态机）、
@@ -51,11 +48,11 @@ import { forgetQuickEnterInput, rememberQuickEnterInput } from '@main/launcher/q
  *   beforeClose — 销毁前，reason: tab-close | uninstall | app-quit；可选等 ack，最多 1500ms
  *   destroy     — 关闭开始后的尽力通知
  */
+import { raiseTransientViews } from '@main/window/transientViews'
+import { PluginQuickSession } from './pluginQuickSession'
+import { forgetQuickEnterInput, rememberQuickEnterInput } from '@main/launcher/quickInputContext'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, join } from 'node:path'
 import { getAppPaths, getAppPathsGeneration, retainAppPaths } from '@main/paths/pathsService'
-import { selectsInstalledVersion } from './packageIdentity'
-import { ownedPackageVersion } from './packageOwnership'
 import { bindPluginViewNavigation, bindPluginViewReady, createPluginView, loadPluginView, preparePluginViewSession } from './pluginView'
 import { pluginViewParent, relocatePluginView, PluginViewTransfers } from './pluginViewPlacement'
 import { destroyPluginViewContents, waitForPluginViewAcknowledgement, type CloseAcknowledgement } from './pluginViewRetirement'
@@ -68,7 +65,7 @@ import { createRuntimeScope, type PluginRuntimeScope } from '@main/plugin/Plugin
 import { hasNativeInteraction, hasNonInteractiveLease, retireInteractionEpoch, setBackgroundNonInteractive, setActivationContext, setResidentActivation } from '@main/plugin/pluginInteractionPolicy'
 import type { PluginActivationContext } from '@shared/types/pluginLaunch'
 import { permissionService } from '@main/plugin/PermissionService'
-import { setPluginInstallLifecycleHooks, withInstallLock } from '@main/plugin/PluginInstaller'
+import { withInstallLock } from '@main/plugin/PluginInstaller'
 import type { WebContentsView, WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { type PluginEventPayload } from '@shared/types/ipc/pluginEvents'
@@ -127,10 +124,7 @@ import {
 } from '@main/plugin/PluginLifecycle'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { isEnabledSync } from '@main/plugin/pluginEnabledStore'
-import {
-  invalidatePluginFileCache,
-  invalidatePluginCodeCache
-} from '@main/plugin/pluginProtocol'
+import { invalidatePluginFileCache } from '@main/plugin/pluginProtocol'
 import { acquirePluginActivity, hasPluginActivity, onPluginActivityIdle } from '@main/plugin/activityRegistry'
 import { quickInputAction } from '@main/plugin/quickInputPolicy'
 import { devShortcutAction, toggleDevTools } from '@main/dev/devShortcuts'
@@ -155,6 +149,7 @@ import {
 } from '@main/window/floatPluginWindow'
 import { closeStaleAuxiliaryWindows } from '@main/window/pluginAuxiliaryWindows'
 import { closeWebLoginWindows } from '@main/window/webLoginWindow'
+import { bindPluginBuildReplacement, clearCompiledCache } from './pluginBuildReplacement'
 
 /** beforeClose 等待插件 ack 的上限；超时直接销毁，避免挂死关闭流程 */
 const BEFORE_CLOSE_ACK_TIMEOUT = BEFORE_CLOSE_ACK_TIMEOUT_MS
@@ -169,15 +164,15 @@ interface PluginOpenOptions {
   /** Explicit layout for the chosen native container; used by resolved launches and reloads. */
   layoutMode?: PluginLaunchMode
   guard?: () => boolean
-  /** Allocate without loading or stealing focus; directed launch commits separately. */
+  /** 仅分配实例，不加载页面或夺取焦点；定向启动验证目标后再提交。 */
   deferPresentation?: boolean
   resumePlacement?: boolean
   /** Load an installed plugin without committing foreground presentation. */
   backgroundExecution?: boolean
   activationContext?: Exclude<PluginActivationContext, 'view'>
-  /** Set only by trusted shell navigation, never by a plugin capability. */
+  /** 仅由可信壳导航设置，插件能力调用不能借此获得用户主动操作资格。 */
   trustedUserNavigation?: boolean
-  /** Records only this request's new instance, even if native setup later rejects. */
+  /** 只记录本次请求新建的实例与回退点，原生准备失败也不能误撤其他请求。 */
   preparation?: PluginPreparation
 }
 
@@ -1196,6 +1191,7 @@ export class PluginHost {
       throw new Error(`plugin disabled: ${pluginId}`)
     }
     const resourceOwner = this.resourceOwners.get(pluginId)
+    // 安装、开发入口和会话准备都会异步让出执行权；每次恢复都确认仍由同一打开操作持有资源。
     const currentOpening = () => !operation?.cancelled && !this.shuttingDown && !this.barriers.has(pluginId)
       && this.resourceOwners.get(pluginId) === resourceOwner && opts?.guard?.() !== false
 
@@ -2507,7 +2503,7 @@ export class PluginHost {
 
     if (pending) this.pendingEnter.delete(pluginId)
     if (isFirst || pending) {
-      // Publish before onEnter can synchronously request its context; resume does not replay or clear it.
+      // 先登记输入再发 enter，插件可在回调中立即读取；普通恢复既不重播也不清除输入。
       rememberQuickEnterInput(pluginId, entry.generation, this.isQuickInputOwner(pluginId) ? pending?.input : undefined)
     }
     this.enterSent.add(pluginId)
@@ -2720,12 +2716,6 @@ bindFloatWindowHost({
   changed: id => pluginHost.persistFloatGeometry(id)
 })
 
-/** Explicit refresh/replacement invalidates compiled scripts; cache failures do not undo a published build. */
-async function clearCompiledCache(pluginId: string): Promise<void> {
-  try { await invalidatePluginCodeCache(pluginId) }
-  catch (error) { logWarn('lifecycle', `${pluginId}: code cache invalidation failed: ${String(error)}`) }
-}
-
 // —— createQuickWindow 联动注入（直接 import 会成模块环：Host → quickWindow → Host）——
 // 以下注册同样处于环内（quickWindow 可经其它路径反向可达 Host），模块体先后顺序
 // 由打包器决定，统一微任务注册避开 createQuickWindow 内 hook let 的 TDZ。
@@ -2743,28 +2733,4 @@ queueMicrotask(() => {
   setQuickPluginSummonHook(guard => pluginHost.prepareQuickSummon(guard))
 })
 
-setPluginInstallLifecycleHooks({
-  async beforeReplace(id, dest) {
-    if (dirname(dest) !== join(getAppPaths().plugins, id)) throw new Error('Plugin installation data root changed')
-    const releasePaths = retainAppPaths()
-    try {
-      await ownedPackageVersion(getAppPaths().plugins, id, basename(dest), await pluginRegistry.getDevSourcePaths())
-      const previous = pluginRegistry.getInstalledPackage(id)
-      if (pluginRegistry.get(id)?.dev || !previous || !selectsInstalledVersion(basename(dest), previous.version)) return releasePaths
-      const resume = await pluginHost.prepareBuildReplacement(id)
-      return restorable => {
-        try {
-          if (!restorable && previous.rootPath === dest) pluginRegistry.removeInstalledBuild(id)
-          resume(restorable || previous.rootPath !== dest)
-        } finally { releasePaths() }
-      }
-    }
-    catch (error) { releasePaths(); throw error }
-  },
-  async afterReplace(id, rootPath) {
-    invalidatePluginFileCache(rootPath)
-    const previous = pluginRegistry.getInstalledPackage(id)
-    if (pluginRegistry.get(id)?.dev || !selectsInstalledVersion(basename(rootPath), previous?.version)) return
-    await clearCompiledCache(id)
-  }
-})
+bindPluginBuildReplacement(pluginId => pluginHost.prepareBuildReplacement(pluginId))

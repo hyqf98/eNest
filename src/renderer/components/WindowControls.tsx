@@ -1,3 +1,4 @@
+// React 窗口控件只呈现状态并发送窗口操作；原生窗口是否允许执行仍由自身桥接裁决。
 import { useLayoutEffect, useRef } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import type { WindowControl } from '@shared/window/frame'

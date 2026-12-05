@@ -1,3 +1,4 @@
+// 以原生 Workspace 检查首次启动、设置和恢复流程，并确认退出时释放嵌入页面。
 /** Build first. Run alone: ENEST_APPEARANCE_NATIVE=1 node --test tests/main/home/appearanceSurfaces.native.test.mjs. */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -33,6 +34,37 @@ async function poll(read, accepts, label, milliseconds = 18000) {
   }
   throw Error(`${label}: ${error?.message ?? JSON.stringify(value)}`)
 }
+
+test('quitting with an embedded workspace retires its native contents cleanly', {
+  skip: process.env.ENEST_APPEARANCE_NATIVE !== '1', timeout: 45000,
+}, async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'enest-workspace-quit-'))
+  const dataRoot = join(directory, 'data'), mainLog = join(dataRoot, 'logs', 'main.log')
+  let app
+  try {
+    await mkdir(dataRoot)
+    await writeFile(join(dataRoot, 'settings.json'), JSON.stringify({ general: { closeBehavior: 'quit', quickLauncher: { enabled: false } } }))
+    const env = { ...process.env, ENEST_TEST_DATA_ROOT: dataRoot, ENEST_TEST_USER_DATA: join(directory, 'profile') }
+    delete env.ELECTRON_RUN_AS_NODE
+    delete env.ELECTRON_RENDERER_URL
+    app = await electron.launch({ executablePath: require('electron'), args: [root], env, timeout: 25000 })
+    await poll(() => readFile(mainLog, 'utf8'), text => text.includes('home-route-ack'), 'embedded workspace ready')
+    const workspaceId = await app.evaluate(({ webContents }) => {
+      const workspace = webContents.getAllWebContents().find(contents => contents.getURL().startsWith('enest-home://surface/'))
+      if (!workspace) throw new Error('embedded workspace is missing')
+      const id = workspace.id
+      workspace.close({ waitForBeforeUnload: false })
+      return id
+    })
+    await poll(() => app.evaluate(({ webContents }, id) => !webContents.fromId(id), workspaceId), Boolean, 'embedded workspace destroyed')
+    await app.close()
+    app = undefined
+    assert.doesNotMatch(await readFile(mainLog, 'utf8'), /uncaughtException:[^\n]*\n\s+at [^\n]*\.retireRuntime\b/)
+  } finally {
+    try { if (app) await app.close().catch(() => app.process().kill('SIGKILL')) }
+    finally { await rm(directory, { recursive: true, force: true }) }
+  }
+})
 
 // Catalog/detail data only: this fixture is never launched or given a backend.
 async function writeCatalogFixture(dataRoot) {

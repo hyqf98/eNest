@@ -1,7 +1,7 @@
 /**
- * ColorPickerField — 带色卡弹层的颜色选择
- * 基于 react-colorful（轻量无依赖）；点击色块打开 SV 面板 + 色相条 + hex 输入。
- * 关闭：点外部 / Esc。透明色（rgba）回退为 #RRGGBB 展示。
+ * 点击色块打开 react-colorful 面板，可调整饱和度、亮度、色相或直接编辑 hex。
+ * 弹层用共享锚点定位，避免被设置卡片裁切；点击外部或按 Esc 关闭。
+ * 色块和输入统一以 #RRGGBB 展示，可按调用方要求保留原透明度。
  */
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

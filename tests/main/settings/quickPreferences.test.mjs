@@ -1,3 +1,4 @@
+// Quick 使用记录与其他设置共存；偏好有限额且不能复制插件的私有数据包。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

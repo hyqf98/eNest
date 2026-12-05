@@ -1,3 +1,4 @@
+// 覆盖包内资产缓存的合并与失效，并检查大文件范围读取不会退化为整文件缓存。
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -18,6 +19,11 @@ async function bundle(contents, adapters = {}) {
     plugins: [{ name: 'adapters', setup(builder) {
       builder.onResolve({ filter: /.*/ }, ({ path }) => path in adapters ? { path, namespace: 'adapter' } : undefined)
       builder.onLoad({ filter: /.*/, namespace: 'adapter' }, ({ path }) => ({ contents: adapters[path], loader: 'js' }))
+      builder.onResolve({ filter: /\?raw$/ }, async ({ path, kind, resolveDir }) => {
+        const result = await builder.resolve(path.slice(0, -4), { kind, resolveDir })
+        return result.errors.length ? { errors: result.errors } : { path: result.path, namespace: 'raw-asset' }
+      })
+      builder.onLoad({ filter: /.*/, namespace: 'raw-asset' }, async ({ path }) => ({ contents: await readFile(path, 'utf8'), loader: 'text' }))
     } }]
   })
   return import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
@@ -103,7 +109,7 @@ const registryAdapters = {
   '@main/plugin/pluginInstallTasks': `import {state} from 'test-state'; export const readPluginBuildRevision = async root => { if(state.gate) await state.gate; return root; };`,
   '@main/plugin/pluginEnabledStore': `import {state} from 'test-state'; export const isEnabledSync = id => !state.disabled.has(id); export const loadDisabledIds = async () => {}; export const persistPluginEnabled = async (id,enabled) => enabled ? state.disabled.delete(id) : state.disabled.add(id);`,
   '@main/plugin/PermissionService': `export const permissionService = {cancelFor() {}};`,
-  '@main/plugin/marketClient': `export const fetchRemoteMarket = async () => []; export const downloadPluginPackage = async () => {};`,
+  '@main/plugin/market/marketClient': `export const fetchRemoteMarket = async () => []; export const downloadPluginPackage = async () => {};`,
   '@main/contrib/ContributionRegistry': `export const contributionRegistry = {listSlot: () => [], registerManifestContributes() {}, unregisterBySource() {}};`,
   '@main/theme/themePacks': `export const themePackRegistry = {registerPlugin: async () => {}, removeBySource: async () => []};`,
   '@main/window/createShellWindow': `export const sendShellEvent = () => {};`,
@@ -248,7 +254,7 @@ async function packageFixture() {
   adapters.electron = `import {state} from 'test-state';export const app={getVersion:()=> '1.0.0',getAppPath:()=>state.root,getPath:()=>state.root};export const session={fromPartition:()=>({clearStorageData:async()=>{}})};`
   adapters['@main/paths/pathsService'] = `import {state} from 'test-state';import {join} from 'node:path';export const getAppPaths=()=>({plugins:join(state.root,'plugins')});export const pluginStorageFile=id=>join(state.root,'legacy',id+'.json');`
   adapters['node:fs/promises'] = `export * from 'fs/promises';import {rename as realRename,rm as realRm} from 'fs/promises';import {basename,join} from 'node:path';import {state} from 'test-state';export async function rename(source,dest){if(state.failPublish&&basename(source).startsWith('.staging-'))throw Error('fixture publish failed');await realRename(source,dest);}export async function rm(path,options){if(state.failRemoveId&&path===join(state.root,'plugins',state.failRemoveId))throw Error('fixture removal failed');return realRm(path,options);}`
-  adapters['@main/plugin/marketClient'] = `import {state} from 'test-state';export const fetchRemoteMarket=async()=>[];export const downloadPluginPackage=async url=>{state.downloads.push(url);if(state.downloadGate)await state.downloadGate;return {path:state.archiveByUrl.get(url),cleanup:async()=>{state.cleanups++}}};`
+  adapters['@main/plugin/market/marketClient'] = `import {state} from 'test-state';export const fetchRemoteMarket=async()=>[];export const downloadPluginPackage=async url=>{state.downloads.push(url);if(state.downloadGate)await state.downloadGate;return {path:state.archiveByUrl.get(url),cleanup:async()=>{state.cleanups++}}};`
   adapters['@main/window/createShellWindow'] = `import {state} from 'test-state';export const sendShellEvent=e=>state.events.push(e);`
   adapters['@main/logs/logService'] = `export const logInfo=()=>{};export const logWarn=()=>{};export const logError=()=>{};`
   adapters['@main/plugin/PluginHost'] = `import {state} from 'test-state';export const pluginHost={blockPlugin(){state.barriers++;return ()=>{state.barriers--}},closePlugin:async()=>{if(state.closeFails)throw Error('native destruction unconfirmed')},beginUninstall(){},finishUninstall(){}};`

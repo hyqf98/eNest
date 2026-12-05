@@ -1,3 +1,4 @@
+// 原生桥不允许静默使用假数据，只有预览分支可单次延迟装载并取消尚未接上的订阅。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

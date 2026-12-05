@@ -1,1 +1,2 @@
+/* 独立插件操作栏的状态文字继承氛围对比色，避免与透明背景混在一起。 */
 :root.has-bg-atmosphere .detached-status { color: var(--atmosphere-muted); }

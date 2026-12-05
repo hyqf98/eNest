@@ -1,3 +1,4 @@
+// 用户主题运行在隔离 iframe 中；受限消息逐项验证，ready 超时或越界请求不能获得宿主能力。
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { QuickCommandKind } from '@shared/types/quick'
 import type {
@@ -276,7 +277,7 @@ const QuickThemeFrame = forwardRef<QuickThemeSurfaceHandle, QuickThemeSurfacePro
 
     async function runAction(id: string, action: QuickThemeAction) {
       try {
-        // A key request is not proof of a trusted gesture; the host callback authorizes actions.
+        // 主题发送的按键请求不是可信用户手势，具体动作仍需宿主回调授权。
         const result = await latestRef.current.onAction(action)
         if (!disposed) {
           if (result.ok && action.type === 'layout') setGrip(action.pluginGrip ?? null)
@@ -328,7 +329,7 @@ const QuickThemeFrame = forwardRef<QuickThemeSurfaceHandle, QuickThemeSurfacePro
 
     function receiveConnect(event: MessageEvent<unknown>) {
       const target = frame!.contentWindow
-      // The sandbox has an opaque origin: bind the channel to the frame and nonce, never origin "null".
+      // 沙箱源是 opaque origin；以当前 frame、会话键和代次绑定通道，不能只信 origin 字符串。
       if (disposed || !target || event.source !== target) return
       if (!acceptMessage() || rejectTransferredPorts(event)) return
       const message = event.data
@@ -357,7 +358,7 @@ const QuickThemeFrame = forwardRef<QuickThemeSurfaceHandle, QuickThemeSurfacePro
     }
 
     function receiveLoad() {
-      // A subsequent document cannot inherit this document's channel or reconnect.
+      // 第二次文档加载不能继承已建立的专用通道，也不能自行重连。
       if (!disposed && ++loads > 1) fail()
     }
 
@@ -387,8 +388,7 @@ const QuickThemeFrame = forwardRef<QuickThemeSurfaceHandle, QuickThemeSurfacePro
       publishState(force = false) {
         const next = latestRef.current.snapshot
         if (disposed || !port || next === published) return
-        // Handle retirement, launch receipts and lifecycle changes must never wait
-        // behind a paint frame. Only ordinary selection/layout churn is coalesced.
+        // 句柄撤销、启动回执和生命周期状态要立即送达；普通选择和布局变化才允许合帧。
         if (force || !published || next.queryRevision !== published.queryRevision || next.catalogRevision !== published.catalogRevision
           || next.shown !== published.shown || next.opened?.sequence !== published.opened?.sequence
           || next.error !== published.error || next.busy !== published.busy || next.composing !== published.composing

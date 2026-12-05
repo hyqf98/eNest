@@ -4,7 +4,7 @@ import type { ResolvedAppearance } from './appearance'
 import { IpcChannels } from './ipc'
 
 export type ThemeChromePart = 'classic' | 'rail' | 'dock'
-/** Entries are assets in the declaring, installed theme package, never remote URLs. */
+/** 主题可自定义窗口导航的呈现；入口只接受声明方已安装包内的资源，不接受远程 URL。 */
 export interface ThemeChromeReference {
   version: 1
   classic?: { entry: string }
@@ -46,7 +46,7 @@ export interface ThemeChromeApi {
   getSnapshot(): Promise<ThemeChromeSnapshot>
   onSnapshot(listener: (snapshot: ThemeChromeSnapshot) => void): () => void
   dispatch(action: ThemeChromeAction): Promise<void>
-  /** Call only after the first usable frame; the host retains its fallback until this ACK. */
+  /** 首帧可用后才确认就绪；收到回执前宿主保留内置控件兜底。 */
   ready(): Promise<void>
 }
 

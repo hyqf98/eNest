@@ -1,3 +1,4 @@
+// 封装标准输入样式，保留原生输入属性和引用供表单、搜索及焦点恢复使用。
 import { forwardRef } from 'react'
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {}

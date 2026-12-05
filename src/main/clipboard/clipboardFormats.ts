@@ -1,3 +1,4 @@
+/** 在本地绝对路径与剪贴板文件 URI 列表之间转换；只认本机文件地址，不解释为 shell 文本。 */
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAbsolute } from 'node:path'
 

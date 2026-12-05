@@ -1,3 +1,4 @@
+// 验证折叠只影响标题栏，不能让整个应用和设置内容误套同一高度或透明度。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
-/** macOS-only default-handler switcher; other platforms keep their registrar implementations. */
+/** 只为 macOS 编译系统默认打开方式辅助程序，其他平台沿用各自的注册实现。 */
 export async function buildOpenWithHelper({ outputDir }) {
   if (process.platform !== 'darwin') return
   await mkdir(outputDir, { recursive: true })

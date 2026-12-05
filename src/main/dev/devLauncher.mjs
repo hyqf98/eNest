@@ -1,4 +1,4 @@
-/** Launch electron-vite with a branded macOS development bundle, without modifying dependencies. */
+/** 在 macOS 使用独立的 eNest 开发包启动 electron-vite，不修改依赖目录中的 Electron。 */
 import { createHash } from 'node:crypto'
 import { constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'

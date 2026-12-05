@@ -1,2 +1,3 @@
+/* 目录卡片在媒体氛围下露出底层；禁用卡不会被通用材质误绘成可用。 */
 :root.has-bg-media.has-bg-atmosphere .page-home .card:not(.is-disabled),
 :root.has-bg-media.has-bg-atmosphere .market-source-notice { background: var(--atmosphere-surface); }

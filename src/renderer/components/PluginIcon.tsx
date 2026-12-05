@@ -1,12 +1,12 @@
 /**
- * PluginIcon — 插件位图图标统一渲染
- * 规范见 @shared/plugin/marketPresentation 的 PLUGIN_ICON_*：
- * 源图 256 推荐 / 128 最小；显示 Card 48 / Featured 64 / Tab 20–24；
- * object-fit cover + 圆角 28%；失败回退 glyph。
+ * 插件卡片、精选位和标签共用位图渲染；加载失败时依次回退备用图和字形，布局尺寸不变。
+ * 尺寸与圆角规范见 @shared/plugin/marketPresentation 的 PLUGIN_ICON_*：
+ * 源图推荐 256px、最小 128px；卡片 48px、精选位 64px、标签 20–24px，默认 cover 与 28% 圆角。
  */
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { PLUGIN_ICON_OBJECT_FIT, PLUGIN_ICON_RADIUS_RATIO } from '@shared/plugin/marketPresentation'
+import './pluginIcon.css'
 
 export type PluginIconSlot = 'card' | 'featured' | 'tab'
 
@@ -41,7 +41,7 @@ export function PluginIcon({ src, fallbackSrc, glyph, style, slot = 'card', size
   }, [src])
 
   const objectFit = fit ?? PLUGIN_ICON_OBJECT_FIT
-  const classes = ['plugin-icon', `plugin-icon-${slot}`, fit === 'contain' ? 'plugin-icon-contain' : '', className].filter(Boolean).join(' ')
+  const classes = ['plugin-icon', `plugin-icon-${slot}`, objectFit === 'contain' ? 'plugin-icon-contain' : '', className].filter(Boolean).join(' ')
   const sized: CSSProperties = size
     ? {
         width: size,
@@ -61,12 +61,6 @@ export function PluginIcon({ src, fallbackSrc, glyph, style, slot = 'card', size
           loading={slot === 'tab' ? 'eager' : 'lazy'}
           draggable={false}
           onError={() => image === src ? setFailed(true) : setFailedFallback(image)}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit,
-            borderRadius: 'inherit',
-          }}
         />
       ) : (
         <span className="plugin-icon-glyph">{glyph}</span>

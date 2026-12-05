@@ -4,6 +4,7 @@ import type { EnestPluginApi } from '@shared/types/pluginApi'
 import { call } from './rpc'
 import { onPluginEvent, offPluginEvent } from './events'
 
+/** 网络能力只转发参数、连接 ID 和事件；连接归属、权限与代理均由主进程处理。 */
 export const networkApi = {
   net: {
     fetch: (req: {

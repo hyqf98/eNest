@@ -1,3 +1,4 @@
+// 以持久化 revision 作 CAS；多个存储实例不能让旧的期望版本覆盖已提交记录。
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { readFile } from 'node:fs/promises'

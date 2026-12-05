@@ -1,4 +1,4 @@
-/** The Quick launcher owns one native shortcut; changes retain the previous key on failure. */
+/** Quick 同时只持有一个生效热键，换键失败时保留原绑定，不先写入失效设置。 */
 import type { QuickHotkeyApplyResult, QuickHotkeyConfig, QuickHotkeyPatch, QuickHotkeyProbeResult } from '@shared/types/quick'
 import { normalizeUserShortcut } from '@shared/input/accelerator'
 import { defaultQuickHotkeys, settingsStore } from '@main/settings/SettingsStore'

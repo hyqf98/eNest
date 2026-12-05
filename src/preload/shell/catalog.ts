@@ -6,6 +6,7 @@ import type { PluginDirtyState, PluginSaveSummary } from '@shared/types/ipc/plug
 import type { PluginLaunchSetResult } from '@shared/types/shell'
 import type { PluginMemorySnapshot } from '@shared/types/pluginMemory'
 
+/** 可信壳的目录与插件运行管理接口；快捷键注册结果和诊断数据以宿主回执为准。 */
 export const catalogBridge = {
   getPlugins: () => ipcRenderer.invoke(IpcChannels.ShellGetPlugins),
   getMarketStatus: (refresh = false) => ipcRenderer.invoke(IpcChannels.ShellGetMarketStatus, refresh),

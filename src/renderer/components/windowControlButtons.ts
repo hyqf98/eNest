@@ -1,3 +1,4 @@
+// 非 React 窗口同样可渲染系统控件；显示标签和触发动作共用窗口语义，不依赖页面框架。
 import { IS_MAC } from '@shared/platform'
 import { WINDOW_BUTTON_LAYOUT, type WindowControl } from '@shared/window/frame'
 import { windowControlLabels } from '@renderer/i18n/windowControls'

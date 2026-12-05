@@ -1,3 +1,4 @@
+// 在实际构建上检查 preload 加载和立即关闭标签后的实例回收。
 /** Build first, then: ENEST_APP_SMOKE=1 node --test tests/main/plugin/pluginApp.smoke.test.mjs
  * Optional ENEST_APP_SMOKE_EXECUTABLE runs a packaged app using the same isolated fixtures. */
 import assert from 'node:assert/strict'

@@ -1,3 +1,4 @@
+// 拖动图标与主题公开数据分开；迟到的提供者回复不得替换较新的输入结果。
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -58,8 +59,9 @@ async function fixture() {
   const modules = new Map(Object.entries({ react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@shared/quick/geometry': { QUICK_BAR_AREA_H: 64, QUICK_CORNER_RADIUS: 18 }, '@shared/theme/builtinThemes': { DEFAULT_THEME_IDENTITY: theme },
     '@renderer/hooks/useAppearance': { useAppearanceStore: selector => selector({ appearance, hydrated: true }) },
-    '@renderer/services/shellApi': { shellApi }, '@renderer/services/pluginWindowDrag': {}, './QuickThemeSurface': {},
-    '@renderer/styles/plugin-window-drag.css': {}, './quickHost.css': {} }))
+    '@renderer/services/shellApi': { shellApi }, '@renderer/features/plugin-window/pluginWindowDrag': {}, './QuickThemeSurface': {},
+    '@renderer/themes/default/quick/DefaultQuickSurface': { DefaultQuickSurface: 'DefaultQuickSurface' },
+    '@renderer/features/plugin-window/plugin-window-drag.css': {}, './quickHost.css': {} }))
   const events = { addEventListener() {}, removeEventListener() {} }
   function load(name) {
     if (modules.has(name)) return modules.get(name)

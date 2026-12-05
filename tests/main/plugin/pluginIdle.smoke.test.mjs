@@ -1,3 +1,4 @@
+// 以实际空闲时长观察后台实例回收与再次打开时的检查点恢复。
 /** Real default three-minute idle policy; no fake clock or reduced host timeout. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

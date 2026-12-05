@@ -1,7 +1,4 @@
-/**
- * en-US — English dictionary
- * Keys must stay aligned with zh-CN.ts; missing keys fall back to the key path.
- */
+/** 英文词典以中文源词条的结构为类型约束；键和插值占位符须同步维护。 */
 import type { DictSource } from '@renderer/i18n/zh-CN'
 import { windowControlLabels } from './windowControls'
 
@@ -119,8 +116,13 @@ const enUS: EnDict = {
       hint: 'Language, hardware acceleration, and window behavior',
       language: 'Language',
       languageDesc: 'Interface language',
-      hardwareAccel: 'Hardware acceleration',
-      hardwareAccelDesc: 'Restart required after turning off',
+      hardwareAccel: 'Enable GPU rendering',
+      hardwareAccelDesc: 'Restart eNest to apply this change',
+      hardwareAccelPending: 'Saved. Takes effect the next time you start eNest.',
+      hardwareAccelPluginsUnsaved: 'Some plugins did not confirm saving, so eNest stayed open. Save your work before restarting. Your GPU rendering setting is saved.',
+      hardwareAccelManualRestart: 'Your GPU rendering setting is saved. Quit and reopen eNest to apply it.',
+      hardwareAccelReadFailed: 'Could not read the GPU rendering setting. Reopen settings to try again.',
+      hardwareAccelSaveFailed: 'Could not save the GPU rendering setting. The previous value was kept.',
       launchAtLogin: 'Launch at login',
       launchAtLoginDesc: 'Start eNest automatically after signing in; also manageable in system settings',
       launchAtLoginUnsupportedDesc: 'Not available in this environment (dev mode or missing autostart directory)',
@@ -805,9 +807,6 @@ const enUS: EnDict = {
     recentCalls: 'Recent calls',
   },
   toasts: {
-    needRestart: 'Restart required for this change',
-    hardwareEnabled: 'Hardware acceleration on — restart to apply',
-    hardwareDisabled: 'Hardware acceleration off — restart to apply',
     pathCopied: 'Path copied to clipboard',
     localeChanged: 'Language updated',
     installed: 'Installed “{name}”',

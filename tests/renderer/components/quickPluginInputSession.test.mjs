@@ -1,3 +1,4 @@
+// 恢复前暂存输入，只有同代插件确认后才交付；未就绪或不支持输入不代表请求离开插件。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

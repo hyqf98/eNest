@@ -1,3 +1,4 @@
+// 在实际浏览器重放各套徽标拼合，检查最终图形和再次播放前的状态清理。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'

@@ -13,9 +13,10 @@ import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plug
 import type { PluginSummary } from '@shared/types/plugin/market'
 import { filterPermissionGrants, requiresUserConsent } from '@shared/pluginPermissionPolicy'
 import { shellApi } from '@renderer/services/shellApi'
-import { notify } from '@renderer/services/notifyService'
-import { confirmAction } from '@renderer/services/confirmAction'
+import { notify } from '@renderer/features/notification/notifyService'
+import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { PluginDetailView } from '@renderer/themes/default/workspace/PluginDetailView'
+import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { usePluginDetailMotion } from '@renderer/themes/default/workspace/usePluginDetailMotion'
@@ -24,7 +25,7 @@ type ReadmeStatus = 'loading' | 'ok' | 'empty' | 'error'
 
 interface Props {
   plugin: PluginSummary
-  /** The clicked card, featured item or search result supplies the spatial origin. */
+  /** 从卡片、推荐项或搜索结果打开时，用触发元素确定详情转场的起点。 */
   origin?: HTMLElement | null
   /** 关闭弹窗（动画结束后由子组件回调） */
   onClose: () => void
@@ -34,7 +35,8 @@ interface Props {
 
 export function PluginDetailModal({ plugin, origin = null, onClose, onInstall }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const requestClose = usePluginDetailMotion(rootRef, plugin.id, origin, onClose)
+  const detailTransition = useAppearanceStore(state => state.appearance.layout.detailTransition ?? 'card')
+  const requestClose = usePluginDetailMotion(rootRef, plugin.id, origin, onClose, detailTransition)
   const [status, setStatus] = useState<ReadmeStatus>('loading')
   const [readme, setReadme] = useState('')
   const [uninstalling, setUninstalling] = useState(false)

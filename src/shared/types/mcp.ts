@@ -1,4 +1,4 @@
-/** Portable MCP contracts. No SDK or Electron runtime dependency crosses this boundary. */
+/** 工具声明、调用和回执共用的 MCP 协议，不依赖 Electron 或 MCP SDK 的运行时。 */
 export type McpErrorCode =
   | 'busy'
   | 'needs-consent'

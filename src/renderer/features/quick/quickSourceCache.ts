@@ -1,3 +1,4 @@
+// 同一版本复用进行中的请求和成功快照；权威来源变动后，旧订阅不能提交缓存结果。
 interface QuickSourceRead<T> {
   readonly promise: Promise<T>
   isCurrent: () => boolean

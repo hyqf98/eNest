@@ -1,4 +1,4 @@
-/** Restricts renderer networking, devices, downloads and restricted-directory access. */
+/** 限制插件会话的网络、设备、下载和文件访问；例外端点只接受仍有效的宿主登记。 */
 import type { Session } from 'electron'
 
 export interface PluginSessionPolicy { pluginId: string; devUrl?: string }

@@ -1,3 +1,4 @@
+/** 定义内置 Workspace 的来源身份，并校验第三方首页贡献能否纳入统一的加载契约。 */
 import type { HomePageContribution } from '@shared/types/appearance'
 import { DEFAULT_THEME_PACKAGE } from '@shared/theme/defaultTheme/package'
 

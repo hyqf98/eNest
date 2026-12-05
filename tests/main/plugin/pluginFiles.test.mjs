@@ -1,3 +1,4 @@
+// 附件写入先占用并发名额；结束或取消都要释放，旧所有者的迟到写入必须回滚。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

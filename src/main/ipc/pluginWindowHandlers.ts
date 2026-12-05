@@ -1,3 +1,4 @@
+/** 按可信表面处理窗口迁移、拖动和布局命令；每次操作重新确认目标插件归属。 */
 import { IpcChannels } from '@shared/types/ipc'
 import type { PluginWindowCommand } from '@shared/types/plugin-window'
 import { handleShellIpc, onShellIpc } from '@main/ipc/ipcSecurity'

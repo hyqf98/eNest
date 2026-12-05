@@ -1,3 +1,4 @@
+// 区分源码预览、开发服务器和发布目录；各模式的入口都不能跨越声明的根目录。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cp, mkdtemp, mkdir, realpath, writeFile, symlink, rm } from 'node:fs/promises'

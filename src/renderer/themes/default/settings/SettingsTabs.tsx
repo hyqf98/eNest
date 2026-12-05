@@ -1,3 +1,4 @@
+// 设置标签统一选中态和无障碍关系；实际分区切换、加载与状态保留由上层控制。
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@renderer/components/ui/Button'

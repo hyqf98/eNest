@@ -1,3 +1,4 @@
+// 保留旧预览的目录匹配与结果组合，不能作为正式主题搜索策略的依赖。
 import type { PluginSummary } from '@shared/types/plugin/market'
 import type { QuickCommand, QuickCommandKind, QuickOpenRequest, QuickSearchPhase, QuickSearchResult } from '@shared/types/quick'
 import { matchesSearchTerms, normalizeSearchText } from '@shared/input/search'

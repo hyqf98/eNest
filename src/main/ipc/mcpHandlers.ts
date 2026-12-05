@@ -1,3 +1,4 @@
+/** 将 MCP 开关、状态、目录和令牌操作限制在原生设置表面，普通插件及主题不持有此桥。 */
 import type { IpcMainInvokeEvent } from 'electron'
 import { getTrustedSurfaceRole, handleShellIpc } from '@main/ipc/ipcSecurity'
 import { listMcpTools } from '@main/mcp/mcpCatalog'

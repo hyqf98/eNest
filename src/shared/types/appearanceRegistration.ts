@@ -78,7 +78,7 @@ export interface ThemeTokens {
   background?: BackgroundConfig
   /** user 为用户自选；pack 从当前主题包派生。旧版未标记值保留，不能推定来源。 */
   backgroundSource?: 'user' | 'pack'
-  /** 全局背景动效选择；内置默认 tunnel，none 关闭，插件项使用宿主生成的命名空间 ID。 */
+  /** 未显式选择时继承主题默认动效；none 关闭，插件项使用宿主生成的命名空间 ID。 */
   backgroundEffect?: string
 }
 

@@ -1,3 +1,4 @@
+// 声明默认主题可呈现的插件字段，并把目录字节数格式化为用户可读的包体大小。
 import type { PluginSummary } from '@shared/types/plugin/market'
 
 /** Real package bytes only; decimal KB/MB/GB units, with no fabricated missing size. */

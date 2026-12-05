@@ -1,3 +1,4 @@
+// 使用临时回环 OpenSSH 与已授予的文件句柄检查 SFTP 数据链路，不用外部主机替代。
 /** Opt-in real OpenSSH test. No system daemon, user SSH config or external host is used.
  * ENEST_LOCAL_SSH_SMOKE=1 node --test tests/main/ssh/sshLocalOpenSsh.test.mjs
  * ENEST_LOCAL_SSH_OUTPUT optionally preserves public evidence after temporary keys are removed. */

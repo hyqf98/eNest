@@ -1,3 +1,4 @@
+// 用身份、主 frame、origin 和存活状态验证调用资格，窗口角色只可使用各自的通道。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'

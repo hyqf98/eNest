@@ -1,3 +1,4 @@
+/** 根据调用方已解析的代理端点建立 HTTP CONNECT 或 SOCKS5 隧道，不自行读取全局代理。 */
 import { Socket, isIP } from 'node:net'
 import { domainToASCII } from 'node:url'
 interface SocketProxyConfig { type: 'http-connect' | 'socks5'; host: string; port: number; username?: string }

@@ -1,3 +1,4 @@
+// 为同步场景驱动独立的数据根和账户操作，让不同设备的状态可分别观察。
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'

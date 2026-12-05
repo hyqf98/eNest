@@ -1,3 +1,4 @@
+// 设置各分区复用插件身份展示，扩展操作与状态通过内容槽位传入。
 import type { ReactNode } from 'react'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import type { PluginSummary } from '@shared/types/plugin/market'

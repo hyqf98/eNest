@@ -1,3 +1,4 @@
+/** 注册 Workspace 的受限通道，把握手、路由确认与数据操作绑定到当前可用的首页表面。 */
 import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { assertSurfaceSender, getTrustedSurfaceRole } from '@main/ipc/ipcSecurity'

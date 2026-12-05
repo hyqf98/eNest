@@ -1,3 +1,4 @@
+// 按声明式字段渲染各插件的私有设置；可改值和外部页面入口明确区分。
 import { lazy, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Select } from '@renderer/components/ui/Select'
@@ -6,7 +7,7 @@ import { Slider } from '@renderer/components/ui/Slider'
 import { Button } from '@renderer/components/ui/Button'
 import { Input } from '@renderer/components/ui/Input'
 import { shellApi } from '@renderer/services/shellApi'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import type { SettingsSectionContributionItem as PluginSettingsItem } from '@shared/types/plugin/contributions'
 import type { ShellSettingsSection } from '@shared/types/shell'
 import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/plugin/marketPresentation'

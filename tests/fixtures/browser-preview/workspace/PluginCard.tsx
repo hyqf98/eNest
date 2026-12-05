@@ -1,6 +1,7 @@
+// 给预览卡片接入宿主操作和确认框；隔离主题只消费不持有权限的展示组件。
 /** Trusted-shell adapter; the default theme imports only PluginCardView. */
 import { shellApi } from '@renderer/services/shellApi'
-import { confirmAction } from '@renderer/services/confirmAction'
+import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { PluginCardView, type PluginCardViewProps } from '@renderer/themes/default/workspace/PluginCardView'
 

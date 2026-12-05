@@ -1,3 +1,4 @@
+// 各渲染表面先订阅再读取，外部切主题时不能把新外观写回旧主题档案。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

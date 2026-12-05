@@ -1,3 +1,4 @@
+/** 分别读写数据根引导锚点和 SQLite 设置行；兼容旧全量设置文件但不继续把全量写回锚点。 */
 import { existsSync, renameSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { getDefaultSettingsPath } from '@main/paths/pathsService'

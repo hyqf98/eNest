@@ -1,4 +1,4 @@
-/** Host-owned WebSocket connections; renderer network access stays disabled. */
+/** 宿主持有按插件实例分配的 WebSocket 连接，向页面推送受限事件，不开放渲染进程直连。 */
 import { randomUUID } from 'node:crypto'
 import { isIP, type Socket } from 'node:net'
 import { connect as connectTls } from 'node:tls'

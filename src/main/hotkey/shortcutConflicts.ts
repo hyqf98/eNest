@@ -1,3 +1,4 @@
+/** 探测快捷键冲突并签发一次性覆盖确认；按键归属一旦变化，就必须重新征求确认。 */
 import { randomUUID } from 'node:crypto'
 import { normalizeAccelerator, normalizeUserShortcut } from '@shared/input/accelerator'
 import type { ShortcutProbeResult } from '@shared/types/shortcuts'

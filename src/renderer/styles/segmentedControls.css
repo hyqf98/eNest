@@ -1,3 +1,4 @@
+/* 分段按钮和筛选标签共享形状，但悬停、激活和不同主题下的选择对比分开定义。 */
 .chip {
   height: clamp(28px, calc(32px * var(--shell-scale, 1)), 34px);
   padding: 0 clamp(12px, calc(14px * var(--shell-scale, 1)), 16px);

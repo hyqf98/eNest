@@ -1,3 +1,4 @@
+// 以本机安装的 macOS 应用核对原生图标和缓存复用，不用占位图推断结果。
 // ENEST_ICON_SMOKE=1 node --test tests/main/launcher/appLauncher.icons.native.test.mjs
 // Uses a separate Electron process and temporary output; no application build required.
 import assert from 'node:assert/strict'

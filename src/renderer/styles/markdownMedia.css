@@ -1,1 +1,2 @@
+/* Markdown 插图只在自身内容区内缩放，不让图片改变窗口宽度。 */
 .md-image { display:block; width:auto; max-width:100%; height:auto; border-radius:.75rem; margin-block:.75rem; }

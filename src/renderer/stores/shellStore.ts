@@ -1,3 +1,4 @@
+// 壳 store 持有视图和标签的本地投影，安置与可见性由原生回执确认；按 revision 丢弃过期标签事件。
 import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
 /**
  * shellStore — 壳子全局状态（zustand）
@@ -15,7 +16,7 @@ import type { PluginTab, ShellView } from '@shared/types/plugin/tabs'
 import type { TabStyle } from '@shared/types/appearanceRegistration'
 import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/plugin/marketPresentation'
 import { shellApi } from '@renderer/services/shellApi'
-import { toastStore } from '@renderer/hooks/useToast'
+import { toastStore } from '@renderer/features/notification/useToast'
 
 let nativeChromeSyncEnabled = false
 
@@ -122,7 +123,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
 
   setView: (view) => {
     // 设置由原生壳渲染层独占：隐藏 Workspace 表面与插件，不再导航 Workspace 设置路由。
-    if (view !== 'home') void shellApi.setHomeVisible?.(false).catch(() => undefined)
+    if (view === 'plugin') void shellApi.setHomeVisible?.(false).catch(() => undefined)
     if (view !== 'plugin') void shellApi.hidePlugins?.().catch(() => undefined)
     if (view === 'home') void shellApi.navigateWorkspace?.({ page: 'catalog' }).catch(() => undefined)
     set({ view })

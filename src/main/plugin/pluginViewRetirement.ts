@@ -1,3 +1,4 @@
+/** 按所有者、操作 ID 和截止时间等待插件确认，并跟踪原生视图最终销毁。 */
 import type { WebContents } from 'electron'
 
 export interface CloseAcknowledgement {

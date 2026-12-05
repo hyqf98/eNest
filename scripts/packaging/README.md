@@ -18,6 +18,8 @@ The three `build/icon.{icns,ico,png}` files are required release inputs and rema
 
 ## Local cross-platform package checks
 
+On macOS, use the locked Electron ZIP (the builder's default) for a size check. Do not point `electronDist` at the unpacked `node_modules/electron/dist`: builder 26.18 copies files but drops empty top-level `.lproj` directories. The locale check should reject that bundle. A local measurement without a distribution certificate is not a signed or notarized release.
+
 After the final `npm run build`, macOS can produce a Windows x64 ZIP without Wine:
 
 ```sh

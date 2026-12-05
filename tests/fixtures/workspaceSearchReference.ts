@@ -1,3 +1,4 @@
+// 在夹具内组合默认主题搜索阶段，给搜索排序用例提供同步参考结果。
 import { matchesSearchTerms, normalizeSearchText } from '@shared/input/search'
 import type { HomeSearchEntry, HomeSearchScope } from '@shared/types/home'
 import { rankDefaultQuickCatalog } from '@renderer/themes/default/quick/searchPolicy'

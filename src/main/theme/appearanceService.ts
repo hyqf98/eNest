@@ -1,3 +1,4 @@
+/** 将主题包、模式和持久化偏好收敛为带修订的权威外观，预览与提交经同一服务发布。 */
 import { nativeTheme, systemPreferences } from 'electron'
 import type { PluginPreferredColorScheme } from '@shared/types/plugin/presentation'
 import type { ThemePack } from '@shared/types/appearanceRegistration'
@@ -125,10 +126,7 @@ class AppearanceService {
     const settings: AppearanceSettings = mode === 'auto' ? input.settings : { ...input.settings, mode }
     const appearance = resolveAppearance({ ...input, settings })
     if (settings.recovery) appearance.diagnostics.push({ path: 'appearance.recovery', code: 'home.recovery', message: '配套主题或首页不可用，已回退到默认主题；原配置保留，可手动重试。' })
-    // 只有当渲染结果确实来自该 pack 时，才放行它自己声明的配色画法；回退到内置主题时集合为空。
-    const declaredPaints = appearance.theme.source === input.pack?.source && appearance.theme.id === input.pack?.id
-      ? declaredPalettePaints(input.pack)
-      : undefined
+    const declaredPaints = declaredPalettePaints(input.pack, appearance.theme)
     const resolved = {
       ...appearance, revision: this.revision,
       background: { ...appearance.background, media: publicAppearanceMedia(appearance.background.media, declaredPaints) },

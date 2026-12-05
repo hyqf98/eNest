@@ -1,3 +1,4 @@
+// 生成 Windows 文件拖放剪贴板的二进制夹具，隔离平台字节布局与用例声明。
 import { isAbsolute } from 'node:path'
 
 /** Legacy DROPFILES codec for historical fixtures, not the native clipboard path. */

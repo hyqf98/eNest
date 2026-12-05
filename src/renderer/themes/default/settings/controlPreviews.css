@@ -1,3 +1,5 @@
+/* 标签栏布局与通知位置使用微型预览；选中、悬停和普通状态各自着色。 */
+
 /* Tab 样式选择器：图标 + 文案 */
 .tab-style-seg button {
   display: inline-flex;

@@ -1,3 +1,4 @@
+// 区分必须随包携带的共享库与目标系统提供的加载器，遇到未解析依赖时中止打包。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseDependencies } from '../../../src/native/clipboard/linux-build.mjs'

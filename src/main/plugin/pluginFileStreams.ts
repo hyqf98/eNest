@@ -1,3 +1,4 @@
+/** 管理插件私有输出文件的序号分片、完成提交和中断回收；只向所有者列出已完成的文件。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, opendir, realpath, rename, rm, type FileHandle } from 'node:fs/promises'
@@ -29,6 +30,7 @@ interface Output {
   phase: 'opening' | 'writing' | 'finishing' | 'closed'
   sequence: number
   bytes: number
+  reservation: number
   queued: number
   pending: number
   tail: Promise<unknown>
@@ -113,11 +115,17 @@ function abort(output: Output): Promise<void> {
   return output.cleanup
 }
 export async function openFileStream(pluginId: string, input: FileStreamOpen): Promise<{ streamId: string }> {
+  return reserveFileStream(pluginId, input, MAX_FILE)
+}
+
+/** 已打开的本地源可按确切字节数预留，未知长度的公开写流仍预留完整上限。 */
+export async function reserveFileStream(pluginId: string, input: FileStreamOpen, reservation: number): Promise<{ streamId: string }> {
   const scope = owner(pluginId)
+  if (!Number.isSafeInteger(reservation) || reservation < 0 || reservation > MAX_FILE) throw new Error('每个暂存文件不能超过 1 GiB')
   if (!input || typeof input.extension !== 'string' || !/^[a-z0-9]{1,12}$/.test(input.extension) || input.extension === 'part') throw new Error('Invalid private file extension')
   if (outputs.size >= 16 || [...outputs.values()].filter(value => value.scope.owner.pluginId === pluginId).length >= 2) throw new Error('File stream limit reached')
   const id = randomUUID()
-  const output: Output = { id, scope, part: '', path: '', phase: 'opening', sequence: 0, bytes: 0, queued: 0, pending: 0, tail: Promise.resolve(), release: () => {} }
+  const output: Output = { id, scope, part: '', path: '', phase: 'opening', sequence: 0, bytes: 0, reservation, queued: 0, pending: 0, tail: Promise.resolve(), release: () => {} }
   outputs.set(id, output)
   const releaseActivity = scope.acquireActivity('private file stream')
   const onAbort = (): void => { void abort(output) }
@@ -144,8 +152,8 @@ export async function openFileStream(pluginId: string, input: FileStreamOpen): P
     }
     const activeCount = [...outputs.values()].filter(value => value.scope.owner.pluginId === pluginId).length
     if (completed + activeCount > MAX_FILES) throw new Error('Private output file count limit reached')
-    const reserved = activeCount * MAX_FILE
-    if (used + reserved > MAX_OWNER_BYTES) throw new Error('Private output storage limit reached')
+    const reserved = [...outputs.values()].filter(value => value.scope.owner.pluginId === pluginId).reduce((sum, value) => sum + value.reservation, 0)
+    if (used + reserved > MAX_OWNER_BYTES) throw new Error('插件私有文件空间已达 4 GiB 上限，请释放空间后重试')
     owner(pluginId)
     output.file = await open(output.part, 'wx', 0o600)
     current(output); owner(pluginId)
@@ -158,7 +166,7 @@ export async function writeFileStream(pluginId: string, id: string, sequence: nu
   const output = owned(pluginId, id)
   if (output.phase !== 'writing' || !Number.isSafeInteger(sequence) || sequence !== output.sequence) throw new Error('File stream sequence invalid')
   if (!(bytes instanceof ArrayBuffer) || bytes.byteLength > MAX_CHUNK || !bytes.byteLength) throw new Error('File stream chunk exceeds 512 KiB')
-  if (output.pending >= 16 || output.queued + bytes.byteLength > MAX_QUEUE || output.bytes + bytes.byteLength > MAX_FILE) throw new Error('File stream byte limit reached')
+  if (output.pending >= 16 || output.queued + bytes.byteLength > MAX_QUEUE || output.bytes + bytes.byteLength > output.reservation) throw new Error('File stream byte limit reached')
   output.sequence++
   output.pending++
   output.queued += bytes.byteLength
@@ -265,6 +273,15 @@ async function openStored(scope: PluginRuntimeScope, record: StoredFile): Promis
 }
 function validateOptions(options: unknown): void {
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Invalid private output options')
+}
+/** 辅助窗口仅消费已校验的描述符，不把私有路径暴露给页面或用路径重新打开。 */
+export function openPrivateFileReader(pluginId: string, id: string): Promise<{ handle: FileHandle; meta: PluginStoredFile }> {
+  const scope = owner(pluginId), fileId = validId(id)
+  return storedTask(scope, async () => {
+    const record = await findStored(scope, fileId)
+    if (!record) throw new Error('暂存文件不存在')
+    return { handle: await openStored(scope, record), meta: record.meta }
+  })
 }
 export function listPluginStoredFiles(pluginId: string, options: PluginStoredFileListOptions = {}): Promise<PluginStoredFilePage> {
   const scope = owner(pluginId)

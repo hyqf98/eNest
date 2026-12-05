@@ -1,3 +1,4 @@
+// 等待项先登记再分发，只有当前所有者可答复；取消和替换都应让旧结果失效。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

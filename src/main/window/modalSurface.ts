@@ -1,3 +1,4 @@
+/** 用宿主原生层展示确认及选择，保证弹层位于插件视图上方；回执只交给原发起者。 */
 import { app, BaseWindow, shell, WebContentsView, webContents, type WebContents, type View, type WebPreferences } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

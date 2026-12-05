@@ -1,3 +1,4 @@
+// 串行读取和更新默认主题私有使用状态；CAS 冲突时重新读取并应用仍需提交的更新。
 import type { QuickProviderStateSnapshot } from '@shared/types/quickTheme'
 import {
   defaultQuickLegacyIdentities,

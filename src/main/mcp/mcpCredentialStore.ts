@@ -1,3 +1,4 @@
+/** 在固定的宿主 MCP 目录验证并原子保存开关与端口；连接令牌不混入普通配置。 */
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

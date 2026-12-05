@@ -1,3 +1,4 @@
+// 慢速原生确认不等于操作失败；迟到的确认或取消不能落到已替换的主题页面。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

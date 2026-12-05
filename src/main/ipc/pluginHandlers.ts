@@ -36,6 +36,7 @@ import { pickLocalFiles, readLocalFile, localFilesFromDrop, listLocalFiles, reve
 import type { LocalFilePickOptions, PluginInputContext } from '@shared/types/local-files'
 import { socketClose, socketConnect, socketList, socketSend, socketServeWs, type SocketConnectInput } from '@main/net/socketBridge'
 import { renameLocalFile, renameLocalFiles, pickLocalSaveFile } from '@main/plugin/localFiles'
+import { releaseLocalFileHandles } from '@main/plugin/localFiles'
 import { sysProcesses, sysPorts, sysCpuUsage, sysKill } from '@main/sys/sysInspectService'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
@@ -115,6 +116,7 @@ const METHOD_PERMISSION: Record<string, PluginPermission | null> = {
   'localFiles.pick': 'fs.read',
   'localFiles.pickSave': 'fs.write',
   'localFiles.fromDrop': 'fs.read',
+  'localFiles.release': null,
   'localFiles.list': 'fs.read',
   'localFiles.reveal': 'fs.read',
   'localFiles.prepareDrag': 'fs.read',
@@ -360,6 +362,11 @@ async function dispatch(
     case 'localFiles.read': return readLocalFile(pluginId, asObj(args) as { handleId: string; encoding?: 'text' | 'dataUrl'; maxBytes?: number })
     case 'localFiles.pick': return pickLocalFiles(pluginId, asObj(args) as LocalFilePickOptions)
     case 'localFiles.fromDrop': return localFilesFromDrop(pluginId, args[0] as string[])
+    case 'localFiles.release': {
+      const ids = args[0]
+      if (!Array.isArray(ids) || ids.length > 100 || ids.some(id => typeof id !== 'string' || id.length > 128)) throw new Error('Invalid file handles')
+      return releaseLocalFileHandles(pluginId, ids.map(id => ({ id })))
+    }
     case 'localFiles.list': return listLocalFiles(pluginId, asObj(args) as { handleId: string; relativePath?: string })
     case 'localFiles.reveal': return revealLocalFile(pluginId, String(args[0] ?? ''))
     case 'localFiles.prepareDrag': return prepareLocalDrag(pluginId, asObj(args).handleIds as string[])

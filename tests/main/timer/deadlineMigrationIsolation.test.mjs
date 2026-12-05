@@ -1,3 +1,4 @@
+// 坏的旧计时数据不应阻断新 deadline；归属迁移失败需保留重试机会。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'

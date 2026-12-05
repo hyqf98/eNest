@@ -1,3 +1,4 @@
+// 模态视图创建前验证所属窗口和载荷；未挂载的调用方不能弹出可信确认框。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EventEmitter } from 'node:events'

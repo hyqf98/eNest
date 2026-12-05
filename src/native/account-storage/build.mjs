@@ -3,6 +3,7 @@ import { access, cp, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+/** 将单次请求的工作进程与对应平台的 Node-API 凭据桥一起交付；Windows 不使用这条路径。 */
 export async function buildAccountStorage({ outputDir }) {
   if (!['darwin', 'linux'].includes(process.platform)) return
   const source = dirname(fileURLToPath(import.meta.url)), mac = process.platform === 'darwin'

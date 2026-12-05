@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import * as IpcChannels from '@shared/types/ipc'
 import type { NotificationOverlayApi, NotificationOverlayState } from '@shared/types/notification'
 
+/** 浮层订阅宿主通知队列并回报实际高度，不具备通知客户端的创建能力。 */
 const api: NotificationOverlayApi = {
   getState: () => ipcRenderer.invoke(IpcChannels.NotificationState),
   onState(listener) {

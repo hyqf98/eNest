@@ -1,6 +1,6 @@
-/* Shared original settings surfaces, used by the shell and isolated Workspace. */
-/* ========== Settings / Dev ========== */
-/* 设置页不铺整页遮罩；圆角卡片材质由 settings.css 的独立伪元素提供。 */
+/* 壳与隔离 Workspace 共用设置、开发页的内容列和标题结构；材质、字段及响应式规则在后续片段叠加。 */
+
+/* 设置 / 开发：页面不铺整页遮罩；圆角卡片材质由 settings.css 的独立伪元素提供。 */
 .page-settings {
   background: transparent;
 }

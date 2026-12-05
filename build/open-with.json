@@ -1,5 +1,5 @@
 {
-  "$comment": "「打开方式」打包快照：与插件仓官方插件的 contributes.openWith 声明保持同步（scripts/generate-builder-associations.mjs 读取本文件生成 electron-builder 的 protocols/fileAssociations 片段并校验 yml 未漂移）。第三方插件的新类型在 macOS/Linux 仍需安装包声明；Windows 可运行时注册候选。Linux 扩展名还须有 MIME 映射。",
+  "$comment": "「打开方式」打包快照：与插件仓官方插件的 contributes.openWith 声明保持同步（npm run associations:check 根据本文件校验 electron-builder 的 protocols/fileAssociations 片段）。第三方插件的新类型在 macOS/Linux 仍需安装包声明；Windows 可运行时注册候选。Linux 扩展名还须有 MIME 映射。",
   "protocols": [
     { "name": "eNest 打开方式", "schemes": ["enest"] },
     { "name": "eNest Markdown", "schemes": ["enest-md"] },

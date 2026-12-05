@@ -1,3 +1,4 @@
+// 附件读取绑定当前 Quick 会话；关闭或上下文代次改变后，即使异步返回也不能再恢复旧缩略图。
 import { useCallback, useRef, useState } from 'react'
 import type { QuickImageContext, QuickInputContextRequest } from '@shared/types/quick'
 import type { QuickThemeActionResult } from '@shared/types/quickTheme'
@@ -39,8 +40,7 @@ export function useQuickAttachmentContext(onChange: () => void, onError: (error:
       const result = await shellApi.quickInputContext?.(request)
       if (epoch !== contextEpoch.current) return { ok: false }
       if (!result?.ok) throw new Error('Quick context unavailable')
-      // Mutation responses may arrive out of order. Read the current host snapshot
-      // instead of restoring an older paste/clear response over newer thumbnails.
+      // 粘贴与清空的回执可能乱序，重新读取宿主现值，避免较早的回执盖掉新缩略图。
       await refreshContext(epoch)
       return { ok: true }
     } catch {

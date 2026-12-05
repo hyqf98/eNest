@@ -1,4 +1,4 @@
-/** Bounded immutable asset cache. In-flight reads never repopulate invalidated generations. */
+/** 有界缓存不可变的插件资源；已开始的读取不得把失效代次重新填回缓存。 */
 export class PluginAssetCache {
   private entries = new Map<string, { root: string; body: Buffer }>()
   private pending = new Map<string, { root: string; promise: Promise<Buffer> }>()

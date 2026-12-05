@@ -14,6 +14,7 @@ import { installationBridge } from './installation'
 import { accountsBridge } from './accounts'
 import { permissionsBridge } from './permissions'
 
+/** 仅为主壳组装完整宿主接口；隔离入口应按角色装配各自子集。 */
 export const shellBridge: NativeShellApi = {
   ...quickControllerBridge,
   ...railBridge,
@@ -37,6 +38,7 @@ export const shellBridge: NativeShellApi = {
   syncOrbState: (state) =>
     expectOk(ipcRenderer.invoke(IpcChannels.ShellSyncOrbState, state)),
   setHomeVisible: visible => ipcRenderer.invoke(IpcChannels.ShellSetHomeVisible, visible) as Promise<void>,
+  getHomeTransitionFrame: () => ipcRenderer.invoke(IpcChannels.ShellGetHomeTransitionFrame),
   navigateWorkspace: route => ipcRenderer.invoke(IpcChannels.ShellNavigateWorkspace, route) as Promise<void>,
   retryHome: () => ipcRenderer.invoke(IpcChannels.ShellRetryHome) as Promise<void>,
   getHomeState: () => ipcRenderer.invoke(IpcChannels.ShellGetHomeState),

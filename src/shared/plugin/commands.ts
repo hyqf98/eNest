@@ -1,4 +1,4 @@
-/** Plugin command metadata validation. Matching runs separately in an isolated worker. */
+/** 此处仅校验插件命令声明；对实际输入的匹配在独立 Worker 中进行。 */
 export const PLUGIN_COMMAND_PATTERN_MAX_LENGTH = 2048
 
 export interface PluginCommandPattern {
@@ -6,7 +6,7 @@ export interface PluginCommandPattern {
   flags: string
 }
 
-/** Parse a /source/flags literal and check syntax without executing it against input. */
+/** 解析 `/source/flags` 并检查语法，不对输入执行正则。 */
 export function parsePluginCommandPattern(value: unknown): PluginCommandPattern | null {
   if (typeof value !== 'string' || value.length > PLUGIN_COMMAND_PATTERN_MAX_LENGTH || value[0] !== '/') return null
   const end = value.lastIndexOf('/')
@@ -15,7 +15,7 @@ export function parsePluginCommandPattern(value: unknown): PluginCommandPattern 
   const flags = value.slice(end + 1)
   if ([...flags].some((flag) => !'dgimsuvy'.includes(flag)) || new Set(flags).size !== flags.length) return null
   try {
-    // Compilation only: even a syntactically valid pattern may be expensive to match.
+    // 语法有效不代表匹配开销可控，此处只编译不执行。
     new RegExp(source, flags)
     return { source, flags }
   } catch {
@@ -40,7 +40,7 @@ function isExtensions(value: unknown): value is string[] {
     value.every(extension => typeof extension === 'string' && /^[a-z0-9]{1,10}$/.test(extension))
 }
 
-/** Returns field paths so a rejected package can be fixed without guessing its bad command. */
+/** 每条诊断附带声明中的字段路径，便于定位被拒绝的功能或触发词。 */
 export function collectPluginFeatureIssues(features: unknown): string[] {
   if (features === undefined) return []
   if (!Array.isArray(features)) return ['features 必须是数组']
@@ -73,6 +73,10 @@ export function collectPluginFeatureIssues(features: unknown): string[] {
     if (!Array.isArray(feature.cmds) || feature.cmds.length === 0 && feature.activation === undefined) {
       issues.push(`${featurePath}.cmds 必须是数组；仅显式 activation 功能可不声明触发词`)
       return
+    }
+    if (feature.widget !== undefined && (feature.widget !== true || !isRecord(feature.activation)
+      || feature.activation.type !== 'command' || feature.cmds.length !== 0)) {
+      issues.push(`${featurePath}.widget 只接受 true，须声明 command activation 且 cmds 留空`)
     }
     feature.cmds.forEach((command, commandIndex) => {
       const commandPath = `${featurePath}.cmds[${commandIndex}]`
@@ -130,7 +134,7 @@ export function collectPluginFeatureIssues(features: unknown): string[] {
   return issues
 }
 
-/** Resident state must bind a plugin-owned boolean field to an executable command. */
+/** 常驻开关必须将插件自己的布尔设置关联到可执行命令。 */
 export function collectPluginActivationIssues(manifest: unknown): string[] {
   if (!isRecord(manifest) || manifest.activation === undefined) return []
   const declaration = manifest.activation

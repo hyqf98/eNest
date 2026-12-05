@@ -1,3 +1,4 @@
+/** 为 Linux 原生几何选择窗口系统分支；显式 Ozone 参数优先于桌面会话推断。 */
 import { app } from 'electron'
 
 export function isWaylandWindowSystem(): boolean {

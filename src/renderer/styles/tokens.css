@@ -1,10 +1,7 @@
 /*
- * tokens — eNest 设计 Token
- * 风格：中性灰表面 + 铜橙强调；深色使用石墨与暖橙。
- * 派生色引用主题 Token，颜色设置在壳子与插件中即时生效。
- * 契约：
- *   - --titlebar-h: 36px；--shell-scale: 0.85–1.1
- *   - data-theme 始终为已解析的 light|dark
+ * 各表面共享基础色值、间距和动效令牌；深浅模式和有效动画档调整变量，不复制组件规则。
+ * 浅色用中性灰和铜橙，深色用石墨和暖橙；派生色跟随主题，壳与插件即时应用颜色设置。
+ * --titlebar-h 固定 36px，--shell-scale 范围 0.85–1.1；data-theme 始终是已解析的 light 或 dark。
  */
 :root {
   color-scheme: light;

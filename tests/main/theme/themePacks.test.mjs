@@ -1,3 +1,4 @@
+// 主题登记和重读只接受允许的令牌；并发登记必须串行提交完整的注册文件。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises'

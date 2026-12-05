@@ -1,3 +1,4 @@
+// 用工作区锁文件和已声明脚本判断开发命令，覆盖无命令与显式覆盖两种情况。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'

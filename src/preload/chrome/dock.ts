@@ -5,6 +5,7 @@ import type { OrbEventPayload, OrbRailState } from '@shared/types/ipc/orbRail'
 import { expectOk } from '@preload/bridges/result'
 import type { Unsubscribe } from '@shared/types/pluginApi/system'
 
+/** 停靠球只需读取 Orb 状态和切换壳视图，不具备侧栏的插件操作。 */
 export const dockBridge = {
   getOrbState: () =>
     ipcRenderer.invoke(IpcChannels.ShellGetOrbState) as Promise<OrbRailState>,

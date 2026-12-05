@@ -1,3 +1,4 @@
+/** 为主题导航边框提供带会话键的资源 URL；只读当前包内允许的文件类型和路径。 */
 import { constants } from 'node:fs'
 import { lstat, open, realpath, stat } from 'node:fs/promises'
 import { extname, isAbsolute, relative, resolve } from 'node:path'

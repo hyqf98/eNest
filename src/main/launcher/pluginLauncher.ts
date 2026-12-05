@@ -1,3 +1,4 @@
+/** 将插件启动请求归一到声明的命令、Quick 或壳布局；由宿主在守卫有效时复用或呈现实例。 */
 import type { PluginEnterPayload } from '@shared/types/plugin/lifecycle'
 import type { PluginLaunchTarget } from '@shared/types/plugin/presentation'
 import type { QuickCommand, QuickEnterInput, QuickOpenRequest } from '@shared/types/quick'

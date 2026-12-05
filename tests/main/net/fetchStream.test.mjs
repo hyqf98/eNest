@@ -1,3 +1,4 @@
+// 按字节流拆分 UTF-8 与 SSE 行，分别校验单行、总量和事件数的上限。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

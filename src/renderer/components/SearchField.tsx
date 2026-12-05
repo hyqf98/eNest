@@ -1,4 +1,4 @@
-/** 首页与 Quick 共用输入、清空和焦点反馈；检索范围由所在页面决定。 */
+/** 首页与 Quick 共用输入槽位、清空和焦点反馈；键盘导航、合成态与查询策略由调用方管理。 */
 import type { InputHTMLAttributes, ReactNode, RefObject } from 'react'
 import { SearchIcon, XIcon } from './icons'
 import './SearchField.css'

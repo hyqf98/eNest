@@ -1,3 +1,4 @@
+// 内置首页从应用根定位；插件首页必须来自当前启用的声明且入口位于包内。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'

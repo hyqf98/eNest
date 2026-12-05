@@ -1,7 +1,6 @@
 /**
- * useI18n — 便捷 hook：从 i18n store 取出 locale / t / setLocale
- * 组件内优先使用本 hook；模块级文案可用 i18n/index 的 t()。
- * 依赖：i18n store（useI18nStore）。
+ * React 组件订阅当前 locale、翻译和切换动作，不自行读写持久化。
+ * 模块级文案可用 i18n/index 的 t()，无需订阅 React 状态。
  */
 import { useI18nStore, type Locale } from '@renderer/i18n'
 

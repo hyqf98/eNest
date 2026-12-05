@@ -1,3 +1,4 @@
+// 将预览插件清单按分类呈现，卡片操作仍由调用方提供。
 import type { PluginSummary } from '@shared/types/plugin/market'
 import { PluginCard } from './PluginCard'
 import { MarketCategoryView } from '@renderer/themes/default/workspace/MarketCategoryView'

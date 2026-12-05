@@ -1,3 +1,4 @@
+/** 原生后台的只读文件流句柄绑定后台代次；撤销时关闭打开的文件而非只移除登记。 */
 import { randomUUID } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'

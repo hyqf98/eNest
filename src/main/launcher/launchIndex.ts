@@ -1,3 +1,4 @@
+/** 管理插件声明的启动索引及构建修订；索引在注册或数据变化时更新，不在每次输入时重建。 */
 import type { PluginLaunchIndexEntry, PluginLaunchIndexState } from '@shared/types/pluginLaunch'
 import { kvStore, runInDurableTransaction } from '@main/db/sqliteService'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
@@ -41,7 +42,7 @@ function privatePayload(value: unknown): unknown {
 
 function normalize(pluginId: string, value: unknown): PluginLaunchIndexEntry[] {
   if (!Array.isArray(value) || value.length > MAX_ENTRIES) throw new Error('Launch index entry limit exceeded')
-  const codes = new Set(pluginRegistry.getManifest(pluginId)?.features?.map(feature => feature.code))
+  const codes = new Set(pluginRegistry.getManifest(pluginId)?.features?.filter(feature => !feature.widget).map(feature => feature.code))
   const ids = new Set<string>()
   const entries = value.map((item: PluginLaunchIndexEntry) => {
     if (!item || typeof item !== 'object') throw new Error('Invalid launch index entry')

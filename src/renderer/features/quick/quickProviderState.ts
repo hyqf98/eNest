@@ -1,3 +1,4 @@
+// 状态客户端只使用主题包可用的私有状态接口和 CAS 版本；缺失桥接时不改写宿主设置。
 import type { QuickProviderStateRequest } from '@shared/types/quickTheme'
 import { shellApi } from '@renderer/services/shellApi'
 import type { DefaultQuickStateClient } from '@renderer/themes/default/quick/usageState'

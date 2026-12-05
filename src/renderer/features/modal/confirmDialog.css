@@ -1,3 +1,5 @@
+/* 可信确认界面的遮罩、面板和操作区；危险意图有独立强调色，取消仍保留清晰焦点。 */
+
 /* Radix Dialog 版遮罩：原 <dialog>::backdrop 参数（22% text + blur 5px）平移到 Overlay div。
    Content 与 Overlay 是兄弟节点，居中与层级由 .confirm-panel 自己负责。 */
 .confirm-overlay {

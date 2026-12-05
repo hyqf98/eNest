@@ -1,3 +1,4 @@
+/** 为 Workspace 路由搜索请求与用户动作；搜索结果使用当前表面持有的短期句柄，而非可重放路径。 */
 import { randomBytes } from 'node:crypto'
 import type { HomeAction, HomeActionResponse, HomeSearchEntry, HomeSearchResult } from '@shared/types/home'
 import type { WorkspaceRoute } from '@shared/types/workspace'

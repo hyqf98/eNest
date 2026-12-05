@@ -1,3 +1,4 @@
+// 在原生准备前后改变调用者代次，确认被淘汰的调用既不能分配也不能提交启动。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

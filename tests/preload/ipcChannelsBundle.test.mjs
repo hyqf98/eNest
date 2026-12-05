@@ -1,3 +1,4 @@
+// 检查沙箱入口只保留使用到的静态通道，不因引用枚举对象把全部 IPC 名带入每个包。
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'

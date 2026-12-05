@@ -1,3 +1,4 @@
+/** 向原生后台代理经授权的宿主能力；后台只收到受限文件句柄和显式许可的服务。 */
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'

@@ -1,3 +1,4 @@
+// 开屏动画完成后等待真实工作区就绪，切换可见性或降档不能跳过揭幕门槛。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

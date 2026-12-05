@@ -1,3 +1,4 @@
+// 注册后端端点需验证协议和进程归属；现有进程可以服务请求，不应被重复启动。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -16,7 +17,7 @@ function fixture() {
   const imports = {
     electron: { session: { defaultSession: { resolveProxy: async () => 'DIRECT' } } },
     './pluginSessionPolicy': { allowPluginEndpoint(...args) { const grant = { args }; grants.add(grant); return () => grants.delete(grant) } },
-    './pluginProcessMemory': { sampleProcessMemory: () => sample ? sample() : Promise.resolve(rows) },
+    '@main/plugin/diagnostics/pluginProcessMemory': { sampleProcessMemory: () => sample ? sample() : Promise.resolve(rows) },
     './pluginOwnedProcesses': { registerPluginProcess(value) { registrations.add(value); return () => registrations.delete(value) } },
     './pluginBackendCapabilities': { PluginBackendCapabilities: class { supports() { return false } beginClose() {} async dispose() {} } }
   }

@@ -1,3 +1,4 @@
+// 覆盖文本与二进制回显、连接额度及实例销毁后的回收，地址和协议须在建连前校验。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRequire } from 'node:module'

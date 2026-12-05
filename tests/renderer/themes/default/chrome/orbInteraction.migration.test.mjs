@@ -1,3 +1,4 @@
+// 折叠时标记为不可交互；展开后操作透过真实适配器传回宿主颁发的贡献 ID。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -261,7 +262,7 @@ async function fixture(t, part = 'rail') {
     './orbCaption': load('./orbCaption.ts'), './orbDepth': load('./orbDepth.ts'), './orbMarkup': markup,
     '@renderer/gsap/marketMotion': { applyLevelToDefaults() {} },
     '@renderer/services/appearanceDom': { applyAppearanceToDom() {} },
-    '@renderer/services/pluginWindowDrag': {
+    '@renderer/features/plugin-window/pluginWindowDrag': {
       bindPluginDragSource() { drag.bound++; return () => { drag.disposed++ } },
       bindPluginDropTarget() { drag.bound++; return { refresh() {}, dispose() { drag.disposed++ } } },
     },

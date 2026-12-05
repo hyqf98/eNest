@@ -1,11 +1,6 @@
 /**
- * One remembered location for every file picker the settings surfaces open.
- *
- * Electron starts each dialog at the OS default (usually the home folder), so picking a second file
- * from the same place means navigating there again. This remembers the last folder a pick succeeded
- * in and offers it as the starting point next time, whatever entry point opened the picker.
- * It only chooses where the dialog opens: the returned paths carry no authorization, and every
- * caller keeps validating what it asked for.
+ * 设置页的原生文件选择器共享上一次选择成功的目录，避免每次从系统默认目录重新定位。
+ * 记忆位置只作为默认入口；路径仍由调用方验证，不代表文件访问授权。
  */
 import { statSync } from 'node:fs'
 import { dirname } from 'node:path'

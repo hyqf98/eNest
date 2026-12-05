@@ -1,3 +1,4 @@
+/* 文件拖入提示是一层非交互覆盖，任务面板则有自己的进度、失败和结束状态。 */
 .install-drop-overlay {
   position: fixed; inset: 0; z-index: 300; display: grid; place-items: center;
   background: color-mix(in srgb, var(--bg) 74%, transparent);
@@ -9,7 +10,7 @@
 .install-drop-overlay.is-visible { opacity: 1; visibility: visible; }
 .install-drop-inner { display: flex; align-items: center; flex-direction: column; gap: 12px; user-select: none; transform: translateY(8px) scale(.97); transition: transform .18s ease; }
 .install-drop-overlay.is-visible .install-drop-inner { transform: none; }
-.install-drop-plus { position: relative; display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: 12px; border-radius: 26px; background: var(--accent); color: var(--accent-text, #fff); box-shadow: 0 12px 32px color-mix(in srgb, var(--accent) 24%, transparent); }
+.install-drop-plus { position: relative; display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: 12px; border-radius: 26px; background: var(--accent); color: var(--accent-contrast); box-shadow: 0 12px 32px color-mix(in srgb, var(--accent) 24%, transparent); }
 .install-drop-plus span { position: absolute; width: 32px; height: 3px; border-radius: 2px; background: currentColor; }
 .install-drop-plus span:last-child { transform: rotate(90deg); }
 .install-drop-hint { color: var(--text); font-size: 22px; font-weight: 650; letter-spacing: -.02em; }

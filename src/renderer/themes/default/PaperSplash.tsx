@@ -1,3 +1,4 @@
+// 纸张风格开屏由内置渲染器执行动效；主题只提供色彩、字体和动画档位，不提供可执行代码。
 import { useCallback, useRef, type CSSProperties } from 'react'
 import type { HomeResolvedAppearance } from '@shared/types/home'
 import { playPaperSplash } from '@renderer/themes/default/motion/splashMotion'

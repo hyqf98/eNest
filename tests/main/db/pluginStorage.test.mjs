@@ -1,3 +1,4 @@
+// 用 UTF-8 序列化字节数与所有者配额约束 KV，区分内存快照和可持久化值。
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,6 +42,8 @@ async function fixture() {
             state.reads.push({sql,id,key});
             const value = state.local.get(keyOf(id,key)); return value === undefined ? undefined : {value};
           }};
+          if (sql.startsWith('SELECT 1 FROM plugin_storage')) return {get: (id,key) => state.local.has(keyOf(id,key)) ? { present: 1 } : undefined};
+          if (sql.startsWith('SELECT COUNT(*) AS total')) return {get: id => ({total: [...state.local.keys()].filter(key => key.startsWith(id+'\\0')).length})};
           if (sql.startsWith('SELECT key')) return {all(id) {
             state.reads.push({sql,id});
             return [...state.local.keys()].filter(key => key.startsWith(id+'\\0')).map(key => ({key:key.slice(id.length+1)}));

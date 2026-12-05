@@ -1,3 +1,4 @@
+// 采样需显式开启且同一时刻仅一次在途；停止时等待最后一帧并遵守时间和容量上限。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -22,7 +23,7 @@ function fixture() {
     return module.exports
   }
   const types = load('src/shared/types/performanceCapture.ts')
-  const { PerformanceCaptureRecorder } = load('src/main/plugin/performanceCaptureRecorder.ts', { '@shared/types/performanceCapture': types })
+  const { PerformanceCaptureRecorder } = load('src/main/plugin/diagnostics/performanceCaptureRecorder.ts', { '@shared/types/performanceCapture': types })
   async function advance(ms) {
     now += ms
     for (const [handle, timer] of [...timers]) if (timer.at <= now) { timers.delete(handle); timer.callback() }
@@ -79,20 +80,20 @@ test('native export deduplicates PID memory, matches CPU creation identities, re
     { pid: 10, creationTime: 100, type: 'Tab', cpu: { cumulativeCPUUsage: phase ? 3.5 : 3, percentCPUUsage: 999 }, memory: {} },
     { pid: 20, creationTime: phase ? 300 : 200, type: 'Tab', cpu: { cumulativeCPUUsage: phase ? 100 : 5 }, memory: {} }
   ]
-  const capture = f.load('src/main/plugin/pluginPerformanceCapture.ts', {
+  const capture = f.load('src/main/plugin/diagnostics/pluginPerformanceCapture.ts', {
     electron: { app: { once() {}, getVersion: () => 'fixture' }, BaseWindow: { getAllWindows: () => [{ isDestroyed: () => false, isFocused: () => true, isVisible: () => true }] },
       webContents: { getAllWebContents: () => [{ isDestroyed: () => false, isDevToolsOpened: () => true }] }, dialog: { showSaveDialog: async () => ({ canceled: cancel, filePath: '/user-selected/PRIVATE.json' }) } },
     'node:fs/promises': { writeFile: async (path, data, options) => { written = { path, data, options } } },
     'node:os': { cpus: () => [1, 2], freemem: () => 1000, totalmem: () => 2000, release: () => 'fixture' },
-    '@main/plugin/pluginDiagnostics': { getPluginDiagnostics: () => ({ sampledAt: Date.now(), host: { logicalTabs: 32, hibernated: 26, coldShellTabs: 5, lazyDetached: 2, opening: 0, closing: 0, retiring: 0,
+    '@main/plugin/diagnostics/pluginDiagnostics': { getPluginDiagnostics: () => ({ sampledAt: Date.now(), host: { logicalTabs: 32, hibernated: 26, coldShellTabs: 5, lazyDetached: 2, opening: 0, closing: 0, retiring: 0,
       entries: [{ pluginId: 'fixture.plugin', generation: 2, wcId: 1, state: 'visible', tabSessionId: 'PRIVATE' }] },
       resources: [{ pluginId: 'fixture.plugin', generation: 2, wcId: 1, closing: false, activities: ['PRIVATE command'], resources: 4 }], utilities: [{ pending: 1, secret: 'PRIVATE' }],
       session: { bytes: 3, residentBytes: 2, plugins: 1, payload: 'PRIVATE' }, localStorage: { cacheBytes: 3, dirtyBytes: 1, dirtyKeys: 1, plugins: 1, lastFlushError: 'PRIVATE/path' }, processes: metrics() }) },
-    '@main/plugin/pluginMemoryMonitor': { getPluginMemoryDiagnosticSnapshot: async () => ({ sampledAt: Date.now(), error: 'PRIVATE error',
+    '@main/plugin/diagnostics/pluginMemoryMonitor': { getPluginMemoryDiagnosticSnapshot: async () => ({ sampledAt: Date.now(), error: 'PRIVATE error',
       processes: [memoryProcess(10, 100), memoryProcess(10, 100), memoryProcess(20, phase ? 300 : 200), memoryProcess(30, 400)] }) },
     '@main/plugin/pluginOwnedProcesses': { getPluginOwnedProcesses: () => [] }, '@main/window/createShellWindow': { getMainWindow: () => null },
     '@main/logs/logService': { logInfo: (_source, message) => f.logs.push(message) },
-    '@main/plugin/performanceCaptureRecorder': { PerformanceCaptureRecorder: f.PerformanceCaptureRecorder }
+    '@main/plugin/diagnostics/performanceCaptureRecorder': { PerformanceCaptureRecorder: f.PerformanceCaptureRecorder }
   })
   capture.startPerformanceCapture(); await tick()
   phase = 1; await f.advance(5000)

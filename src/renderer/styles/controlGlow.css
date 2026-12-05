@@ -1,7 +1,5 @@
-/* ========== 按钮发光（glow）分档 ==========
-   追加规则：不修改 .chip.active / .segmented button.active 基础样式；
-   光晕仅 hover/focus 出现；low 档 --glow-strength:0 自然失效。
-   Apple 基线下光晕应更收敛，避免塑料发光。 */
+/* 按动画档为按钮与主题控件叠加轻量交互柔光，不改写 .chip.active 或分段控件的选中配色。
+   光晕仅在适用的 hover/focus 状态出现；禁用态不借用激活样式，low 档由 --glow-strength: 0 关闭。 */
 
 /* 主 CTA：极轻外沿光 */
 :root[data-anim="high"] .btn-primary:not(:disabled) {

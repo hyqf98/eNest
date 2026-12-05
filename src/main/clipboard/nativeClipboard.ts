@@ -1,4 +1,4 @@
-/** Only this module talks to the bundled fixed-operation platform helper. */
+/** 独占内置剪贴板原生辅助进程的固定操作协议，负责请求匹配、超时、断线与进程回收。 */
 import { app, ClipboardItem, clipboard } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'

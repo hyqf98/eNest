@@ -1,3 +1,4 @@
+// 文件剪贴板需要保真往返空格和非 ASCII 路径，畸形 URI 与 DROPFILES 偏移必须拒绝。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'

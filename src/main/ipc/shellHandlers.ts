@@ -1,7 +1,8 @@
+/** 编排壳导航、插件 Tab 生命周期及其他壳通道；设置是宿主视图，不属于 Workspace 路由。 */
 import { assertSurfaceSender, getTrustedSurfaceRole, handleShellIpc, onShellIpc } from '@main/ipc/ipcSecurity'
 import { activateRailContribution } from '@main/contrib/railContributions'
 import { registerShortcutHandlers } from '@main/ipc/shortcutHandlers'
-import { refreshPluginMemoryAfterClose } from '@main/plugin/pluginMemoryMonitor'
+import { refreshPluginMemoryAfterClose } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import { showNotification } from '@main/window/notificationOverlay'
 import { Notification, shell } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
@@ -17,6 +18,7 @@ import { stopPluginBackend } from '@main/plugin/pluginBackendRpc'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { appearanceService } from '@main/theme/appearanceService'
 import { homeSurfaceManager, prewarmHomeSurface, setHomeSurfaceVisible } from '@main/home/HomeSurfaceManager'
+import { BUILT_IN_HOME_SOURCE } from '@main/home/homeContract'
 import { normalizeWorkspaceRoute } from '@main/home/workspaceRoute'
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import { checkForUpdates, downloadUpdate, getUpdateState, quitAndInstallUpdate } from '@main/update/updateService'
@@ -47,9 +49,9 @@ export async function navigateWorkspace(input: WorkspaceRoute): Promise<void> {
 /** One host-owned transition, shared by shell controls and constrained theme actions. */
 export function openShellSettings(): void {
   workspaceNavigationIntent++
-  setHomeSurfaceVisible(false)
-  pluginHost.hideAllViews()
+  if (appearanceService.getAppearance().home.source !== BUILT_IN_HOME_SOURCE) setHomeSurfaceVisible(false)
   sendShellEvent({ type: 'set-view', view: 'settings' })
+  pluginHost.hideAllViews()
 }
 
 /** 注册壳子渲染层所有 IPC 通道处理器 */

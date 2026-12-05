@@ -1,3 +1,4 @@
+// 验证转场被反向触发时从当前位置接续，回调变更不能无故重启动画。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

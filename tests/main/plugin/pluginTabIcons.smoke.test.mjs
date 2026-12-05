@@ -1,3 +1,4 @@
+// 在实际 classic 和 orb 标签上核对包内图标、标题与徽标更新，不只检查声明值。
 /** Build first, then ENEST_APP_SMOKE=1 node --test tests/main/plugin/pluginTabIcons.smoke.test.mjs.
  * Optional ENEST_TAB_ICONS_SMOKE_OUTPUT preserves JSON evidence outside the temporary profile. */
 import assert from 'node:assert/strict'

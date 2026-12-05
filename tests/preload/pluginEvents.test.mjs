@@ -1,3 +1,4 @@
+// 订阅与退订须对称；生命周期保存 ACK 要等待监听器提交，抛错或拒绝不能算保存成功。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'

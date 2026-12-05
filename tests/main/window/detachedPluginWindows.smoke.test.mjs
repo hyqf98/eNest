@@ -1,3 +1,4 @@
+// 多次在主窗与独立窗口间迁移，核对输入隔离、实例复用与原生装饰的释放。
 /** Build first. ENEST_DETACHED_SMOKE=1 node --test tests/main/window/detachedPluginWindows.smoke.test.mjs */
 import assert from 'node:assert/strict'
 import test from 'node:test'

@@ -1,7 +1,6 @@
-/* eNest clipboard helper: fixed JSON-line operations, never arbitrary commands.
- * X11: selection MIME transfer + exact-window targeting + XTest paste.
- * Wayland: optional, consented Clipboard portal session; no unsafe Xwayland
- * or blind global-key fallback when the original native window is unknown.
+/* Linux 剪贴板只接受固定的逐行 JSON 请求，不解释任意命令。
+ * X11 将文件 MIME 传输和回贴绑定到捕获的窗口；Wayland 只走已获同意的 portal 会话。
+ * 无法确认原生目标时直接报告不可用，不退回 Xwayland 或向当前焦点盲发按键。
  */
 #define _POSIX_C_SOURCE 200809L
 #include <gio/gio.h>
@@ -70,7 +69,7 @@ static void target_free(gpointer value) { Target *target = value; g_free(target-
 static void transfer_free(gpointer value) { OutTransfer *transfer = value; g_free(transfer->data); g_free(transfer); }
 static void clear_owned(void) { g_clear_pointer(&owned_paths, g_ptr_array_unref); g_clear_pointer(&owned_uris, g_free); g_clear_pointer(&owned_gnome, g_free); }
 
-/* Every returned identity is tied to a real selection owner or active window. */
+/* 返回的身份必须来自实际的选择区所有者或活动窗口，不根据应用名称推断。 */
 static gboolean cardinal(Window window, Atom property, guint64 *value) {
   Atom actual; int format; unsigned long length, remaining; unsigned char *data = NULL;
   x_error = FALSE;
@@ -175,7 +174,7 @@ static JsonNode *source_app(void) {
   guint64 pid = 0; Window client = client_with_pid(owner, &pid);
   if (!client) return node_null();
   gchar *name = window_class(client); if (!name || !*name) { g_free(name); return node_null(); }
-  /* Recheck ownership: a focus change is never evidence of clipboard ownership. */
+  /* 读取期间选择区可能易主；焦点变化不能证明新窗口就是剪贴板来源。 */
   if (XGetSelectionOwner(display, clipboard_atom) != owner) { g_free(name); return node_null(); }
   JsonObject *object = json_object_new(); json_object_set_string_member(object, "name", name); json_object_set_string_member(object, "id", name); json_object_set_string_member(object, "evidence", "owner"); g_free(name);
   return object_node(object);
@@ -210,7 +209,7 @@ static JsonNode *paste_target(const gchar *token) {
   if (!target_valid(target) || !has_focus(window)) return paste_result(FALSE, "窗口管理器未恢复原窗口焦点；已复制，请手动粘贴");
   KeyCode control = XKeysymToKeycode(display, XK_Control_L), key = XKeysymToKeycode(display, XK_v), shift = terminal_class(target->name) ? XKeysymToKeycode(display, XK_Shift_L) : 0;
   if (!control || !key) return paste_result(FALSE, "当前键盘布局无法生成粘贴快捷键");
-  /* Keep the final focus check and input injection in the same server turn. */
+  /* 最终焦点复核与回贴按键在同一轮 X 服务请求中完成，防止其间窗口切换。 */
   XGrabServer(display);
   gboolean valid = target_valid(target) && has_focus(window) && modifiers_released();
   gboolean ok = FALSE;
@@ -218,7 +217,7 @@ static JsonNode *paste_target(const gchar *token) {
     ok = XTestFakeKeyEvent(display, control, True, CurrentTime);
     if (shift) ok = XTestFakeKeyEvent(display, shift, True, CurrentTime) && ok;
     if (ok) ok = XTestFakeKeyEvent(display, key, True, CurrentTime);
-    /* Always release exactly the keys this helper attempted to press. */
+    /* 即使回贴失败，也要释放本次尝试按下的键，不替用户释放其他键。 */
     ok = XTestFakeKeyEvent(display, key, False, CurrentTime) && ok;
     if (shift) ok = XTestFakeKeyEvent(display, shift, False, CurrentTime) && ok;
     ok = XTestFakeKeyEvent(display, control, False, CurrentTime) && ok;
@@ -405,7 +404,7 @@ static gboolean authorize_portal(void) {
   if (!portal_session) { error = g_strdup("桌面未返回有效授权会话"); goto failed; }
   token = request_token(); g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
   g_variant_builder_add(&options, "{sv}", "handle_token", g_variant_new_string(token));
-  /* Clipboard-only session: never request keyboard, pointer or screen access. */
+  /* 这是剪贴板专用的 portal 会话，不申请键盘、指针或屏幕权限。 */
   g_variant_builder_add(&options, "{sv}", "types", g_variant_new_uint32(0));
   result = portal_request("SelectDevices", g_variant_new("(o@a{sv})", portal_session, g_variant_builder_end(&options)), token, deadline, &error); g_free(token);
   if (!result) goto failed;

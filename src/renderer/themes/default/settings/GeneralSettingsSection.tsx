@@ -1,3 +1,4 @@
+// 呈现通用设置分区，并在同一页级状态上提交路径、关闭方式、通知、代理与更新意图。
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Select } from '@renderer/components/ui/Select'
 import { Switch } from '@renderer/components/ui/Switch'
@@ -5,6 +6,7 @@ import { Segmented } from '@renderer/components/ui/Segmented'
 import { Button } from '@renderer/components/ui/Button'
 import { Input } from '@renderer/components/ui/Input'
 import { ReleaseNotes } from '@renderer/features/modal/ReleaseNotes'
+import { GpuRenderingSetting } from '@renderer/features/settings/GpuRenderingSetting'
 import { availableUpdateVersion } from '@shared/shell/updateAvailability'
 import { LanguageSelect } from './LanguageSelect'
 import { FileSearchSettings } from './FileSearchSettings'
@@ -18,10 +20,10 @@ export function GeneralSettingsSection({ settings, updates }: {
 }) {
   const { t, locale } = useI18n()
   const {
-    hwAccel, launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
+    launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,
-    handleLocale, handleHwAccel, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition,
+    handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition,
     handleProxyType, handleProxyFieldBlur, handleTestProxy, handleOpenDataRoot
   } = settings
   const { updateState, checkingUpdate, openUpdateDialog, handleCheckUpdate, handleInstallUpdate } = updates
@@ -29,13 +31,11 @@ export function GeneralSettingsSection({ settings, updates }: {
   const checking = checkingUpdate || updateState?.status === 'checking'
   return (
     <Card title={t('settings.general.title')}>
+      <GpuRenderingSetting />
       <Field label={t('settings.general.language')}>
         <LanguageSelect value={locale} onChange={handleLocale} />
       </Field>
       <FileSearchSettings />
-      <Field label={t('settings.general.hardwareAccel')} desc={t('settings.general.hardwareAccelDesc')}>
-        <Switch checked={hwAccel} onCheckedChange={handleHwAccel} aria-label={t('settings.general.hardwareAccel')} />
-      </Field>
       <Field
         label={t('settings.general.launchAtLogin')}
         desc={launchAtLoginError

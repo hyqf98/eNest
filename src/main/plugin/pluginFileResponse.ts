@@ -1,3 +1,4 @@
+/** 从已解析的文件生成资源响应；大文件流式读取并支持范围请求，取消后回收文件描述符。 */
 import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'

@@ -4,7 +4,7 @@ export interface ThemeSettingsReference { version: 1; entry: string }
 export interface ThemeSettingsConfig { key: string; url: string }
 export type ThemeSettingsValue = string | number | boolean | null
 export interface ThemeSettingsFieldDescriptor {
-  /** Session capability; it never encodes a setting key or filesystem target. */
+  /** 仅当前会话有效的不透明 ID，不编码设置键或文件目标。 */
   id: string
   label: string
   type: 'switch' | 'select' | 'number' | 'color'
@@ -29,7 +29,7 @@ export type ThemeSettingsAction =
   | { type: 'set'; fieldId: string; value: ThemeSettingsValue }
   | { type: 'native'; section: NativeSettingsSection }
 export interface ThemeSettingsActionResult { ok: boolean; error?: string; nativeSection?: NativeSettingsSection }
-/** Isolated theme settings pages never receive shellApi, raw settings, grants, tokens or account data. */
+/** 隔离设置页只读宿主公布的字段描述并请求操作，不接触原始设置、授权或账号凭据。 */
 export interface EnestSettingsApi {
   ready(): void
   getState(): Promise<ThemeSettingsSnapshot>

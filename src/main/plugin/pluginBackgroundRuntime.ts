@@ -1,3 +1,4 @@
+/** 管理声明式后台页面的隔离会话、搜索提供方与宿主请求；只向仍有效的页面代次交付回执。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'

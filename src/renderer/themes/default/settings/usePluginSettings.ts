@@ -1,6 +1,7 @@
+// 按插件归属读取和值变更声明式设置；宿主推送与用户保存共用受控快照。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { shellApi } from '@renderer/services/shellApi'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import { t } from '@renderer/i18n'
 import type { ShellSettingsSection as PluginSettingsSection } from '@shared/types/shell'
 

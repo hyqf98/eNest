@@ -1,3 +1,4 @@
+// 迁移专用额度与普通文档命名空间隔离，不能通过重建实例或路径别名绕开。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

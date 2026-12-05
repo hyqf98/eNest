@@ -1,3 +1,4 @@
+// 理解主题公开字段条件、选项、单位和锁定规则；隐藏或禁用不意味着抹掉用户保存的值。
 import type { ReactNode } from 'react'
 import type { BackgroundConfig, CustomFontMeta } from '@shared/types/appearanceRegistration'
 import type { ResolvedAppearance, ThemeBackgroundPaletteDeclaration, ThemeFieldCondition, ThemeSettingValue, ThemeSettingsField, ThemeSettingsSchema } from '@shared/types/appearance'

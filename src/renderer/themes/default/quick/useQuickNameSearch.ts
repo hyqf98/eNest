@@ -1,3 +1,4 @@
+// 首个可见 Quick 才按需准备名称索引；隐藏或输入法合成时暂停新任务，复用已准备的索引。
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { QuickCommandKind } from '@shared/types/quick'
 import { allowsQuickTextPrefix, asQuickNameMatch, namesOf, quickNameRow, type DefaultQuickMatch, type DefaultSearchEntry } from './catalogPolicy'

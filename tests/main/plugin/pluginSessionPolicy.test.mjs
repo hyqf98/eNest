@@ -1,3 +1,4 @@
+// 将包内资源、开发来源和宿主端点分开限制，避免普通页面借网络策略越权。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

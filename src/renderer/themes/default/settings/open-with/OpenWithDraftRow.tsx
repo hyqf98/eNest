@@ -1,3 +1,4 @@
+// 新增关联时保留未提交的类型与目标组合；无对应提供方时不向宿主发送无效映射。
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { OpenWithKey, OpenWithRow } from '@shared/types/openWith'

@@ -1,3 +1,4 @@
+/* Workspace 样式入口保持自身的 Markdown、卡片、控件与动效级联；不依赖主窗 DOM 的加载顺序。 */
 @import '@renderer/styles/markdown.css';
 @import '@renderer/styles/controlMediaSurfaces.css';
 @import './atmosphereSurfaces.css';

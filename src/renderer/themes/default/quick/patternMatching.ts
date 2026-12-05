@@ -1,3 +1,4 @@
+// 对插件声明的内容规则使用按次创建、可取消的 Worker；启动与执行分别限时，超期回收线程。
 import type { QuickContentMatch } from '@shared/types/quick'
 
 /** Plugin expressions run in a disposable renderer worker, never Electron's main/UI thread. */

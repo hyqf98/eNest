@@ -1,3 +1,4 @@
+// 覆盖同一插件实例在不同表面间迁移、保存确认与并发打开，确保过期操作不能接管新实例。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

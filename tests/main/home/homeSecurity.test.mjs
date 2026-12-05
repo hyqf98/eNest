@@ -1,3 +1,4 @@
+// 绑定首页贡献的来源、入口形式与版本，避免相似但非法的引用被解析成有效页面。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

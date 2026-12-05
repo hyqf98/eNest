@@ -1,11 +1,7 @@
 /*
- * updateDialog — 应用更新弹框样式（v2 视觉重做）
- * 使用方：UpdateDialog(.update-*)。
- * 设计语言对齐「夜航轨道」：舞台化头部光晕、焰橙单强调（经 --accent 主题化）、
- * 等宽数字版本对比、发光进度条；布局契约对齐 detail.css：
- *   - overlay z-index 150（低于 Toast，高于壳子内容）
- *   - modal 宽 min(560px, 92vw)，正文 max-height ~44vh 独立滚动
- * 依赖：tokens.css 语义色 / 圆角 / 阴影；动画档位经 marketMotion（GSAP）+ data-anim 覆盖。
+ * 更新弹框分别布局遮罩、版本说明和进度；版本数字等宽，头部光晕和进度条共用 --accent。
+ * 与详情弹层共用层级约定：遮罩 z-index 150，高于壳内容、低于通知；默认宽 min(560px, 92vw)，正文限高 44vh 独立滚动。
+ * 窄窗、动画档位及系统减少动态效果只调整呈现，不改变操作可达性。
  */
 
 /* ========== Overlay / Modal ========== */

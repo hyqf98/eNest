@@ -1,3 +1,4 @@
+// 将名称匹配与混合来源的相关性规则组合为默认 Quick 排序；不决定启动授权。
 import { normalizeSearchText } from '@shared/input/search'
 import { matchPluginTextPrefix } from '@shared/plugin/textInput'
 import type { QuickCommandKind } from '@shared/types/quick'

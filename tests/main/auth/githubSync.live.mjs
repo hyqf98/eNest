@@ -1,3 +1,4 @@
+// 按设备与阶段编排显式启用的真实同步验证；区别本地准备与远端仓库操作。
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'

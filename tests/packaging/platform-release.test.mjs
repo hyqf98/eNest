@@ -1,3 +1,4 @@
+// 读取原生文件头验证格式和架构，无需在本机执行异平台产物；清单必须与实际包内容一致。
 import assert from 'node:assert/strict'
 import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -41,7 +42,7 @@ async function nativeFixture(directory, platform, arch = 'x64') {
     await writeFile(join(directory, 'account-storage.node'), binary(platform === 'darwin' ? 'fat' : 'elf', arch), { mode: 0o755 })
   }
   if (platform === 'win32') {
-    for (const name of ['clipboard-helper.ps1', 'process-memory-helper.ps1']) await writeFile(join(directory, name), 'Write-Output "fixture"\n')
+    for (const name of ['clipboard-helper.ps1', 'hotkey-hook.ps1', 'icon-extract.ps1', 'process-memory-helper.ps1']) await writeFile(join(directory, name), 'Write-Output "fixture"\n')
   } else if (platform === 'darwin') {
     for (const name of ['clipboard-helper', 'open-with-helper', 'process-memory-helper']) {
       await writeFile(join(directory, name), binary('fat')); await chmod(join(directory, name), 0o755)
@@ -88,7 +89,7 @@ test('per-platform electron-builder resources exclude foreign helpers from a mix
       customBuildOptions: config[key], defaultSrc: root, globalOutDir: destination })
     await copyFiles(matchers)
     const { files } = await verifyNativePayload({ platform, arch: 'x64', directory: join(destination, 'native') })
-    assert.equal(files.length, platform === 'darwin' ? 5 : 2)
+    assert.equal(files.length, platform === 'darwin' ? 5 : 4)
     assert.equal((await readdir(join(destination, 'icons'))).length, 2)
   }
   assert.ok(config.win.target.some(target => target.target === 'zip'))
@@ -143,6 +144,21 @@ test('release manifest refuses a locator outside its output directory', async t 
   await packagedFixture(root, 'win32', 'x64')
   await writeFile(join(root, '.native-payload-win32-x64.json'), JSON.stringify({ schemaVersion: 1, platform: 'win32', arch: 'x64', appOutDir: '../outside', runtimeBinaries: [] }))
   await assert.rejects(createReleaseManifest({ directory: root, platform: 'win32', arch: 'x64', version: '0.2.1' }), /escapes release directory/)
+})
+
+test('macOS manifest permits the account worker only at its declared path and keeps helpers mandatory', async context => {
+  const root = await workspace(context), target = { platform: 'darwin', arch: 'arm64' }
+  await packagedFixture(root, target.platform, target.arch)
+  await writeFile(join(root, 'eNest-0.2.1-mac-arm64.zip'), 'fixture archive bytes')
+  const { manifest } = await createReleaseManifest({ directory: root, ...target, version: '0.2.1' })
+  const records = manifest.payload.native.files
+  const worker = records.find(file => file.path === 'account-storage.cjs')
+  assert.deepEqual([worker.format, worker.architectures], ['data', []])
+  for (const files of [records.filter(file => file !== worker), [...records, worker], [...records, { ...worker, path: 'extra.cjs' }],
+    records.map(file => file.path === 'clipboard-helper' ? { ...file, format: 'data', architectures: [] } : file)]) {
+    const changed = { ...manifest, payload: { ...manifest.payload, native: { ...manifest.payload.native, files } } }
+    await assert.rejects(verifyReleaseManifest(changed, root, target), /native (file|record)/)
+  }
 })
 
 test('release assembly requires all target manifests and verifies every final asset before merging', async t => {

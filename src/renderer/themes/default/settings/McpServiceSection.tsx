@@ -10,7 +10,7 @@ import { Switch } from '@renderer/components/ui/Switch'
 import { Input } from '@renderer/components/ui/Input'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import { useShellStore } from '@renderer/stores/shellStore'
 import type { McpCatalogTool, McpStatus } from '@shared/types/mcpSettings'
 import type { PluginSummary } from '@shared/types/plugin/market'
@@ -65,21 +65,42 @@ export function McpServiceSection() {
   const plugins = useShellStore(state => state.plugins)
   const [status, setStatus] = useState<McpStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [portDraft, setPortDraft] = useState('43921')
+  const [portDraft, setPortDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [tools, setTools] = useState<McpCatalogTool[] | null>(null)
   const [toolsLoading, setToolsLoading] = useState(false)
   const [toolsError, setToolsError] = useState<string | null>(null)
   const [catalogRefresh, setCatalogRefresh] = useState(0)
   const running = status?.state === 'running'
+  const portText = portDraft ?? String(status?.configuration.port ?? 43921)
+  const hasCalls = Boolean(status?.recentCalls.length)
+  const serviceCard = useRef<HTMLDivElement>(null), callsCard = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(false)
+  const statusRead = useRef<Promise<void> | null>(null), configuring = useRef(false)
   const revision = useRef(0)
   const mounted = useRef(true)
 
   useEffect(() => {
     mounted.current = true
     revision.current++
-    return () => { mounted.current = false; revision.current++ }
+    return () => { mounted.current = false; revision.current++; statusRead.current = null }
   }, [])
+
+  useEffect(() => {
+    const intersecting = new Set<Element>()
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) intersecting.add(entry.target)
+        else intersecting.delete(entry.target)
+      }
+      update()
+    })
+    function update() { setVisible(!document.hidden && (!observer || intersecting.size > 0)) }
+    for (const card of [serviceCard.current, callsCard.current]) if (card) observer?.observe(card)
+    document.addEventListener('visibilitychange', update)
+    update()
+    return () => { observer?.disconnect(); document.removeEventListener('visibilitychange', update) }
+  }, [hasCalls])
 
   useEffect(() => {
     setToolsError(null)
@@ -88,6 +109,7 @@ export function McpServiceSection() {
       setToolsLoading(false)
       return
     }
+    if (!visible) return
     let current = true
     setToolsLoading(true)
     void (async () => {
@@ -111,46 +133,58 @@ export function McpServiceSection() {
       }
     })()
     return () => { current = false }
-  }, [running, plugins, catalogRefresh])
+  }, [running, visible, plugins, catalogRefresh])
 
-  const refresh = useCallback(async () => {
+  // 合并重复状态读取；配置写入推进 revision，读请求晚回也不能覆盖新设置。
+  const refresh = useCallback(() => {
+    if (configuring.current || statusRead.current) return statusRead.current
     const current = revision.current
-    try {
-      const next = await shellApi.getMcpStatus()
+    const task = shellApi.getMcpStatus().then(next => {
       if (!mounted.current || current !== revision.current) return
       setStatus(next)
       setLoadError(null)
-      setPortDraft(String(next.configuration.port))
-    } catch (error) {
+    }).catch(error => {
       if (mounted.current && current === revision.current) setLoadError(error instanceof Error ? error.message : String(error))
-    }
+    }).finally(() => { if (statusRead.current === task) statusRead.current = null })
+    statusRead.current = task
+    return task
   }, [])
 
   useEffect(() => {
+    if (!visible) return
     void refresh()
     if (isMockShell) return
     const timer = setInterval(() => { void refresh() }, 3000)
     return () => clearInterval(timer)
-  }, [refresh])
+  }, [refresh, visible])
 
   const applyConfig = async (enabled: boolean, port: number) => {
-    if (busy) return
+    if (busy || configuring.current) return
+    configuring.current = true
+    const current = ++revision.current
     setBusy(true)
     try {
+      await statusRead.current
+      if (!mounted.current || current !== revision.current) return
       const next = await shellApi.configureMcp({ enabled, port })
+      if (!mounted.current || current !== revision.current) return
       setStatus(next)
-      setPortDraft(String(next.configuration.port))
+      setPortDraft(null)
+      setLoadError(null)
       if (next.state === 'error' && next.error) notify.error(next.error)
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : String(error))
-      await refresh()
+      if (mounted.current && current === revision.current) {
+        notify.error(error instanceof Error ? error.message : String(error))
+        setPortDraft(null)
+      }
     } finally {
-      setBusy(false)
+      configuring.current = false
+      if (mounted.current && current === revision.current) setBusy(false)
     }
   }
 
   const handleToggle = (checked: boolean) => {
-    const port = Math.trunc(Number(portDraft))
+    const port = Number(portText)
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       notify.error(t('settings.mcpState.portInvalid'))
       return
@@ -159,14 +193,14 @@ export function McpServiceSection() {
   }
 
   const handleApplyPort = () => {
-    const port = Math.trunc(Number(portDraft))
+    const port = Number(portText)
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       notify.error(t('settings.mcpState.portInvalid'))
-      void refresh()
+      setPortDraft(null)
       return
     }
     const enabled = status?.configuration.enabled ?? false
-    if (enabled && port === status?.configuration.port) return
+    if (port === status?.configuration.port) { setPortDraft(null); return }
     void applyConfig(enabled, port)
   }
 
@@ -198,7 +232,7 @@ export function McpServiceSection() {
 
   return (
     <>
-      <div className="s-card">
+      <div className="s-card" ref={serviceCard}>
         <div className="mcp-card-head">
           <div className="mcp-card-head-copy">
             <h2>{t('mcp.title')}</h2>
@@ -228,7 +262,7 @@ export function McpServiceSection() {
                 <span className="mcp-endpoint-label">{t('mcp.port')}</span>
                 <Input
                   className="mcp-port-input"
-                  value={portDraft}
+                  value={portText}
                   inputMode="numeric"
                   aria-label={t('mcp.port')}
                   disabled={busy}
@@ -270,9 +304,9 @@ export function McpServiceSection() {
       </div>
 
       {status && status.recentCalls.length > 0 ? (
-        <div className="s-card">
+        <div className="s-card" ref={callsCard}>
           <div className="dev-card-head">
-            <h2 style={{ margin: 0 }}>{t('mcp.recentCalls')}</h2>
+            <h2 className="mcp-calls-title">{t('mcp.recentCalls')}</h2>
             <span className="tag">{status.recentCalls.length}</span>
           </div>
           <div className="mcp-call-list">

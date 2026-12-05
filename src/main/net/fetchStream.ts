@@ -1,4 +1,4 @@
-/** Bounded stream decoding shared by fetch and SSE. Never retain an unbounded line. */
+/** 供 fetch 与 SSE 共用的有界流解码；分片时保持字符边界，不累计无上限的行缓冲。 */
 export const FETCH_STREAM_MAX_BYTES = 32 * 1024 * 1024
 export const SSE_LINE_MAX_BYTES = 2 * 1024 * 1024
 export async function consumeFetchStream(

@@ -1,7 +1,7 @@
+// 让 WebGL 实际绘制材质，并观察停止或销毁后的资源回收。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { chromium } from 'playwright-core'
 
@@ -12,15 +12,18 @@ const chrome = process.env.ENEST_CHROME_EXECUTABLE ?? [
 ].find(existsSync)
 
 function browserSource(relativePath) {
-  const source = readFileSync(fileURLToPath(new URL(relativePath, new URL("../../../src/renderer/background/", import.meta.url))), 'utf8')
+  const file = new URL(relativePath, new URL('../../../src/renderer/background/', import.meta.url))
+  const source = readFileSync(file, 'utf8')
   return ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText.replace(/^import[^\n]+\n/gm, '').replace(/^export /gm, '')
+  }).outputText
+    .replace(/^import (\w+) from ['"](\.\/[^'"]+\.(?:vert|frag))\?raw['"];?\r?$/gm, (_statement, name, shader) =>
+      `const ${name} = ${JSON.stringify(readFileSync(new URL(shader, file), 'utf8'))};`)
+    .replace(/^import[^\n]+\n/gm, '').replace(/^export /gm, '')
 }
 
 const engine = [
   browserSource('../../shared/theme/colors.ts'),
-  browserSource('./shaders.ts'),
   browserSource('./backgroundEffect.ts'),
   'window.startBackgroundEffect = startBackgroundEffect;',
 ].join('\n')

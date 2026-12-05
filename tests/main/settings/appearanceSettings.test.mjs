@@ -1,3 +1,4 @@
+// 检查新数据根与旧外观设置的解析，不能凭缺省字段合成不存在的旧主题选择。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'
@@ -18,6 +19,7 @@ const bundle = await build({
   stdin: { contents: `export {SettingsStore} from '@main/settings/SettingsStore';
     export {resolveAppearance,patchThemeProfile} from '@shared/theme/appearance';
     export {DEFAULT_THEME_PACKAGE} from '@shared/theme/defaultTheme/package';
+    export {backgroundPalette} from '@shared/theme/defaultTheme/backgroundPalettes';
     export {seed,saved,failWrites} from '@main/db/sqliteService';
     export {events} from '@main/window/createShellWindow';`, resolveDir: process.cwd() },
   tsconfig: 'tsconfig.node.json', bundle: true, write: false, platform: 'node', format: 'esm',
@@ -26,7 +28,7 @@ const bundle = await build({
     builder.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path }) => ({ contents: mocks[path] }))
   } }]
 })
-const { SettingsStore, resolveAppearance, patchThemeProfile, DEFAULT_THEME_PACKAGE, seed, saved, failWrites, events } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'))
+const { SettingsStore, resolveAppearance, patchThemeProfile, DEFAULT_THEME_PACKAGE, backgroundPalette, seed, saved, failWrites, events } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'))
 
 function legacySettings() {
   return {
@@ -44,6 +46,10 @@ test('a clean installation starts with the paired default appearance rather than
     assert.equal(appearance.version, 2)
     assert.deepEqual(appearance.active, { source: 'enest.builtin', id: 'default' })
     assert.equal(appearance.mode, 'light')
+    assert.equal(Object.hasOwn(appearance.profiles['v2:enest.builtin:default'].values, 'backgroundEffect'), false)
+    const resolved = resolveAppearance({ settings: appearance })
+    assert.equal(resolved.background.palette, 'theme')
+    assert.equal(resolved.background.effect, 'saturn')
     assert.equal(store.getAll().appearance.active.id, 'default')
     assert.equal(Object.hasOwn(store.getAll().general, 'themeSetupComplete'), false)
     assert.deepEqual(store.getAll().general.splashBackground, { type: 'brand', opacity: 0.55 })
@@ -70,7 +76,8 @@ test('persisted migration applies all original appearance choices once and a res
   assert.equal(effective.fonts.scale, 1.1)
   assert.equal(effective.layout.tabStyle, 'orb')
   assert.equal(effective.animation.requested, 'high')
-  assert.equal(effective.background.effect, 'orbit')
+  assert.equal(effective.background.effect, 'none')
+  assert.equal(settings.profiles['v2:enest.builtin:default'].values.backgroundEffect, 'orbit')
   assert.deepEqual(effective.background.media, { type: 'video', value: 'enest://appearance/legacy/background', fit: 'contain', opacity: 0.64 })
   assert.deepEqual(effective.splash, { type: 'image', media: { type: 'image', value: 'enest://appearance/legacy/splash', fit: 'cover', opacity: 0.31 }, opacity: 0.31 })
   const key = 'v2:enest.builtin:default'
@@ -92,10 +99,11 @@ test('persisted migration applies all original appearance choices once and a res
   assert.deepEqual(Object.keys(reset.profiles[key].values), [])
   assert.equal(defaults.fonts.scale, 1)
   assert.equal(defaults.layout.tabStyle, 'classic')
-  assert.equal(defaults.background.effect, 'tunnel')
-  assert.equal(defaults.background.media, null)
+  assert.equal(defaults.background.effect, 'saturn')
+  assert.equal(defaults.background.palette, 'theme')
+  assert.equal(defaults.background.media.value, backgroundPalette('theme').css)
   assert.equal(defaults.splash.type, 'brand')
-  assert.equal(defaults.tokens['--accent'], '#bd542b')
+  assert.equal(defaults.tokens['--accent'], '#122420')
   assert.deepEqual(reset.legacyBackup, originalBackup)
 })
 

@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 
-// Keep the target distro's loader and glibc together. Everything else is shipped.
+// 加载器必须和目标机 glibc 配套，其余动态库随 helper 打包；不能把开发机的搜索路径带进发行包。
 const systemRuntime = /^(?:linux-vdso\.so\.\d+|ld-linux[^/]*\.so(?:\.\d+)*|ld64\.so(?:\.\d+)*|lib(?:c|m|mvec|pthread|dl|rt|resolv|util|anl|BrokenLocale|thread_db|c_malloc_debug|nss_[A-Za-z0-9_]+)\.so(?:\.\d+)*)$/
 const cleanEnvironment = { ...process.env, LC_ALL: 'C', LD_LIBRARY_PATH: '', LD_PRELOAD: '', LD_AUDIT: '' }
 const run = (file, args) => execFileSync(file, args, { env: cleanEnvironment, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()

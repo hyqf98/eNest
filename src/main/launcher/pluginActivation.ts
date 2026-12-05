@@ -1,7 +1,9 @@
+/** 调度无前台呈现的插件激活，等待当前运行代次接受请求并校验结果；仅启动器可提交视图动作。 */
 import { randomUUID } from 'node:crypto'
 import { app, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import type { PluginActivationDispatch, PluginActivationReason, PluginActivationResult, PluginCommandOutcome } from '@shared/types/pluginLaunch'
+import type { WidgetPlacement } from '@shared/types/auxiliary'
 import type { PluginEnterPayload } from '@shared/types/plugin/lifecycle'
 import { pluginHost, type McpRuntime } from '@main/plugin/PluginHost'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
@@ -9,7 +11,7 @@ import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { assertSurfaceSender } from '@main/ipc/ipcSecurity'
 import { isPluginPageUrl } from '@main/plugin/pluginSessionPolicy'
 import { acquirePluginActivity } from '@main/plugin/activityRegistry'
-import { acquireActivation, grantAuxiliaryInteraction, retireInteractionEpoch, setActivationContext, hasNonInteractiveLease, getHostRpcCount, hasNativeInteraction, onDocumentRetired, whenHostRpcIdle, isIndexSyncActivation } from '@main/plugin/pluginInteractionPolicy'
+import { acquireActivation, grantAuxiliaryInteraction, grantWidgetOpen, retireInteractionEpoch, setActivationContext, hasNonInteractiveLease, getHostRpcCount, hasNativeInteraction, onDocumentRetired, whenHostRpcIdle, isIndexSyncActivation } from '@main/plugin/pluginInteractionPolicy'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { pluginSettingsBridge } from '@main/settings/PluginSettingsBridge'
 import { acquireQuickInteraction } from '@main/window/createQuickWindow'
@@ -110,12 +112,32 @@ export interface ActivationOptions extends PluginEnterPayload {
   signal?: AbortSignal
   /** Host only: a verified settings action, never an automatic reconciliation or plugin message. */
   interactive?: boolean
+  widgetPlacement?: WidgetPlacement
   onDispatch?: () => void
 }
+
+function afterIndexSync(job: Job, kind: PluginActivationDispatch['kind'], options: ActivationOptions): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const clean = () => { clearTimeout(timer); job.settledListeners.delete(open); options.signal?.removeEventListener('abort', abort) }
+    const abort = () => { clean(); reject(new Error('Plugin activation cancelled')) }
+    const open = () => { clean(); resolve(invokePluginActivation(job.pluginId, kind, options)) }
+    const timer = setTimeout(() => { clean(); reject(new Error('Plugin index synchronization is busy')) }, 15_000)
+    timer.unref?.()
+    if (options.signal?.aborted) { abort(); return }
+    job.settledListeners.add(open)
+    options.signal?.addEventListener('abort', abort, { once: true })
+  })
+}
+
 /** No placement changes occur here. Only a validated view result may be committed by the launcher. */
 export function invokePluginActivation(pluginId: string, kind: PluginActivationDispatch['kind'], options: ActivationOptions): Promise<unknown> {
-  if (stopping || jobs.has(pluginId) || jobs.size >= 4) return Promise.reject(new Error('Plugin activation is busy'))
+  const widget = pluginRegistry.getManifest(pluginId)?.features?.find(feature => feature.code === options.code)?.widget === true
+  if (widget !== (options.reason === 'widget') || widget !== !!options.widgetPlacement || widget && kind !== 'command') return Promise.reject(new Error('Widget requires the native placement picker'))
   if (options.signal?.aborted || options.guard?.() === false) return Promise.reject(new Error('Plugin activation cancelled'))
+  const foregroundCommand = kind === 'command' && !['mcp', 'launcher', 'index-sync', 'resident-restore', 'resident-setting'].includes(options.reason)
+  const running = jobs.get(pluginId)
+  if (!stopping && running?.kind === 'index-sync' && foregroundCommand) return afterIndexSync(running, kind, options)
+  if (stopping || running || jobs.size >= 4) return Promise.reject(new Error('Plugin activation is busy'))
   const existing = getRuntimeScope(pluginId)
   // Never turn a live UI's concurrent save queue into a global read-only context.
   if (kind === 'index-sync' && existing && !isIndexSyncActivation(existing)) return Promise.reject(new Error('Index synchronization requires a dedicated hidden activation'))
@@ -146,9 +168,9 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
         const registration = await waitReady(pluginId, runtime, job.controller.signal)
         job.registration = registration
         if (job.cancelled || options.guard?.() === false || !same(runtime, pluginHost.getMcpRuntime(pluginId))) throw new Error('Plugin activation retired')
-        // A freshly ready page routinely starts its own backend calls (settings, first page) before
-        // prepare-view arrives; only a view preparation may wait those out, bounded by the job timer.
-        if (kind === 'prepare-view' && !(job.nonInteractive ? hasNativeInteraction() : hasNonInteractiveLease(runtime.scope)) && getHostRpcCount(runtime.scope)) {
+        // 首屏读取设置/历史可能早于视图准备或常驻命令。只在就绪时限内等普通请求，不接管原生对话框。
+        const mayWaitForStartup = foregroundCommand || kind === 'prepare-view' || (resident && !hasNativeInteraction())
+        if (mayWaitForStartup && !(job.nonInteractive ? hasNativeInteraction() : hasNonInteractiveLease(runtime.scope)) && getHostRpcCount(runtime.scope)) {
           await Promise.race([whenHostRpcIdle(runtime.scope), new Promise<never>((_, reject) => {
             const abort = () => reject(new Error('Plugin activation cancelled'))
             if (job.controller.signal.aborted) abort()
@@ -166,7 +188,8 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
         if (kind !== 'index-sync') {
           setActivationContext(runtime.scope, context)
           if (resident) pluginHost.setResidentLease(pluginId, options.enabled !== false)
-          if (!job.nonInteractive && (!resident || options.interactive === true)) releaseInteraction = grantAuxiliaryInteraction(runtime.scope, 60_000)
+          if (options.widgetPlacement) releaseInteraction = grantWidgetOpen(runtime.scope, options.widgetPlacement, job.controller.signal)
+          else if (!job.nonInteractive && (!resident || options.interactive === true)) releaseInteraction = grantAuxiliaryInteraction(runtime.scope, 60_000)
         }
         if (job.timer) clearTimeout(job.timer)
         const duration = kind === 'index-sync' ? 15_000 : 60_000
@@ -200,7 +223,8 @@ function desiredResident(pluginId: string): { enabled: boolean; code: string } |
   const field = manifest.contributes?.settings?.flatMap(section => section.items).find(item => item.key === declaration.setting && ['switch', 'boolean', 'bool'].includes(item.type))
   if (!field && typeof declaration.default !== 'boolean') return null
   const fallbackDefault = field?.default ?? declaration.default
-  if (manifest.features?.find(feature => feature.code === declaration.code)?.activation?.type !== 'command') return null
+  const feature = manifest.features?.find(feature => feature.code === declaration.code)
+  if (feature?.widget || feature?.activation?.type !== 'command') return null
   const settings = settingsStore.getPluginSettings(pluginId)
   const enabled = Object.hasOwn(settings, declaration.setting) ? settings[declaration.setting] === true : fallbackDefault === true
   return { enabled, code: declaration.code }
@@ -353,15 +377,17 @@ async function pump(): Promise<void> {
       if (resident && stoppedResidents.get(id)?.buildRevision !== descriptor.buildRevision
         && (reconciled?.buildRevision !== descriptor.buildRevision || reconciled.enabled !== resident.enabled)) {
         const settingChange = residentSettingChanges.get(id)
+        const stillDesired = () => pluginRegistry.getBuildRevision(id) === descriptor.buildRevision && residentSettingChanges.get(id) === settingChange && desiredResident(id)?.enabled === resident.enabled
         try {
           if (resident.enabled || getRuntimeScope(id)) {
-            const outcome = commandOutcome(await invokePluginActivation(id, 'command', { reason: settingChange === undefined ? 'resident-restore' : 'resident-setting', code: resident.code, enabled: resident.enabled }))
+            const outcome = commandOutcome(await invokePluginActivation(id, 'command', { reason: settingChange === undefined ? 'resident-restore' : 'resident-setting', code: resident.code, enabled: resident.enabled, guard: stillDesired }))
             if (outcome.type !== 'done') throw new Error('Resident restoration cannot present a primary view')
           }
+          if (!stillDesired()) continue
           residentDesired.set(id, { buildRevision: descriptor.buildRevision, enabled: resident.enabled })
           pluginHost.setResidentLease(id, resident.enabled)
         } catch (error) {
-          if (pluginHost.isBlockedForOpen(id) || pluginRegistry.getBuildRevision(id) !== descriptor.buildRevision) continue
+          if (pluginHost.isBlockedForOpen(id) || !stillDesired()) continue
           logWarn('activation', `resident ${id}: ${String(error)}`)
           residentDesired.set(id, { buildRevision: descriptor.buildRevision, enabled: resident.enabled })
           pluginHost.setResidentLease(id, false)

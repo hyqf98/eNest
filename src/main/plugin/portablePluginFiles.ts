@@ -1,3 +1,4 @@
+/** 读写插件可同步的私有文件白名单；核对所有者、图片引用及版本变化，不跟随链接。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, opendir, realpath, rename, rm } from 'node:fs/promises'

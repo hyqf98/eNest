@@ -16,8 +16,8 @@ import { DATA_SUBDIR, PLUGINS_DIR } from '@shared/shell/application'
 import { kvStore } from '@main/db/sqliteService'
 import { getAppPaths } from '@main/paths/pathsService'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
-import { getPluginMemoryDiagnosticSnapshot } from '@main/plugin/pluginMemoryMonitor'
-import { pluginPrivateNamespace, PRIVATE_DOCUMENTS_DIR, PRIVATE_EXTENSIONS_DIR } from '@main/plugin/pluginPrivatePaths'
+import { getPluginMemoryDiagnosticSnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
+import { pluginPrivateNamespace, PRIVATE_DOCUMENTS_DIR, PRIVATE_EXTENSIONS_DIR, LOCAL_INBOX_GRANTS_DIR } from '@main/plugin/pluginPrivatePaths'
 import type { OrphanDataItem, PluginDataCategory, PluginDataUsage, PluginDataUsageItem } from '@shared/types/appData'
 
 /** 递归统计的条目上限：超过即记为不可读，防止异常目录拖住主进程 */
@@ -29,7 +29,7 @@ export const FILES_DIR = 'plugin-files'
 export const SECRETS_DIR = 'secrets'
 /** data/ 下由宿主自己管理、不归任何插件的目录 */
 const HOST_OWNED_DATA_DIRS = new Set([
-  PRIVATE_DOCUMENTS_DIR, ASSETS_DIR, LEGACY_ASSETS_DIR, FILES_DIR, SECRETS_DIR,
+  PRIVATE_DOCUMENTS_DIR, ASSETS_DIR, LEGACY_ASSETS_DIR, FILES_DIR, SECRETS_DIR, LOCAL_INBOX_GRANTS_DIR,
   'plugin-storage', 'clipboard-blobs', 'legacy-migrations',
 ])
 

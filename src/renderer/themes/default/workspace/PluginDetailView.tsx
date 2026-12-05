@@ -1,4 +1,4 @@
-/** Original detail presentation. Side effects are supplied by the active surface. */
+/** 详情呈现元数据、读取状态、截图和操作回执；启动和安装交给当前表面注入的动作。 */
 import type { ReactNode, RefObject } from 'react'
 import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { PluginPresentation } from './pluginPresentation'
@@ -6,6 +6,7 @@ import { useI18n } from '@renderer/hooks/useI18n'
 import { MarkdownView } from '@renderer/components/MarkdownView'
 import { PluginScreenshotGallery } from './PluginScreenshotGallery'
 import { PluginIcon } from '@renderer/components/PluginIcon'
+import { Button } from '@renderer/components/ui/Button'
 
 export interface PluginDetailViewProps {
   plugin: PluginPresentation
@@ -55,7 +56,7 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
         aria-labelledby="plugin-detail-title"
       >
         <header className="detail-header" data-detail-header>
-          <div data-detail-icon style={disabled ? { opacity: 0.6 } : undefined}>
+          <div data-detail-icon data-detail-icon-muted={disabled || undefined}>
             <PluginIcon className="detail-icon" src={plugin.icon} glyph={plugin.glyph} alt={plugin.name} />
           </div>
           <div className="detail-meta" data-detail-meta>
@@ -75,33 +76,30 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
             </div>
           </div>
           <div className="detail-actions" data-detail-actions>
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
+              variant={disabled ? 'ghost' : 'primary'}
               onClick={() => void handlePrimary()}
               disabled={busy || disabled}
             >
               {actionLabel}
-            </button>
+            </Button>
             {plugin.installed && updateVersion && (
-              <button
-                type="button"
-                className="btn btn-primary"
+              <Button
+                variant="ghost"
                 onClick={() => void handleUpdate()}
                 disabled={busy}
               >
                 {installing ? t('plugin.updating') : t('plugin.update')}
-              </button>
+              </Button>
             )}
             {plugin.installed && (
-              <button
-                type="button"
-                className="btn btn-ghost"
+              <Button
+                variant={disabled ? 'primary' : 'ghost'}
                 onClick={() => void handleToggleEnabled()}
                 disabled={busy}
               >
                 {toggling ? t('common.loading') : enabled ? t('plugin.disable') : t('plugin.enable')}
-              </button>
+              </Button>
             )}
             {plugin.installed && handleResetPermissions && (deniedPermissions.length > 0 || resettingPermissions) && (
               <button

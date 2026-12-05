@@ -1,3 +1,4 @@
+// Windows 外部打开须保留 UNC 共享路径与 file URL 的主机部分。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

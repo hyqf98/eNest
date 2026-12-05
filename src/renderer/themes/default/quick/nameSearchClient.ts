@@ -1,3 +1,4 @@
+// 名称检索串行送入 Worker，排队仅保留最新请求；索引更新只传差量与顺序变化。
 import type { QuickNameHit, QuickNameRow, QuickNameSearchRequest, QuickNameSearchResponse } from './nameSearchTypes'
 
 interface Work {

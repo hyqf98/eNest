@@ -1,7 +1,7 @@
 import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { fileSha256, supportedTargets, verifyPackagedNative } from './native-release.mjs'
+import { fileSha256, supportedTargets, verifyNativeRecords, verifyPackagedNative } from './native-release.mjs'
 
 const assetExtension = /\.(?:dmg|zip|exe|AppImage|deb)(?:\.blockmap)?$/
 const platformLabel = { darwin: 'mac', win32: 'win', linux: 'linux' }
@@ -9,7 +9,7 @@ const manifestName = (platform, arch) => `release-manifest-${platform}-${arch}.j
 
 function matchesReleaseTarget(name, version, platform, arch) {
   const labels = [arch]
-  // Linux targets use their native packaging names for the same x64 architecture.
+  // Linux 的 deb 和 AppImage 用不同标签表示同一种 x64 架构，按目标格式匹配。
   if (platform === 'linux' && arch === 'x64') {
     if (/\.AppImage(?:\.blockmap)?$/.test(name)) labels.push('x86_64')
     if (/\.deb(?:\.blockmap)?$/.test(name)) labels.push('amd64')
@@ -46,6 +46,7 @@ export async function createReleaseManifest({ directory, platform, arch, version
   return { path, manifest }
 }
 
+/** 先核对清单里的平台及原生格式，再从发行目录重算安装件字节数与摘要；不启动安装程序。 */
 export async function verifyReleaseManifest(manifest, directory, { platform, arch }) {
   if (!manifest || manifest.schemaVersion !== 1 || manifest.platform !== platform || manifest.arch !== arch || typeof manifest.version !== 'string' || !supportedTargets.has(`${platform}-${arch}`)) throw new Error('Release manifest target/version mismatch')
   const payload = manifest.payload
@@ -57,11 +58,7 @@ export async function verifyReleaseManifest(manifest, directory, { platform, arc
   for (const file of [...payload.binaries, ...payload.native.files]) {
     if (typeof file.path !== 'string' || isAbsolute(file.path) || /[\\\x00-\x1f]/.test(file.path) || file.path.split('/').some(part => !part || part === '.' || part === '..') || !Number.isSafeInteger(file.bytes) || file.bytes < 0 || !/^[a-f0-9]{64}$/.test(file.sha256)) throw new Error('Invalid native payload record')
   }
-  for (const file of payload.native.files) {
-    if (['macho', 'elf', 'pe'].includes(file.format)) {
-      if (file.format !== expected || !file.architectures?.includes(arch)) throw new Error('Native manifest architecture mismatch')
-    } else if (!(platform === 'win32' && file.format === 'powershell-source' || platform === 'linux' && file.format === 'data')) throw new Error('Invalid native manifest format')
-  }
+  verifyNativeRecords(platform, arch, payload.native.files)
   const recorded = new Set()
   if (!Array.isArray(manifest.assets) || !manifest.assets.length) throw new Error('Empty release asset manifest')
   for (const asset of manifest.assets) {

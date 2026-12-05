@@ -1,3 +1,4 @@
+// 为市场页浏览器用例构造受控目录与渲染入口，使卡片和详情共用同一组数据。
 /** Shared opt-in browser fixture: real published catalog and media, isolated host state. */
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -11,7 +12,7 @@ const defaultSourceRoot = fileURLToPath(new URL('../../../', import.meta.url))
 
 export async function createMarketBrowserFixture({ viewport = { width: 1440, height: 1000 }, reducedMotion = 'no-preference', level = 'medium', sourceRoot = defaultSourceRoot } = {}) {
   const registry = JSON.parse(await readFile(join(sourceRoot, 'eNest_plugin/dist/registry.json'), 'utf8'))
-  const built = await build({ stdin: { resolveDir: sourceRoot, contents: "export * from '@main/plugin/marketMetadata'" }, tsconfig: join(sourceRoot, 'tsconfig.node.json'), platform: 'node', format: 'esm', bundle: true, write: false })
+  const built = await build({ stdin: { resolveDir: sourceRoot, contents: "export * from '@main/plugin/market/marketMetadata'" }, tsconfig: join(sourceRoot, 'tsconfig.node.json'), platform: 'node', format: 'esm', bundle: true, write: false })
   const { parseRemoteMarket, remoteToSummary } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
   const entries = parseRemoteMarket(registry, 'https://github.com/hyqf98/eNest_plugin/releases/download/plugins-local/registry.json', 'https://github.com/hyqf98/eNest_plugin/releases/latest/download/')
   const assets = new Map()
@@ -98,7 +99,7 @@ export async function prepareMarketBrowserPage(page, { level = 'medium', url }) 
     localStorage.setItem('enest.theme.v1', JSON.stringify({ mode: 'light', overrides: {} }))
     localStorage.setItem('enest.settings.v1', JSON.stringify({ general: { locale: 'zh-CN', animationLevel: level, tabStyle: 'classic' }, quick: { enabled: false } }))
   }, { level })
-  await page.goto(url)
+  await page.goto(new URL('/features/shell/index.html', url).href)
   await page.locator('.app-boot.ready').waitFor()
   await page.evaluate(async level => {
     const fixture = await (await fetch('/__market_fixture')).json()

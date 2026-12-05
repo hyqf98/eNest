@@ -1,3 +1,4 @@
+/** 在主进程把 Workspace 路由收敛到目录或具有有效插件 ID 的详情页。 */
 import type { WorkspaceRoute } from '@shared/types/workspace'
 
 /**

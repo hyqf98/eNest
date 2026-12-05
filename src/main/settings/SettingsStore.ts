@@ -222,6 +222,11 @@ export class SettingsStore {
     return normalizePluginMemoryMonitor(this.data.general.pluginMemoryMonitor)
   }
 
+  getHardwareAccelerationPreference(): boolean {
+    this.ensureLoaded()
+    return this.data.general.hardwareAcceleration !== false
+  }
+
   getLocale(): GeneralSettings['locale'] {
     this.ensureLoaded()
     return this.data.general.locale

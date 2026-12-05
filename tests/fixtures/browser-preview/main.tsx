@@ -1,3 +1,4 @@
+// 挂载浏览器预览的 React 根节点，让预览专用资源与正式壳入口隔离。
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserPreviewApp } from './BrowserPreviewApp'

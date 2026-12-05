@@ -1,3 +1,4 @@
+// 输入事件只交给当前容器及运行代次，旧 generation 的应答不得改变新会话。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

@@ -1,3 +1,4 @@
+// 系统查询与包声明要分别核对；无法确认 macOS 默认处理器时不能报告成功。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

@@ -1,3 +1,4 @@
+/** 管理实例所属的辅助窗口和消息；只复用完全退役的插件私有会话槽，不继承旧窗口授权。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { BrowserWindow, ipcMain, screen, session, webContents, type Session, type IpcMainInvokeEvent } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
@@ -11,9 +12,16 @@ import { permissionService } from '@main/plugin/PermissionService'
 import { resolveThemeTokens, themeTokensToInjectScript } from '@main/theme/resolveThemeCss'
 import { assertCaptureDisplayCurrent, captureDisplaySource, resolveCaptureDisplay } from '@main/screen/screenService'
 import { resolvePreload } from '@main/window/createShellWindow'
+import { getAppPathsGeneration } from '@main/paths/pathsService'
+import { placePluginWidget, readWidgetRect, resolveWidgetPlacement } from '@main/launcher/pluginWidgetPlacement'
 import { resolveWindowIcon } from './applicationIcon'
 import { isWaylandWindowSystem } from './linuxWindowSystem'
-import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, isNonInteractive, isResidentActivation, grantAuxiliaryInteraction } from '@main/plugin/pluginInteractionPolicy'
+import { assertSurfaceSender, registerTrustedSurface } from '@main/ipc/ipcSecurity'
+import { localFilesFromDrop } from '@main/plugin/localFiles'
+import { onDocumentRetired, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
+import { attachTopEdge, topEdgeBounds } from './auxiliaryTopEdge'
+import { createAuxiliaryResources } from './auxiliaryResources'
+import { assertInteractive, assertInteractionEpoch, claimWidgetOpen, getInteractionEpoch, hasNonInteractiveLease, isIndexSyncActivation, isNonInteractive, isResidentActivation, grantAuxiliaryInteraction } from '@main/plugin/pluginInteractionPolicy'
 
 interface Surface {
   id: string
@@ -32,8 +40,14 @@ interface Surface {
   contextRead: boolean
   display: AuxiliaryContext['display']
   capture?: { displayId: number; withAudio: boolean }
+  transparent: boolean
   topmost: boolean
-  placement: 'window' | 'display'
+  placement: 'window' | 'display' | 'top-edge'
+  edge?: ReturnType<typeof attachTopEdge>
+  resources?: ReturnType<typeof createAuxiliaryResources>
+  acceptFileDrop: boolean
+  dropping?: boolean
+  widgetGestureAt?: number
   interaction: 'capture' | 'passthrough'
   detachDisplay?: () => void
   geometryTimer?: ReturnType<typeof setTimeout>
@@ -52,6 +66,7 @@ const slots = new Map<string, Map<number, string>>()
 let registered = false
 const MAX_INITIAL = 32 * 1024 * 1024
 const MAX_MESSAGE = 1024 * 1024
+const nextWidgetRequest = new WeakMap<PluginRuntimeScope, number>()
 
 /** Bound opaque data without executing JSON hooks or retaining a serialized duplicate. */
 export function auxiliaryPayloadBytes(value: unknown, max: number): number {
@@ -99,6 +114,7 @@ function publish(surface: Surface, event: AuxiliaryEvent): void {
 function close(surface: Surface): void {
   if (surface.closed) return
   surface.closed = true
+  surface.edge?.close(); surface.resources?.close()
   if (surface.timer) clearTimeout(surface.timer)
   if (surface.geometryTimer) clearTimeout(surface.geometryTimer)
   surface.detachDisplay?.()
@@ -133,7 +149,8 @@ function rate(surface: Surface, bytes: number): void {
   if (now - surface.requestStart >= 1000) { surface.requestStart = now; surface.requests = 0; surface.messageBytes = 0 }
   if (++surface.requests > 120 || (surface.messageBytes += bytes) > 8 * 1024 * 1024) throw new Error('Auxiliary message rate limit reached')
 }
-function fromEvent(event: IpcMainInvokeEvent): Surface {
+function fromEvent(event: IpcMainInvokeEvent, channel: string): Surface {
+  assertSurfaceSender(event, channel)
   const surface = senders.get(event.sender.id)
   if (!surface || !current(surface, true) || !surface.win || surface.win.isDestroyed() || event.sender !== surface.win.webContents
     || event.senderFrame !== event.sender.mainFrame || event.senderFrame?.url !== surface.url) throw new Error('Retired or foreign auxiliary sender')
@@ -141,6 +158,9 @@ function fromEvent(event: IpcMainInvokeEvent): Surface {
 }
 function viewportBounds(surface: Surface): Electron.Rectangle | undefined {
   return isWaylandWindowSystem() ? undefined : surface.win!.getContentBounds()
+}
+function pointerDisplay(): Electron.Display {
+  return isWaylandWindowSystem() ? screen.getPrimaryDisplay() : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
 }
 function windowState(surface: Surface): AuxiliaryWindowState {
   return { bounds: surface.win!.getBounds(), viewportBounds: viewportBounds(surface), display: surface.display, interaction: surface.interaction }
@@ -176,18 +196,19 @@ export function registerAuxiliaryHandlers(): void {
   if (registered) return
   registered = true
   ipcMain.handle(IpcChannels.AuxiliaryContext, event => {
-    const surface = fromEvent(event)
+    const surface = fromEvent(event, IpcChannels.AuxiliaryContext)
     if (!current(surface)) throw new Error('Auxiliary owner is closing')
     rate(surface, 0)
     if (surface.contextRead) throw new Error('Auxiliary context was already consumed')
     surface.contextRead = true
     const result: AuxiliaryContext = { windowId: surface.id, data: surface.initial, display: surface.display, viewportBounds: viewportBounds(surface),
+      ...(surface.edge ? { edgeMode: surface.edge.fallback ? 'window' as const : 'native' as const } : {}),
       ...(surface.capture ? { capture: { withAudio: surface.capture.withAudio } } : {}) }
     surface.initial = undefined
     return result
   })
   ipcMain.handle(IpcChannels.AuxiliaryPost, (event, data: unknown) => {
-    const surface = fromEvent(event)
+    const surface = fromEvent(event, IpcChannels.AuxiliaryPost)
     rate(surface, auxiliaryPayloadBytes(data, MAX_MESSAGE))
     publish(surface, { type: 'auxiliary.message', windowId: surface.id, data })
   })
@@ -195,18 +216,94 @@ export function registerAuxiliaryHandlers(): void {
   // current() 为假），也必须允许它自己关掉——否则屏幕上会留下点不动也关不掉的
   // 僵尸浮窗，而用户唯一能做的只有重启整个应用。
   ipcMain.handle(IpcChannels.AuxiliaryClose, event => {
+    assertSurfaceSender(event, IpcChannels.AuxiliaryClose)
     const surface = senders.get(event.sender.id)
     if (!surface || surface.closed || !surface.win || surface.win.isDestroyed()
       || event.sender !== surface.win.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error('Retired or foreign auxiliary sender')
     close(surface)
     return true
   })
+  ipcMain.handle(IpcChannels.AuxiliaryHitRegions, (event, regions) => {
+    const surface = fromEvent(event, IpcChannels.AuxiliaryHitRegions); rate(surface, 0)
+    if (!current(surface) || !surface.edge) throw new Error('非顶部表面')
+    surface.edge.regions(regions)
+  })
+  ipcMain.handle(IpcChannels.AuxiliaryDrop, async (event, paths) => {
+    const surface = fromEvent(event, IpcChannels.AuxiliaryDrop); rate(surface, 0)
+    const check = (): void => { if (!current(surface) || !surface.acceptFileDrop || !surface.win?.isVisible() || surface.interaction !== 'capture') throw new Error('拖入表面已关闭') }
+    check()
+    if (surface.dropping) throw new Error('请先完成当前拖入确认')
+    grantAuxiliaryInteraction(surface.scope); surface.dropping = true
+    try { return await runHostRpc(surface.scope, () => localFilesFromDrop(surface.scope.owner.pluginId, paths, surface.win, check)) }
+    finally { surface.dropping = false }
+  })
+  ipcMain.handle(IpcChannels.AuxiliaryPrepareDrag, (event, key) => {
+    const surface = fromEvent(event, IpcChannels.AuxiliaryPrepareDrag); rate(surface, 0)
+    if (!current(surface) || !surface.win?.isVisible() || !surface.resources) throw new Error('辅助窗口没有委派资源')
+    return surface.resources.prepare(key)
+  })
+  ipcMain.handle(IpcChannels.AuxiliaryStartDrag, (event, key) => {
+    const surface = fromEvent(event, IpcChannels.AuxiliaryStartDrag); rate(surface, 0)
+    if (!current(surface) || !surface.resources || !surface.win?.isVisible() || surface.interaction !== 'capture') throw new Error('无法从该窗口拖出')
+    grantAuxiliaryInteraction(surface.scope); return surface.resources.start(key, surface.win)
+  })
+  ipcMain.handle(IpcChannels.AuxiliaryPlaceWidget, async (event, rect: unknown) => {
+    const surface = fromEvent(event, IpcChannels.AuxiliaryPlaceWidget); rate(surface, 0)
+    const win = surface.win!, contents = win.webContents, scope = surface.scope
+    const gesture = surface.widgetGestureAt
+    surface.widgetGestureAt = undefined
+    if (!canChooseWidget(surface) || !win.isFocused() || contents.focusedFrame !== contents.mainFrame || gesture === undefined
+      || performance.now() - gesture > 750) throw new Error('请在可见的辅助窗口中点击或使用键盘放置小组件')
+    const bounds = readWidgetRect(rect)
+    if (performance.now() < (nextWidgetRequest.get(scope) ?? 0)) throw new Error('小组件选择过于频繁，请稍后再试')
+    nextWidgetRequest.set(scope, performance.now() + 750)
+    if (isWaylandWindowSystem()) return 'unavailable'
+    const content = win.getContentBounds(), placement = resolveWidgetPlacement(content, bounds)
+    const epoch = getInteractionEpoch(scope), root = getAppPathsGeneration(), frame = event.senderFrame
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    const detach = onDocumentRetired(contents, scope.signal, abort)
+    const sourceCurrent = (): boolean => {
+      if (!widgetWindowCurrent(surface) || getInteractionEpoch(scope) !== epoch || getAppPathsGeneration() !== root
+        || contents.mainFrame !== frame || frame.url !== surface.url) return false
+      const latest = win.getContentBounds()
+      if (latest.x !== content.x || latest.y !== content.y || latest.width !== content.width || latest.height !== content.height) return false
+      try {
+        const { displayId, bounds: currentBounds } = resolveWidgetPlacement(latest, bounds)
+        const expected = placement.bounds
+        return displayId === placement.displayId && currentBounds.x === expected.x && currentBounds.y === expected.y
+          && currentBounds.width === expected.width && currentBounds.height === expected.height
+      } catch { return false }
+    }
+    win.on('hide', abort); win.on('minimize', abort); win.on('move', abort); win.on('resize', abort)
+    screen.on('display-removed', abort); screen.on('display-metrics-changed', abort); screen.on('display-added', abort)
+    const timer = setTimeout(abort, 45_000)
+    timer.unref?.()
+    try { return await placePluginWidget(win, scope.owner.pluginId, placement, sourceCurrent, controller.signal) }
+    finally {
+      clearTimeout(timer); detach()
+      win.removeListener('hide', abort); win.removeListener('minimize', abort); win.removeListener('move', abort); win.removeListener('resize', abort)
+      screen.removeListener('display-removed', abort); screen.removeListener('display-metrics-changed', abort); screen.removeListener('display-added', abort)
+    }
+  })
 }
+
+function widgetWindowCurrent(surface: Surface): boolean {
+  return current(surface) && pluginRegistry.isEnabled(surface.scope.owner.pluginId) && !hasNonInteractiveLease(surface.scope) && !isIndexSyncActivation(surface.scope)
+    && !!surface.win && !surface.win.isDestroyed() && surface.win.isVisible() && !surface.win.isMinimized()
+    && surface.interaction === 'capture' && !surface.capture && !surface.edge
+}
+
+function canChooseWidget(surface: Surface): boolean {
+  return widgetWindowCurrent(surface) && !isNonInteractive(surface.scope)
+}
+
 export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen): Promise<{ windowId: string }> {
   const scope = requireOwner(pluginId)
   const passiveRestore = () => isResidentActivation(scope) && input?.focus === false && !input?.capture
     && (input?.placement !== 'display' || input?.interaction === 'passthrough')
-  const assertOpen = (): void => { if (!passiveRestore()) assertInteractive(scope) }
+  const widgetOpen = claimWidgetOpen(scope, input)
+  const assertOpen = (): void => { if (widgetOpen) widgetOpen(); else if (!passiveRestore()) assertInteractive(scope) }
   assertOpen()
   const interactionEpoch = getInteractionEpoch(scope)
   const summary = pluginRegistry.get(pluginId), root = pluginRegistry.getRootPath(pluginId)
@@ -221,11 +318,12 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
   if (!input.capture && input.alwaysOnTop === true && (!pluginRegistry.getManifest(pluginId)?.permissions?.includes('pin.create') || !permissionService.isGranted(pluginId, 'pin.create'))) throw new Error('permission denied: pin.create')
   if (input.interaction !== undefined && !['capture', 'passthrough'].includes(input.interaction)) throw new Error('Invalid auxiliary interaction')
   if (input.capture && input.interaction === 'passthrough') throw new Error('Capture surfaces must be interactive')
+  if (input.placement === 'top-edge' && (input.capture || input.alwaysOnTop !== true || input.interaction === 'passthrough')) throw new Error('顶部表面需要置顶授权且不能捕获屏幕')
   const parent = input.parentWindowId ? owned(pluginId, input.parentWindowId) : undefined
   if (parent && (!parent.win || parent.win.isDestroyed() || parent.capture)) throw new Error('Auxiliary parent unavailable')
   const display = resolveCaptureDisplay(input.capture
     ? input.capture.displayId ?? input.displayId
-    : input.displayId ?? parent?.display.id ?? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id)
+    : input.displayId ?? parent?.display.id ?? pointerDisplay().id)
   const id = randomUUID()
   let slot = 0
   while (ownSlots.has(slot)) slot++
@@ -234,7 +332,8 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     scope, revision: pluginRegistry.getBuildRevision(pluginId), interactionEpoch, closed: false, initial: input.data, initialBytes, contextRead: false,
     display: { id: display.id, ...display.bounds, scaleFactor: display.scaleFactor },
     ...(input.capture ? { capture: { displayId: display.id, withAudio: input.capture.withAudio === true } } : {}),
-    topmost: input.alwaysOnTop === true, placement: input.placement === 'display' ? 'display' : 'window',
+    transparent: input.transparent === true, topmost: input.alwaysOnTop === true,
+    placement: input.placement === 'display' || input.placement === 'top-edge' ? input.placement : 'window', acceptFileDrop: input.acceptFileDrop === true,
     interaction: input.interaction ?? 'capture', capturing: false, captureUsed: false, release: () => {}, requestStart: 0, requests: 0, messageBytes: 0 }
   surfaces.set(id, surface)
   const releaseActivity = scope.acquireActivity('auxiliary window')
@@ -247,13 +346,17 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     if (!await resolvePluginFile(root, input.entry, summary.devSource === true)) throw new Error('Auxiliary entry not found or unsafe')
     if (!current(surface)) throw new Error('Auxiliary owner changed')
     if (surface.placement === 'display' || surface.capture) assertCaptureDisplayCurrent(display)
-    if (!passiveRestore()) assertInteractionEpoch(scope, interactionEpoch)
+    if (!widgetOpen && !passiveRestore()) assertInteractionEpoch(scope, interactionEpoch)
     assertOpen()
     if (parent && !current(parent)) throw new Error('Auxiliary parent retired')
     if (!surface.capture && surface.topmost && !permissionService.isGranted(pluginId, 'pin.create')) throw new Error('permission denied: pin.create')
     const isolated = session.fromPartition(`enest-auxiliary-${createHash('sha256').update(pluginId).digest('hex')}-${slot}`, { cache: false })
     surface.session = isolated
-    registerPluginProtocolForSession(isolated, pluginId, root)
+    if (input.resources !== undefined) {
+      surface.resources = createAuxiliaryResources(scope, id, () => current(surface))
+      surface.resources.assign(input.resources)
+    }
+    registerPluginProtocolForSession(isolated, pluginId, root, surface.resources?.respond)
     const captureAllowed = (): boolean => !!surface.capture && current(surface)
       && !isNonInteractive(scope) && getInteractionEpoch(scope) === interactionEpoch
       && permissionService.isGranted(pluginId, 'screen.record') && !!surface.win?.isVisible() && surface.win.isFocused()
@@ -277,13 +380,14 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
       const prefix = `enest://plugin/${pluginId}/assets/`
       const ours = details.webContentsId === surface.win?.webContents.id
       const local = details.url.startsWith(prefix) && !details.url.includes('?') && !details.url.includes('#')
-      const allowed = details.resourceType === 'mainFrame' ? details.url === surface.url : ['script', 'stylesheet', 'image', 'font', 'xhr', 'media'].includes(details.resourceType) && (local || /^(data:|blob:)/.test(details.url))
+      const allowed = details.resourceType === 'mainFrame' ? details.url === surface.url : surface.resources?.allows(details.url, details.resourceType) || ['script', 'stylesheet', 'image', 'font', 'xhr', 'media'].includes(details.resourceType) && (local || /^(data:|blob:)/.test(details.url))
       callback({ cancel: !current(surface, true) || !ours || !['GET', 'HEAD'].includes(details.method) || !allowed })
     })
     isolated.webRequest.onHeadersReceived((details, callback) => {
       const headers = { ...details.responseHeaders }
       for (const name of Object.keys(headers)) if (name.toLowerCase() === 'content-security-policy') delete headers[name]
       headers['Content-Security-Policy'] = ["default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src 'self' data: blob:; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"]
+      if (surface.resources) headers['Content-Security-Policy'][0] = headers['Content-Security-Policy'][0].replace('img-src ', 'img-src enest://aux-resource ').replace('media-src ', 'media-src enest://aux-resource ')
       callback({ responseHeaders: headers })
     })
     const finite = (value: unknown, fallback: number): number => typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : fallback
@@ -294,7 +398,8 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     // 少了这一项第一次点击就"没反应"，用户必须先点一下激活、再点一次才生效。
     const windowOptions = {
       ...(fullscreen ? { ...display.bounds, roundedCorners: false, ...(process.platform === 'darwin' ? { enableLargerThanScreen: true } : {}) } : { width, height, x: Math.max(area.x, Math.min(area.x + area.width - width, finite(requested.x, area.x + (area.width - width) / 2))), y: Math.max(area.y, Math.min(area.y + area.height - height, finite(requested.y, area.y + 80))) }),
-      title: String(input.title ?? '').slice(0, 200), frame: false, transparent: input.transparent === true,
+      title: String(input.title ?? '').slice(0, 200), frame: false, transparent: surface.transparent,
+      ...(surface.placement === 'top-edge' ? { ...topEdgeBounds(display), ...(process.platform === 'darwin' ? { type: 'panel' } : {}) } : {}),
       resizable: !fullscreen && input.resizable === true, movable: !fullscreen && input.movable !== false,
       fullscreenable: false, skipTaskbar: true, alwaysOnTop: input.alwaysOnTop === true, hasShadow: false, show: false,
       acceptFirstMouse: true,
@@ -308,6 +413,10 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     })
     surface.win = win
     setInteraction(surface, surface.interaction)
+    registerTrustedSurface(win.webContents, 'auxiliary', surface.url)
+    if (surface.placement === 'top-edge') surface.edge = attachTopEdge(win, display, next => {
+      surface.display = { id: next.id, ...next.bounds, scaleFactor: next.scaleFactor }; publishGeometry(surface)
+    })
     // Overlay controls must be able to stay visible on the desktop without
     // appearing in the capture they drive. Apply before the window is shown:
     // Electron documents that the exclusion takes effect on the next composition.
@@ -318,22 +427,48 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
       if (!current(surface) || !win.isVisible() || surface.interaction === 'passthrough') return
       try { grantAuxiliaryInteraction(scope) } catch { /* A concurrent noninteractive lease never inherits a gesture. */ }
     }
+    let widgetMouseDown = 0, widgetSpaceDown = false
+    const widgetFocused = (): boolean => canChooseWidget(surface) && win.isFocused() && win.webContents.focusedFrame === win.webContents.mainFrame
+    const clearWidgetGesture = (): void => { surface.widgetGestureAt = undefined; widgetMouseDown = 0; widgetSpaceDown = false }
+    win.on('blur', clearWidgetGesture)
+    win.on('hide', clearWidgetGesture)
+    win.webContents.on('did-start-navigation', clearWidgetGesture)
     // 按下与拖动都续期：一次拖动可能持续数秒（拖动窗口/连续绘制），
     // 只在 mouseDown 授权 2 秒会让后续 setBounds / 手势在拖到一半时被拒。
     win.webContents.on('before-mouse-event', (_event, mouse) => {
-      if (mouse.type === 'mouseDown' || mouse.type === 'mouseMove') grantInput()
+      if (mouse.type === 'mouseDown' || mouse.type === 'mouseMove' && !surface.edge) grantInput()
+      if (mouse.type === 'mouseDown' || mouse.type === 'mouseUp') surface.edge?.hold(mouse.type === 'mouseDown')
+      if (mouse.type === 'mouseDown') {
+        clearWidgetGesture()
+        if (mouse.button === 'left' && canChooseWidget(surface)) widgetMouseDown = performance.now()
+      } else if (mouse.type === 'mouseUp' && mouse.button === 'left') {
+        if (widgetMouseDown && performance.now() - widgetMouseDown <= 1500 && widgetFocused()) surface.widgetGestureAt = performance.now()
+        widgetMouseDown = 0
+      }
     })
     win.webContents.on('before-input-event', (_event, key) => {
+      if (key.type === 'keyUp' && key.key === ' ') {
+        if (widgetSpaceDown && widgetFocused()) surface.widgetGestureAt = performance.now()
+        widgetSpaceDown = false
+      }
       if (key.type !== 'keyDown' || key.isAutoRepeat) return
       grantInput()
+      clearWidgetGesture()
+      if (!key.isComposing && (key.key === 'Enter' || key.key === ' ') && widgetFocused()) {
+        surface.widgetGestureAt = performance.now()
+        widgetSpaceDown = key.key === ' '
+      }
       // Full-display overlays must release the desktop even if their renderer is busy.
       if (key.key === 'Escape' && surface.placement === 'display' && !surface.capture && current(surface)) {
         setInteraction(surface, 'passthrough')
         publishGeometry(surface)
       }
     })
-    if (input.alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver')
-    if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    if (input.alwaysOnTop) win.setAlwaysOnTop(true, surface.edge ? 'floating' : 'screen-saver')
+    if (process.platform === 'darwin') {
+      // 顶部面板跨空间显示不应切换应用进程类型，否则 AppKit 会连同主窗和 Dock 图标一起短暂隐藏。
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: !!surface.edge })
+    }
     if (fullscreen) win.setBounds(display.bounds)
     win.on('move', () => publishGeometry(surface))
     win.on('resize', () => publishGeometry(surface))
@@ -341,7 +476,8 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
       if (!current(surface) || win.isDestroyed()) return
       if ((fullscreen || surface.capture) && changedDisplay.id !== surface.display.id) return
       if (metrics?.every(metric => metric === 'workArea') && (fullscreen || surface.capture)) return
-      const nextDisplay = screen.getAllDisplays().find(item => item.id === surface.display.id) ?? screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+      const nextDisplay = screen.getAllDisplays().find(item => item.id === surface.display.id) ?? pointerDisplay()
+      if (surface.edge) { surface.edge.update(nextDisplay); return }
       if (surface.capture) { close(surface); return }
       // A changed screen must never leave a stale full-screen mouse interceptor behind.
       if (surface.placement === 'display') setInteraction(surface, 'passthrough')
@@ -368,11 +504,10 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     // themeAware 插件的辅助窗口与主视图同源注入主题 Token（悬浮工具栏等 chrome 跟随壳主题）。
     if (summary.ui.themeAware && !win.webContents.isDestroyed()) {
       await win.webContents.executeJavaScript(
-        themeTokensToInjectScript(resolveThemeTokens(summary.ui.preferredColorScheme), { transparent: input.transparent === true }),
-        true
+        themeTokensToInjectScript(resolveThemeTokens(summary.ui.preferredColorScheme), { transparent: surface.transparent })
       ).catch(() => { /* renderer may close during theme injection */ })
     }
-    if (!passiveRestore()) assertInteractionEpoch(scope, interactionEpoch)
+    if (!widgetOpen && !passiveRestore()) assertInteractionEpoch(scope, interactionEpoch)
     assertOpen()
     if (surface.capture ? !permissionService.isGranted(pluginId, 'screen.record') : surface.topmost && !permissionService.isGranted(pluginId, 'pin.create')) throw new Error('Auxiliary permission was revoked')
     clearTimeout(surface.timer); surface.timer = undefined
@@ -387,21 +522,29 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     return { windowId: id }
   } catch (error) { close(surface); throw error }
 }
-export function sendAuxiliaryMessage(pluginId: string, id: string, data: unknown, options?: AuxiliaryUpdate): void {  const surface = owned(pluginId, id)
+export function sendAuxiliaryMessage(pluginId: string, id: string, data: unknown, options?: AuxiliaryUpdate): void {
+  const surface = owned(pluginId, id)
+  if (surface.edge && (options?.interaction || options?.bounds)) throw new Error('顶部表面的几何由宿主管理')
   if (options?.interaction !== undefined && !['capture', 'passthrough'].includes(options.interaction)) throw new Error('Invalid auxiliary interaction')
   if (options?.visible === true || options?.focus === true || options?.interaction === 'capture' || options?.bounds) assertInteractive(surface.scope)
   if (options?.interaction && surface.capture) throw new Error('Capture interaction cannot change')
   rate(surface, auxiliaryPayloadBytes(data, MAX_MESSAGE))
+  if (options?.resources !== undefined) {
+    if (!current(surface) || !surface.resources) throw new Error('此窗口未启用资源委派')
+    surface.resources.assign(options.resources)
+  }
   if (options?.interaction) setInteraction(surface, options.interaction)
   if (options?.bounds) {
     if (surface.placement === 'display') throw new Error('Display surface bounds are host controlled')
     surface.win!.setBounds(boundedWindowBounds(surface, options.bounds))
   }
+  if (options?.visible === true) surface.edge?.followPointer()
   surface.win!.webContents.send(IpcChannels.AuxiliaryMessage, data)
   if (options?.visible === false) surface.win!.hide()
   else if ((options?.visible === true || options?.focus === true) && !surface.scope.isClosing) {
-    if (options?.focus === false || surface.interaction === 'passthrough') surface.win!.showInactive()
-    else { surface.win!.show(); surface.win!.focus() }
+    if (options?.focus === false || surface.interaction === 'passthrough') {
+      if (!surface.edge || !surface.win!.isVisible()) surface.win!.showInactive()
+    } else { surface.win!.show(); surface.win!.focus() }
   }
   if (options?.interaction || options?.bounds) publishGeometry(surface)
 }
@@ -412,8 +555,7 @@ export function broadcastAuxiliaryTheme(): void {
     const ui = pluginRegistry.get(surface.scope.owner.pluginId)?.ui
     if (!ui?.themeAware || surface.closed || !surface.win || surface.win.isDestroyed()) continue
     void surface.win.webContents.executeJavaScript(
-      themeTokensToInjectScript(resolveThemeTokens(ui.preferredColorScheme), { transparent: surface.win.isAlwaysOnTop() }),
-      true
+      themeTokensToInjectScript(resolveThemeTokens(ui.preferredColorScheme), { transparent: surface.transparent })
     ).catch(() => { /* renderer may close during theme injection */ })
   }
 }

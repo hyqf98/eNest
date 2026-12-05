@@ -1,7 +1,4 @@
-/**
- * SegmentTabs — 市场「浏览 / 已安装」分段切换
- * 受控组件；value 为 shellStore.Seg，onChange 写回 shellStore.setSeg。
- */
+/** 市场「浏览 / 已安装」是受控的主题本地筛选，共享同一 Workspace 路由。 */
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import type { Seg } from '@renderer/stores/shellStore'

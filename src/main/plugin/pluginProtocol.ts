@@ -302,7 +302,8 @@ export function registerEnestProtocolForSession(ses: Session): void {
 export function registerPluginProtocolForSession(
   ses: Session,
   pluginId: string,
-  rootPath: string
+  rootPath: string,
+  auxiliaryMedia?: (request: Request) => Promise<Response>
 ): void {
   const summary = pluginRegistry.get(pluginId)
   const isDev = summary?.dev === true
@@ -315,6 +316,7 @@ export function registerPluginProtocolForSession(
     /* 尚未注册 */
   }
   ses.protocol.handle(PROTOCOL, async (request) => {
+    if (auxiliaryMedia && new URL(request.url).hostname === 'aux-resource') return auxiliaryMedia(request)
     const parsed = parsePluginUrl(request.url)
     if (!parsed || parsed.pluginId !== pluginId) {
       return new Response('forbidden', { status: 403 })

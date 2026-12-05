@@ -1,4 +1,5 @@
-/* Native views share the outer crop; only .quick-shell paints the shell surface. */
+/* 默认 Quick 分层呈现输入、附件、结果和打开态；缩略图固定在输入框左侧，不改变检索区高度。
+   原生视图共享外层裁切，仅 .quick-shell 绘制壳表面。 */
 :root[data-surface='quick'],
 :root[data-surface='quick'] body,
 :root[data-surface='quick'] #root,
@@ -287,8 +288,8 @@
   transition: background var(--quick-feedback) ease, border-color var(--quick-feedback) ease, transform var(--quick-feedback) ease;
 }
 .quick-item.active { background: color-mix(in srgb, var(--link) 9%, var(--surface)); border-color: color-mix(in srgb, var(--link) 17%, transparent); }
-.quick-item:hover { transform: translateY(var(--quick-lift)); background: color-mix(in srgb, var(--link) 12%, var(--surface)); }
-.quick-item:active { transform: scale(var(--quick-press)); }
+.quick-item:not(:disabled):hover { transform: translateY(var(--quick-lift)); background: color-mix(in srgb, var(--link) 12%, var(--surface)); }
+.quick-item:not(:disabled):active { transform: scale(var(--quick-press)); }
 .quick-item:disabled { cursor: progress; }
 /* 图标 32 + 单行名称 14 + 间距 2 + 上下 padding 6 = 54，留一点余量取 60。
    之前 72 是按两行名称算的，现在多出来的会变成图标上下的空档。 */
@@ -332,7 +333,10 @@
   z-index: 60;
 }
 .quick-item mark { color: var(--link); background: transparent; font-weight: 650; }
-.quick-item-opening { position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; background: var(--link); border-radius: 50%; }
+.quick-launch-icon { display: inline-grid; place-items: center; flex: none; }
+.quick-launch-icon > * { grid-area: 1 / 1; }
+.quick-launch-icon > :first-child { transition: filter var(--quick-feedback) ease-out, opacity var(--quick-feedback) ease-out; }
+.quick-launch-icon[data-opening] > :first-child { filter: blur(1.5px); opacity: .55; }
 .quick-empty { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 150px; color: var(--text-2); font-size: 0.93rem; text-align: center; }
 .quick-panel[data-home='true'] .quick-empty { flex-grow: 1; min-height: 0; }
 .quick-empty small { color: var(--text-3); font-size: 0.8rem; }
@@ -342,6 +346,9 @@
 .quick-error { position: absolute; z-index: 4; top: var(--quick-bar-h); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--danger, #b94b46); font-size: 0.85rem; }
 .quick-error button { flex-shrink: 0; text-decoration: underline; }
 .quick-spinner { width: 14px; height: 14px; flex-shrink: 0; border: 1.5px solid var(--border-strong); border-top-color: var(--link); border-radius: 50%; animation: quick-spin 0.85s linear infinite; }
+.quick-launch-ring { z-index: 1; width: var(--quick-launch-ring-size, 20px); height: var(--quick-launch-ring-size, 20px); border: 2px solid color-mix(in srgb, var(--text) 25%, var(--surface)); border-top-color: var(--text); border-right-color: var(--text); background: color-mix(in srgb, var(--surface) 78%, transparent); pointer-events: none; }
+:root[data-anim='low'] .quick-launch-icon > :first-child { transition: none; }
+:root[data-anim='low'] .quick-launch-ring { animation-duration: 1.2s; }
 @keyframes quick-spin { to { transform: rotate(360deg); } }
 :root[data-anim='low'] .quick-root { --quick-feedback: 150ms; --quick-reveal: 180ms; --quick-tool-shift: -2px; --quick-lift: -1px; --quick-press: 0.99; --quick-icon-turn: 0deg; --quick-icon-scale: 1; }
 :root[data-anim='high'] .quick-root { --quick-feedback: 240ms; --quick-reveal: 320ms; --quick-tool-shift: -6px; --quick-lift: -3px; --quick-press: 0.96; --quick-icon-turn: 60deg; }
@@ -356,6 +363,7 @@
   .quick-spinner { animation: none; }
 }
 .quick-plugin-loading {
+  --quick-launch-ring-size: 26px;
   min-height: 180px;
   display: flex;
   align-items: center;

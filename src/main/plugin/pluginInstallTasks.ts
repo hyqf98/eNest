@@ -1,3 +1,4 @@
+/** 以有界队列运行安装解包与构建指纹任务；发布前写入修订，退出时先停止仍可能写盘的 Worker。 */
 import { Worker } from 'node:worker_threads'
 import { join } from 'node:path'
 import { readFile, writeFile, rename, rm } from 'node:fs/promises'

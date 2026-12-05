@@ -1,4 +1,4 @@
-/* Cards share tokens across the shell and dedicated native notification surfaces. */
+/* 壳内与原生通知卡片共享级别配色、焦点和进出状态的令牌，不覆盖宿主指定的位置。 */
 .notify-host {
   position: fixed;
   display: flex;
@@ -43,6 +43,7 @@
 .notify-close:focus-visible, .notify-body:focus-visible, .notify-body a:focus-visible, .notify-action:focus-visible { outline: 2px solid var(--accent, #4b78bc); outline-offset: 2px; }
 /* 错误卡的复制/关闭同列排列；两枚图标按钮与卡片顶部对齐。 */
 .notify-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+.notify-copy-buffer { position: fixed; top: 0; left: -9999px; opacity: 0; }
 .notify-action { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; margin: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-3, #76808c); cursor: pointer; transition: background-color 120ms, color 120ms; }
 .notify-action-icon { display: grid; place-items: center; }
 .notify-action svg { width: 15px; height: 15px; }

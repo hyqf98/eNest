@@ -1,6 +1,6 @@
 import type { PluginLaunchTarget } from '@shared/types/plugin/presentation'
 
-/** A user-owned global shortcut. Registering it never starts a plugin. */
+/** 用户持有的全局启动快捷键；注册不会创建或唤醒插件实例。 */
 export interface PluginShortcutBinding {
   id: string
   pluginId: string

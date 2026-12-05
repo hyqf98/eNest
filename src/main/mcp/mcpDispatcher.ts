@@ -1,3 +1,4 @@
+/** 将 MCP 工具调用交给已授权的插件运行时，绑定取消与代次；不安装插件、不弹出权限确认。 */
 import { randomUUID } from 'node:crypto'
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { pluginHost, type McpRuntime } from '@main/plugin/PluginHost'

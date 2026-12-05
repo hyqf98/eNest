@@ -1,3 +1,4 @@
+// 检查标题栏折叠前后的内容内边距，始终给唤回操作保留可命中的区域。
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

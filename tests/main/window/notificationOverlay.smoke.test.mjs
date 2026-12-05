@@ -1,3 +1,4 @@
+// 通知原生视图要盖过各容器中的插件，同时保持富文本惰性与内容隔离。
 /** Build first, then ENEST_NOTIFICATION_SMOKE=1 node --test tests/main/window/notificationOverlay.smoke.test.mjs. */
 import assert from 'node:assert/strict'
 import test from 'node:test'

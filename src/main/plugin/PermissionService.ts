@@ -1,4 +1,4 @@
-/** Native host-owned permission arbitration. Renderer IPC can never grant access. */
+/** 由主进程集中仲裁插件权限和原生提示；渲染器只能请求，不能自行授予访问。 */
 import { dialog } from 'electron'
 import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
 import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'

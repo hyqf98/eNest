@@ -1,9 +1,6 @@
 /**
- * i18n — 轻量键值词典 + zustand locale 状态
- * 提供 t() 翻译、useI18nStore 订阅、hydrate/setLocale。
- * setLocale 同步 document.documentElement.lang 并持久化到 shellApi settings.general.locale。
- * 缺失键回退为键名本身；支持 {name} 占位符插值。
- * 依赖：zustand、shellApi、zh-CN/en-US 词典。
+ * 展平双语词典，按当前语言查找文案并替换 {name} 参数；缺词时先回退到中文，再返回键名。
+ * 语言选择同步到文档 lang；只有可信主窗提供持久化适配器，隔离表面只接收语言值。
  */
 import { create } from 'zustand'
 import zhCN from '@renderer/i18n/zh-CN'

@@ -4,6 +4,7 @@ import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { ICON_STROKE_WIDTH, Trash2Icon } from '@renderer/components/icons'
 import { PluginIcon } from '@renderer/components/PluginIcon'
+import { Button } from '@renderer/components/ui/Button'
 import { Switch } from '@renderer/components/ui/Switch'
 import { formatPluginPackageSize } from './pluginPresentation'
 
@@ -155,10 +156,10 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
               />
             )}
           </span>
-          <button type="button" className="btn btn-sm btn-primary"
+          <Button variant="ghost" size="sm"
             disabled={busy || (disabled && !onDetail)} onClick={handleAction}>
             {actionLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </article>

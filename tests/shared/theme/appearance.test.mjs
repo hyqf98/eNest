@@ -380,18 +380,23 @@ test('existing default edits and intentional reset never re-import archived appe
   assert.deepEqual(Object.keys(reset.profiles[key].values), [])
   assert.equal(defaults.fonts.body, DEFAULT_BODY_FONT)
   assert.equal(defaults.fonts.scale, 1)
-  assert.equal(defaults.tokens['--accent'], '#bd542b')
-  assert.equal(defaults.tokens['--link'], '#bd542b')
+  assert.equal(defaults.tokens['--accent'], '#122420')
+  assert.equal(defaults.tokens['--link'], '#122420')
   assert.equal(defaults.layout.tabStyle, 'classic')
   assert.equal(defaults.layout.contentWidth, 1520)
-  assert.equal(defaults.background.effect, 'tunnel')
-  assert.equal(defaults.background.media, null)
+  assert.equal(defaults.background.effect, 'saturn')
+  assert.equal(defaults.background.palette, 'theme')
+  assert.equal(defaults.background.media.value, backgroundPalette('theme').css)
   assert.deepEqual(defaults.splash, { type: 'brand', media: null, opacity: 0.55 })
   assert.deepEqual(reset.legacyBackup, settings.legacyBackup)
 })
 
 test('legacy background effect identities and retired disabled-background choice are preserved', () => {
   const previous = structuredClone(legacy)
+  for (const effect of ['prism', 'ink-ferry', 'none']) {
+    previous.theme.backgroundEffect = effect
+    assert.equal(resolveAppearance({ settings: migrateAppearanceSettings(undefined, previous) }).background.effect, effect)
+  }
   previous.theme.backgroundEffect = 'plugin:com.github.eNest.theme:custom:film'
   const settings = migrateAppearanceSettings(undefined, previous)
   assert.equal(resolveAppearance({ settings }).background.effect, previous.theme.backgroundEffect)

@@ -1,3 +1,4 @@
+// 统一关联类型、状态文案与输入归一；这些展示转换不改变宿主的映射和权限规则。
 import { OPEN_WITH_EXT_RE, OPEN_WITH_SCHEME_RE, RESERVED_OPEN_WITH_SCHEMES, type OpenWithRow } from '@shared/types/openWith'
 
 export type OpenWithProvider = OpenWithRow['providers'][number]

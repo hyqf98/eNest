@@ -1,4 +1,5 @@
-/* ========== Animation intensity (data-anim) ========== */
+/* 基础按钮和悬浮控件按 data-anim 切换过渡与位移，不以背景状态决定交互反馈。 */
+
 /* 低档保留轻量反馈；不能全局改写轮播计时、加载动画或组件的分档时长。 */
 :root[data-anim="low"] .btn,
 :root[data-anim="low"] .chip,

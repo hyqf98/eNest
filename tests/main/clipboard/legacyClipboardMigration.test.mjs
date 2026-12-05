@@ -1,3 +1,4 @@
+// 旧历史只能由固定所有者领取；来源变化、目录穿越或符号链接不得提交迁移。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

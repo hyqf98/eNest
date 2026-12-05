@@ -1,4 +1,4 @@
-/** A brief logo assembly, then a quiet dissolve into the workspace. */
+/** 标准和纸张开屏按有效档位播放标识组装与淡出；淡出由准备信号放行，动效本身不决定首页就绪。 */
 import gsap from 'gsap'
 import type { AnimationLevel, BackgroundEffectPreset } from '@shared/types/appearanceRegistration'
 import { d, dy, ease } from '@renderer/gsap/marketMotion'

@@ -1,3 +1,4 @@
+/** 逐级验证所有者根下的普通目录；仅缺失返回空，链接或跨边界组件视为错误。 */
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 

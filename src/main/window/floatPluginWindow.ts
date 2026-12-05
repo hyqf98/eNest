@@ -1,3 +1,4 @@
+/** 提供无独立标题栏渲染器的悬浮插件容器，约束几何并合并位置写入，不重建插件实例。 */
 import { BaseWindow, screen, type View } from 'electron'
 import { DESKTOP_CORNER_RADIUS } from '@shared/window/frame'
 import { normalizeWindowGeometry } from '@shared/window/state'

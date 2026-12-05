@@ -1,3 +1,4 @@
+// 多个插件共享进程时应只计一次内存；无法确定代次的 PID 不能硬分摊。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -48,11 +49,11 @@ function fixture() {
     return module.exports
   }
   const types = load('src/shared/types/performanceCapture.ts')
-  const { PerformanceCaptureRecorder } = load('src/main/plugin/performanceCaptureRecorder.ts', { '@shared/types/performanceCapture': types })
+  const { PerformanceCaptureRecorder } = load('src/main/plugin/diagnostics/performanceCaptureRecorder.ts', { '@shared/types/performanceCapture': types })
   class ObservedRecorder extends PerformanceCaptureRecorder {
     constructor(input) { super(input); source = input }
   }
-  const capture = load('src/main/plugin/pluginPerformanceCapture.ts', {
+  const capture = load('src/main/plugin/diagnostics/pluginPerformanceCapture.ts', {
     electron: {
       app: { once() {}, getVersion: () => 'fixture-0.2.3' },
       BaseWindow: { getAllWindows: () => [{ isDestroyed: () => false, isFocused: () => true, isVisible: () => true }] },
@@ -61,12 +62,12 @@ function fixture() {
     },
     'node:fs/promises': { writeFile: async (_path, data, options) => { written = { data, options } } },
     'node:os': { cpus: () => [1, 2], freemem: () => 4096 * MiB, totalmem: () => 16384 * MiB, release: () => 'fixture' },
-    '@main/plugin/pluginDiagnostics': { getPluginDiagnostics: () => state.diagnostics },
-    '@main/plugin/pluginMemoryMonitor': { getPluginMemoryDiagnosticSnapshot: async () => { memoryCalls++; return state.memory } },
+    '@main/plugin/diagnostics/pluginDiagnostics': { getPluginDiagnostics: () => state.diagnostics },
+    '@main/plugin/diagnostics/pluginMemoryMonitor': { getPluginMemoryDiagnosticSnapshot: async () => { memoryCalls++; return state.memory } },
     '@main/plugin/pluginOwnedProcesses': { getPluginOwnedProcesses: () => state.owned },
     '@main/window/createShellWindow': { getMainWindow: () => null },
     '@main/logs/logService': { logInfo: (_source, message) => logs.push(message) },
-    '@main/plugin/performanceCaptureRecorder': { PerformanceCaptureRecorder: ObservedRecorder }
+    '@main/plugin/diagnostics/performanceCaptureRecorder': { PerformanceCaptureRecorder: ObservedRecorder }
   })
   return {
     state, logs, capture,

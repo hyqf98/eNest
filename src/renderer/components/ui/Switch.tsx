@@ -1,3 +1,4 @@
+// 复用 Radix 的开关语义，状态和禁用由表单控制，内部仅负责轨道、滑块与标签。
 import { forwardRef } from 'react'
 import * as SwitchPrimitive from '@radix-ui/react-switch'
 

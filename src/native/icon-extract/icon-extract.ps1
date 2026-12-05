@@ -1,4 +1,4 @@
-# Fixed JSON-line icon extractor for local app shortcuts.
+# 依据本机快捷方式的文件和图标索引提取 PNG；逐行响应使宿主能复用进程，关闭输入即退出。
 # stdin:  {"id":1,"file":"C:\\App\\app.exe","index":0}   index=-1 → associated icon
 # stdout: {"id":1,"icon":"<base64 png>"} / {"id":1,"error":"..."}
 # ExtractIconEx honors the shortcut's IconLocation index; ExtractAssociatedIcon

@@ -1,8 +1,8 @@
+/** 按宿主定义的优先级恢复临时原生视图层序，防止挂载插件后遮住模态、安装和通知层。 */
 import type { BaseWindow, WebContentsView } from 'electron'
 
 const layers = new Map<BaseWindow, Map<WebContentsView, number>>()
 
-/** Host-owned transient surfaces must remain above native plugin content. */
 export function registerTransientView(win: BaseWindow, view: WebContentsView, priority = 100): () => void {
   let entries = layers.get(win)
   if (!entries) {

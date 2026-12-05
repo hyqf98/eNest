@@ -1,3 +1,4 @@
+/* 按 ready 状态显示隔离主题框架；插件模式保留可信宿主操作，不让框架覆盖拖柄。 */
 .quick-theme-surface {
   position: absolute;
   inset: 0;

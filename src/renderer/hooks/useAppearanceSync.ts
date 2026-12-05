@@ -1,4 +1,4 @@
-/** Keep independent shell surfaces in sync without persisting settings again. */
+/** 跟随渲染器生命周期订阅宿主外观快照，使各窗口显示一致，不重复持久化设置。 */
 import { useEffect } from 'react'
 import { shellApi } from '@renderer/services/shellApi'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'

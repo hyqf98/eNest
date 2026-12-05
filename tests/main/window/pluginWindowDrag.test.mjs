@@ -1,3 +1,4 @@
+// 覆盖图标迟到、预览取消和原生拖放归属，不能让过期预览再次显示。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -56,7 +57,7 @@ const adapters = {
 let fixtureId = 0
 async function fixture(t) {
   const bundle = await build({ stdin: { contents: `export * from '@main/window/detachedPluginWindows';export * from '@main/window/pluginWindowDrag';export {state} from 'fixture';export {BaseWindow,WebContentsView,screen,nativeTheme} from 'electron';export const id=${++fixtureId};`, resolveDir: process.cwd() },
-    tsconfig:'tsconfig.node.json',bundle:true,write:false,format:'esm',platform:'node',plugins:[{name:'fixture',setup(builder){
+    tsconfig:'tsconfig.node.json',bundle:true,write:false,format:'esm',platform:'node',loader:{'.html':'text','.css':'text'},plugins:[{name:'fixture',setup(builder){
       builder.onResolve({filter:/.*/},({path})=>Object.hasOwn(adapters,path)?{path,namespace:'mock'}:undefined)
       // Observe private drag state only in the in-memory verification bundle.
       builder.onLoad({filter:/[/\\]pluginWindowDrag\.ts$/,namespace:'file'},({path})=>({contents:readFileSync(path,'utf8')+`
@@ -97,6 +98,8 @@ test('drag preview uses the published SVG and never shows a cancelled icon read'
   await settle()
   const html = decodeURIComponent(api.state.windows.at(-1).contentView.children[0].webContents.url)
   assert.ok(html.includes(`src="${icon}"`))
+  assert.ok(html.includes("default-src 'none'; img-src data:; style-src 'unsafe-inline'"))
+  assert.ok(!html.includes('{{styles}}'))
   assert.ok(!html.includes('enest://plugin/'))
   assert.equal(previous.url, undefined)
 })

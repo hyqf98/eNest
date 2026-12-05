@@ -1,3 +1,4 @@
+/** Workspace 的两个全局名共用快照、动作与导航回执协议；只有内置表面可直接查询文件。 */
 import { contextBridge, ipcRenderer } from 'electron'
 import * as IpcChannels from '@shared/types/ipc'
 import type {

@@ -1,3 +1,4 @@
+/** 统一创建桌面外框、标题栏控件和平台背景处理，让主窗与插件独立窗共用原生几何。 */
 import { BaseWindow, type BaseWindowConstructorOptions } from 'electron'
 import { TITLEBAR_HEIGHT } from '@shared/window/chrome'
 import { DESKTOP_CORNER_RADIUS, WINDOW_BUTTON_LAYOUT, type WindowControl } from '@shared/window/frame'

@@ -1,3 +1,4 @@
+/** 保存插件所有的私有文档与附件，按现行所有者串行写入，迁移预算仅由核验旧来源的宿主发放。 */
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promises'
@@ -158,6 +159,22 @@ export async function getPrivateBlob(owner: PrivateDocumentOwner, id: string): P
   const bytes = await readBounded(join(dir, `${safe}.blob`), BLOB_LIMIT, owner)
   if (!bytes) throw new Error('Private blob data is missing')
   return { dataUrl: `data:${mime};base64,${bytes.toString('base64')}`, bytes: bytes.length }
+}
+/** 辅助页媒体流复用后台图片本体；以单个已验证描述符读取，避免为每张缩略图再生成 base64。 */
+export async function openPrivateImageReader(owner: PrivateDocumentOwner, id: string) {
+  await queues.get(owner.pluginId)?.tail.catch(() => {})
+  const safe = key(id), dir = await directory(owner, 'blobs'), path = join(dir, `${safe}.blob`)
+  const meta = await readBounded(join(dir, `${safe}.json`), 1024, owner)
+  const mime = meta && JSON.parse(meta.toString('utf8')).mime
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) throw new Error('后台图片类型无效')
+  const info = await lstat(path)
+  if (!info.isFile() || info.size > BLOB_LIMIT) throw new Error('后台图片不可用')
+  const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
+  try {
+    const actual = await handle.stat(); assertOwner(owner)
+    if (!actual.isFile() || info.dev !== actual.dev || info.ino !== actual.ino || info.size !== actual.size) throw new Error('后台图片已更换')
+    return { handle, meta: { extension: mime === 'image/jpeg' ? 'jpg' : mime.slice(6) as string, size: info.size } }
+  } catch (error) { await handle.close(); throw error }
 }
 export function putPrivateBlob(owner: PrivateDocumentOwner, input: { id?: string; dataUrl: string }): Promise<{ id: string; bytes: number }> {
   if (typeof input?.dataUrl !== 'string' || input.dataUrl.length > BLOB_LIMIT * 1.4) throw new Error('Private blob exceeds 32 MiB')

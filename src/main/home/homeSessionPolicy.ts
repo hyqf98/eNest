@@ -1,3 +1,4 @@
+/** 建立独立的 Workspace 会话及资源协议，只在当前贡献和目录登记的范围内响应请求。 */
 import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { extname, relative, resolve } from 'node:path'
@@ -6,10 +7,10 @@ import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { pluginFileResponse } from '@main/plugin/pluginFileResponse'
 import { resolvePluginFile } from '@main/plugin/pluginPaths'
 import { registerEnestProtocolForSession } from '@main/plugin/pluginProtocol'
-import { fetchMarketResource } from '@main/plugin/marketResources'
+import { fetchMarketResource } from '@main/plugin/market/marketResources'
 import {
   CATALOG_README_LIMIT, catalogResourceKey, catalogResourceMime, type CatalogResource
-} from '@main/plugin/catalogResources'
+} from '@main/plugin/market/catalogResources'
 import { resolveAppearanceResource } from '@main/theme/appearanceResources'
 import { PROTOCOL } from '@shared/shell/application'
 import { BUILT_IN_HOME_SOURCE, validateHomeContribution } from './homeContract'

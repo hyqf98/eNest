@@ -1,13 +1,10 @@
 /**
- * useInstallDrop — 窗口级拖拽安装 hook
- * 职责：监听 window 的 dragenter/dragover/dragleave/drop，
- *       阻止浏览器默认导航；将 File 经 webUtils 转为绝对路径后调用 shellApi.installPlugin。
- * 为什么挂在 window 而非某个子节点：拖拽可能从任意区域进入，漏掉子节点边界会导致遮罩闪烁。
- * 被 ShellLayout 挂载。
- * 依赖：shellApi.getPathForFile / installPlugin。
+ * ShellLayout 的拖放安装后备入口；已有原生处理时不监听，内部拖拽也不发起安装。
+ * 在 window 捕获文件拖放，避免跨子节点时遮罩闪烁，同时拦截浏览器默认打开行为。
+ * 通过 preload 取得文件路径后，将安装包交给宿主校验和安装。
  */
 import { useEffect, useRef, useState } from 'react'
-import { notify } from '@renderer/services/notifyService'
+import { notify } from '@renderer/features/notification/notifyService'
 import { shellApi } from '@renderer/services/shellApi'
 
 export interface UseInstallDropResult {

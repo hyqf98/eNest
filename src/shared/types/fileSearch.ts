@@ -18,6 +18,7 @@ export interface FileSearchItem {
   kind: 'file' | 'directory'
 }
 
+/** 打开或定位操作只接受当前搜索会话的结果 ID，不接受调用方拼写的路径。 */
 export type FileSearchRequest =
   | { operation: 'status' | 'cancel' }
   | { operation: 'query'; query: string; scope: 'mixed' | 'files' }

@@ -47,7 +47,7 @@ async function fixture() {
         closeAllConnections:async()=>{item.connectionsClosed=true},clearStorageData:async()=>{item.storageCleared=true}};
       state.sessions.push(item);return item}};`,
     '@main/plugin/PluginRegistry': `import {state} from 'fixture';
-      import {localCatalogResources,remoteCatalogResources} from '@main/plugin/catalogResources';
+      import {localCatalogResources,remoteCatalogResources} from '@main/plugin/market/catalogResources';
       export const pluginRegistry={
       getCatalogResources:id=>id!=='com.github.eNest.catalog'?{screenshots:[]}:state.remote?remoteCatalogResources(state.remote):localCatalogResources({id,version:'1.0.0',...state.publicManifest},state.publicRoot??${JSON.stringify(catalogRoot)},state.devSource?'dev':'preview',state.devSource===true),
       getAssetManifest:id=>id==='com.github.eNest.catalog'?state.publicManifest:null,
@@ -178,7 +178,7 @@ test('catalog local resources enforce README/image budgets and reject symlink al
 test('built-in HTML CSP agrees with the session policy for catalog icons, media, fonts and readmes', async () => {
   const api = await fixture()
   try {
-    const html = await readFile(join(root, 'src/renderer/home.html'), 'utf8')
+    const html = await readFile(join(root, 'src/renderer/themes/default/workspace/home.html'), 'utf8')
     const meta = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1]
     assert.ok(meta, 'the development Home must retain its own restrictive CSP')
     const response = await api.serveHomeResource(api.page, new Request(api.homeEntryUrl(api.page)))

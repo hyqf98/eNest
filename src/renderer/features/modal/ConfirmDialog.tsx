@@ -1,7 +1,8 @@
+// 确认对话框复用队列中的当前请求；进入、关闭与最终回执分开，以免退出动画误确认。
 import { useCallback, useEffect, useRef } from 'react'
 import gsap from 'gsap'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { useConfirmation, finishConfirmation } from '@renderer/services/confirmAction'
+import { useConfirmation, finishConfirmation } from '@renderer/features/modal/confirmAction'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { d, dy, ease } from '@renderer/gsap/marketMotion'
 import { Button } from '@renderer/components/ui/Button'

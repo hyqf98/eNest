@@ -41,7 +41,7 @@ function fixture(initialSettings = { general: { sessionTabs: [{ pluginId: 'a' },
     zustand: { create },
     '@shared/plugin/marketPresentation': { PLUGIN_CATEGORY_COLOR_DEFAULT: '#fff' },
     '@renderer/services/shellApi': { shellApi: api },
-    '@renderer/hooks/useToast': { toastStore: { getState: () => ({ push: (...args) => notifications.push(args) }) } },
+    '@renderer/features/notification/useToast': { toastStore: { getState: () => ({ push: (...args) => notifications.push(args) }) } },
   }
   const source = readFileSync(new URL('../../../src/renderer/stores/shellStore.ts', import.meta.url), 'utf8').replaceAll('import.meta.hot', 'undefined')
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText

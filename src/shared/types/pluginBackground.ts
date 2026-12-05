@@ -1,4 +1,4 @@
-/** Declarative, event-driven browser background owned by an enabled plugin. */
+/** 已启用插件可声明隔离的事件驱动后台页，不依赖前台视图存活。 */
 export interface PluginBackgroundManifest {
   entry: string
   events?: string[]
@@ -29,7 +29,7 @@ export interface PluginBackgroundSearchItem {
 export interface PluginBackgroundHost {
   private: {
     readDocument(key: string): Promise<unknown | null>
-    /** Atomic replacement; a successful result means durable storage, not a queued write. */
+    /** 原子替换私有文档；成功表示已持久化，而非仅进入写入队列。 */
     writeDocument(key: string, value: unknown): Promise<void>
     getBlob(id: string): Promise<{ dataUrl: string; bytes: number } | null>
     /** Optional stable ID makes interrupted imports retryable without duplicating blobs. */
@@ -42,7 +42,7 @@ export interface PluginBackgroundHost {
   /** Event is delivered only to the same plugin's live UI. It does not wake another background. */
   emit(event: string, data?: unknown): Promise<void>
   legacy: {
-    /** Sources are fixed host migration entries, never paths supplied by a plugin. */
+    /** `source` 只能引用宿主固定的迁移入口，不能是插件任意提供的路径。 */
     read(source: string): Promise<PluginBackgroundLegacyDocument | null>
     getBlob(source: string, token: string, name: string): Promise<{ dataUrl: string; bytes: number } | null>
     /** Writes a one-way marker after the plugin has durably committed its private document. */
@@ -69,7 +69,7 @@ export interface PluginBackgroundSearchContext {
 
 export interface PluginBackgroundBridge {
   host: PluginBackgroundHost
-  /** One registration per document; operation ACK is sent only after the handler settles. */
+  /** 每个文档只注册一次；处理器完成或失败后才会发送操作回执。 */
   register(handlers: PluginBackgroundHandlers): void
 }
 

@@ -1,14 +1,7 @@
 /**
- * scrollActivity —— 滚动条"只在滚动时出现"控制器
- *
- * CSS 没有"元素是否正在滚动"这种状态（overflow: overlay 已在 Chromium 114 移除，
- * scroll-state() 只提供 stuck/snapped/scrollable），所以要由这里补一个滚动活动信号：
- * 监听文档级 scroll（capture，scroll 不冒泡但能拿到目标元素），
- * 给声明了 `data-scrollbar="auto-hide"` 的滚动容器打 `data-scrolling`，
- * 停止滚动 IDLE_MS 后移除。样式层把 thumb 的可见性挂到该属性上。
- *
- * 只挂一次 document 监听，代价与滚动容器数量无关；未声明该属性的滚动区不受影响，
- * 所以插件页与宿主注入的滚动条样式保持原样。
+ * CSS 的 scroll-state() 不提供正在滚动的信号；这里用单个文档级捕获监听接收不冒泡的 scroll。
+ * 只在实际滚动时为声明 data-scrollbar="auto-hide" 的容器标记 data-scrolling，停顿 IDLE_MS 后撤销。
+ * 样式据此控制滑块可见性，鼠标悬停和未声明该行为的滚动容器不受影响。
  */
 const IDLE_MS = 900
 

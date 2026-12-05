@@ -1,3 +1,4 @@
+// 按实际列数折叠结果，保留原有项目索引；分组和筛选不能让键盘选择落到隐藏项。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'

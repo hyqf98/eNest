@@ -1,3 +1,4 @@
+// 观察系统剪贴板版本与正文读取的竞态，避免把基线附近的新复制漏掉或重复派发。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

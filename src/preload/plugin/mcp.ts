@@ -1,4 +1,4 @@
-/** MCP registration, bounded dispatch and cancellation settlement for one page. */
+/** 按当前插件文档的注册 ID 接收 MCP 请求，一次只执行一个；取消不代替处理器结束回执。 */
 import { ipcRenderer } from 'electron'
 import type { McpCancelMessage, McpDispatchMessage, McpRegistrationAck, McpResultMessage, McpToolHandlers } from '@shared/types/mcp'
 import * as IpcChannels from '@shared/types/ipc'

@@ -1,3 +1,4 @@
+// 渲染器尚未水合时，新窗口仍需与已保存会话合并，不能丢失启动标签。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

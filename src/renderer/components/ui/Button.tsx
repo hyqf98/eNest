@@ -1,3 +1,4 @@
+// 按钮样式由语义变体和尺寸决定，原生焦点、禁用状态及按钮类型保持可控。
 import { forwardRef } from 'react'
 import { Slot } from '@radix-ui/react-slot'
 

@@ -1,6 +1,8 @@
+// 在单个窗口内维护程序化背景；静止、隐藏和绘制失败时分别降频、停帧或交回样式兜底。
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import { parseThemeColor } from '@shared/theme/colors'
-import { BACKGROUND_FRAGMENT_SHADER, BACKGROUND_VERTEX_SHADER } from './shaders'
+import BACKGROUND_FRAGMENT_SHADER from './background.frag?raw'
+import BACKGROUND_VERTEX_SHADER from './background.vert?raw'
 import type { BackgroundResource } from './backgroundLifetime'
 
 export type BackgroundEffectPreset = 'fold' | 'aurora' | 'orbit' | 'ripple' | 'tunnel'
@@ -41,7 +43,7 @@ export function startBackgroundEffect(
   const animate = quality.fps > 0 && !options.reducedMotion
     && (options.launch || (options.level !== 'low' && options.continuous !== false))
   const requestedSpeed = Number.isFinite(options.speed) ? Math.max(0.2, Math.min(2.5, options.speed!)) : 1
-  // Steady low is static; the finite launch reveal keeps the requested speed.
+// 常驻低档不运行动画循环；有限时长的开屏揭示仍按预设速度完成。
   const speed = requestedSpeed
   // 低档开屏生命周期约 1.1s（splashMotion），揭示必须在这个窗口内走完；其它场景保持 2.1s 从容展开。
   const revealDuration = options.launch && options.level === 'low' ? 0.88 : 2.1
@@ -71,6 +73,7 @@ export function startBackgroundEffect(
   let height = 1
   let maxDimension = 4096
   let drawable = false
+  let firstDraw = true
   let lastFrame = 0
   let nextFrame = 0
   let elapsed = options.launch && animate ? 0 : 2.5
@@ -125,7 +128,7 @@ export function startBackgroundEffect(
   }
 
   function onContextLost(): void {
-    // A lost context hands control to the component's static fallback.
+    // 上下文丢失时交给组件显示静态兜底，不在失效的 WebGL 对象上重试绘制。
     fail()
   }
 
@@ -138,6 +141,11 @@ export function startBackgroundEffect(
     gl.uniform1f(uniforms.time, elapsed)
     gl.uniform1f(uniforms.opening, 1 - Math.pow(1 - reveal, 3))
     gl.drawArrays(gl.TRIANGLES, 0, 6)
+    if (firstDraw) {
+      firstDraw = false
+      canvas.style.visibility = ''
+      canvas.style.opacity = ''
+    }
   }
 
   function tick(now: number): void {
@@ -145,7 +153,7 @@ export function startBackgroundEffect(
     if (disposed || paused || document.hidden || !focused || !drawable) return
     const interval = 1000 / quality.fps
     if (!lastFrame || now + 0.5 >= nextFrame) {
-      // Suspend elapsed time while hidden; a restored window never jumps ahead.
+    // 隐藏期间不累计动画时间；恢复时续接上一次画面而不是跳过整段时长。
       const dt = Math.min((lastFrame ? now - lastFrame : interval) / 1000, 0.1)
       lastFrame = now
       nextFrame = now + interval - (nextFrame ? Math.max(0, now - nextFrame) % interval : 0)
@@ -272,7 +280,6 @@ export function startBackgroundEffect(
       focused = launchReveal || document.hasFocus()
       refreshTheme()
       resize()
-      canvas.style.visibility = ''
       resizeObserver = new ResizeObserver(resize)
       resizeObserver.observe(canvas)
       themeObserver = new MutationObserver(refreshTheme)
@@ -299,7 +306,6 @@ export function startBackgroundEffect(
         depth: false,
         stencil: false,
         preserveDrawingBuffer: false,
-        powerPreference: 'low-power',
       })
       if (!gl || gl.isContextLost()) throw new Error('Background WebGL unavailable')
       maxDimension = Math.min(4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number)
@@ -309,11 +315,12 @@ export function startBackgroundEffect(
         const shader = gl!.createShader(type)
         if (!shader) throw new Error('Background shader allocation failed')
         shaders.push(shader)
-        gl!.shaderSource(shader, source)
+        // 仅剥离文件头说明和末尾换行，保留 WebGL 编译所需的原始源码。
+        gl!.shaderSource(shader, source.replace(/^(?:\/\/[^\n]*\n)+|\r?\n$/g, ''))
         gl!.compileShader(shader)
         return shader
       }
-      // Constant mode lets the driver prune the four unused material functions.
+      // 将材质模式替换为编译期常量，使驱动可裁掉四个未选材质分支。
       const fragment = BACKGROUND_FRAGMENT_SHADER.replace(
         'uniform float time,opening;',
         `uniform float time,opening; const float mode=${PRESETS[options.preset]}.0;`,
@@ -325,11 +332,9 @@ export function startBackgroundEffect(
       gl.attachShader(program, vertexShader)
       gl.attachShader(program, fragmentShader)
       gl.linkProgram(program)
-      // Submit both shaders and linking before any status query. Completion polling
-      // avoids waiting on the driver where KHR_parallel_shader_compile is available.
+      // 先向驱动提交两个着色器和链接，再读完成状态；支持并行扩展时轮询不阻塞首帧。
       if (parallel) {
-        // Hidden surfaces stop polling, but cannot keep an unfinished program
-        // alive beyond the same bounded initialization window.
+        // 暂停或隐藏时停止轮询，但未完成的程序仍受原有截止时间约束。
         compilationDeadline = performance.now() + 5_000
         compilationTimeout = setTimeout(fail, 5_000)
         pollCompilation = () => {
@@ -343,8 +348,7 @@ export function startBackgroundEffect(
         }
         compilationTimer = setTimeout(pollCompilation, 0)
       } else {
-        // This status read may still block without the extension; static paint has
-        // already happened, and background readiness never gates the Home handshake.
+        // 不支持扩展时查询仍可能阻塞；此时已有静态底色，背景完成不参与首页握手。
         completeInitialization()
       }
     } catch { fail() }
@@ -354,13 +358,13 @@ export function startBackgroundEffect(
     // paused 不再阻止初始化：低动画档/被遮挡时仍需要一个静态首帧，
     // 透明标题栏与透明卡片要靠它透出背景；循环由 syncActivity 单独停掉。
     if (disposed || initializing || initializationFrame || document.hidden) return
-    // A full paint opportunity also lets StrictMode clean up its discarded setup
-    // before it creates a WebGL context.
+    // 双帧延后给静态层完整绘制机会，StrictMode 丢弃的挂载也可在分配 WebGL 前清理。
     initializationFrame = requestAnimationFrame(() => {
       initializationFrame = requestAnimationFrame(initialize)
     })
   }
   canvas.style.visibility = 'hidden'
+  canvas.style.opacity = '0'
   scheduleInitialization()
   return {
     setPaused(value) {

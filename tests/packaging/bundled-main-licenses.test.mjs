@@ -1,3 +1,4 @@
+// 主进程被打入包内的依赖也需保留实际许可证，不能挤掉 renderer 依赖的声明。
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'

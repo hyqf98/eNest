@@ -1,3 +1,4 @@
+// 旧面板导出只包含可迁移的布局、显示器和组件归属，不等同于自动还原插件。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'

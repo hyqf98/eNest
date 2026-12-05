@@ -1,3 +1,4 @@
+// 表单继续使用单个数值，对 Radix 的数组值协议在此处转换，不泄漏给设置业务。
 import { forwardRef } from 'react'
 import * as SliderPrimitive from '@radix-ui/react-slider'
 import './ui.css'

@@ -1,4 +1,4 @@
-/** CPU-heavy archive expansion and content hashing never run on Electron's UI thread. */
+/** 隔离安装包的解包、路径核验和内容哈希，不占用 Electron 主进程的 UI 线程。 */
 import { parentPort, workerData } from 'node:worker_threads'
 import { createReadStream } from 'node:fs'
 import { readdir, lstat } from 'node:fs/promises'

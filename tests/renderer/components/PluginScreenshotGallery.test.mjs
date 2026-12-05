@@ -1,3 +1,4 @@
+// 切换截图及预览来源时核对索引与失效图片，Escape 只关闭当前层。
 /** Opt-in isolated browser regression. Run only where browser automation is authorized.
  * ENEST_GALLERY_BROWSER_TEST=1 node --test tests/renderer/components/PluginScreenshotGallery.test.mjs */
 import assert from 'node:assert/strict'

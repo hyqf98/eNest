@@ -1,3 +1,4 @@
+// 确认与更新窗由受限原生桥驱动；页面完成绘制后才向宿主发出可显示信号。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Dialog from '@radix-ui/react-dialog'

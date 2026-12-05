@@ -1,3 +1,4 @@
+// 对话框复用 Radix 的焦点约束与浮层挂载，统一标题、说明和关闭控件的可访问性。
 import { forwardRef } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import './ui.css'

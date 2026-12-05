@@ -1,3 +1,4 @@
+// 区分宿主固定布局字段和主题公开参数；预览与提交均使用外观服务确认的快照。
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { CustomFontMeta, ThemeMode } from '@shared/types/appearanceRegistration'

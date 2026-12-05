@@ -1,11 +1,11 @@
-import type { AppearanceBackground, AppearanceColorMode, AppearanceFonts, AppearanceSplash, HomePageContribution, ThemeIdentity, ThemeNotificationStyle } from './appearance'
+import type { AppearanceBackground, AppearanceColorMode, AppearanceFonts, AppearanceSplash, HomePageContribution, PluginDetailTransition, ThemeIdentity, ThemeNotificationStyle } from './appearance'
 import type { AnimationLevel, ThemeMode } from '@shared/types/appearanceRegistration'
 import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { WorkspacePage, WorkspaceRoute, WorkspaceNavigationAck } from './workspace'
 
 /**
- * The home renderer gets rendering values only. Theme/profile bags, custom-font
- * metadata, diagnostics, and local media paths remain host-private.
+ * Workspace 只获得用于绘制的外观快照；原始主题配置和档案、完整的自定义字体元数据、
+ * 诊断信息和本地媒体路径均留在宿主。
  */
 export interface HomeResolvedAppearance {
   version: 2
@@ -27,6 +27,7 @@ export interface HomeResolvedAppearance {
     contentWidth: number
     columns: number
     tabStyle?: 'classic' | 'orb'
+    detailTransition?: PluginDetailTransition
   }
   animation: { requested: AnimationLevel; effective: AnimationLevel; continuous: boolean }
 }

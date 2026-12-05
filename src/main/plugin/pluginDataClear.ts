@@ -21,10 +21,11 @@ import { stopPluginBackground, refreshPluginBackgrounds } from '@main/plugin/plu
 import { stopPluginBackend } from '@main/plugin/pluginBackendRpc'
 import { clearPrivateDocuments } from '@main/plugin/pluginPrivateDocuments'
 import { clearPluginFileStreams } from '@main/plugin/pluginFileStreams'
+import { clearImageInboxGrant } from './localImageInbox'
 import { clearPluginAssets } from '@main/plugin/pluginAssets'
 import { clearPluginDeadlineTasks } from '@main/timer/deadlineTaskService'
 import { clearPluginLaunch } from '@main/hotkey/pluginLaunchHotkeys'
-import { refreshPluginMemoryAfterClose } from '@main/plugin/pluginMemoryMonitor'
+import { refreshPluginMemoryAfterClose } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { homeSurfaceManager } from '@main/home/HomeSurfaceManager'
 import { collectPluginDataUsage } from './pluginDataUsage'
@@ -56,6 +57,7 @@ async function clearLocalData(pluginId: string): Promise<void> {
   const unblock = pluginHost.blockPlugin(pluginId, 'clear data')
   try {
     await closeForClear(pluginId)
+    await clearImageInboxGrant(pluginId)
 
     clearPluginStorage(pluginId)
     releasePluginStorage(pluginId)

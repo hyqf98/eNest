@@ -1,3 +1,4 @@
+// 前缀命中只消耗触发词，剩余原文不变；启动目录提供的输入能力描述必须一致。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'

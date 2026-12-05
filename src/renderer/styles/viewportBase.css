@@ -1,4 +1,4 @@
-/* Toast 渲染已迁至 NotificationHost（.notify-*），旧 .toasts/.toast* 已删除 */
+/* 公共空状态跨满结果网格；宽屏通过内容最大宽度控制可读行长。 */
 
 .empty {
   grid-column: 1 / -1;

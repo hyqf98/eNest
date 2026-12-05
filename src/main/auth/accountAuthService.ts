@@ -1,3 +1,4 @@
+/** 将账号提供方的登录、取消、退出及会话状态统一为设置页的宿主契约。 */
 import type { AccountState, AccountLoginResult } from '@shared/types/account'
 import { getGithubAuthConfig } from './authConfig'
 import { startGithubLogin, cancelGithubLogin, logoutGithub, getProfileUser, getGithubLoginSession, getGithubCredentialNotice, isLoginPolling } from './githubAuthService'

@@ -1,3 +1,4 @@
+// 用各平台发布元数据检查安装件和增量描述完整，尤其避免混淆两种 macOS 架构的更新 ZIP。
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'

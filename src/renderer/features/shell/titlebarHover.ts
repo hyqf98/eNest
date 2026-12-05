@@ -1,3 +1,4 @@
+// 以延迟收起跨越指针短暂离开标签区域的间隙；展开态变化时撤销过期定时器。
 const COLLAPSE_DELAY = 320
 
 /** The pointer belongs to a fixed interaction region, never the moving titlebar. */

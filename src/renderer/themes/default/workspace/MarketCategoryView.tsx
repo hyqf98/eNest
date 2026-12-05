@@ -1,3 +1,4 @@
+// 市场分组复用同一插件卡片与外部交互回调；空组或已装筛选不改变原生目录事实。
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'

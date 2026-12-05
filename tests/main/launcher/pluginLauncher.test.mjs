@@ -1,3 +1,4 @@
+// Quick 露出前先捕获外部粘贴目标；按键连发与已显示窗口不能覆盖这份目标。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

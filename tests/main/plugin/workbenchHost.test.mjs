@@ -1,3 +1,4 @@
+// 区分原生编辑控件、输入法和工作台快捷键的键盘所有权，避免互相吞键。
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, rm, symlink, realpath } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'

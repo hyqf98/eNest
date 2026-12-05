@@ -1,3 +1,4 @@
+// 把检索结果按分组投影为网格，并基于列数和组边界计算方向键落点。
 import type { QuickCommand, QuickCommandKind } from '@shared/types/quick'
 
 const TITLES = { best: '最佳搜索结果', match: '最佳匹配', recommendation: '用当前文本执行', provider: '插件内搜索结果' }

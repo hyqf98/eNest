@@ -7,6 +7,7 @@ import type { PluginCallTraceEntry } from '@shared/types/ipc/pluginRpc'
 import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
 import type { PluginSummary } from '@shared/types/plugin/market'
 
+/** 开发加载、热重载与调用追踪仅供可信壳，不能由插件文档调用。 */
 export const developmentBridge = {
   loadDevPlugin: (dirPath: string, options?: DevPluginLoadOptions) =>
     unwrapOk<PluginSummary>(ipcRenderer.invoke(IpcChannels.ShellLoadDevPlugin, dirPath, options)),

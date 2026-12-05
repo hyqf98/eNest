@@ -1,3 +1,4 @@
+// 分别覆盖宿主平台的 home、相对路径和异平台输入，不能把远程输入误当成本机路径。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { homedir } from 'node:os'

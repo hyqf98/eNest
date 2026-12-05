@@ -1,3 +1,4 @@
+/** 将插件同步快照读写到已核对归属的 GitHub 私有仓库，并按仓库身份及索引约束校验结果。 */
 import { createHash } from 'node:crypto'
 import { isPackageId } from '@main/plugin/packageIdentity'
 import { DEFAULT_SYNC_REPOSITORY, SYNC_SNAPSHOT_LIMIT, type CloudPlugin, type SyncRepository } from '@shared/types/githubSync'

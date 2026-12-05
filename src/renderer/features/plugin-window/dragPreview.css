@@ -1,0 +1,8 @@
+/* 拖移预览只绘制紧凑卡片及图标兜底，避免透明 WebContentsView 显示整窗背景。 */
+html, body { margin: 0; background: transparent; color: #f5f7fa; font: 13px system-ui; }
+main { margin: 4px; border: 1px solid #ffffff35; border-radius: 12px; overflow: hidden; background: #24333aee; box-shadow: 0 3px 12px #0005; }
+header { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon, .glyph { display: block; width: 20px; height: 20px; flex: none; border-radius: 5px; }
+.glyph { font-style: normal; text-align: center; font-size: 18px; line-height: 20px; color: #70d7c3; }
+#capture { display: block; width: 232px; height: 122px; object-fit: cover; object-position: top; background: #172126; }
+.icon[hidden], .glyph[hidden], #capture[hidden] { display: none; }

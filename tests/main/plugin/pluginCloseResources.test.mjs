@@ -1,3 +1,4 @@
+// 让不同阶段的关闭请求并发加入，所有调用者必须等待同一次完整资源清理。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

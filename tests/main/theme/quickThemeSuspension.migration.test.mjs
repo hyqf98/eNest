@@ -1,3 +1,4 @@
+// 挂起立即撤销资源与配置资格，嵌套令牌只有全部释放后才允许恢复。
 import assert from 'node:assert/strict'
 import * as crypto from 'node:crypto'
 import { constants, readFileSync } from 'node:fs'

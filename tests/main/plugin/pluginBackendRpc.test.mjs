@@ -1,3 +1,4 @@
+// RPC 的权限、配额、超时与响应都绑定到当前后端；未知请求 ID 不得结束别人的调用。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EventEmitter } from 'node:events'

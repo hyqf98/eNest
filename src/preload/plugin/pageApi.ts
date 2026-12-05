@@ -1,3 +1,4 @@
+/** 装配普通插件页的公开能力与生命周期事件；调用授权和资源归属仍由主进程校验。 */
 import type { Listener, PluginEnterEvent, PluginOutEvent, PluginBeforeCloseEvent, PluginModeChangeEvent } from '@shared/types/pluginApi/events'
 import type { EnestPluginApi } from '@shared/types/pluginApi'
 import { call } from './rpc'

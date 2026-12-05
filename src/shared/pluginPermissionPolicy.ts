@@ -2,11 +2,9 @@ import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plug
 import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 
 /**
- * Built-in capabilities operate on a plugin's own data, shell contributions, or
- * files explicitly selected through a host picker. They need neither manifest
- * declaration nor an additional consent prompt. File handles still enforce the
- * selected target, access mode and runtime owner; raw paths never grant access.
- * Other external resources and system-wide effects require declared consent.
+ * 基础能力限于自身数据、宿主贡献或用户通过原生选择器授权的目标，
+ * 不额外要求清单声明或弹窗。文件仍通过句柄校验目标、访问模式与运行实例，
+ * 不能用原始路径充当授权。外部资源和系统级操作须按对应权限显式授权。
  */
 export const BUILTIN_PLUGIN_CAPABILITIES = [
   'storage.local',
@@ -30,12 +28,12 @@ export function isBuiltinCapability(permission: string): boolean {
   return builtinCapabilities.has(permission)
 }
 
-/** New or unknown capabilities must never become implicitly trusted. */
+/** 未列入基础清单的能力默认不受信任，不因新增名称而自动放行。 */
 export function requiresUserConsent(permission: string): boolean {
   return !isBuiltinCapability(permission)
 }
 
-/** Only known sensitive permissions and valid decisions belong in the consent UI. */
+/** 授权界面只纳入已知的敏感能力和合法的授权状态。 */
 export function filterPermissionGrants(value: unknown): Partial<Record<PluginPermission, PluginPermissionGrant>> {
   const result: Partial<Record<PluginPermission, PluginPermissionGrant>> = {}
   if (!value || typeof value !== 'object' || Array.isArray(value)) return result

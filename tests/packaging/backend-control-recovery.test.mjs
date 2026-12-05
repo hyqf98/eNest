@@ -1,3 +1,4 @@
+// 进程身份从精确降为不确定时不能误杀；恢复精度后才可以继续回收原来的子进程。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
@@ -52,7 +53,7 @@ function fixture({ rpc = false, deferSpawn = false } = {}) {
   } }
   const { PluginBackendControl, descendantsOf } = load(controlSource, {
     electron: { session: { defaultSession: { resolveProxy: async () => 'DIRECT' } } },
-    './pluginProcessMemory': { sampleProcessMemory }, './pluginOwnedProcesses': { registerPluginProcess },
+    '@main/plugin/diagnostics/pluginProcessMemory': { sampleProcessMemory }, './pluginOwnedProcesses': { registerPluginProcess },
     './pluginSessionPolicy': { allowPluginEndpoint: () => () => {} },
   }, { process: processMock })
   class Utility extends EventEmitter {

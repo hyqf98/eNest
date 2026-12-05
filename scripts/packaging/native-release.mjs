@@ -6,7 +6,41 @@ import { basename, join, relative } from 'node:path'
 const machines = { macho: { 0x01000007: 'x64', 0x0100000c: 'arm64' }, elf: { 62: 'x64', 183: 'arm64' }, pe: { 0x8664: 'x64', 0xaa64: 'arm64' } }
 export const supportedTargets = new Set(['darwin-x64', 'darwin-arm64', 'win32-x64', 'linux-x64'])
 
-/** Inspect headers, never execute a foreign binary or rely on the build machine's `file` utility. */
+const nativeFormats = {
+  darwin: { 'account-storage.cjs': 'data', 'account-storage.node': 'macho', 'clipboard-helper': 'macho', 'open-with-helper': 'macho', 'process-memory-helper': 'macho' },
+  win32: { 'clipboard-helper.ps1': 'powershell-source', 'hotkey-hook.ps1': 'powershell-source', 'icon-extract.ps1': 'powershell-source', 'process-memory-helper.ps1': 'powershell-source' },
+  linux: { 'account-storage.cjs': 'data', 'account-storage.node': 'elf', 'clipboard-helper': 'elf', 'linux-dependencies.json': 'data', 'THIRD-PARTY-NOTICES.txt': 'data', 'lib/gio/modules/README.txt': 'data' },
+}
+const linuxLibrary = /^lib[\w.+-]+\.so(?:\.[\w.-]+)*$/
+
+/** 可移植不等于任意脚本可发布：只允许目标平台的固定名称，Linux 另按库与许可证目录匹配。 */
+function nativeFormat(platform, path) {
+  if (Object.hasOwn(nativeFormats[platform], path)) return nativeFormats[platform][path]
+  if (platform === 'linux' && path.startsWith('lib/') && linuxLibrary.test(path.slice(4))) return 'elf'
+  if (platform === 'linux' && /^licenses\/[a-z0-9][a-z0-9+.-]*\.copyright$/.test(path)) return 'data'
+  throw new Error(`Unexpected ${platform} native file: ${path}`)
+}
+
+function matchesArchitectures(format, architectures, arch) {
+  if (!Array.isArray(architectures)) return false
+  if (format === 'data') return architectures.length === 0
+  if (format === 'powershell-source') return architectures.length === 1 && architectures[0] === 'portable'
+  if (!architectures.includes(arch)) return false
+  return architectures.length === 1 || format === 'macho' && architectures.length === 2 && architectures.includes('arm64') && architectures.includes('x64')
+}
+
+export function verifyNativeRecords(platform, arch, records) {
+  const paths = new Set()
+  for (const { path, format, architectures } of records) {
+    if (paths.has(path) || format !== nativeFormat(platform, path)) throw new Error(`Invalid or duplicate ${platform} native record: ${path}`)
+    paths.add(path)
+    if (!matchesArchitectures(format, architectures, arch)) throw new Error(`Native manifest architecture mismatch: ${path}`)
+  }
+  for (const path of Object.keys(nativeFormats[platform])) if (!paths.has(path)) throw new Error(`Missing ${platform} native file: ${path}`)
+  if (platform === 'linux' && !records.some(file => file.path.startsWith('lib/') && file.format === 'elf')) throw new Error('Missing Linux native dependencies')
+}
+
+/** 从文件头识别 Mach-O、ELF 和 PE，无需在构建机执行其他平台的程序。 */
 export function binaryIdentity(bytes) {
   const arch = (format, machine) => {
     const value = machines[format][machine]
@@ -71,9 +105,8 @@ export async function verifyNativePayload({ platform, arch, directory }) {
   const directoryInfo = await lstat(directory)
   if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('Invalid native payload directory')
   const top = (await readdir(directory)).sort(), files = await tree(directory)
-  const expected = platform === 'darwin' ? ['account-storage.cjs', 'account-storage.node', 'clipboard-helper', 'open-with-helper', 'process-memory-helper'] : platform === 'win32'
-    ? ['clipboard-helper.ps1', 'process-memory-helper.ps1']
-    : ['THIRD-PARTY-NOTICES.txt', 'account-storage.cjs', 'account-storage.node', 'clipboard-helper', 'lib', 'licenses', 'linux-dependencies.json']
+  const expected = [...new Set(Object.keys(nativeFormats[platform]).map(path => path.split('/')[0]))]
+  if (platform === 'linux') expected.push('licenses')
   if (JSON.stringify(top) !== JSON.stringify(expected.sort())) throw new Error(`Unexpected ${platform} native payload: ${top.join(', ')}`)
   let inventory
   if (platform === 'linux') {
@@ -83,7 +116,7 @@ export async function verifyNativePayload({ platform, arch, directory }) {
     if (!version || Number(version[1]) !== 2 || Number(version[2]) > 35) throw new Error('Linux release requires the glibc 2.35-or-older build baseline')
     const names = new Set()
     for (const dependency of inventory.dependencies) {
-      if (typeof dependency.name !== 'string' || basename(dependency.name) !== dependency.name || /[\\\x00-\x1f]/.test(dependency.name) || !/^lib.+\.so(?:\.[\w.-]+)*$/.test(dependency.name) || names.has(dependency.name)) throw new Error('Invalid Linux dependency name')
+      if (typeof dependency.name !== 'string' || basename(dependency.name) !== dependency.name || !linuxLibrary.test(dependency.name) || names.has(dependency.name)) throw new Error('Invalid Linux dependency name')
       names.add(dependency.name)
       if (await fileSha256(join(directory, 'lib', dependency.name)) !== dependency.sha256) throw new Error(`Linux dependency sha256 mismatch: ${dependency.name}`)
     }
@@ -95,19 +128,20 @@ export async function verifyNativePayload({ platform, arch, directory }) {
   const records = []
   for (const path of files) {
     const file = join(directory, path), info = await regularFile(file)
-    const binary = platform === 'darwin' && path !== 'account-storage.cjs' || platform === 'linux' && (path === 'account-storage.node' || path === 'clipboard-helper' || inventory.dependencies.some(dep => path === `lib/${dep.name}`))
-    let identity = { format: 'data', architectures: [] }
-    if (binary) {
+    const format = nativeFormat(platform, path)
+    let identity = { format, architectures: [] }
+    if (format === 'macho' || format === 'elf') {
       identity = await inspectBinary(file)
-      if (identity.format !== (platform === 'darwin' ? 'macho' : 'elf') || !identity.architectures.includes(arch)) throw new Error(`Native architecture mismatch: ${path} is ${identity.format}/${identity.architectures}, expected ${platform}/${arch}`)
+      if (identity.format !== format || !identity.architectures.includes(arch)) throw new Error(`Native architecture mismatch: ${path} is ${identity.format}/${identity.architectures}, expected ${platform}/${arch}`)
       if (path !== 'account-storage.node' && !path.startsWith('lib/') && !(info.mode & 0o111)) throw new Error(`Native helper is not executable: ${path}`)
-    } else if (platform === 'win32') {
+    } else if (format === 'powershell-source' || path === 'account-storage.cjs') {
       const text = await readFile(file, 'utf8')
-      if (!text.trim() || text.includes('\0') || text.includes('\ufffd')) throw new Error(`Invalid PowerShell source: ${path}`)
-      identity = { format: 'powershell-source', architectures: ['portable'] }
+      if (!text.trim() || text.includes('\0') || text.includes('\ufffd')) throw new Error(`Invalid native helper source: ${path}`)
+      if (format === 'powershell-source') identity.architectures = ['portable']
     }
     records.push({ path, bytes: info.size, sha256: await fileSha256(file), ...identity })
   }
+  verifyNativeRecords(platform, arch, records)
   return { platform, arch, ...(inventory ? { glibcBuildVersion: inventory.glibcBuildVersion } : {}), files: records }
 }
 

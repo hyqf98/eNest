@@ -1,3 +1,4 @@
+// 捕获目标期间若所有者迁移或窗口再次隐藏，旧恢复任务不得抢焦点。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

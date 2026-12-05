@@ -1,4 +1,5 @@
-import { handleShellIpc } from '@main/ipc/ipcSecurity'
+/** 处理壳外观、Workspace 恢复、字体及媒体选择；异步取帧完成后复核原调用表面。 */
+import { assertSurfaceSender, handleShellIpc } from '@main/ipc/ipcSecurity'
 import { copyFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
@@ -73,6 +74,11 @@ export function registerShellAppearanceHandlers(): void {
   handleShellIpc(IpcChannels.ShellSetHomeVisible, (_e, visible: unknown) => {
     if (typeof visible !== 'boolean') throw new Error('Invalid home visibility')
     setHomeSurfaceVisible(visible)
+  })
+  handleShellIpc(IpcChannels.ShellGetHomeTransitionFrame, async event => {
+    const frame = await homeSurfaceManager.getTransitionFrame()
+    assertSurfaceSender(event, IpcChannels.ShellGetHomeTransitionFrame)
+    return frame
   })
 
   handleShellIpc(IpcChannels.ShellRetryHome, () => retryHomeSurface(true))

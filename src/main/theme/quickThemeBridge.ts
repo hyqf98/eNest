@@ -1,4 +1,4 @@
-/** Served as an external, parser-blocking script before any theme-authored markup. */
+/** 生成先于主题内容加载的 Quick 和设置桥接脚本；脚本运行在非可信页面，不授予 IPC 权限。 */
 export const QUICK_THEME_BRIDGE_FILE = '__bridge.js'
 
 /**

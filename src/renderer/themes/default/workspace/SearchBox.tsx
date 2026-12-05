@@ -1,4 +1,4 @@
-/** 首页内搜索；快捷键只在市场页挂载时生效。 */
+/** Workspace 搜索复用公共输入，挂载时才注册快捷键；结果筛选、合成状态与启动行为由调用方提供。 */
 import { useEffect, useRef, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { IS_MAC } from '@shared/platform'
 import { useI18n } from '@renderer/hooks/useI18n'

@@ -1,2 +1,3 @@
+/* 目录卡片描述用氛围文字变量补足背景变化下的对比度。 */
 :root.has-bg-media.has-bg-atmosphere .card-description,
 :root.has-bg-media.has-bg-atmosphere .card-author { color: var(--atmosphere-muted); }

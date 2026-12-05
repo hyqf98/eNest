@@ -1,12 +1,12 @@
-/** Public plugin-page API contracts; no runtime bridge or platform implementation. */
+/** 普通插件页的公开 API 类型，不包含桥接或平台实现；类型声明本身不授予宿主权限。 */
 import type { QuickInputAction, QuickInputConfig, PluginFileSaveResult, ClipboardCapabilities, ClipboardFileInspection } from './plugin-tools'
 import type { PluginStorageApi } from './storage'
 import type { QuickEnterInput } from './quick'
 import type { AuxiliaryApi } from './auxiliary'
-import type { FileStreamsApi } from './file-stream'
+import type { FileStreamsApi, ImportedPrivateFile } from './file-stream'
 import type { DeadlineTaskStart, DeadlineTaskSnapshot } from './deadline-task'
 import type { VaultSetResult } from './vault'
-import type { LocalFileHandle, LocalFilePickOptions, PluginInputContext } from './local-files'
+import type { LocalFileHandle, LocalFilePickOptions, LocalImageInboxEvent, LocalImageInboxState, PluginInputContext } from './local-files'
 import type { PluginToastOptions } from './notification'
 import type { McpToolHandlers } from './mcp'
 import type { PluginLaunchApi, PluginLaunchIndexEntry, PluginLaunchIndexState } from './pluginLaunch'
@@ -358,6 +358,11 @@ export interface EnestPluginApi {
     /** The plugin may suggest a filename; omitted/empty uses the native dialog default. */
     pickSave(options?: { defaultName?: string }): Promise<LocalFileHandle | null>
     fromDrop(files: File[]): Promise<LocalFileHandle[]>
+    confirmPaths(paths: string[]): Promise<LocalFileHandle[]>
+    release(handleIds: string[]): Promise<void>
+    imageInbox(action: 'choose' | 'start' | 'stop' | 'revoke' | 'status'): Promise<LocalImageInboxState>
+    onInbox(callback: (event: LocalImageInboxEvent) => void): Unsubscribe
+    takeInboxImage(token: string): Promise<ImportedPrivateFile>
     list(input: { handleId: string; relativePath?: string }): Promise<{ directory: LocalFileHandle; entries: LocalFileHandle[] }>
     reveal(handleId: string): Promise<boolean>
     prepareDrag(input: { handleIds: string[] }): Promise<{ exportId: string }>

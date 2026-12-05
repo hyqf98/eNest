@@ -1,6 +1,6 @@
 import type { DetachedWindowSession, PluginWindowGeometry } from '@shared/types/plugin/session'
 
-/** Settings are untrusted and may come from older versions or a removed display. */
+/** 只规范化不可信的落盘几何；已移除屏幕的位置由原生恢复流程重新贴合。 */
 export function normalizeWindowGeometry(value: unknown): PluginWindowGeometry | undefined {
   if (!value || typeof value !== 'object') return undefined
   const state = value as Partial<PluginWindowGeometry>, bounds = state.bounds

@@ -1,3 +1,5 @@
+/* 中档交互过渡与低档按压反馈共存；更强的弹性效果由高档片段补充。 */
+
 /* medium：chip hover 轻微上浮（active 配色规则不动） */
 :root[data-anim="medium"] .chip {
   transition: transform 0.18s ease, color 0.15s, background 0.15s, border-color 0.15s;

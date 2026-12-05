@@ -1,3 +1,4 @@
+// 番茄阶段时长由插件解释；宿主 deadline 不依赖页面订阅仍可到期。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

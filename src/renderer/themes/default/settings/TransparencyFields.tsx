@@ -1,14 +1,6 @@
 /**
- * TransparencyFields —— 壳级「材质浓度」控件
- *
- * 两个滑块都是壳的通用外观参数（`appearance.layout`），不随主题包变化：
- * - 标题栏透明度：控制窗口顶部标题栏的底色与磨砂浓度
- * - 设置卡片透明度：控制设置页卡片材质的底色与磨砂浓度
- *
- * 存储值始终是「不透明度」（0 = 全透明、1 = 实色），滑块对外显示「透明度」
- * （右端更透明）。换算只在这一层做，历史值与主题 schema 都不变。
- *
- * 放在「设置 → 主题」首卡：它们是"主题如何呈现"的一部分，但归属壳而非主题包。
+ * 「设置 → 主题」中的标题栏和设置卡片透明度属于壳级布局，不随主题包切换。
+ * 滑块显示从左到右递增的透明度百分比；存储仍是不透明度（0 全透明、1 实色），只在表单边界换算。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'

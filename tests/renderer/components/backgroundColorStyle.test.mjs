@@ -1,3 +1,4 @@
+// 只接受预期的颜色和渐变，遗留颜色设置不能借 CSS 函数、转义或注释加载资源。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

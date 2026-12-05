@@ -1,4 +1,4 @@
-/** 仅保留实际消费的三档动画参数；档位状态由 useAnimationLevel 管理。 */
+/** 汇集实际消费的三档动画令牌；时长标为毫秒，交给以秒为单位的 GSAP 前统一换算。 */
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 
 export interface MotionLevelTokens {

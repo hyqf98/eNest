@@ -1,3 +1,4 @@
+/** 校验 GitHub 授权回执和令牌有效期，兼容仍保存为单个访问令牌的旧凭据。 */
 export interface GithubGrant {
   access_token?: string
   refresh_token?: string

@@ -1,4 +1,4 @@
-/* Launch colors follow the selected background mode; particles inherit local tokens. */
+/* 开屏层随主题背景模式预置局部令牌，粒子和品牌文字在同一绘制层上组合。 */
 .splash {
   --splash-bg: #122420;
   --splash-accent: #8ec7b6;
@@ -12,6 +12,7 @@
   color: var(--splash-accent, #8ec7b6);
   opacity: 1;
 }
+.splash--pending { background: var(--bg); }
 
 .splash-bg {
   position: absolute;

@@ -1,4 +1,4 @@
-/** Plugin runtime shortcuts share the native registry, but remain owned by the runtime. */
+/** 将插件运行时快捷键登记到统一原生注册表；实例退出时只回收该运行时持有的绑定。 */
 import { normalizeAccelerator } from '@shared/input/accelerator'
 import type { HotkeyRuntimeEntry } from '@shared/types/shortcuts'
 import {

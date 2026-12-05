@@ -1,3 +1,4 @@
+/** 处理插件授权与外链入口；异步提示返回时仍须核对发起调用的运行时。 */
 import { handleShellIpc } from '@main/ipc/ipcSecurity'
 import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 import { isBuiltinCapability } from '@shared/pluginPermissionPolicy'

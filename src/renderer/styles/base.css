@@ -1,10 +1,6 @@
 /*
- * base — 全局重置与文档级默认样式
- * 使用方：渲染进程全局（main.tsx 引入），作用于所有页面。
- * 契约：
- *   - html/body/#root 高度 100%、overflow hidden（壳子单页视口）
- *   - 默认字体/字号/颜色取自 tokens.css
- *   - 统一滚动条、focus-visible 与按钮/输入重置
+ * 渲染文档共享视口、字体、滚动条、聚焦和表单重置；字体、字号与颜色取自 tokens.css。
+ * html/body/#root 保持全高并隐藏外层滚动；需要透明的原生表面显式覆盖主窗背景。
  */
 *,
 *::before,

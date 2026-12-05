@@ -1,5 +1,3 @@
-import { pathToFileURL } from 'node:url'
-import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
 /**
  * createQuickWindow — 快捷启动独立小窗
  * 职责：创建/销毁无边框置顶 Quick BaseWindow，由透明主 renderer 绘制圆角表面，
@@ -9,6 +7,8 @@ import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
  * 被 index.ts / quickHotkey / quickHandlers / PluginHost 调用。
  * 关键依赖：resolvePreload、logService；外观由 renderer 的权威快照同步。
  */
+import { pathToFileURL } from 'node:url'
+import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
 import { capturePasteTarget } from '@main/clipboard/nativeClipboard'
 import { clearQuickInputContext } from '@main/launcher/quickInputContext'
 import { writeFileSync } from 'node:fs'

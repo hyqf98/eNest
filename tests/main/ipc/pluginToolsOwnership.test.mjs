@@ -1,3 +1,4 @@
+// 记录调用开始时的实例与入口；Quick 被替换后，旧操作不得继续回贴或恢复窗口。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

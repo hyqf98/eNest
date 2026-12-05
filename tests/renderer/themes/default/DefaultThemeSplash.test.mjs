@@ -1,3 +1,4 @@
+// 开屏自选图片与共用背景动效按优先级显示，工作区就绪后才释放等待状态。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'

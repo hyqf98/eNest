@@ -1,3 +1,4 @@
+// 隔离主题设置页失效时必须回到内置设置；失效通知只请求新白名单快照，不传私有值。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -53,7 +54,8 @@ function fixture(initialTab = 'general') {
   const imports = {
     react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@renderer/components/ui/Button': { Button: 'Button' }, '@renderer/hooks/useI18n': { useI18n: () => ({ locale: 'en-US', t: value => value }) },
-    '@renderer/services/shellApi': { shellApi }, '@renderer/stores/shellStore': { useShellStore }, './settingsSurface.css': {}
+    '@renderer/services/shellApi': { shellApi }, '@renderer/stores/shellStore': { useShellStore }, './settingsSurface.css': {},
+    './GpuRenderingSetting': { GpuRenderingSetting: 'GpuRenderingSetting' }
   }
   const module = { exports: {} }
   vm.runInNewContext(ts.transpileModule(`${source}\nexport {SettingsFrame,readAction};`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
@@ -82,9 +84,11 @@ test('the built-in/native fallback remains reachable and explicit plugin navigat
     f.render(); await tick()
     let tree = f.render()
     assert.ok(nodes(tree).some(node => node.type === 'DefaultSettingsPage'))
+    assert.equal(nodes(tree).filter(node => node.type === 'GpuRenderingSetting').length, 0)
     nodes(tree).find(node => node.type === 'Button' && node.props.children === 'Back to theme settings').props.onClick()
     await tick(); tree = f.render()
     assert.ok(nodes(tree).some(node => node.type === f.SettingsFrame))
+    assert.equal(nodes(tree).filter(node => node.type === 'GpuRenderingSetting').length, 1)
     for (const listener of f.state.listeners) listener({ type: 'plugin-open-settings', pluginId: 'fixture.plugin' })
     tree = f.render()
     assert.ok(nodes(tree).some(node => node.type === 'DefaultSettingsPage'))

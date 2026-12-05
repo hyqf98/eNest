@@ -1,3 +1,4 @@
+// 注册某插件的设置不能覆盖同一插件其他段或其他贡献者的登记。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

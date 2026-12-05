@@ -1,3 +1,4 @@
+// 模拟禁用和更新过程中迟到的主题登记，确认旧来源不残留也不清除新贡献。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ function fixture() {
   const mocks = {
     electron: { app: {} },
     '@shared/types/plugin/presentation': {}, '@shared/plugin/identity': {}, '@main/paths/pathsService': {},
-    '@main/plugin/PluginInstaller': {}, '@main/plugin/marketClient': {},
+    '@main/plugin/PluginInstaller': {}, '@main/plugin/market/marketClient': {},
     '@main/plugin/pluginEnabledStore': {}, '@main/plugin/PermissionService': { permissionService: { cancelFor() {} } },
     '@main/contrib/ContributionRegistry': { contributionRegistry: {
       listSlot: () => [...rows.values()],
@@ -29,8 +30,8 @@ function fixture() {
     } },
     '@main/window/createShellWindow': { sendShellEvent: event => events.push(event) },
     '@main/logs/logService': { logWarn() {}, logInfo() {} }, './pluginInstallTasks': {},
-    '@main/plugin/marketMetadata': {},
-    './catalogResources': {}
+    '@main/plugin/market/marketMetadata': {},
+    '@main/plugin/market/catalogResources': {}
   }
   const modules = new Map()
   function load(name) {
@@ -40,8 +41,8 @@ function fixture() {
     }).outputText
     const module = { exports: {} }
     modules.set(name, module)
-    new Function('require', 'module', 'exports', js)(specifier => specifier === '@main/plugin/pluginMarketCatalog'
-      ? load('pluginMarketCatalog') : mocks[specifier] ?? require(specifier), module, module.exports)
+    new Function('require', 'module', 'exports', js)(specifier => specifier === '@main/plugin/market/pluginMarketCatalog'
+      ? load('market/pluginMarketCatalog') : mocks[specifier] ?? require(specifier), module, module.exports)
     return module.exports
   }
   const registry = new (load('PluginRegistry').PluginRegistry)()

@@ -1,3 +1,4 @@
+// 区分应排除的开发依赖与运行时导出、许可证，检查归档边界而不是仅看依赖清单。
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'

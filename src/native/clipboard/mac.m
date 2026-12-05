@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
 
+/* 保存 Quick 出现前的窗口及可访问性元素；回贴要找回原目标，不能对当前前台应用盲发按键。 */
 static AXUIElementRef capturedWindow = NULL;
 static AXUIElementRef capturedElement = NULL;
 static NSString *capturedToken;
@@ -20,7 +21,7 @@ static id command(NSDictionary *request) {
     AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES});
     return capabilities();
   }
-  if ([op isEqual:@"source"]) return NSNull.null; // Public pasteboard APIs do not expose a reliable owner.
+  if ([op isEqual:@"source"]) return NSNull.null; // 公开 API 不提供可靠的剪贴板来源，不能拿当前前台应用凑数。
   if ([op isEqual:@"target"]) {
     capturedToken = nil;
     if (capturedWindow) { CFRelease(capturedWindow); capturedWindow = NULL; }

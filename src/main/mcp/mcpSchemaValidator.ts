@@ -1,3 +1,4 @@
+/** 将插件提供的 Schema 编译和校验放到可淘汰的 Worker，避免复杂正则阻塞 Electron 主线程。 */
 import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
 import type { McpJsonSchema } from '@shared/types/mcp'

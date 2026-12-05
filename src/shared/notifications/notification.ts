@@ -4,7 +4,7 @@ export const NOTIFICATION_TITLE_LIMIT = 120
 export const NOTIFICATION_BODY_LIMIT = 16000
 export const NOTIFICATION_QUEUE_LIMIT = 8
 
-/** Shared wire validation; rich content is still sanitized at the rendering boundary. */
+/** 仅规范化传输字段与显示预算，富文本仍须在渲染边界清理。 */
 export function normalizeNotification(raw: unknown): Omit<NotificationItem, 'id' | 'source'> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('invalid notification')
   const input = raw as PluginToastOptions
@@ -26,7 +26,7 @@ export function normalizeNotification(raw: unknown): Omit<NotificationItem, 'id'
   return { title: title.trim(), body, format, position, level, duration }
 }
 
-/** Only absolute web/mail links. Never accept credentials, control characters or custom protocols. */
+/** 只接受绝对网页或邮件链接，不允许凭据、控制字符或自定义协议。 */
 export function safeNotificationLink(raw: string): string | undefined {
   if (/[\u0000-\u0020\u007f]/.test(raw) || !/^(https?:\/\/|mailto:)/i.test(raw)) return undefined
   try {

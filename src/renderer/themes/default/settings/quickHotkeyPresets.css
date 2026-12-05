@@ -1,4 +1,4 @@
-/* —— 小窗口呼出键：预设 A/B 与自定义三卡等宽栅格 —— */
+/* Quick 呼出键的预设 A/B 与自定义项使用等宽卡片，分别展示选中态和自定义录入反馈。 */
 .quick-section-head {
   display: flex;
   align-items: center;
@@ -71,7 +71,7 @@
     0 0 0 1.5px color-mix(in srgb, #f59e0b 32%, transparent),
     0 8px 20px color-mix(in srgb, #f59e0b 8%, transparent);
 }
-.hotkey-card.is-forced .hotkey-card-badge { background: #d97706; }
+.hotkey-card.is-forced .hotkey-card-badge { background: #d97706; color: #292c2e; }
 
 .hotkey-card-top {
   display: flex;
@@ -93,7 +93,7 @@
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
-  color: #fff;
+  color: var(--accent-contrast);
   background: var(--accent);
   white-space: nowrap;
 }

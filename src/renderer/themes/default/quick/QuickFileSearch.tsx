@@ -1,11 +1,12 @@
+// 专用文件搜索视图复用主题文件结果与键盘规则，在退出或打开后把焦点流程交回宿主。
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { SearchFiles } from '@shared/types/fileSearch'
 import { Button } from '@renderer/components/ui/Button'
 import { Input } from '@renderer/components/ui/Input'
 import { ChevronLeftIcon } from '@renderer/components/icons'
 import { useI18n } from '@renderer/hooks/useI18n'
-import { FileMark, FileSearchResults, useFileResults } from '@renderer/themes/default/FileSearchResults'
-import { resolveFileSearchKey } from '@renderer/themes/default/fileSearchKeys'
+import { FileMark, FileSearchResults, useFileResults } from '@renderer/themes/default/file-search/FileSearchResults'
+import { resolveFileSearchKey } from '@renderer/themes/default/file-search/fileSearchKeys'
 
 export function QuickFileSearch({ initial, search, resize, back, hide }: {
   initial: string; search?: SearchFiles; resize?: (height: number) => void; back(): void; hide(): void

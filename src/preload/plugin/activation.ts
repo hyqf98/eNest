@@ -1,4 +1,4 @@
-/** Manifest launch activation, registration and cancellation for one page. */
+/** 激活处理器属于当前文档；宿主发回的注册 ID 用于隔离不同文档代次。 */
 import { ipcRenderer } from 'electron'
 import type {
   PluginActivationContext,
@@ -97,7 +97,7 @@ export function bindPluginActivationBridge(): void {
     const active = activeActivations.get(message.requestId)
     if (!active || active.cancelled) return
     active.cancelled = true
-    for (const callback of active.callbacks) { try { callback() } catch { /* Cancellation still needs an actual settlement ACK. */ } }
+    for (const callback of active.callbacks) { try { callback() } catch { /* 取消后仍要等待处理器实际结束并回执。 */ } }
     active.callbacks.clear()
   })
 }

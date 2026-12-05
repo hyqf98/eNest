@@ -1,3 +1,4 @@
+/** 核对首页贡献、当前插件构建和实际入口；加载时以主进程登记的来源及身份为准。 */
 import { app } from 'electron'
 import { join } from 'node:path'
 import { realpath, stat } from 'node:fs/promises'

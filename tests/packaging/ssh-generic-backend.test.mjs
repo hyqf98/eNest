@@ -1,3 +1,4 @@
+// SSH 使用通用的、绑定所有者的后端能力；延迟取得的活动票据在销毁时也要成对释放。
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'

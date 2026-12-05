@@ -1,4 +1,4 @@
-# Low-level keyboard hook helper for force-overriding occupied global shortcuts.
+# 仅拦截宿主显式配置的按键组合，命中后用标准输出通知宿主，其余按键继续传递。
 # Protocol: stdin lines configure the intercepted set (RESET / "<vk> <ctrl> <alt> <shift> <win>"),
 # stdout emits one JSON object per event ({"event":"ready"} / {"event":"fire","vk":N}).
 # Matched chords are swallowed with WH_KEYBOARD_LL, so the app that originally

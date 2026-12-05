@@ -1,3 +1,4 @@
+// 拼音排序和内容匹配归默认主题；宿主交付的安全目录不得泄露原生目标。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -86,7 +87,10 @@ test('safe catalog strips native targets and payloads while native requests reta
 
 test('theme result projections reject stale, unknown and duplicate capabilities', async () => {
   const api = evaluate(await bundle('src/renderer/features/quick/quickCatalog.ts'))
-  const catalog = [{ id: 'opaque-one', kind: 'app', title: 'Fixture', subtitle: 'Application', aliases: [] }]
+  const records = [{ id: 'opaque-one', command: { id: 'app:fixture', kind: 'app', title: 'Fixture', subtitle: 'Application', aliases: [] } }]
+  const catalog = api.quickCatalogIndex(records).descriptors
+  assert.equal(api.quickCatalogIndex(records).descriptors, catalog)
+  assert.notEqual(api.quickCatalogIndex([...records]).descriptors, catalog)
   const expected = { catalogRevision: 4, queryRevision: 6 }
   const action = { type: 'results', ...expected, items: [{ id: 'opaque-one', title: 'Theme title', group: 'my-order' }] }
   assert.equal(api.projectQuickThemeResults(catalog, action, expected)[0].title, 'Theme title')
@@ -162,5 +166,5 @@ test('host is policy-free and default UI preserves native modes and legacy prese
   const theme = read('src/renderer/themes/default/quick/DefaultQuickSurface.tsx')
   assert.doesNotMatch(theme, /shellApi|window\.enestWindows|window\.enestShell|pluginId:|path:/)
   for (const behavior of ['onCompositionStart', 'plugin-detach', 'plugin-pin', 'getQuickSearchResults', 'moveQuickGridSelection', 'QuickAccessMenu']) assert.ok(theme.includes(behavior), behavior)
-  assert.match(read('src/renderer/themes/default/DefaultWorkspaceSearch.tsx'), /activateSearchResult'.*query: state\.query/)
+  assert.match(read('src/renderer/themes/default/workspace/DefaultWorkspaceSearch.tsx'), /activateSearchResult'.*query: state\.query/)
 })

@@ -1,3 +1,4 @@
+// 完成文件支持分页和有界范围读取；流句柄不授予任意路径或跨所有者访问权。
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'

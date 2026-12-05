@@ -1,3 +1,4 @@
+// 为账号页面的原生验证建立受控配置与素材，使操作和截图不依赖真实用户档案。
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'

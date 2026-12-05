@@ -1,3 +1,4 @@
+/** 根据宿主代理规则建立外连套接字；无法处理的代理规则不能降级为绕开代理直连。 */
 import type { Socket } from 'node:net'
 import { getActiveProxy } from '@main/proxy/proxyService'
 import { openSocketProxy } from './socketProxy'

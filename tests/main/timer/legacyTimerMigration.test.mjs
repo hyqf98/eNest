@@ -1,3 +1,4 @@
+// 固定旧数据来源按插件归属移交；拒绝符号链接并用事务标记防止重复导入。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

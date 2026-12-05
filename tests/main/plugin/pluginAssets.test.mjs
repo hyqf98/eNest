@@ -1,3 +1,4 @@
+// 资源 ID 表示同一私有对象，覆盖、兼容旧附件和异常读取不能改变其归属。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

@@ -1,3 +1,4 @@
+// 校验后台订阅的授权与配额，停用后不让迟到的启动重新挂载监听器。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { build } from 'esbuild'

@@ -1,12 +1,18 @@
 import type { DesktopDipBounds } from '@shared/types/plugin/screen'
+import type { LocalFileHandle } from '@shared/types/local-files'
 
-/** Auxiliary pages are untrusted plugin assets, not additional plugin API surfaces. */
+/** 所有者只将指定的已完成私有文件或后台图片委派给这一个窗口。 */
+export interface AuxiliaryResource { key: string; kind: 'file' | 'backgroundImage'; id: string; name: string }
+
+/** 辅助窗口加载不可信的插件包内资源，不因此获得完整插件 API。 */
 export interface AuxiliaryOpen {
   entry: string
   data?: unknown
   title?: string
   bounds?: { x?: number; y?: number; width?: number; height?: number }
-  placement?: 'window' | 'display'
+  placement?: 'window' | 'display' | 'top-edge'
+  acceptFileDrop?: boolean
+  resources?: AuxiliaryResource[]
   displayId?: number
   visible?: boolean
   transparent?: boolean
@@ -23,11 +29,12 @@ export interface AuxiliaryOpen {
    * tools may still see it). Linux has no equivalent and ignores this flag.
    */
   contentProtection?: boolean
-  /** A live auxiliary window of this same runtime, never another plugin's window. */
+  /** 父窗口须属于同一运行实例，不能指向其他插件的窗口。 */
   parentWindowId?: string
   capture?: { displayId?: number; withAudio?: boolean }
 }
 export interface AuxiliaryUpdate {
+  resources?: AuxiliaryResource[]
   visible?: boolean
   focus?: boolean
   interaction?: 'capture' | 'passthrough'
@@ -40,6 +47,7 @@ export interface AuxiliaryWindowState {
   interaction: 'capture' | 'passthrough'
 }
 export interface AuxiliaryContext {
+  edgeMode?: 'native' | 'window'
   windowId: string
   data: unknown
   display: DesktopDipBounds & { id: number; scaleFactor: number }
@@ -56,7 +64,18 @@ export interface AuxiliaryApi {
   close(windowId: string): Promise<boolean>
   list(): Promise<Array<{ windowId: string; entry: string }>>
 }
+/** 交给原生选择所确认的命令；bounds 是该显示器上的绝对 DIP。 */
+export interface WidgetPlacement { displayId: number; bounds: DesktopDipBounds }
+export interface WidgetActivationPayload { widgetPlacement: WidgetPlacement }
+export type WidgetPlacementResult = 'placed' | 'cancelled' | 'unavailable'
 export interface AuxiliaryPageApi {
+  /** 当前客户区的 DIP 矩形；只在原生用户点击或键盘激活期间调用。 */
+  placeWidget(rect: DesktopDipBounds): Promise<WidgetPlacementResult>
+  setHitRegions(regions: DesktopDipBounds[]): Promise<void>
+  fromDrop(files?: File[]): Promise<LocalFileHandle[]>
+  resourceUrl(key: string): string
+  prepareDrag(key: string): Promise<void>
+  startDrag(key: string): Promise<boolean>
   getContext(): Promise<AuxiliaryContext>
   onMessage(callback: (data: unknown) => void): () => void
   post(data: unknown): Promise<void>

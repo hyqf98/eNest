@@ -1,3 +1,4 @@
+// 精选卡优先展示真实截图；加载失败逐张跳过，无可用图时落回插件标识而不是伪造界面。
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import type { PluginPresentation } from './pluginPresentation'

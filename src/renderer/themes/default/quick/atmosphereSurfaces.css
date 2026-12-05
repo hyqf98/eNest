@@ -1,5 +1,4 @@
-/* Quick and detached chrome consume the same paint as the main shell. Their
-   content remains above the existing effect; no extra canvas or blur pass. */
+/* Quick 的玻璃底面与环境粒子沿用主壳氛围色，保持输入和结果区域的对比，不增加画布或模糊层。 */
 :root.has-bg-atmosphere .quick-shell {
   background: var(--atmosphere-surface);
   background-size: var(--quick-max-w) var(--quick-max-h);
