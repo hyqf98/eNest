@@ -1,3 +1,4 @@
+# 系统快捷键的注册和释放需在各自桌面环境验证，不能用一个平台的结果代替其他平台。
 name: Shortcut platform checks
 
 on:
@@ -5,7 +6,7 @@ on:
     paths:
       - 'src/main/hotkey/**'
       - 'src/main/paths/**'
-      - 'src/shared/accelerator*'
+      - 'src/shared/input/accelerator.ts'
       - 'package*.json'
       - 'electron-builder.yml'
       - '.github/workflows/shortcut-platforms.yml'

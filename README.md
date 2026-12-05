@@ -29,7 +29,7 @@
 
 首页就是插件市场。搜索工具名，或按「效率」「开发」「设计」等分类浏览；切到「已安装」，就只看自己装过的插件。打开的工具会排在窗口顶部：可以在数据库、剪贴板和编辑器之间切换，也可以把一个标签拖出去，变成独立窗口，与原来的工作并排放置，不必重新打开插件。
 
-![eNest 桌面主窗口：顶部是已打开的插件标签，首页展示剪贴板推荐卡片和市场分类](assets/readme/desktop-plugin-marketplace.png)
+![eNest 主窗口：插件市场展示数据库推荐卡片及已安装的演示工具](assets/readme/desktop-plugin-marketplace.png)
 
 如果想把便笺、时钟留在桌面上，可以另装「自由画布」摆放浮动组件；想按区域收纳文件、设置壁纸和程序栏，则可以选「自由桌面」。这两个插件都不是使用主窗口或 Quick 的前提。
 
@@ -37,7 +37,7 @@
 
 不用先切回 eNest 主窗口。在「设置 → 快捷键 → 小窗口」启用呼出键后，按一下就能看到搜索框和常用入口。点图标，或者输入应用名、插件名、指令后按回车。切回原来的应用时 Quick 会收起；再次呼出，还能接着用刚才的插件。
 
-![Quick 启动器：搜索框下方列出截图、剪贴板、翻译、番茄钟等常用入口](assets/readme/quick-launcher.png)
+![Quick 启动器：搜索框下方列出备忘录、计算器、截图和番茄钟等常用入口](assets/readme/quick-launcher.png)
 
 | <img src="docs/site/assets/plugins/screen-assistant.svg" width="20" height="20" align="middle" alt=""> 屏幕助手 | <img src="docs/site/assets/plugins/pomodoro.svg" width="20" height="20" align="middle" alt=""> 番茄钟 |
 | --- | --- |
@@ -62,7 +62,7 @@
 
 在「发现」里切换 PC 或主机游戏，按名称搜索、按分类筛选。点封面右上角的心形可以收藏；「我的游戏」和「下载管理」有各自的入口。
 
-![游戏盒子的发现页：PC 游戏分类、搜索框、来源切换和带收藏按钮的封面](assets/readme/desktop-game-box.png)
+![游戏盒子发现页的桌面布局：分类、搜索和收藏，封面与条目来自离线演示数据](assets/readme/desktop-game-box.png)
 
 </details>
 
@@ -71,7 +71,7 @@
 
 知道书名可以直接搜；想找新作，可以在「发现」里切换来源，按最近七天、最近三十天或总榜浏览。选中封面后再挑章节阅读。
 
-![漫画屋的发现页：搜索框、来源筛选、时间榜单和漫画封面](assets/readme/desktop-comic-house.png)
+![漫画屋发现页的桌面布局：搜索、来源筛选和「本周选读」，展示公开演示书架](assets/readme/desktop-comic-house.png)
 
 </details>
 
@@ -82,7 +82,7 @@
 <details>
 <summary>查看快捷键设置：呼出键预设与插件绑定</summary>
 
-![快捷键设置：Ctrl + Space 显示为生效中，下方可为插件添加快捷键](assets/readme/settings-keyboard-shortcuts.png)
+![快捷键设置：小窗口呼出键尚未启用，下方可添加插件快捷键](assets/readme/settings-keyboard-shortcuts.png)
 
 </details>
 
@@ -93,7 +93,7 @@
 <details>
 <summary>查看通用设置：默认打开方式与 MCP 管理</summary>
 
-![通用设置：Markdown 文档的默认处理插件，以及本机 MCP 服务的开关、端口和连接配置入口](assets/readme/settings-open-with-mcp.png)
+![通用设置：默认打开方式的插件声明，以及处于关闭状态的 MCP 服务](assets/readme/settings-open-with-mcp.png)
 
 </details>
 
@@ -176,15 +176,20 @@ git clone https://github.com/hyqf98/eNest_plugin.git eNest_plugin
 
 ```text
 src/main          原生宿主与通用服务
+src/main/plugin/market        插件目录、元数据和市场资源
+src/main/plugin/diagnostics   插件进程、内存与性能采集
 src/preload       最小安全桥，原生表面入口集中在 entries/
-src/renderer      HTML 是原生窗口入口，内容由 React 或 TypeScript DOM 渲染
+src/renderer      原生窗口的 HTML 随所属功能存放，由 React 或 TypeScript DOM 渲染
 src/renderer/features         宿主表面控制器与界面
 src/renderer/themes/default   内置默认主题的呈现
 src/shared        跨端契约、常量和纯模型；插件 schema 位于 plugin/schemas/
-src/native        原生剪贴板与平台辅助程序源码
+src/shared/theme  外观解析，schema/ 校验主题，profile/ 维护用户偏好及迁移
+src/native        按能力放置原生辅助程序及其平台编译逻辑
 tests             用例、夹具与开发预览
 docs/site         产品官网与官方插件 API
-scripts           构建发布工具、静态审计与发布者示例
+scripts/build     将功能包中的窗口 HTML 映射到稳定的开发和发行地址
+scripts/audit     源码边界和插件 IPC 契约的静态审计
+scripts/packaging 打包配置生成、发布清单、许可证与原生产物核对
 assets/icons      运行时图标
 build             打包图标和系统关联声明
 eNest_plugin      独立插件仓库，不纳入宿主 Git

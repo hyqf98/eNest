@@ -1,4 +1,4 @@
-# The native Linux bundle uses the repository root only to include isolated fixtures.
+# Linux 剪贴板构建只从宿主根目录取源码与隔离夹具，不把其他工作树内容送入镜像。
 **
 !src/
 !src/native/

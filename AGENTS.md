@@ -38,10 +38,16 @@ eNest 是插件化桌面壳，不是把一组业务工具写在一起的桌面�
 ### 命名与源码边界
 
 - 按职责命名，遵循所在目录的大小写习惯；React 组件 PascalCase，hook 使用 `use` 前缀，独立脚本通常 kebab-case。
+- 手维护源码用中文说明模块职责。跨进程调用注明信任边界或资源归属，异步流程解释何时失效，样式说明影响的表面或级联关系；已有准确说明不重复堆叠。UI 中文文案不是注释，生成文件从源头更新，不在每行复述语法或复制作者头。
+- 先分进程层，再按功能归包：市场资源与诊断分别在 `src/main/plugin/market/`、`src/main/plugin/diagnostics/`；默认工作区在 `src/renderer/themes/default/workspace/`，受信任的宿主通知、模态和拖窗控制归各自 `features/`。构建脚本选能力包，原生编译细节放在 `src/native/<能力>/`，静态审计在 `scripts/audit/`。单一功能的文件不因名字是 hook、store 或 service 就拆散，也不为原路径保留转发空壳。
+- 原生表面的 HTML 与其 TS(X)、CSS 同包，在 `scripts/build/renderer-pages.ts` 登记。文件名是稳定的窗口地址：开发保留 `/` 和各 `/<文件名>.html`，生产仍从 `out/renderer/` 顶层加载。入口 HTML 的模块引用从 renderer 根 URL 写起（如 `/features/quick/quick.tsx`）；拖拽预览等模板不是窗口入口，不登记。
 - 禁止给维护代码附创建日期、数字轮次、`final/new/copy` 等标签。`win32`、`sha256`、真实协议版本、资源尺寸和生成哈希等技术标识保留。
 - 测试使用 `.test.mjs`、`.browser.test.mjs`、`.native.test.mjs` 等有意义后缀，全部放在 `tests/`。只为测试提供的观察器、伪数据和包装函数不能留在 `src`。
 - 清理代码前核对生产调用者和跨仓消费者；重命名同步导入、脚本、CI 和现行文档，不靠保留死入口维持旧断言。
 - 产品快捷键探测、代理连通检查和开发诊断是真实功能，不能仅凭名称中的 test/probe 删除。独立验证配置的 `ENEST_TEST_USER_DATA` / `ENEST_TEST_DATA_ROOT` 安全钩子保留，避免触碰用户真实目录。
+- `.ts` 写类型与逻辑，JSX 放 `.tsx`（JS 插件可用 `.jsx`）；选择器、布局、主题状态和 `@keyframes` 写在 `.css`。运行时测量的几何、用户选色、CSS 变量和动画参数可以由代码赋值；不要用模板字符串、`cssText` 或一串固定 `style` 重写样式表。独立预览页、导出文档、shader、worker 或系统 helper 需要另一种语言时，优先按原语言维护、构建时组装；必须内联的说明加载或隔离原因，不为分文件放宽 CSP 或 preload 沙箱。
+- `audit:source` 会报告直接赋给 `cssText` 的固定声明，以及写成脚本字符串的常见 WebGL 着色器；动态样式、级联顺序和跨窗口载入时机仍要按实际调用点复核。
+- 大小按工作树物理行统计（含空行与注释），**超过 500 行复核职责，超过 1,000 行的手维护文件**在改动时说明拆分边界或保留理由。这是评审提示，不是构建失败条件，也不是性能指标。词典、生成声明、依赖、派生副本和打包产物另计；优先拆能独立演进的逻辑，不制造转发空壳。
 
 ## API 与安全标准
 
@@ -53,11 +59,13 @@ eNest 是插件化桌面壳，不是把一组业务工具写在一起的桌面�
 - 基础/敏感分类只用 `src/shared/pluginPermissionPolicy.ts`。本插件私有数据、设置、UI、主题、声明式入口和后台计时等基础能力仍需身份与配额检查；网络、剪贴板、系统控制、AI 配置/资产等敏感能力按标准授权。
 - `fs.read` / `fs.write` 仅限宿主选择器选定目标或当前实例持有的句柄；选择目标即授权，拖入路径仍须确认，路径字符串不能充当授权。密钥仅经宿主密钥库，不放在普通设置或日志。
 - 所有后台任务绑定当前实例及取消信号；关闭、禁用、升级、卸载和退出必须回收。MCP 沿用已获权限，不弹出授权/文件选择器、不自动安装、不把隐藏任务拉到前台；取消不代表已撤销业务副作用。
-- 旧数据迁移只移交已验证来源和所有者的原始数据，业务解释留在插件。保留原数据、提交标记和归属校验；不能为消除插件 ID 字面量而开放任意旧数据路径。旧 `db.*` / `mw.*` 权限名称需兼容迁移，不能直接删掉已有授权。
+- 旧数据迁移只移交已验证来源和所有者的原始数据，业务解释留在插件。目录同名、文件哈希相同或数据库完整，均不能证明旧目录属于 eNest；来源不明不自动搬迁或删除。保留原数据、提交标记和归属校验；不能为消除插件 ID 字面量而开放任意旧数据路径。旧 `db.*` / `mw.*` 权限名称需兼容迁移，不能直接删掉已有授权。
+- 新增或变更公开方法时，按 [API 契约说明](docs/site/plugin/api.md#公开方法的契约说明) 写明表面、权限、参数单位/上限、成功回执、错误/取消、资源归属与平台降级。声明、静态路由一致和目标平台可用是三种不同的证据。
 
 ## 数据与设置
 
 - 全局 UI 状态使用 `shellStore`；宿主持久化由 `settingsStore` 管理，数据库为 `{dataRoot}/data/enest.db`，`~/.eNest/settings.json` 只保存数据根引导信息。保留用户指定目录，不把持久化只做在 renderer state/localStorage。
+- 安装版导入 `~/eNest` 时，只认旧版实际写入且匹配本 Electron 配置的 `.migrated`。在临时目录完成校验后整体提交；已有数据根只留存快照，不逐文件合并，不删除来源。开发和显式隔离环境跳过这一步。详见[宿主开发指南](docs/site/plugin/host-development.md#旧版安装数据)。
 - 插件统一使用 `enest.storage`：KV、`assets` 图片资源和 `files` 完成输出各有明确生命周期。`set/remove` 是缓冲写入；需可靠提交时等待 `flush/commit`，KV 事务不等于跨图片/文件事务。旧 `blobs` 只是兼容入口，不再新增平行存储接口。
 - 插件设置可以通过 `SettingsSectionContribution` 注册到宿主，也可声明 `page` 入口在插件内自绘；均按插件归属持久化，不能读写宿主保留设置键。
 - 主题只获得白名单描述符和不透明字段 ID；插件字段只有 `shareWithThemes: true` 才可公开，每次跨插件写入原生确认并复核版本、当前值和代次。账号、权限、开发者、路径/媒体选择保留可信原生入口。
@@ -95,7 +103,7 @@ npm run build
 npm run audit:source -- --build-output
 ```
 
-公共契约或指南变更后，从宿主根目录同步并检查。前两条更新类型和 `api-types.md`，后两条把全部指南同步到插件仓的 `docs/developer/` 与 AI 技能的 `references/`：
+公共契约或指南变更后，从宿主根目录同步并检查。类型生成器还维护权限、manifest schema 副本和 SDK 校验器；仅改手写指南时可对类型只跑 `--check`。后两条把全部指南同步到插件仓的 `docs/developer/` 与 AI 技能的 `references/`：
 
 ```bash
 node eNest_plugin/scripts/generate-api-types.mjs --host-root .
@@ -105,6 +113,8 @@ node eNest_plugin/scripts/sync-developer-docs.mjs --host-root . --check
 ```
 
 - 不主动运行单元测试、浏览器/native smoke 或性能用例；只有用户明确要求时才执行。构建遇到历史测试失败应跳过，不为变绿去修改无关历史断言。静态检查、构建和真实运行验收分别报告。
+- 性能评估分宿主、主题/renderer、插件/扩展、发布包与目标平台；写清版本或脏工作树、场景、样本数、单位和未测项。分别记录下载件、解包应用、`app.asar`、按需插件；不得用 `out/`、开发进程瞬时内存或其他架构的数字代替发布指标。具体口径见[宿主开发指南](docs/site/plugin/host-development.md#性能与包体评估)。
 - 修改前检查工作区，保留已有改动；遇到未知并发改动先确认，不用 reset/checkout 覆盖，不擅自提交或推送。
 - 打包图标只认 `build/icon.{icns,ico,png}`；`assets/icons` 是运行时资源。系统关联声明同步 `build/open-with.json` 与 builder；通用运行时/许可证不能为减包体随意裁剪。
+- 原生 helper 增删或改名时，一起核对 `scripts/build-native.mjs`、builder 的平台 `extraResources`、`native-release.mjs` 的文件清单与 `release-manifest.mjs` 的格式规则。可执行文件验证目标架构；可移植脚本按平台、文件名和格式精确识别，不靠放行任意文件绕过校验。
 - 不提交 `out/`、`release/`、插件 `dist/`、用户数据或临时验证产物。提交前保证所需 typecheck、静态边界、生成一致性和两仓 diff 检查通过；未执行的目标平台行为明确标注。
