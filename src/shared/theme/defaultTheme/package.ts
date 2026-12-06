@@ -42,8 +42,8 @@ function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
 const lightTokens = defaultTokens('light')
 const pack: ThemePackV2 = {
   id: 'default', name: 'eNest 默认主题', nameEn: 'eNest Default', source: DEFAULT_THEME_IDENTITY.source, mode: 'system', version: 5,
-  description: '默认以卡西尼号实拍的土星环影为背景。也可选水墨行舟或柔光方格；控件配色不随画景改变。',
-  descriptionEn: 'Cassini’s photograph of Saturn is the default backdrop. Ink River and Prism Grid are alternatives; switching scenes leaves control colors unchanged.',
+  description: '默认以水墨行舟为背景。控件配色不随画景改变。',
+  descriptionEn: 'An ink-wash river scene is the default backdrop; switching scenes leaves control colors unchanged.',
   schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE],
   quick: { version: 1, entry: 'index.html' },
   settingsPage: { version: 1, entry: 'index.html' },
@@ -77,7 +77,7 @@ const pack: ThemePackV2 = {
           { key: 'media', label: '背景图片或视频', labelEn: 'Background image or video', type: 'media', default: null, binding: { target: 'background', key: 'media' }, disabledWhen: { field: 'backgroundEffect', equals: 'none', not: true } },
           { key: 'backgroundOpacity', label: '氛围 / 媒体不透明度', labelEn: 'Atmosphere / media opacity', type: 'slider', default: 0.85, min: 0, max: 1, step: 0.01, binding: { target: 'background', key: 'opacity' } },
           { key: 'backgroundFit', label: '媒体填充方式', labelEn: 'Media fit', type: 'select', default: 'cover', help: '仅控制图片和视频，不改变氛围配色与背景动效。', helpEn: 'Only affects images and videos; it does not change the atmosphere palette or background effect.', options: [{ label: '填满', labelEn: 'Fill', value: 'cover' }, { label: '完整显示', labelEn: 'Fit whole', value: 'contain' }], binding: { target: 'background', key: 'fit' } },
-          { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: background.effect, help: '土星与水墨保留原画色彩；低动画档或系统减少动态效果时，画面保留，动作停止。', helpEn: 'Saturn and Ink River retain their own colors. Low or reduced motion keeps the scene still.', options: [{ label: '关闭', labelEn: 'Off', value: 'none' }, ...BUILTIN_BACKGROUND_EFFECTS.map(effect => ({ label: effect.name, labelEn: effect.nameEn, value: effect.id }))], binding: { target: 'background', key: 'effect' }, disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] },
+          { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: background.effect, help: '水墨画景保留原画色彩；低动画档或系统减少动态效果时，画面保留，动作停止。', helpEn: 'The ink-wash scene keeps its own colors. Low or reduced motion keeps the scene still.', options: [{ label: '关闭', labelEn: 'Off', value: 'none' }, ...BUILTIN_BACKGROUND_EFFECTS.map(effect => ({ label: effect.name, labelEn: effect.nameEn, value: effect.id }))], binding: { target: 'background', key: 'effect' }, disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] },
           { key: 'splashType', label: '启动画面', labelEn: 'Splash screen', type: 'select', default: 'brand', options: [
             { label: '品牌色', labelEn: 'Brand color', value: 'brand', description: '墨绿底色配浅鼠尾草色标志，与当前主题配色无关，深色界面下也不会变成深底。', descriptionEn: 'Deep green ground with a pale sage mark. It is independent of the current theme palette and never turns into a dark ground in dark mode.' },
             { label: '主题色', labelEn: 'Theme color', value: 'none', description: '跟随当前主题的页面背景与强调色，切换深浅模式或修改配色后一起变化。', descriptionEn: 'Follows the current theme page background and accent, updating together when you switch light/dark or change colors.' },
@@ -116,7 +116,8 @@ const pack: ThemePackV2 = {
           // tabOpacity 不挂 visibleWhen：标题栏（红绿灯 + 插件名/Tab 条）两种样式都存在，背景不透明度都要可调。
           { key: 'tabOpacity', label: '标题栏透明度', labelEn: 'Titlebar transparency', type: 'slider', default: 0, min: 0, max: 1, step: 0.05, help: '越往右越透明，可透出窗口背景', helpEn: 'Further right is more transparent, revealing the window background.', binding: { target: 'layout', key: 'tabOpacity' } },
           // 卡片与标题栏同源：都是"材质层浓度"，拉到 0 可完全透出背景动效。
-          { key: 'cardOpacity', label: '设置卡片透明度', labelEn: 'Settings card transparency', type: 'slider', default: 0.82, min: 0, max: 1, step: 0.05, help: '越往右越透明，可让页面背景动效透进设置卡片', helpEn: 'Further right is more transparent, letting the page background effect show through settings cards.', binding: { target: 'layout', key: 'cardOpacity' } },
+          // 存储的是卡片「不透明度」；设置页滑块把它换算成「透明度」显示，所以默认 0.2 对应滑块停在 80%。
+          { key: 'cardOpacity', label: '卡片透明度', labelEn: 'Card transparency', type: 'slider', default: 0.2, min: 0, max: 1, step: 0.05, help: '越往右越透明，可让页面背景动效透进设置卡片', helpEn: 'Further right is more transparent, letting the page background effect show through settings cards.', binding: { target: 'layout', key: 'cardOpacity' } },
           { key: 'contentWidth', label: '内容宽度', labelEn: 'Content width', type: 'slider', default: 1520, min: 640, max: 1920, step: 10, binding: { target: 'layout', key: 'contentWidth' } },
           { key: 'density', label: '内容密度', labelEn: 'Content density', type: 'slider', default: 1, min: 0.8, max: 1.2, step: 0.01, binding: { target: 'layout', key: 'density' } },
           { key: 'gap', label: '内容间距', labelEn: 'Content gap', type: 'slider', default: 16, min: 0, max: 32, step: 1, binding: { target: 'layout', key: 'gap' } },

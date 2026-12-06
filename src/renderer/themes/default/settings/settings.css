@@ -9,7 +9,7 @@
    * 模糊半径同样跟随：全透明时不该再磨砂，否则背景动效会被糊成一块色带——
    * 与标题栏此前"看起来没动效"是同一类问题。
    */
-  --settings-card-opacity: var(--appearance-card-opacity, 0.82);
+  --settings-card-opacity: var(--appearance-card-opacity, 0.2);
   --settings-glass-fill: color-mix(in srgb, var(--surface) calc(var(--settings-card-opacity) * 100%), transparent);
   /*
    * 描边只由 --border 派生，并跟卡片浓度一起衰减。

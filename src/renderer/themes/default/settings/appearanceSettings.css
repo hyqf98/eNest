@@ -215,3 +215,56 @@
 .appearance-opacity-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .appearance-opacity-row .ui-slider { flex: 1 1 auto; min-width: 160px; }
 .appearance-inline-status.is-error { color: var(--danger, #f05b5b); }
+
+/*
+ * 卡内嵌套表面跟随「卡片透明度」。
+ * 设置卡片本身由 settings.css 的玻璃层随透明度变淡，但分段控件、滑杆簇、预览卡、下拉和输入框
+ * 仍是实色：卡片调透明后，它们成为卡内仅剩的实色块。
+ * 这里只让底色变淡，不加模糊——每个小控件各开一层磨砂代价高，且会层层叠出雾面。
+ * 保留基线不透明度：卡片完全透明时控件仍有极淡的轮廓可辨，不会糊进背景动效。
+ * 本块必须排在上面各基础规则与 @media 之后，才能覆盖它们的底色。
+ */
+.page-settings {
+  --settings-inset-surface: color-mix(in srgb, var(--surface-2) calc(22% + var(--settings-card-opacity) * 62%), transparent);
+  --settings-inset-raised: color-mix(in srgb, var(--surface) calc(40% + var(--settings-card-opacity) * 60%), transparent);
+  --settings-inset-edge: color-mix(in srgb, var(--border) calc(30% + var(--settings-card-opacity) * 70%), transparent);
+}
+/*
+ * 氛围字段表面在设置页内换掉最底下的实色层。
+ * 全局的 --atmosphere-field 是「氛围渐变 + 氛围绘制 + 实色 --surface-2」三层，最后一层让它永远不透明，
+ * 而且它由 :root.has-bg-atmosphere .segmented 这类高特异性规则直接引用，逐个覆盖选择器比不过。
+ * 在变量源头替换那一层，氛围色调保留，只有底随卡片透明度变淡，所有引用它的控件一次到位。
+ */
+:root.has-bg-atmosphere .page-settings {
+  --atmosphere-field: linear-gradient(var(--atmosphere-field-veil), var(--atmosphere-field-veil)), var(--atmosphere-paint), var(--settings-inset-surface);
+}
+/* 分段控件的选中段：需要比底更实，保证「当前选中」可读。 */
+.page-settings .segmented button.active { background: var(--settings-inset-raised); }
+/* 布局与动画里的滑杆簇（内容宽度 / 密度 / 间距 / 列数） */
+.page-settings .appearance-slider-cluster { background: var(--settings-inset-surface); border-color: var(--settings-inset-edge); }
+/* 背景动效与氛围配色的预览卡：默认、悬停、选中三态 */
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn) { background: var(--settings-inset-surface); border-color: var(--settings-inset-edge); }
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):hover:not(:disabled) { background: color-mix(in srgb, var(--surface-3) calc(26% + var(--settings-card-opacity) * 62%), transparent); }
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn).active { background: var(--settings-inset-raised); }
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):disabled:hover { background: var(--settings-inset-surface); }
+/* 分组工具条的小按钮 */
+.page-settings .appearance-group-tools .btn { background: var(--settings-inset-surface); }
+.page-settings .appearance-group-tools .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-3) calc(26% + var(--settings-card-opacity) * 62%), transparent); }
+/*
+ * 下拉触发器与文本输入：settings.css 用一条带 :not() 串的规则把它们的底写死为 --surface-2，
+ * 特异性高于这里的其它选择器，按同样的属性选择器数量写才能覆盖。
+ */
+.page-settings .appearance-settings .ui-select-trigger,
+.page-settings .appearance-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--settings-inset-surface); }
+/* 可达性优先：用户要求减少透明或更高对比时回到实色，与设置卡片的处理一致。 */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .page-settings {
+    --settings-inset-surface: var(--surface-2);
+    --settings-inset-raised: var(--surface);
+    --settings-inset-edge: var(--border);
+  }
+  .page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):hover:not(:disabled),
+  .page-settings .appearance-group-tools .btn:hover:not(:disabled) { background: var(--surface-3); }
+  .page-settings .appearance-settings .ui-select-trigger,
+  .page-settings .appearance-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--surface-2); }
+}

@@ -2,17 +2,15 @@
 import type { BackgroundConfig, BackgroundEffectDefinition, BackgroundEffectPreset, ThemePack, ThemeTokens } from '@shared/types/appearanceRegistration'
 import { isPluginAssetPath } from '@shared/plugin/contract'
 
-/** 方格使用已校验的氛围色，不向插件开放新的 CSS 或脚本渲染器。 */
-type AtmosphereGridEffect = Pick<BackgroundEffectDefinition, 'id' | 'name' | 'description' | 'logoStyle'> & { renderer: 'grid' }
 /** 画景只标识随壳编译的作品；不接受插件提供的图片地址、图层或动画脚本。 */
-type SceneryEffect = Pick<BackgroundEffectDefinition, 'name' | 'description' | 'logoStyle'> & { id: 'saturn' | 'saturn-storm' | 'ink-ferry'; renderer: 'scenery' }
-export type ResolvedBackgroundEffect = (BackgroundEffectDefinition | AtmosphereGridEffect | SceneryEffect) & {
+type SceneryEffect = Pick<BackgroundEffectDefinition, 'name' | 'description' | 'logoStyle'> & { id: 'ink-ferry'; renderer: 'scenery' }
+export type ResolvedBackgroundEffect = (BackgroundEffectDefinition | SceneryEffect) & {
   nameEn?: string
   /** Undefined for the host's built-in effects. */
   source?: string
 }
 
-export const DEFAULT_BACKGROUND_EFFECT = 'saturn'
+export const DEFAULT_BACKGROUND_EFFECT = 'ink-ferry'
 export const MAX_BACKGROUND_EFFECTS_PER_PACK = 8
 
 /** 主壳、Quick、开屏及独立窗统一解析用户背景与主题包背景的优先级。 */
@@ -24,10 +22,7 @@ export function resolveThemeBackground(theme: Pick<ThemeTokens, 'packId' | 'back
 }
 
 export const BUILTIN_BACKGROUND_EFFECTS: readonly ResolvedBackgroundEffect[] = [
-  { id: DEFAULT_BACKGROUND_EFFECT, name: '土星环影', nameEn: 'Saturn Rings', description: '卡西尼号实拍的土星与环影，取景缓慢推移', renderer: 'scenery', logoStyle: 'orbit' },
-  { id: 'saturn-storm', name: '风暴纬度', nameEn: 'Storm Latitudes', description: '近看土星北半球卷起的风暴云和侧对镜头的细环', renderer: 'scenery', logoStyle: 'orbit' },
-  { id: 'ink-ferry', name: '烟江行舟', nameEn: 'Ink River', description: '远山留白，舟子撑篙划过江面的细纹', renderer: 'scenery', logoStyle: 'ripple' },
-  { id: 'prism', name: '柔光方格', nameEn: 'Prism grid', description: '细网格固定，所选氛围色缓慢漂移', renderer: 'grid', logoStyle: 'aurora' },
+  { id: DEFAULT_BACKGROUND_EFFECT, name: '烟江行舟', nameEn: 'Ink River', description: '远山留白，舟子撑篙划过江面的细纹', renderer: 'scenery', logoStyle: 'ripple' },
   { id: 'fold', name: '空间折叠', nameEn: 'Spatial Fold', description: '折面交错展开，光线沿边缘流动', renderer: 'preset', preset: 'fold', logoStyle: 'fold' },
   { id: 'aurora', name: '极光绸缎', nameEn: 'Aurora Silk', description: '青绿与淡金的绸带缓缓交叠', renderer: 'preset', preset: 'aurora', logoStyle: 'aurora' },
   { id: 'orbit', name: '引力光环', nameEn: 'Gravity Orbit', description: '冷白光沿橙金色引力盘环绕', renderer: 'preset', preset: 'orbit', logoStyle: 'orbit' },

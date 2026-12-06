@@ -6,7 +6,7 @@
  * 基线 24% 保证完全透明时仍有极淡的层次可辨。
  */
 .plugin-memory-section {
-  --memory-surface: color-mix(in srgb, var(--surface-2) calc(24% + var(--settings-card-opacity, 0.82) * 58%), transparent);
+  --memory-surface: color-mix(in srgb, var(--surface-2) calc(24% + var(--settings-card-opacity, 0.2) * 58%), transparent);
 }
 .performance-capture { margin: 16px 0 22px; padding: 16px; border: 1px solid var(--settings-glass-edge, var(--border)); border-radius: var(--radius-sm); background: var(--memory-surface); }
 .performance-capture-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }

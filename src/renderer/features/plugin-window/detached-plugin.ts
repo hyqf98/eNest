@@ -8,7 +8,6 @@ import { startBackgroundEffect } from '@renderer/background/backgroundEffect'
 import { bindBackgroundVideoPlayback } from '@renderer/background/videoPlayback'
 import { retainBackgroundResource } from '@renderer/background/backgroundLifetime'
 import { validateBackgroundEffects } from '@shared/theme/backgroundEffects'
-import { bindBackdropMotion } from '@renderer/themes/default/backdropMotion'
 import { bindSceneryLayer } from '@renderer/themes/default/scenery/sceneryLayer'
 import { backgroundAtmosphereStyle, syncBackgroundAtmosphere, syncBackgroundAtmosphereTheme } from '@renderer/components/backgroundAtmosphere'
 import { bindPluginDragSource } from '@renderer/features/plugin-window/pluginWindowDrag'
@@ -58,7 +57,7 @@ function syncBackground(): void {
       clearBackground?.(); clearBackground = undefined; backgroundContainer = undefined
       return
     }
-    if (effect?.renderer !== 'grid' && effect?.renderer !== 'scenery') syncBackgroundAtmosphere(backgroundContainer, appearance?.background, !!effect)
+    if (effect?.renderer !== 'scenery') syncBackgroundAtmosphere(backgroundContainer, appearance?.background, !!effect)
     return
   }
   backgroundSignature = signature
@@ -71,13 +70,12 @@ function syncBackground(): void {
   container.className = 'background-effect detached-background'
   container.setAttribute('aria-hidden', 'true')
   document.body.prepend(container)
-  if (effect?.renderer === 'grid' || effect?.renderer === 'scenery') {
-    container.classList.add(effect.renderer === 'grid' ? 'prism-grid' : 'scenic-effect')
+  if (effect?.renderer === 'scenery') {
+    container.classList.add('scenic-effect')
     container.dataset.backgroundEffect = effect.id
     const animate = !reduced && level !== 'low' && continuous
-    const motion = effect.renderer === 'scenery' ? bindSceneryLayer(container, effect.id, animate)
-      : animate ? bindBackdropMotion(container) : undefined
-    clearBackground = () => { motion?.dispose(); container.remove() }
+    const motion = bindSceneryLayer(container, effect.id, animate)
+    clearBackground = () => { motion.dispose(); container.remove() }
     return
   }
   syncBackgroundAtmosphere(container, appearance?.background, !!effect)

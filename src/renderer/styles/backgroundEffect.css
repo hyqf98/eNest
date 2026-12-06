@@ -1,6 +1,5 @@
 /* 背景绘制与跨窗氛围细节在此合并；先画基础材质，再覆盖各表面的着色和文字。 */
 @import './backgroundRenderer.css';
-@import '@renderer/themes/default/prismGrid.css';
 @import '@renderer/themes/default/scenery/scenery.css';
 @import '@renderer/themes/default/splashBackground.css';
 @import './atmosphereTokens.css';

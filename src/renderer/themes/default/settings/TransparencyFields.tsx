@@ -11,7 +11,7 @@ import { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { themeProfileKey } from '@shared/theme/appearance'
 import { Field } from './SettingsFields'
 
-/** 取整到 4 位小数：`1 - 0.82` 会得到 0.18000000000000005，直接喂 Slider 会露出长尾。 */
+/** 取整到 4 位小数：`1 - 0.2` 会得到 0.8，但 `1 - 0.82` 这类会得到 0.18000000000000005，直接喂 Slider 会露出长尾。 */
 const round = (value: number) => Math.round(value * 10_000) / 10_000
 
 export function TransparencyFields() {
@@ -45,7 +45,7 @@ export function TransparencyFields() {
   const restore = useCallback(() => {
     const layout = useAppearanceStore.getState().appearance.layout
     document.documentElement.style.setProperty('--appearance-tab-opacity', String(layout.tabOpacity ?? 0))
-    document.documentElement.style.setProperty('--appearance-card-opacity', String(layout.cardOpacity ?? 0.82))
+    document.documentElement.style.setProperty('--appearance-card-opacity', String(layout.cardOpacity ?? 0.2))
   }, [])
   useEffect(() => {
     mounted.current = true
@@ -94,7 +94,7 @@ export function TransparencyFields() {
   }
 
   const tabStored = tabDraft ?? appearance.layout.tabOpacity ?? 0
-  const cardStored = cardDraft ?? appearance.layout.cardOpacity ?? 0.82
+  const cardStored = cardDraft ?? appearance.layout.cardOpacity ?? 0.2
   if (!tabField && !cardField) return null
 
   return (

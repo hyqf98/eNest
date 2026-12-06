@@ -109,7 +109,7 @@ test('the Saturn default preserves Daymist, the other palettes, font stacks, rad
       assert.equal(appearance.fonts.mono, DEFAULT_MONO_FONT)
       assert.equal(appearanceStyleProperties(appearance)['--font-size-base'], '14px')
       assert.deepEqual(appearance.components, { controlRadius: 10, cardRadius: 18, panelRadius: 24, borderWidth: 1 })
-      assert.equal(appearance.background.effect, 'saturn')
+      assert.equal(appearance.background.effect, 'ink-ferry')
       assert.equal(appearance.layout.contentWidth, 1520)
       assert.equal(appearance.background.kind, 'gradient')
       assert.equal(appearance.background.palette, 'theme')
@@ -119,7 +119,7 @@ test('the Saturn default preserves Daymist, the other palettes, font stacks, rad
     }
     assert.notEqual(pack.variants.light.tokens['--bg'], pack.variants.dark.tokens['--bg'])
     assert.notEqual(pack.variants.light.tokens['--accent'], pack.variants.dark.tokens['--accent'])
-    assert.deepEqual(fields.find(field => field.key === 'backgroundEffect').options.map(option => option.value), ['none', 'saturn', 'saturn-storm', 'ink-ferry', 'prism', 'fold', 'aurora', 'orbit', 'ripple'])
+    assert.deepEqual(fields.find(field => field.key === 'backgroundEffect').options.map(option => option.value), ['none', 'ink-ferry', 'fold', 'aurora', 'orbit', 'ripple'])
     assert.deepEqual(fields.find(field => field.key === 'backgroundPalette').options.map(option => option.value), ['theme', 'dawn', 'mint', 'linen', 'peach', 'ocean', 'forest', 'ink', 'daymist'])
     assert.deepEqual(fields.find(field => field.key === 'tabStyle').options.map(option => option.value), ['classic', 'orb'])
     assert.deepEqual(pack.settings.groups.map(group => group.id), ['colors', 'background', 'typography', 'layout', 'surfaces'])
@@ -138,7 +138,7 @@ test('fallback publishes only the selected owner’s paints even before the regi
   const foreignPaint = 'linear-gradient(90deg, #000, #fff)'
   const foreign = { ...BUILTIN_THEME_PACKS[0], source: 'com.example.other', palettes: [{ id: 'own', name: 'Own', css: foreignPaint }] }
   assert.equal(fallback.animation.continuous, false)
-  assert.equal(fallback.background.effect, 'saturn')
+  assert.equal(fallback.background.effect, 'ink-ferry')
   assert.deepEqual([...declaredPalettePaints(undefined, fallback.theme)], [paint])
   assert.deepEqual([...declaredPalettePaints(foreign, fallback.theme)], [paint])
   assert.equal(declaredPalettePaints(foreign, unavailable), undefined)

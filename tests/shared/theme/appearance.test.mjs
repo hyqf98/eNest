@@ -384,7 +384,7 @@ test('existing default edits and intentional reset never re-import archived appe
   assert.equal(defaults.tokens['--link'], '#122420')
   assert.equal(defaults.layout.tabStyle, 'classic')
   assert.equal(defaults.layout.contentWidth, 1520)
-  assert.equal(defaults.background.effect, 'saturn')
+  assert.equal(defaults.background.effect, 'ink-ferry')
   assert.equal(defaults.background.palette, 'theme')
   assert.equal(defaults.background.media.value, backgroundPalette('theme').css)
   assert.deepEqual(defaults.splash, { type: 'brand', media: null, opacity: 0.55 })
@@ -393,9 +393,20 @@ test('existing default edits and intentional reset never re-import archived appe
 
 test('legacy background effect identities and retired disabled-background choice are preserved', () => {
   const previous = structuredClone(legacy)
-  for (const effect of ['prism', 'ink-ferry', 'none']) {
+  // 仍然存在的标识原样保留。
+  for (const effect of ['ink-ferry', 'none']) {
     previous.theme.backgroundEffect = effect
     assert.equal(resolveAppearance({ settings: migrateAppearanceSettings(undefined, previous) }).background.effect, effect)
+  }
+  // 已移除的内置动效（柔光方格等）：解析时回落到默认；原值不丢，带原因进隔离区。
+  for (const effect of ['prism', 'saturn', 'saturn-storm']) {
+    previous.theme.backgroundEffect = effect
+    const settings = migrateAppearanceSettings(undefined, previous)
+    assert.equal(resolveAppearance({ settings }).background.effect, 'ink-ferry')
+    const profile = settings.profiles[themeProfileKey(DEFAULT_THEME_IDENTITY)]
+    assert.equal(profile.values.backgroundEffect, undefined)
+    assert.deepEqual(profile.quarantined['values.backgroundEffect'].value, effect)
+    assert.equal(profile.quarantined['values.backgroundEffect'].reason, 'legacy-value-unsupported')
   }
   previous.theme.backgroundEffect = 'plugin:com.github.eNest.theme:custom:film'
   const settings = migrateAppearanceSettings(undefined, previous)

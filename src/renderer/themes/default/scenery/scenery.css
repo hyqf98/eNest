@@ -16,40 +16,7 @@
 .background-effect.scenic-effect:not([data-scenery-ready])::before,
 .background-effect.scenic-effect:not([data-scenery-ready])::after { content: none; }
 
-/* 环影的亮部在右，环缝的黑位比额外高光更重要。只在标题那一侧提亮，不漂白整幅照片。 */
-.scenic-effect[data-background-effect='saturn'] {
-  --scene-ground: #0a0d10;
-  --scene-image: url('./saturn-rings.webp');
-  --scene-focus: 60% 55%;
-  --scene-origin: 78% 54%;
-  --scene-camera: saturn-ring-pass;
-  --scene-veil: linear-gradient(98deg, #f4f1e8f0 0%, #f4f1e8df 17%, #eeeae0a8 29%, #ded9cd38 43%, transparent 58%);
-}
-.scenic-effect[data-background-effect='saturn']::before { inset: -2.4%; }
-:root[data-theme='dark'] .scenic-effect[data-background-effect='saturn'] {
-  --scene-veil: linear-gradient(98deg, #0c131acd, #0e151c78 26%, transparent 58%);
-}
-
-/* 云头在原片偏左上；向右留出取景偏移，让云眼露在搜索框外，暗场接缝隐入太空。 */
-.scenic-effect[data-background-effect='saturn-storm'] {
-  --scene-ground: #080b0d;
-  --scene-image: url('./storm-clouds.webp');
-  --scene-focus: 37% 36%;
-  --scene-origin: 40% 20%;
-  --scene-camera: saturn-latitude-pass;
-  --scene-veil: linear-gradient(102deg, #efeee8f2 0%, #eeede8e0 22%, #e1e3dc91 36%, #ccd2cb24 50%, transparent 63%);
-}
-.scenic-effect[data-background-effect='saturn-storm']::before {
-  inset: -2.5% -21% -2.5% 21%;
-  mask-image: linear-gradient(90deg, transparent, black 13%);
-}
-:root[data-theme='dark'] .scenic-effect[data-background-effect='saturn-storm'] {
-  --scene-veil: linear-gradient(102deg, #0a1017bf, #0a101773 30%, transparent 65%);
-}
-
 /* 选择卡用小图保留当前日夜的明暗关系；不套用为首页正文让位的大幅横移。 */
-.bg-effect-thumbnail.scenic-effect[data-background-effect='saturn'] { --scene-image: url('./saturn-thumb.webp'); }
-.bg-effect-thumbnail.scenic-effect[data-background-effect='saturn-storm'] { --scene-image: url('./storm-clouds-thumb.webp'); }
 .bg-effect-thumbnail.scenic-effect[data-background-effect='ink-ferry'] { --scene-image: url('./river-thumb.webp'); }
 .bg-effect-thumbnail.scenic-effect::before { inset: 0; mask-image: none; }
 .bg-effect-thumbnail.scenic-effect::after { opacity: .7; }
@@ -66,7 +33,6 @@
     linear-gradient(180deg, rgb(var(--quick-paper) / .8), transparent calc(var(--quick-bar-h) * 1.45)),
     radial-gradient(ellipse 86% 120% at 30% 36%, rgb(var(--quick-paper) / .87) 0%, rgb(var(--quick-paper) / .65) 48%, rgb(var(--quick-paper) / .24) 100%);
 }
-.quick-shell > .app-bg.scenic-effect[data-background-effect='saturn-storm']::before { inset-inline: 14% -18%; }
 .quick-shell > .app-bg.scenic-effect[data-scenery-ready][data-background-effect='ink-ferry'] {
   /* 展开区取同一张原画底部的水纹，不复制山脊，也不把上半幅随窗口拉长。 */
   background-image: var(--scene-image), var(--quick-water-wash, none);
@@ -90,22 +56,12 @@
   min-width: 0; min-height: 0;
   width: min(23%, 200px); top: calc(var(--quick-home-h) * .64); bottom: auto;
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .scenic-effect[data-backdrop-motion]:is([data-background-effect='saturn'], [data-background-effect='saturn-storm'])::before {
-    animation: var(--scene-camera) calc(var(--appearance-bg-duration, 34s) * .55) ease-in-out calc(var(--appearance-bg-duration, 34s) * -.16) infinite alternate;
-    animation-play-state: var(--scene-play, running);
-  }
-  :root:is([data-anim='medium'], [data-anim='high']) .bg-effect-card:is(.active, :hover, :focus-visible):not(:disabled) .bg-effect-thumbnail.scenic-effect:not([data-background-effect='ink-ferry'])::before {
-    animation: var(--scene-camera) 4s ease-in-out -1s 2 alternate;
-  }
-}
 .scenic-effect[data-backdrop-motion='paused'] { --scene-play: paused; }
-@keyframes saturn-ring-pass {
-  from { transform: translate(1.8%, -.55%) scale(1); }
-  to { transform: translate(-1.8%, .7%) scale(1.074); }
-}
-@keyframes saturn-latitude-pass {
-  from { transform: translate(3.2%, -.55%) scale(1.008); }
-  to { transform: translate(-3.2%, .5%) scale(1.039); }
-}
+
+/*
+ * 设置页入场期间收起主壳的小船：设置页透明，底下是主壳这份画景，而入场静帧拍的是首页那份，
+ * 两份小船位置不同，会在半透明的设置页后显形成一只错位的幽灵船。标记期间只留与静帧一致的山水底图，
+ * 过渡结束移除标记后小船淡入回位。不改变播放进度，只切换可见性，动画相位不受影响。
+ */
+.app-bg.scenic-effect .ink-skiff { transition: opacity .5s ease; }
+:root[data-settings-handoff] .app-bg.scenic-effect .ink-skiff { opacity: 0; transition: none; }

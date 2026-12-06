@@ -3,7 +3,7 @@
  * 汇总条、行内分段和色块随卡片透明度衰减，避免低透明度时留下实色块。
  * 图片与文件由主题强调色混入参考色得到，两种模式均跟随主题。
  */
-.plugin-data-section { min-width: 0; --data-surface: color-mix(in srgb, var(--surface-2) calc(28% + var(--settings-card-opacity, 0.82) * 52%), transparent); }
+.plugin-data-section { min-width: 0; --data-surface: color-mix(in srgb, var(--surface-2) calc(28% + var(--settings-card-opacity, 0.2) * 52%), transparent); }
 
 /* 四类固定色：数据=主题强调色，图片=偏青，文件=偏紫，其他=中性 */
 .plugin-data-swatch,

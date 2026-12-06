@@ -225,8 +225,9 @@ export function resolveAppearance(input: {
   resolved.layout.orbDock = chromeValues.orbDock === 'right' ? 'right' : 'left'
   resolved.layout.tabOpacity = typeof chromeValues.tabOpacity === 'number' && Number.isFinite(chromeValues.tabOpacity)
     ? Math.max(0, Math.min(1, chromeValues.tabOpacity)) : 0
+  // 存储的是卡片「不透明度」，设置页滑块显示的是「透明度」（1 − 该值），默认停在 80%。
   resolved.layout.cardOpacity = typeof chromeValues.cardOpacity === 'number' && Number.isFinite(chromeValues.cardOpacity)
-    ? Math.max(0, Math.min(1, chromeValues.cardOpacity)) : 0.82
+    ? Math.max(0, Math.min(1, chromeValues.cardOpacity)) : 0.2
   resolved.tokens = { ...resolved.tokens, ...(profile.colors[mode] ?? {}) }
   resolved.fonts.latin ||= pack.variants[mode].fonts.latin ?? ''
   resolved.fonts.cjk ||= pack.variants[mode].fonts.cjk ?? ''
@@ -286,7 +287,7 @@ export function appearanceStyleProperties(
     '--appearance-notification-density': String(notifications.density),
     '--appearance-density': String(appearance.layout.density),
     '--appearance-tab-opacity': String(appearance.layout.tabOpacity ?? 0),
-    '--appearance-card-opacity': String(appearance.layout.cardOpacity ?? 0.82),
+    '--appearance-card-opacity': String(appearance.layout.cardOpacity ?? 0.2),
     '--appearance-tab-autohide': appearance.layout.tabAutoHide ? '1' : '0',
     '--appearance-orb-dock': appearance.layout.orbDock === 'right' ? 'right' : 'left',
     '--appearance-gap': `${appearance.layout.gap}px`,

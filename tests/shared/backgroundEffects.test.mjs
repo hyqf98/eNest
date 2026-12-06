@@ -23,30 +23,30 @@ const video = { id: 'film', name: 'Film', renderer: 'video', video: `enest://plu
 const pack = (id = 'night', backgroundEffects = [preset, video]) => ({ id, name: id, source, mode: 'dark', tokens: {}, backgroundEffects })
 
 test('built-ins retain their selected names, default, and explicit off state', () => {
-  assert.deepEqual(effects.listBackgroundEffects().map(effect => effect.id), ['saturn', 'saturn-storm', 'ink-ferry', 'prism', 'fold', 'aurora', 'orbit', 'ripple'])
-  assert.equal(effects.DEFAULT_BACKGROUND_EFFECT, 'saturn')
-  assert.equal(effects.resolveBackgroundEffect('saturn').renderer, 'scenery')
-  assert.equal(effects.resolveBackgroundEffect('saturn-storm').renderer, 'scenery')
+  assert.deepEqual(effects.listBackgroundEffects().map(effect => effect.id), ['ink-ferry', 'fold', 'aurora', 'orbit', 'ripple'])
+  assert.equal(effects.DEFAULT_BACKGROUND_EFFECT, 'ink-ferry')
   assert.equal(effects.resolveBackgroundEffect('ink-ferry').renderer, 'scenery')
   assert.equal(effects.resolveBackgroundEffect('ripple').name, '液态波纹')
-  assert.equal(effects.resolveBackgroundEffect('prism').renderer, 'grid')
-  for (const selection of [undefined, '', 'missing', 'plugin:orphaned']) assert.equal(effects.resolveBackgroundEffect(selection).id, 'saturn')
+  // 已移除的内置动效（土星环影、风暴纬度、柔光方格）仍可能留在用户保存的设置里：必须回落到默认，不能崩溃或返回空。
+  for (const selection of [undefined, '', 'missing', 'plugin:orphaned', 'saturn', 'saturn-storm', 'prism']) {
+    assert.equal(effects.resolveBackgroundEffect(selection).id, 'ink-ferry')
+  }
   assert.equal(effects.resolveBackgroundEffect('none'), null)
   const listed = effects.listBackgroundEffects()
   listed[0].name = 'mutated'
-  assert.equal(effects.resolveBackgroundEffect('saturn').name, '土星环影')
-  assert.equal(effects.resolveBackgroundEffect('prism').name, '柔光方格')
+  assert.equal(effects.resolveBackgroundEffect('ink-ferry').name, '烟江行舟')
+  assert.equal(effects.resolveBackgroundEffect('fold').name, '空间折叠')
 })
 
 test('plugin effect IDs are stable, collision-free and cannot replace a built-in', () => {
-  const builtinName = { ...preset, id: 'prism' }
+  const builtinName = { ...preset, id: 'fold' }
   const packs = [pack('a:b', [builtinName]), pack('a%3Ab', [builtinName])]
   const ids = effects.listBackgroundEffects(packs).map(effect => effect.id)
   assert.equal(new Set(ids).size, effects.BUILTIN_BACKGROUND_EFFECTS.length + 2)
-  assert.ok(ids.includes(`plugin:${source}:a%3Ab:prism`))
-  assert.ok(ids.includes(`plugin:${source}:a%253Ab:prism`))
-  assert.equal(effects.resolveBackgroundEffect('prism', packs).source, undefined)
-  const selected = effects.resolveBackgroundEffect(effects.getPluginBackgroundEffectId(source, 'a:b', 'prism'), packs)
+  assert.ok(ids.includes(`plugin:${source}:a%3Ab:fold`))
+  assert.ok(ids.includes(`plugin:${source}:a%253Ab:fold`))
+  assert.equal(effects.resolveBackgroundEffect('fold', packs).source, undefined)
+  const selected = effects.resolveBackgroundEffect(effects.getPluginBackgroundEffectId(source, 'a:b', 'fold'), packs)
   assert.equal(selected.source, source)
   assert.equal(selected.preset, 'aurora')
   selected.colors[0] = '#000000'
