@@ -479,6 +479,13 @@ export interface EnestPluginApi {
         }): Promise<T>;
         stop(): Promise<void>;
     };
+    /**
+     * 本插件声明的常驻服务（`backend.service`）的运行状态。服务不依赖当前页面实例，
+     * 状态变化经 `service.changed` 事件推送；没有声明服务时返回 stopped 且 enabled 为 false。
+     */
+    service: {
+        status(): Promise<PluginServiceStatus>;
+    };
     onBeforeClose(cb: (event: PluginBeforeCloseEvent) => void | Promise<unknown>): Unsubscribe;
     /** 关闭已开始（best-effort），通常已在 beforeClose 完成清理 */
     onDestroy(cb: () => void): Unsubscribe;
@@ -636,6 +643,8 @@ export interface PluginBackendContext {
     appExecPath: string;
     pageOrigin: string | null;
     extensionRoot: string;
+    /** `service` 表示这次进程是声明的常驻服务：没有页面实例，wcId 恒为 0。缺省为页面实例后端。 */
+    mode?: 'service';
 }
 
 export interface WidgetActivationPayload {
@@ -1000,6 +1009,18 @@ export interface PluginPathResolveResult {
     exists: boolean;
     /** 失败原因（面向用户，可直接展示） */
     error?: string;
+}
+
+export interface PluginServiceStatus {
+    state: PluginServiceState;
+    /** 服务进程上报的实际监听地址；未运行时为空串。 */
+    address: string;
+    /** 最近一次失败原因；没有失败时为空串。 */
+    error: string;
+    /** 当前是否由用户开启（与 state 分开：开着但启动失败时 enabled 仍为 true）。 */
+    enabled: boolean;
+    /** 最近一次状态变化的毫秒时间戳。 */
+    updatedAt: number;
 }
 
 export type Listener = (data: unknown) => void;
@@ -1372,6 +1393,10 @@ export type HomeAction = {
     type: 'refreshCatalog';
     reason?: 'manual' | 'boot';
 } | {
+    type: 'installSource';
+    kind: HomeInstallSourceKind;
+    source?: string;
+} | {
     type: 'setHomeVisible';
     visible: boolean;
 }
@@ -1404,6 +1429,11 @@ export interface HomeActionResponse {
     opened?: {
         stateKey: string;
         at: number;
+    };
+    /** 已入队的安装任务；进度与结果改由 install 命令推送，这里不等待安装完成 */
+    job?: {
+        id: string;
+        name: string;
     };
 }
 
@@ -1443,6 +1473,8 @@ export type HomeCommand = {
     name?: string;
     status: 'queued' | 'progress' | 'done' | 'error';
     progress?: number;
+    /** 当前阶段的文字（如「安装依赖」）；逐行日志只在宿主安装浮层显示 */
+    step?: string;
     error?: string;
 };
 
@@ -2201,6 +2233,8 @@ export interface ThemePackV2Input extends Omit<ThemePackV2, 'source' | 'mode'> {
 /** 插件填写的路径基准：home=用户目录，data=该插件持久化目录，cwd=进程工作目录 */
 export type PluginPathBase = 'home' | 'data' | 'cwd';
 
+export type PluginServiceState = 'stopped' | 'starting' | 'running' | 'failed';
+
 // —— 插件生命周期（对标 uTools onPluginEnter / onPluginOut）——
 /**
  * openPlugin 可选进入载荷：code 对应 feature 指令，payload 为任意透传数据；
@@ -2387,6 +2421,13 @@ export interface HomeDetail {
     readmeImages?: Record<string, string>;
     screenshots?: string[];
 }
+
+/**
+ * 安装来源。首页只提交来源种类与来源字符串，不获得路径授权：
+ * 省略 source 的本地来源由宿主打开系统选择器，选中的目标即授权；
+ * 仓库来源由宿主克隆到自己的临时目录。
+ */
+export type HomeInstallSourceKind = 'repository' | 'folder' | 'package' | 'auto';
 
 /**
  * Opaque selection of host-held paste-context entries sent with an open request.
@@ -2749,7 +2790,7 @@ export interface HomeCatalogItem {
 }
 
 /** 宿主能力标识；基础能力直接可用，敏感能力需在 manifest 声明并取得用户授权。 */
-export type PluginPermission = 'backend.node' | 'clipboard.read' | 'clipboard.write' | 'clipboard.readImage' | 'clipboard.writeImage' | 'clipboard.history' | 'clipboard.paste' | 'timer.background' | 'screen.capture' | 'screen.record' | 'pin.create' | 'net.fetch' | 'shell.openExternal' | 'launcher.access' | 'web.login' | 'storage.local' | 'notify' | 'ui.setTitle' | 'ui.setIcon' | 'ui.setBadge' | 'ui.resize' | 'ui.toast' | 'settings.register' | 'settings.page' | 'hotkey' | 'contribute' | 'vault.write' | 'net.database' | 'net.database.query' | 'net.database.schema' | 'net.messaging' | 'net.messaging.read' | 'net.messaging.admin' | 'net.socket' | 'fs.rename' | 'fs.read' | 'fs.write' | 'sys.control' | 'sys.sshAgent' | 'sys.inspect' | 'theme';
+export type PluginPermission = 'backend.node' | 'service.listen' | 'clipboard.read' | 'clipboard.write' | 'clipboard.readImage' | 'clipboard.writeImage' | 'clipboard.history' | 'clipboard.paste' | 'timer.background' | 'screen.capture' | 'screen.record' | 'pin.create' | 'net.fetch' | 'shell.openExternal' | 'launcher.access' | 'web.login' | 'storage.local' | 'notify' | 'ui.setTitle' | 'ui.setIcon' | 'ui.setBadge' | 'ui.resize' | 'ui.toast' | 'settings.register' | 'settings.page' | 'hotkey' | 'contribute' | 'vault.write' | 'net.database' | 'net.database.query' | 'net.database.schema' | 'net.messaging' | 'net.messaging.read' | 'net.messaging.admin' | 'net.socket' | 'fs.rename' | 'fs.read' | 'fs.write' | 'sys.control' | 'sys.sshAgent' | 'sys.inspect' | 'theme';
 
 export interface ThemeSettingsField {
     key: string;

@@ -16,7 +16,63 @@ eNest **0.0.1** 的插件可以在自己的发布包中携带 Node.js 后端。�
 | 源码目录约定 | `backend/` | 插件自定，构建为 `assets/` 下的静态页面 |
 | 适合 | 协议驱动、数据库客户端、本地命令、重计算 | 按事件触发的轻量任务：剪贴板历史、后台索引等 |
 
-只需要“页面关掉后还能响应事件”时用后台页，不要为此引入 Node 后端；只有确实需要 Node 模块、本地进程或不受浏览器约束的网络能力时才用后端。后台页的清单与 API 见 [manifest](manifest.md) 和 [API 参考](api.md) 的 `background` 段。
+只需要“页面关掉后还能响应事件”时用后台页，不要为此引入 Node 后端；只有确实需要 Node 模块、本地进程或不受浏览器约束的网络能力时才用后端。后台页的清单与 API 见 [manifest](manifest.md) 和 [API 参考](api.md) 的 `background` 段。需要在页面之外**持续提供服务**（例如对外监听一个本机端口）时用[常驻服务](#常驻服务)，不要用活动租约把实例后端续命。
+
+## 常驻服务
+
+实例后端绑定当前页面运行实例，实例被闲置回收后进程随之停止。有些插件需要在本机持续提供一个服务（例如兼容某个上传接口的本地端口），页面是否打开、应用是否重启都不应影响它。`backend.service` 为此提供一条通用声明：宿主按清单拉起**另一个**后端进程，它不依赖任何页面实例。
+
+```json
+{
+  "permissions": ["backend.node", "service.listen"],
+  "backend": {
+    "entry": "backend/index.cjs",
+    "service": { "name": "upload", "setting": "serviceEnabled", "defaultPort": 36677, "loopbackOnly": true }
+  }
+}
+```
+
+| 字段 | 约定 |
+| --- | --- |
+| `name` | 插件内唯一的服务标识，1–64 位字母、数字、`-`、`_` |
+| `setting` | **必填**。按插件持久化的开关键；常驻必须是用户的显式选择，所以缺省关闭 |
+| `defaultPort` | 可选，1–65535；缺省由服务自行决定端口并在就绪时上报 |
+| `loopbackOnly` | 可选，缺省 `true`；为 `true` 时服务只允许登记回环地址的端点 |
+
+声明了 `backend.service` 的插件必须同时声明 `backend.node` 与 `service.listen`，安装时按 schema 校验。
+
+### 启停与归属
+
+| 场景 | 行为 |
+| --- | --- |
+| 开启 | 插件写自己声明的开关键：`enest.settings.set('serviceEnabled', true)`；该键即使没有声明式设置分区也可写，且只接受布尔值 |
+| 运行条件 | 已安装、已启用、清单与权限声明完整、开关为 `true`、**两项权限都是持久的「授权并记住」**；任一不满足则不启动 |
+| 授权 | 没有页面实例可以弹窗，「本次运行允许」随实例失效，不能作为常驻依据。用户需在宿主设置的权限管理里授权并记住 |
+| 页面关闭、实例回收 | 服务照常运行；它不持有活动租约，渲染实例仍按常规回收 |
+| 应用重启 | 启动后恢复满足条件的已开启服务，不弹授权、不聚焦窗口 |
+| 停用、卸载、撤权、关闭开关、退出应用 | 停止服务进程（约 900ms 协作关闭，随后 TERM/KILL） |
+| 异常退出 | 按退避自动重启，最多 5 次；用尽后停在失败状态，等用户重新开启或应用重启。构建修订变化后不再重启旧进程 |
+
+服务进程与页面实例后端是**两个进程**，同一插件 ID 下并存；插件页面照常经 `enest.backend.call` 访问自己的实例后端，用 `enest.service.status()` 与 `service.changed` 事件了解常驻服务的运行状态。
+
+### 进程协议
+
+服务进程与实例后端使用同一入口、同一消息循环，由 `init` 消息区分：
+
+```ts
+// 宿主 → 服务进程
+{ type: 'init', pluginId, generation: 0, wcId: 0,
+  context: { protocolVersion: 1, pluginId, mode: 'service', /* …其余字段同实例后端 */ },
+  service: { name, setting, defaultPort?, loopbackOnly? } }
+// 服务进程 → 宿主
+{ type: 'service.ready', data: 'http://127.0.0.1:36677' }   // 监听成功；地址必须是纯 http origin
+{ type: 'service.error', data: '端口被占用' }                // 启动失败原因
+{ event: 'upload.received', data: { … } }                    // 转发给本插件页面的 service.event
+```
+
+`mode: 'service'` 时 `wcId` 恒为 `0`、`pageOrigin` 为 `null`。服务进程能调用的宿主控制能力**只有**与页面实例无关的几项：`storage.get/set`、`secret.resolve`、`endpoint.allow/revoke`、`log.write`、`network.resolveProxy`。文件句柄、选择器与确认框都要求一个可交互的页面实例，服务进程调用会得到 `Unsupported service host capability`。
+
+`endpoint.allow` 用于让插件自己的页面访问该服务（页面 CSP 只放行宿主登记的回环端点）：`pid` 必须是服务进程自己的 PID，地址必须是 `loopbackOnly` 允许的纯 http origin。它不构成端口所有权的系统级隔离。
 
 ## 清单与产物
 

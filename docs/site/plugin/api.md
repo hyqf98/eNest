@@ -82,6 +82,7 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 |---------|------|------|------|
 | `backend` | `call(method, args?, { timeoutMs? }?)` | `backend.node` | 调用本插件的 Node 后端；事件经 backend.event 接收，见[后端协议与预算](backend.md) |
 | `backend` | `stop()` | 基础能力 | 终止本实例的后端与在途请求；确认回收后才可重建，不控制其它插件 |
+| `service` | `status()` | 基础能力 | 本插件声明的常驻服务（`backend.service`）的运行状态；状态变化经 `service.changed` 推送，见[常驻服务](backend.md#常驻服务) |
 | `mcp` | `registerHandlers(handlers)` | 基础能力，须匹配 manifest 声明 | 注册当前普通插件页面的工具处理器，不启用服务、不授予管理权，见[MCP 工具贡献](mcp.md) |
 | `ui` | `setTitle(title)` | 基础能力 | 设置 Tab 标题 |
 | `ui` | `setIcon(icon)` | 基础能力 | 设置 Tab 图标 |
@@ -986,6 +987,28 @@ try {
 
 ---
 
+## service — 常驻服务状态
+
+清单声明 `backend.service` 后，宿主可以为本插件运行一个**不依赖页面实例**的 Node 服务进程；页面关闭、实例回收与应用重启都不影响它。声明、启停条件与进程协议见[常驻服务](backend.md#常驻服务)。
+
+| 方法 / 事件 | 说明 |
+|------|------|
+| `status()` | 基础能力。返回 `{ state, address, error, enabled, updatedAt }`；`state` 为 `stopped` / `starting` / `running` / `failed`。没有声明服务时返回 `stopped` 且 `enabled` 为 `false` |
+| `service.changed` 事件 | 状态变化时推送，载荷同 `status()`；由宿主产生，服务进程不能伪造 |
+| `service.event` 事件 | 常驻服务进程主动发给本插件页面的业务事件 `{ event, data }`；发送方身份由宿主按插件绑定 |
+
+```js
+const onService = status => renderBadge(status.state, status.address)
+enest.on('service.changed', onService)
+// 用户在插件自己的设置页打开开关：写清单里声明的那个键（只接受布尔值）
+await enest.settings.set('serviceEnabled', true)
+const current = await enest.service.status()
+```
+
+`enabled` 表示用户是否开启了服务，与 `state` 分开：开关开着但启动失败时 `enabled` 仍为 `true`、`state` 为 `failed`，`error` 给出原因（例如权限未持久授权、端口被占用、后端未构建）。服务只认「授权并记住」，引导用户到宿主设置的权限管理里完成授权。
+
+---
+
 ## screen — 原生截图与显示器
 
 宿主 `screen` 只有 `capture` 与 `displays`。截图及辅助页显示捕获在 macOS 受系统「屏幕录制」TCC 控制；被拒后需到系统隐私设置开启并按系统要求重启 eNest。宿主 `allow` 不绕过系统门禁，拒绝报 `os permission denied: screen`。Linux Wayland 依赖系统 portal，实际平台行为需分别验证。
@@ -1072,6 +1095,8 @@ if (bounds) {
 ```
 
 此包的 `surfaces.screen.selectRegion()` 返回带 `displayId` 的设备像素矩形或 `null`；选区截图需 `screen.capture`，当前置顶选区页还需 `pin.create`。`surfaces.pin.open/close/list/closeAll` 管理本插件贴图，仅接收图片 dataURL，不提供任意路径读取。
+
+`surfaces.pin.open` 另有三个可选项：`bounds:{x,y,width,height}` 为桌面全局 DIP，传入后贴图落在该位置而不是按 `width` 居中，小于宿主下限（80×60 DIP）的尺寸会被抬到下限；`text` 为所有者页面生成的文字层，形状是「按行分组的 `{text,x,y,width,height}` 数组」，坐标为原图像素，空文本与非有限坐标的项会被丢弃，总量超过约 512 KiB 时截断；`onMessage(event)` 接收该贴图页的 `auxiliary.message` / `auxiliary.closed` 事件。贴图页一律带下沿工具条：复制图片、复制全部文字（仅有文字层时）、标注、保存、取字/拖动切换（仅有文字层时）、关闭；不传 `text` 时图片仍可取用工具条，只是没有可选中的文字。贴图页自身没有剪贴板与文件桥，这些动作都只回传给所有者页面执行：`{type:'copy', kind:'text', text}` 与 `{type:'copy', kind:'image'}` 由所有者调用 `clipboard.writeText` / `clipboard.writeImage`（需相应权限），`{type:'annotate'}` 与 `{type:'save'}` 不带数据，由所有者决定如何编辑和保存这张图。页内 Ctrl+C 在取字模式下复制选中的文字，未选中文字或处于拖动模式时复制整张图片，之后可在别处 Ctrl+V 粘贴。取字模式下贴图页不响应拖动，按住 Alt 才切换为拖动与滚轮缩放；鼠标交互是整窗级的，可取字的贴图会拦截其覆盖区域的点击。识别模型与推理属于插件，此包不提供 OCR。升级前打开的旧版贴图仍会被 `list/close/closeAll` 识别为本插件的贴图。
 
 `surfaces.screen.record.start({bounds?,displayId?,withAudio?})` 等待用户在辅助页真实点击开始后返回 `{sessionId}`；`stop(sessionId)` 返回 `{id,path,size,durationMs}`，其中 `id` 用于 `storage.files`，`path` 仅兼容；`cancel(sessionId)` 丢弃未完成录制。每个 facade 同时只保留一个录制会话，状态与裁剪/编码策略属于插件；输出通过有序 `files.stream` 提交，不再写宿主的业务专用 `recordings/` 服务。
 

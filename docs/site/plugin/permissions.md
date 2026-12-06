@@ -80,6 +80,7 @@ Linux 当前仅接受已识别的 `gnome_libsecret`、`kwallet`、`kwallet5`、`
 | `screen.record` | 通用辅助页一次指定显示器的捕获，还需系统许可、当前可见实例和真实原生用户手势；不是宿主录制业务 API |
 | `pin.create` | 兼容权限名：非捕获辅助窗口与悬浮窗的原生 `alwaysOnTop` 位置能力；贴图内容与交互由插件实现 |
 | `backend.node` | 运行插件自有 Node 后端；完整本机信任，具有当前用户可用的文件、网络和进程能力；不是操作系统沙箱 |
+| `service.listen` | 运行清单 `backend.service` 声明的常驻服务：不依赖页面实例，页面关闭、实例回收与应用重启后仍在；必须同时持有 `backend.node`，且只认「授权并记住」 |
 | `net.fetch` | 宿主 HTTP(S) 请求；分片、SSE 仍有字节预算 |
 | `net.socket` | TCP、宿主 WebSocket 客户端和限域连接桥 |
 | `fs.rename` | 同目录改名；需要可写句柄，批量操作需宿主确认 |

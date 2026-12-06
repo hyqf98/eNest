@@ -29,9 +29,9 @@
 `src/shared/theme/defaultTheme/package.ts` 使用标准 `contributes.themePacks / homePages` 同时声明默认主题与配套 Workspace，并受公共 manifest 类型和 canonical schema 约束；`builtinThemes.ts` 只把该声明提供给注册表。内置包由宿主编译和加载，不在插件仓发布，也不从可写的 `themes/registry.json` 读取；该文件只保存第三方主题注册数据。随宿主编译的 UI 位于 `src/renderer/themes/default/`：Workspace 通过独立 `home.html` 和受限 `enestWorkspace` 运行，Quick 通过同一可切换提供者契约接入，设置呈现位于 `settings/` 并使用可信默认适配器。这个源码内置适配器不向第三方页面开放主壳 `shellApi`。内置包是安装包内的保底主题贡献，不是需要用户安装或授权的业务插件，也不需要改动现有业务插件。
 
 - 布局恢复原插件市场、搜索、精选轮播、分类目录、已安装卡片、来源卡片展开详情和顶部 Tab 设置页；卡片与详情继续使用原 GSAP 动画。
-- 默认氛围使用「随主题」（`theme`），避免搜索框和卡片的彩色色带盖过实拍或水墨；浅色主按钮仍用品牌墨绿，深色用雾白。目录卡片的重复操作用表面色和细边框，详情页把实心按钮留给安装、打开或启用。想恢复天蓝、淡紫、粉色与杏橙交叠的旧效果，可选「晴雾」（`daymist`）配「柔光方格」（`prism`）。用户显式选择的氛围配色不变。
-- 默认动效「土星环影」（`saturn`）基于卡西尼号[土星自然色拼接影像 PIA06193](https://images.nasa.gov/details/PIA06193)（NASA/JPL/Space Science Institute）；另一取景「风暴纬度」（`saturn-storm`）保留[北半球风暴 PIA12826](https://science.nasa.gov/resource/catching-its-tail/)（NASA/JPL-Caltech/Space Science Institute）的云涡细节。两者都是实拍静帧的缓慢取景，不是行星自转录像。「烟江行舟」（`ink-ferry`）是独立可选的水墨画景：远山不动，船夫落篙、行舟，水圈随之展开。素材随壳打包，使用时不联网，画景不把氛围色覆盖在原画上。
-- 在「设置 → 主题 → 背景动效」切换。低动画档、系统减少动态效果或关闭持续动画时保留静态画面。原「柔光方格」（`prism`）以及 `fold / aurora / orbit / ripple` 仍可选；`none` 只关闭动效，不清除氛围色。已有明确选择优先，不因默认值改变而覆盖。第三方 `backgroundEffects` 仍只接受 `preset` 或 `video`，不能提供画景图层或脚本。
+- 默认氛围使用「随主题」（`theme`），避免搜索框和卡片的彩色色带盖过水墨；浅色主按钮仍用品牌墨绿，深色用雾白。目录卡片的重复操作用表面色和细边框，详情页把实心按钮留给安装、打开或启用。想恢复天蓝、淡紫、粉色与杏橙交叠的旧效果，可选「晴雾」（`daymist`）。用户显式选择的氛围配色不变。
+- 默认动效「烟江行舟」（`ink-ferry`）是水墨画景：远山不动，船夫落篙、行舟，水圈随之展开。素材随壳打包，使用时不联网，画景不把氛围色覆盖在原画上。
+- 在「设置 → 主题 → 背景动效」切换。低动画档、系统减少动态效果或关闭持续动画时保留静态画面。`fold / aurora / orbit / ripple` 仍可选；`none` 只关闭动效，不清除氛围色。已有明确选择优先，不因默认值改变而覆盖；选择已移除的内置动效时回落到默认，保存的原值进档案隔离区而不丢失。第三方 `backgroundEffects` 仍只接受 `preset` 或 `video`，不能提供画景图层或脚本。
 - `background.kind` 可选无、渐变、纯色、图片、视频。默认主题通过 `palettes` 声明「晴雾」，其它主题也可声明自己的配色；所有主题均可使用宿主的 `theme / dawn / mint / linen / peach / ocean / forest / ink` 八种色板。图片或视频生效时不叠加动效，不必清除已选动效；`opacity` 为 0–1，`fit` 为 `cover / contain`。见下文「自定义氛围配色」。
 - `fonts.latin / cjk` 使用中英双槽，单独修改一槽时保留另一槽的主题默认字体；英文预设不夹带中文兜底。支持字体导入、删除和 0.9–1.3 字号比例；宿主固定字号通过 `--appearance-font-scale` 跟随比例，Quick 使用根字号对应的 rem，均不缩放窗口几何；普通插件仍使用 13px 基准。
 - `splash.type` 支持 `brand`（品牌）、`none`（主题底色）、`image`（自定义图片）及 `paper`（纸页描线）。`paper` 是宿主提供的声明式预设，使用当前主题的颜色和标题字体，播放纸页、索引彩条和铅笔描线动画；无需也不允许主题脚本接管启动门禁。其它预设继续沿用统一背景动效编排；关闭动效后，显式启动图片优先于静态氛围色。所有预设都在首页 ready 与路由 ACK 完成后才交接，尊重系统减少动态效果；设置页可重播预览，预览期间隐藏原生 Workspace 和全局导航浮层。

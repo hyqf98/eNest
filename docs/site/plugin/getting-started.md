@@ -35,6 +35,8 @@
 
 在该插件目录执行 dev，插件仓库根不提供统一 dev 服务器。单独构建时还需把去掉 development 的 plugin.json 复制到 dist；官方仓库 `scripts/build-plugin.mjs` 会自动完成。源码 index.html、src、public/assets 均不由构建脚本回写。
 
+独立工程可以直接分发给其他用户：把仓库推到 GitHub 后，在 eNest 插件市场点「安装插件」粘贴仓库地址，宿主会克隆、安装依赖、执行 `build`，并自动补上这一步缺失的 plugin.json 后安装。构建脚本需要能在仓库内独立运行，且不依赖未发布到 npm 的 `@enest/*` 包。
+
 创建实际 SVG 图标和 README 后，根 index.html 引用外部脚本：
 
 ```html

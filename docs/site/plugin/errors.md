@@ -34,6 +34,9 @@
 | `plugin call failed` | preload 侧兜底：IPC 返回 `{ ok: false }` 但无 error 字符串 | 查看 DevTools 与主进程日志 |
 | `…的本机后端尚未构建：缺少 …` | 开发态声明了 `backend`，但产物目录没有后端入口（首次构建失败或产物被清理） | 按消息中的源码目录运行构建命令后重载；首次打开或重载时宿主会先自动构建一次 |
 | `Background requires matching built output` | 开发态声明了 `background`，但产物目录缺少匹配的后台页面 | 运行构建命令并确认 `background.entry` 已进入产物；重载插件 |
+| `service setting must be a boolean` | `settings.set` 写清单 `backend.service.setting` 声明的开关键时传了非布尔值 | 开关键直接决定宿主是否拉起常驻进程，只接受 `true` / `false` |
+| `Unsupported service host capability` | 常驻服务进程调用了要求页面实例的宿主控制（文件句柄、选择器、确认框、活动租约等） | 服务模式只开放 `storage.get/set`、`secret.resolve`、`endpoint.allow/revoke`、`log.write`、`network.resolveProxy`；需要句柄或确认的操作交给页面实例后端 |
+| `Service endpoint must be an explicit loopback HTTP port owned by this service` | 服务进程登记端点时 `pid` 不是自己的进程、地址不是纯 http origin、超出 `loopbackOnly`，或登记数超过 32 | 用 `process.pid` 与 `http://127.0.0.1:<端口>` 形式的地址登记；需要非回环监听须在清单里声明 `loopbackOnly: false` |
 
 ### net.fetch 系列约束
 
@@ -129,6 +132,27 @@ invalid plugin.json:
 | `无法读取安装包: <detail>` | zip 解压 / 读取失败 | 包是否损坏；权限是否足够 |
 | `安装包为空或无法读取` | 解压后无有效内容 | 重新打包 |
 | `安装包根目录必须包含 plugin.json，不支持外层目录` | 包内多包了一层文件夹，或缺少根清单 | ZIP 根直接包含 `plugin.json`、`index.html` 与发行资源，不含 `dist/` 或插件目录外壳 |
+
+从 GitHub 仓库安装（插件市场「安装插件」入口）的来源与流程错误：
+
+| 消息 | 触发 | 处理 |
+|------|------|------|
+| `只支持 https://github.com/<用户名>/<仓库> 形式的地址` | 协议、主机或路径段数不符 | 使用 HTTPS 的 GitHub 仓库地址；聚合在 `plugins/` 下的官方仓库不支持此入口 |
+| `仓库地址不能包含用户名、密码、端口或查询参数` | 地址带凭据、端口或 `?` 参数 | 去掉这些部分；私有仓库不从此入口安装 |
+| `分支、标签或提交格式不正确` | `#` 后的 ref 含非法字符或以 `-` 开头 | 改为真实的分支名、标签或提交哈希 |
+| `子目录格式不正确` | `#ref:子目录` 含 `..`、隐藏段或不允许的字符 | 使用仓库内的相对子目录 |
+| `仓库根目录中没有 plugin.json` / `指定的子目录中没有 plugin.json` | 该位置不是插件工程根 | 仓库根（或指定子目录）须直接含清单 |
+| `无法启动 git（未安装或不在 PATH）` | 本机没有 git | 安装 git 并确保在 PATH 中 |
+| `git 超时` / `git失败（退出码 n）` | 克隆超过 3 分钟或非零退出 | 检查网络与代理、确认仓库存在且 ref 正确，随后重试 |
+| `无法启动 npm（未安装或不在 PATH）` | 本机没有 Node.js / 包管理器 | 安装 Node.js；按锁文件对应安装 yarn / pnpm / bun |
+| `<包管理器> install 超时` / `install 失败（退出码 n）` | 依赖安装超过 15 分钟或非零退出 | 展开安装日志查看 npm 的报错 |
+| `仓库声明了 package.json，但没有可执行的 build 脚本` | 既无 `enest.build` 也无 `build` / `pack` 脚本 | 补充构建脚本，或改为不依赖构建的纯静态插件 |
+| `构建超时` / `构建失败（退出码 n）` | 构建超过 10 分钟或非零退出 | 展开日志查看构建报错 |
+| `构建已结束，但没有生成产物目录 <dir>` | `build` 没有写出 `enest.output`（缺省 `dist`） | 核对构建脚本与 `enest.output` 声明 |
+| `构建产物缺少 index.html（<dir>）` | 产物目录里没有入口页 | 构建需把 `index.html` 输出到产物根 |
+| `invalid plugin.json: …` / `invalid market assets: …` | 构建成功，但产物不满足发布包契约：清单缺 `icon` 或 `market`，市场截图缺失或尺寸不是 1200×800 | 这些资源要随构建进入产物目录（通常放在 `public/`）；从仓库安装与拖入安装包走同一套校验 |
+| `安装已取消` | 仓库任务进行中点了「取消」，或应用正在退出 | 重新发起安装；临时目录与子进程已由宿主清理 |
+| `已取消安装` | 排队中的任务被取消 | 重新发起安装 |
 
 ---
 

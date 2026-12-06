@@ -14,6 +14,7 @@ manifest 是插件身份、资源和能力的唯一声明。源码、发布构�
 | market.screenshots | assets/market/screenshots 下的相对路径；发布 1–8 张 PNG/JPEG/WebP，每张固定 1200×800 |
 | market.tags / featured | 市场标签及推荐展示 |
 | backend.entry | 可选；包内 backend/ 下的 .cjs/.mjs/.js 入口，需 backend.node；构建工具输出 backend/index.cjs |
+| backend.service | 可选；`{ name, setting, defaultPort?, loopbackOnly? }` 让同一入口再以常驻服务运行，需同时声明 `backend.node` 与 `service.listen`，见[常驻服务](backend.md#常驻服务) |
 | background | 可选；声明式后台页 `{ entry: assets/*.html, events?, eventSettings? }`，在隐藏视图中按事件运行，见 [API 参考](api.md) 的 background 段 |
 | activation | 可选；`indexSync`、`resident` 等声明式激活与常驻策略，见 [launch 段](api.md) |
 | net | 可选；`allowInsecure: true` 时 `net.fetch` 允许明文 http://，缺省仅 https。`loginOrigins: string[]` 声明 `web.login` 登录窗口允许加载的站点（https origin，不含路径，最多 16 个）；声明了 `web.login` 权限的插件必须同时给出它 |
