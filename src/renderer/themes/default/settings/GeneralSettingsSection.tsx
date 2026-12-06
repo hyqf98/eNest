@@ -38,11 +38,7 @@ export function GeneralSettingsSection({ settings, updates }: {
       <FileSearchSettings />
       <Field
         label={t('settings.general.launchAtLogin')}
-        desc={launchAtLoginError
-          ? t('settings.general.launchAtLoginErrorDesc', { error: launchAtLoginError })
-          : launchAtLoginSupported
-            ? t('settings.general.launchAtLoginDesc')
-            : t('settings.general.launchAtLoginUnsupportedDesc')}
+        desc={launchAtLoginError ? t('settings.general.launchAtLoginErrorDesc', { error: launchAtLoginError }) : t('settings.general.launchAtLoginDesc')}
       >
         <Switch
           checked={launchAtLogin}
@@ -54,8 +50,7 @@ export function GeneralSettingsSection({ settings, updates }: {
       {/* 选好新目录后进入待迁移态：此时设置未变，点「迁移数据」才真正搬数据并切根 */}
       <Field
         label={t('settings.general.dataRoot')}
-        desc={pendingRoot ? t('settings.general.migratePending') : !loadingGeneral && dataRoot && !canChangeDataRoot
-          ? t('settings.general.fixedDataRootDesc') : t('settings.general.dataRootDesc')}
+        desc={pendingRoot ? t('settings.general.migratePending') : t('settings.general.dataRootDesc')}
       >
         <div className="data-root-control">
           <code className="path-text" title={dataRoot}>
@@ -81,9 +76,9 @@ export function GeneralSettingsSection({ settings, updates }: {
                 <Button variant="ghost" size="sm" onClick={handleOpenDataRoot} disabled={!dataRoot}>
                   {t('settings.general.openFolder')}
                 </Button>
-                {canChangeDataRoot && <Button variant="ghost" size="sm" onClick={() => void pickNewDataRoot()} disabled={loadingGeneral || !dataRoot}>
+                <Button variant="ghost" size="sm" onClick={() => void pickNewDataRoot()} disabled={loadingGeneral || !dataRoot || !canChangeDataRoot}>
                   {t('settings.general.changeFolder')}
-                </Button>}
+                </Button>
               </>
             )}
           </div>

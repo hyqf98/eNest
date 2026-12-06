@@ -7,6 +7,7 @@ import type { PluginPermission } from '@shared/types/plugin/permissions'
 
 export const PERMISSION_LABELS: Record<PluginPermission, string> = {
   'backend.node': '运行本机后端（可访问文件、网络和系统）',
+  'service.listen': '在本机监听端口并提供常驻服务（页面关闭与应用重启后仍运行）',
   'clipboard.read': '读取剪贴板',
   'clipboard.write': '写入剪贴板',
   'clipboard.readImage': '读取剪贴板图片',

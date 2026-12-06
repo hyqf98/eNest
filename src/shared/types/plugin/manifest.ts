@@ -31,8 +31,12 @@ export interface PluginManifest {
     readme: 'assets/market/README.md'
   }
   main: 'index.html'
-  /** Optional plugin-owned Node utility entry. Requires explicit backend.node consent. */
-  backend?: { entry: string }
+  /**
+   * Optional plugin-owned Node utility entry. Requires explicit backend.node consent.
+   * `service` 让同一入口再以常驻服务运行：不依赖页面实例，由宿主按声明启停与开机恢复，
+   * 需要同时取得 backend.node 与 service.listen 的持久授权。
+   */
+  backend?: { entry: string; service?: import('@shared/types/plugin/backend').PluginServiceDeclaration }
   /** Sandboxed, event-driven plugin page; no Node or shell API is exposed. */
   background?: import('@shared/types/pluginBackground').PluginBackgroundManifest
   activation?: import('@shared/types/pluginLaunch').PluginActivationDeclaration

@@ -53,6 +53,15 @@ export function ChevronRightIcon(props: IconProps) {
   )
 }
 
+/** Lucide chevron-up（收起） */
+export function ChevronUpIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m18 15-6-6-6 6" />
+    </svg>
+  )
+}
+
 /** Lucide search */
 export function SearchIcon(props: IconProps) {
   return (
@@ -173,6 +182,78 @@ export function XIcon(props: IconProps) {
     <svg {...baseProps(props)}>
       <path d="M18 6 6 18" />
       <path d="m6 6 12 12" />
+    </svg>
+  )
+}
+
+/** Lucide package-plus（安装插件） */
+export function PackagePlusIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M12 22V12" />
+      <path d="M16 17h6" />
+      <path d="M19 14v6" />
+      <path d="M21 10.535V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.675-.955" />
+      <path d="M3.29 7 12 12l8.71-5" />
+      <path d="m7.5 4.27 8.997 5.148" />
+    </svg>
+  )
+}
+
+/** Lucide code（源码仓库） */
+export function CodeIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m16 18 6-6-6-6" />
+      <path d="m8 6-6 6 6 6" />
+    </svg>
+  )
+}
+
+/** Lucide folder（本地文件夹） */
+export function FolderIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+    </svg>
+  )
+}
+
+/** Lucide arrow-right（提交） */
+export function ArrowRightIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M5 12h14" />
+      <path d="m12 5 7 7-7 7" />
+    </svg>
+  )
+}
+
+/** Lucide arrow-down（下载） */
+export function ArrowDownIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M12 5v14" />
+      <path d="m19 12-7 7-7-7" />
+    </svg>
+  )
+}
+
+/** Lucide check（完成） */
+export function CheckIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  )
+}
+
+/** Lucide alert（失败提示）：只有竖线与圆点，外圈的圆由按钮自己充当 */
+export function AlertIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M12 7v6" />
+      <path d="M12 17h.01" />
     </svg>
   )
 }

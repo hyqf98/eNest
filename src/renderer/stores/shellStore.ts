@@ -47,6 +47,24 @@ export type Seg = 'browse' | 'installed'
  */
 export type ShellTab = PluginTab & { lazy?: boolean; crashed?: boolean; status?: 'loading' | 'ready' | 'error' | 'hibernated' }
 
+/**
+ * 设置页退场过渡的保留上限（毫秒），到达后强制卸载。
+ * 过渡时长是 d(0.46) × 1.4，d() 被 dClamp 封顶在 0.56s，故最长 784ms；再留一帧余量防动画末尾被截断。
+ */
+export const SETTINGS_EXIT_HOLD_MS = 960
+let settingsExitTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 离开设置页时进入退场态，与 view 的变化合并成同一次状态更新；返回是否处于退场。 */
+function settingsExitTo(next: ShellView): boolean {
+  clearTimeout(settingsExitTimer)
+  settingsExitTimer = undefined
+  const fromSettings = useShellStore.getState().view === 'settings'
+  // 只为「设置 → 首页」做退场：切到插件由原生视图接管，没有可交接的下方画面。
+  if (next !== 'home' || !fromSettings) return false
+  settingsExitTimer = setTimeout(() => useShellStore.getState().finishSettingsExit(), SETTINGS_EXIT_HOLD_MS)
+  return true
+}
+
 interface ShellState {
   view: ShellView
   tabs: ShellTab[]
@@ -63,10 +81,13 @@ interface ShellState {
   tabStyle: TabStyle
   /** classic 顶栏是否自动隐藏（指针移入标题栏才展开） */
   tabAutoHide: boolean
+  /** 设置页退场过渡进行中：view 已离开设置，但设置页仍挂载到过渡结束 */
+  settingsLeaving: boolean
   devLogs: { level: 'info' | 'dim' | 'warn'; text: string }[]
 
   setView: (view: ShellView) => void
   applyView: (view: ShellView) => void
+  finishSettingsExit: () => void
   setQuery: (q: string) => void
   setCategory: (c: string) => void
   setSeg: (s: Seg) => void
@@ -116,6 +137,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
   pluginError: null,
   tabStyle: 'classic',
   tabAutoHide: false,
+  settingsLeaving: false,
   devLogs: [
     { level: 'dim', text: '[enest] shell ready' },
     { level: 'info', text: '[host] renderer boot' },
@@ -126,11 +148,16 @@ export const useShellStore = create<ShellState>((set, get) => ({
     if (view === 'plugin') void shellApi.setHomeVisible?.(false).catch(() => undefined)
     if (view !== 'plugin') void shellApi.hidePlugins?.().catch(() => undefined)
     if (view === 'home') void shellApi.navigateWorkspace?.({ page: 'catalog' }).catch(() => undefined)
-    set({ view })
+    set({ view, settingsLeaving: settingsExitTo(view) })
     pushOrbState(get())
   },
   // Main already controls native visibility/navigation; replaying the request would loop.
-  applyView: (view) => { set({ view }); pushOrbState(get()) },
+  applyView: (view) => { set({ view, settingsLeaving: settingsExitTo(view) }); pushOrbState(get()) },
+  finishSettingsExit: () => {
+    clearTimeout(settingsExitTimer)
+    settingsExitTimer = undefined
+    set({ settingsLeaving: false })
+  },
   setQuery: (query) => set({ query }),
   setCategory: (category) => set({ category }),
   setSeg: (seg) => set({ seg }),

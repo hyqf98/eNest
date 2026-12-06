@@ -4,7 +4,7 @@ import type { HomeAction, HomeActionResponse, HomeSearchEntry, HomeSearchResult 
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import { publicLaunchAliases } from '@shared/input/search'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
-import { enqueueInstallFromUrl } from '@main/plugin/installQueue'
+import { enqueueInstallFromUrl, enqueueInstallSource } from '@main/plugin/installQueue'
 import { executePluginCommand, launchPlugin } from '@main/launcher/pluginLauncher'
 import { launchLocalApp } from '@main/launcher/appLauncher'
 import { scanApplications } from '@main/launcher/appScanner'
@@ -457,6 +457,29 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
     if (action.type === 'installPlugin') {
       if (!pluginId) return { ok: false, error: 'plugin id required' }
       return await installPlugin(pluginId, context)
+    }
+    /**
+     * 安装入口：仓库地址、本地文件夹或安装包。
+     *
+     * 首页只提交来源种类与来源字符串。本地来源不带路径时由宿主打开系统选择器，选中目标即授权；
+     * 仓库来源由宿主克隆到自己的临时目录。路径字符串不充当授权，这里不做任何存在性判断。
+     * 异步等待选择器或入队之后再次校验首页是否仍是当前表面，旧首页的请求不能把任务交给新实例。
+     */
+    if (action.type === 'installSource') {
+      const kind = action.kind
+      if (kind !== 'repository' && kind !== 'folder' && kind !== 'package' && kind !== 'auto') return { ok: false, error: 'invalid install source kind' }
+      if (action.source !== undefined && (typeof action.source !== 'string' || action.source.length > 4096)) return { ok: false, error: 'invalid install source' }
+      if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
+      let job
+      try {
+        job = await enqueueInstallSource(kind, action.source)
+      } catch (error) {
+        // 来源无法解析（地址格式不对、路径不合法）是用户可修正的输入错误，把原因原样带回首页。
+        return { ok: false, error: (error as Error).message }
+      }
+      if (!job) return { ok: false, error: 'cancelled' }
+      if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
+      return { ok: true, job: { id: job.id, name: job.name } }
     }
     if (action.type === 'updatePlugin' || action.type === 'setPluginEnabled' || action.type === 'uninstallPlugin') {
       if (!pluginId) return { ok: false, error: 'plugin id required' }

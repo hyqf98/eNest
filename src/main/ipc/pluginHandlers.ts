@@ -11,6 +11,8 @@ import { fetchForPlugin } from '@main/net/pluginFetch'
 import { websocketConnect, websocketSend, websocketClose } from '@main/net/websocketService'
 import { isPluginPageUrl } from '@main/plugin/pluginSessionPolicy'
 import { callPluginBackend, stopPluginBackend } from '@main/plugin/pluginBackendRpc'
+import { reconcileService, serviceStatus } from '@main/plugin/pluginServiceRuntime'
+import { isServiceSettingKey } from '@main/plugin/pluginServiceDeclaration'
 import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import { callPluginBackground, refreshPluginBackgrounds, requiredBackgroundPermissions } from '@main/plugin/pluginBackgroundRuntime'
 import { isResidentSettingKey } from '@main/launcher/pluginActivation'
@@ -81,6 +83,8 @@ const METHOD_PERMISSION: Record<string, PluginPermission | null> = {
   'contribute.markLaunchIndexDirty': null,
   'backend.call': 'backend.node',
   'backend.stop': null,
+  // 查询本插件声明的常驻服务状态：只读本插件自己的运行事实，无需额外权限。
+  'service.status': null,
   'background.call': null,
   'auxiliary.open': null,
   'auxiliary.send': null,
@@ -298,6 +302,7 @@ async function dispatch(
     case 'files.stream.abort': return abortFileStream(pluginId, String(args[0] ?? ''))
     case 'backend.call': return callPluginBackend(pluginId, args[0], args[1], args[2])
     case 'backend.stop': return stopPluginBackend(pluginId)
+    case 'service.status': return serviceStatus(pluginId)
     case 'runtime.acquire': {
       const scope = getRuntimeScope(pluginId)
       if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) throw new Error('plugin runtime unavailable')
@@ -446,13 +451,17 @@ async function dispatch(
       const value = args[1]
       // key 白名单：必须在该插件注册的 settings item keys 内（运行时 register +
       // manifest contributes.settings 统一入 contributions 表），或为该插件声明的
-      // resident 设置键（插件自有设置 UI 场景），防止任意键写库
-      if (!pluginSettingsBridge.isWritableKey(pluginId, key) && !isResidentSettingKey(pluginId, key)) {
+      // resident / 常驻服务设置键（插件自有设置 UI 场景），防止任意键写库。
+      // 服务开关键只接受布尔值：它直接决定宿主是否拉起一个常驻进程。
+      const serviceSetting = isServiceSettingKey(manifest, key)
+      if (!pluginSettingsBridge.isWritableKey(pluginId, key) && !isResidentSettingKey(pluginId, key) && !serviceSetting) {
         throw new Error(`unknown settings key: ${key}`)
       }
+      if (serviceSetting && typeof value !== 'boolean') throw new Error('service setting must be a boolean')
       await settingsStore.setPluginSetting(pluginId, key, value)
       pluginSettingsBridge.set(pluginId, key, value)
       refreshPluginBackgrounds()
+      if (serviceSetting) await reconcileService(pluginId)
       pluginHost.sendEvent(pluginId, { type: 'settings-change', key, value })
       sendShellEvent({ type: 'plugin-settings-changed', pluginId })
       return true

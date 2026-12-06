@@ -6,24 +6,34 @@
  * 为什么需要队列：同时拖入多个包时，无限并行会争抢磁盘 IO、
  *       让进度 UI 与日志顺序不可预期；上限 3 覆盖「多文件拖入」的常见峰值，
  *       又保证用户能同时关注到每条进度。
- * 被 shellHandlers（ShellInstallPlugin / ShellInstallMarketPlugin）调用；
+ * 仓库来源的任务要克隆、安装依赖并构建，占满 CPU、内存与磁盘的时间远长于解压一个包，
+ *       因此单独限制为同一时刻 1 个，不与「多文件拖入」的 3 个并行名额抢资源。
+ * 被 shellHandlers（ShellInstallPlugin / ShellInstallMarketPlugin）与首页安装入口调用；
  * 安装完成后仅重选该插件的已安装版本。
- * 关键依赖：PluginInstaller、PluginRegistry、marketClient（远程下载）、
+ * 关键依赖：PluginInstaller、PluginRegistry、marketClient（远程下载）、installSource（仓库来源）、
  * logService、sendShellEvent。
  */
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
-import type { InstallJobInfo } from '@shared/types/ipc/install'
+import type { InstallJobInfo, InstallPhase } from '@shared/types/ipc/install'
 import { logError, logInfo } from '@main/logs/logService'
 import { getAppPaths } from '@main/paths/pathsService'
+import { openDialogWithMemory } from '@main/settings/dialogMemory'
 import { beginPluginInstall, installFromZip, installPluginFromPath, type InstallOperation } from '@main/plugin/PluginInstaller'
+import { parseInstallSource, runRepositoryInstall, type InstallSource, type InstallSourceKind } from '@main/plugin/installSource'
 import { downloadPluginPackage } from '@main/plugin/market/marketClient'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { refreshPluginBackgrounds } from '@main/plugin/pluginBackgroundRuntime'
-import { sendShellEvent } from '@main/window/createShellWindow'
+import { getMainWindow, sendShellEvent } from '@main/window/createShellWindow'
 
 /** 并行安装上限：见文件头「为什么需要队列」 */
 export const MAX_PARALLEL_INSTALLS = 3
+/** 仓库来源任务的并行上限：见文件头 */
+const MAX_PARALLEL_REPOSITORY_INSTALLS = 1
+/** 浮层展示的日志行数上限与单行长度上限；超出即丢弃最旧的行，避免长时间构建撑爆 IPC 载荷。 */
+const MAX_LOG_LINES = 40
+const MAX_LOG_LINE_LENGTH = 2048
+const PACKAGE_EXTENSIONS = ['zip', 'enestplugin']
 
 interface InstallJob extends InstallJobInfo {
   /** Assigned at enqueue time; uninstall also supersedes jobs still waiting to start. */
@@ -34,14 +44,25 @@ interface InstallJob extends InstallJobInfo {
   sourceUrl?: string
   expectedSha256?: string | null
   expectedIdentity?: { id: string; version: string }
+  /** 仓库来源的解析结果；只有这类任务会克隆、安装依赖并构建 */
+  repository?: Extract<InstallSource, { kind: 'repository' }>
+  /** 仓库来源任务的取消句柄；拖入安装包的任务没有可取消的外部进程，不持有 */
+  controller?: AbortController
 }
 
 /** FIFO 等待 + 运行中任务；done/failed 会立刻出队（结果由安装面板保留）。 */
 const queue: InstallJob[] = []
 let activeCount = 0
+let activeRepositoryCount = 0
 
 function publicView(job: InstallJob): InstallJobInfo {
-  return { id: job.id, name: job.name, progress: job.progress, status: job.status, step: job.step }
+  const view: InstallJobInfo = { id: job.id, name: job.name, progress: job.progress, status: job.status, step: job.step }
+  if (job.phase) view.phase = job.phase
+  // 只有持有取消句柄的任务才对外声明可中止，浮层据此决定是否显示「取消」。
+  if (job.controller) view.cancellable = true
+  // 日志只在有内容时携带；没有日志的任务（拖入的安装包）保持与引入日志前完全相同的载荷。
+  if (job.log?.length) view.log = job.log
+  return view
 }
 
 function emitQueue(): void {
@@ -54,23 +75,35 @@ function emitQueue(): void {
   sendShellEvent({ type: 'install-queue', active, waiting })
 }
 
-function reportProgress(job: InstallJob, progress: number, step?: string): void {
+function reportProgress(job: InstallJob, progress: number, step?: string, phase?: InstallPhase): void {
   job.step = step ?? job.step
+  if (phase) job.phase = phase
   job.progress = Math.max(0, Math.min(100, Math.round(progress)))
   sendShellEvent({
     type: 'install-progress',
     jobId: job.id,
     name: job.name,
     progress: job.progress,
-    step
+    step,
+    ...(phase ? { phase } : {}),
+    ...(job.controller ? { cancellable: true } : {}),
+    ...(job.log?.length ? { log: [...job.log] } : {})
   })
   emitQueue()
 }
 
-/** 有空位则启动下一个 queued 任务；由 finally 与 enqueue 共同驱动 */
+/** 追加一行任务输出；只保留最近若干行，单行超长时截断。 */
+function appendLog(job: InstallJob, level: 'info' | 'warn', line: string): void {
+  const text = line.length > MAX_LOG_LINE_LENGTH ? `${line.slice(0, MAX_LOG_LINE_LENGTH)}…` : line
+  const log = job.log ?? (job.log = [])
+  log.push(level === 'warn' ? `! ${text}` : text)
+  while (log.length > MAX_LOG_LINES) log.shift()
+}
+
+/** 有空位则启动下一个 queued 任务；由 finally 与 enqueue 共同驱动。仓库任务另设并行上限。 */
 function pump(): void {
   while (activeCount < MAX_PARALLEL_INSTALLS) {
-    const next = queue.find((j) => j.status === 'queued')
+    const next = queue.find(j => j.status === 'queued' && (!j.repository || activeRepositoryCount < MAX_PARALLEL_REPOSITORY_INSTALLS))
     if (!next) break
     void runJob(next)
   }
@@ -83,6 +116,30 @@ async function runLocalJob(job: InstallJob): Promise<{ manifest: { id: string; v
   return installPluginFromPath(sourcePath, destRoot, (p, step) => {
     reportProgress(job, p, step)
   }, job.operation, (result) => pluginRegistry.publishInstalledBuild(result))
+}
+
+/**
+ * 仓库来源：克隆 → 安装依赖 → 构建 → 安装，全部在宿主自己的临时目录内完成。
+ * 取消、退出与超时都经 signal 传达；清理与失败收尾由 installSource 负责。
+ */
+async function runRepositoryJob(job: InstallJob): Promise<{ manifest: { id: string; version: string; name: string } }> {
+  const repository = job.repository!
+  logInfo('install-queue', `start repository ${job.name} ← ${repository.url}${repository.ref ? `#${repository.ref}` : ''}`)
+  return runRepositoryInstall(repository, getAppPaths().plugins, {
+    progress: (p, step) => reportProgress(job, p, step, repositoryPhase(p)),
+    log: (level, line) => appendLog(job, level, line),
+    signal: job.controller!.signal,
+    operation: job.operation,
+    onPublished: (result) => pluginRegistry.publishInstalledBuild(result)
+  })
+}
+
+/** 由进度区间反推阶段，与 installSource 的区间划分一一对应。 */
+function repositoryPhase(progress: number): InstallPhase {
+  if (progress < 25) return 'clone'
+  if (progress < 65) return 'dependencies'
+  if (progress < 85) return 'build'
+  return 'install'
 }
 
 async function runRemoteJob(job: InstallJob): Promise<{ manifest: { id: string; version: string; name: string } }> {
@@ -112,15 +169,17 @@ async function runRemoteJob(job: InstallJob): Promise<{ manifest: { id: string; 
 
 async function runJob(job: InstallJob): Promise<void> {
   activeCount++
+  if (job.repository) activeRepositoryCount++
   job.status = 'active'
   reportProgress(job, 0, '开始安装')
   emitQueue()
   try {
-    const result = job.sourceUrl ? await runRemoteJob(job) : await runLocalJob(job)
+    const result = job.repository ? await runRepositoryJob(job) : job.sourceUrl ? await runRemoteJob(job) : await runLocalJob(job)
     // The installer has released its same-id lock; reconcile retained versions without scanning other plugins.
     await pluginRegistry.refreshInstalledPlugin(result.manifest.id)
     job.status = 'done'
     job.progress = 100
+    job.phase = undefined
     logInfo(
       'install-queue',
       `done ${result.manifest.id}@${result.manifest.version}`
@@ -129,7 +188,8 @@ async function runJob(job: InstallJob): Promise<void> {
       type: 'install-result',
       jobId: job.id,
       name: result.manifest.name,
-      ok: true
+      ok: true,
+      ...(job.log?.length ? { log: [...job.log] } : {})
     })
     sendShellEvent({ type: 'plugins-changed' })
     // 远程安装完成可能引入 clipboard.history 持有者，重算轮询
@@ -137,15 +197,19 @@ async function runJob(job: InstallJob): Promise<void> {
   } catch (err) {
     job.status = 'failed'
     const message = (err as Error).message || String(err)
+    // 失败前把原因补进日志，浮层展开日志时能看到与结果行一致的结论。
+    appendLog(job, 'warn', message)
     logError('install-queue', `fail ${job.name}: ${message}`)
     sendShellEvent({
       type: 'install-result',
       jobId: job.id,
       name: job.name,
       ok: false,
-      error: message
+      error: message,
+      log: job.log ? [...job.log] : []
     })
   } finally {
+    if (job.repository) activeRepositoryCount = Math.max(0, activeRepositoryCount - 1)
     activeCount = Math.max(0, activeCount - 1)
     const idx = queue.indexOf(job)
     if (idx >= 0) queue.splice(idx, 1)
@@ -202,6 +266,63 @@ export function enqueueInstallFromUrl(
   return publicView(job)
 }
 
+/**
+ * 入队安装入口提交的来源。
+ *
+ * 信任边界：本地来源省略 source 时由宿主打开系统选择器，选中的目标即授权；
+ * 调用方传入的路径字符串本身不构成授权，因此带 source 的本地路径只应来自宿主自己的选择器结果。
+ * 选择器被取消或来源无法解析时返回 null，不产生任务。
+ */
+export async function enqueueInstallSource(
+  kind: InstallSourceKind,
+  source: string | undefined,
+  onEnqueued?: (job: InstallJobInfo) => void
+): Promise<InstallJobInfo | null> {
+  let parsed: InstallSource | null
+  try {
+    parsed = parseInstallSource(kind, source)
+    // 本地来源没有路径：由宿主打开选择器，选中目标才是授权来源。
+    if (!parsed) parsed = await pickLocalSource(kind)
+  } catch (error) {
+    logError('install-queue', `reject install source: ${(error as Error).message}`)
+    throw error
+  }
+  if (!parsed) return null
+  const job: InstallJob = {
+    operation: beginPluginInstall(),
+    id: randomUUID(),
+    name: parsed.kind === 'repository' ? parsed.label : basename(parsed.path).replace(/\.(?:enestplugin|zip)$/i, '') || parsed.path,
+    progress: 0,
+    status: 'queued',
+    ...(parsed.kind === 'repository'
+      ? { repository: parsed, controller: new AbortController() }
+      : { sourcePath: parsed.path })
+  }
+  queue.push(job)
+  onEnqueued?.(publicView(job))
+  logInfo('install-queue', `enqueue ${job.name} ← ${parsed.kind === 'repository' ? parsed.url : parsed.path}`)
+  pump()
+  emitQueue()
+  return publicView(job)
+}
+
+/** 宿主自己的系统选择器：文件夹或安装包。取消时返回 null，不产生任何任务。 */
+async function pickLocalSource(kind: InstallSourceKind): Promise<InstallSource | null> {
+  if (kind !== 'folder' && kind !== 'package') return null
+  const options: Electron.OpenDialogOptions = kind === 'package'
+    ? { properties: ['openFile'], filters: [{ name: '插件安装包', extensions: PACKAGE_EXTENSIONS }] }
+    : { properties: ['openDirectory', 'createDirectory'] }
+  const picked = await openInstallDialog(options)
+  return picked ? { kind, path: picked } : null
+}
+
+async function openInstallDialog(options: Electron.OpenDialogOptions): Promise<string | null> {
+  const win = getMainWindow()
+  // 选择器挂到主窗上：既保证它出现在安装入口所在的窗口之上，也让用户取消时有明确的返回焦点。
+  const picked = await openDialogWithMemory(options, win && !win.isDestroyed() ? win as never : undefined)
+  return picked[0] ?? null
+}
+
 /** 当前队列快照（active / waiting），供 IPC 查询 */
 export function getInstallQueueState(): {
   active: InstallJobInfo[]
@@ -211,4 +332,32 @@ export function getInstallQueueState(): {
     active: queue.filter((j) => j.status === 'active').map(publicView),
     waiting: queue.filter((j) => j.status === 'queued').map(publicView)
   }
+}
+
+/**
+ * 中止一个进行中或排队中的任务。
+ * 只影响宿主尚未提交的安装：正在运行的克隆、依赖安装与构建进程被整树终止；
+ * 已经落盘的安装不会被撤销，取消不代表已撤销业务副作用。
+ * 返回 false 表示任务不存在或已结束。
+ */
+export function cancelInstallJob(jobId: string): boolean {
+  const job = queue.find(j => j.id === jobId && (j.status === 'queued' || j.status === 'active'))
+  if (!job) return false
+  job.controller?.abort()
+  // 排队中的任务尚未启动，没有 runJob 的 finally 替它收尾，这里直接出队并发布结果。
+  if (job.status === 'queued') {
+    const idx = queue.indexOf(job)
+    if (idx >= 0) queue.splice(idx, 1)
+    job.status = 'failed'
+    logInfo('install-queue', `cancel queued ${job.name}`)
+    sendShellEvent({ type: 'install-result', jobId: job.id, name: job.name, ok: false, error: '已取消安装' })
+    emitQueue()
+    pump()
+  }
+  return true
+}
+
+/** 应用退出：中止全部在途仓库任务并结束其子进程；拖入安装包的任务由安装器自己的工作线程回收。 */
+export function disposeInstallSources(): void {
+  for (const job of queue) job.controller?.abort()
 }

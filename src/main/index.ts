@@ -19,7 +19,7 @@ import { markStartupPhase } from '@main/logs/startupTiming'
 import { kvStore } from '@main/db/sqliteService'
 import { flushAll } from '@main/db/pluginStorage'
 import { themePackRegistry } from '@main/theme/themePacks'
-import { createShellWindow, getMainWindow, getShellWebContents, keepDockIconVisible } from '@main/window/createShellWindow'
+import { createShellWindow, getMainWindow, getShellWebContents, keepDockIconVisible, syncShellThrottling } from '@main/window/createShellWindow'
 import { flushMainWindowState } from '@main/window/mainWindowState'
 import {
   destroyOrbRailViews,
@@ -61,8 +61,10 @@ import {
   flushPendingOpenWith, handleOpenFile, handleOpenUrl, handleOpenWithArgv, setOpenWithReadyProbe
 } from '@main/openWith/openWithRouter'
 import { startPluginBackgrounds, disposePluginBackgrounds } from '@main/plugin/pluginBackgroundRuntime'
+import { startPluginServices, disposePluginServices } from '@main/plugin/pluginServiceRuntime'
 import { stopClipboardChanges } from '@main/clipboard/clipboardNativeEvents'
 import { disposePluginInstallWorkers } from '@main/plugin/pluginInstallTasks'
+import { disposeInstallSources } from '@main/plugin/installQueue'
 import { registerAuxiliaryHandlers, disposeAuxiliaryWindows } from '@main/window/pluginAuxiliaryWindows'
 import { closeAllWebLoginWindows } from '@main/window/webLoginWindow'
 import { disposeFileStreams } from '@main/plugin/pluginFileStreams'
@@ -324,7 +326,10 @@ void app.whenReady().then(async () => {
     // 冷启动 argv（Windows/Linux 双击文件）：窗口创建后再解析，命中插件走 shell 模式
     handleOpenWithArgv(process.argv)
 
-    const syncShellVisibility = () => pluginHost.setShellVisible(win.isVisible() && !win.isMinimized())
+    const syncShellVisibility = () => {
+      pluginHost.setShellVisible(win.isVisible() && !win.isMinimized())
+      syncShellThrottling()
+    }
     win.on('hide', syncShellVisibility)
     win.on('minimize', syncShellVisibility)
     win.on('show', syncShellVisibility)
@@ -421,6 +426,8 @@ void app.whenReady().then(async () => {
 
     startPluginBackgrounds()
     logInfo('main', 'plugin backgrounds ready (lazy)')
+    // 声明了常驻服务的插件按用户的开关与持久授权恢复；没有声明的插件不产生开销。
+    startPluginServices()
 
     initUpdateService()
     logInfo('main', 'update service ok')
@@ -487,6 +494,12 @@ app.on('before-quit', (event) => {
   releaseAllPluginLaunchHotkeys()
   releaseAllGlobalShortcutsSync()
   disposePluginBackgrounds()
+  // 常驻服务不依赖页面实例，需在此显式停止；未确认退出的记录到日志，由下面的强退兜底。
+  void disposePluginServices().then(failures => {
+    if (failures.length) logWarn('plugin-service', `service exit not confirmed on quit: ${failures.map(String).join('; ')}`)
+  })
+  // 在途的仓库安装先发中止信号：其克隆、依赖安装与构建进程被整树终止，再进入下面的异步收尾。
+  disposeInstallSources()
   stopClipboardChanges()
   disposeNativeClipboard()
   // 壳统一通知：应用即将退出（插件随后收到 beforeClose(app-quit)）

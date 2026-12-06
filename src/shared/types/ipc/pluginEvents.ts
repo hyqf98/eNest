@@ -13,6 +13,10 @@ export type PluginEventPayload =
   | { type: 'deadline-task-change'; taskId: string }
   | { type: 'backend.event'; event: string; data: unknown }
   | { type: 'background.event'; event: string; data: unknown }
+  /** 常驻服务的运行状态变化（启动、就绪、失败、停止）；由宿主产生，载荷不可由服务伪造。 */
+  | { type: 'service.changed'; status: import('@shared/types/plugin/backend').PluginServiceStatus }
+  /** 常驻服务进程主动发给本插件页面的事件；发送方身份由宿主按 pluginId 绑定。 */
+  | { type: 'service.event'; event: string; data: unknown }
   | { type: 'quick-input-change'; value: string }
   | { type: 'quick-input-action'; action: QuickInputAction }
   | { type: 'settings-change'; key: string; value: unknown }

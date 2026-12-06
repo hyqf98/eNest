@@ -128,6 +128,9 @@ export function bindPluginEventBridge(): void {
         emit(payload.type, { event: payload.event, data: payload.data })
         break
       }
+      // 常驻服务：状态由宿主产生，service.event 是服务进程经宿主转发的业务事件。
+      case 'service.changed': emit(payload.type, payload.status); break
+      case 'service.event': emit(payload.type, { event: payload.event, data: payload.data }); break
       case 'auxiliary.message': {
         emit(payload.type, { windowId: payload.windowId, data: payload.data })
         break

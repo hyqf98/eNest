@@ -5,7 +5,7 @@ import { IpcChannels } from '@shared/types/ipc'
 export type SurfaceRole = 'install' | 'notification' | 'shell' | 'quick' | 'orb' | 'dock' | 'home' | 'detached' | 'modal' | 'auxiliary'
 type SenderEvent = IpcMainEvent | IpcMainInvokeEvent
 const surfaces = new Map<number, { contents: WebContents; role: SurfaceRole; url: string }>()
-const installChannels = [IpcChannels.InstallDropState, IpcChannels.InstallDropFiles, IpcChannels.InstallSurfaceReady, IpcChannels.InstallSurfaceDismiss]
+const installChannels = [IpcChannels.InstallDropState, IpcChannels.InstallDropFiles, IpcChannels.InstallSurfaceReady, IpcChannels.InstallSurfaceDismiss, IpcChannels.InstallSurfaceCollapse, IpcChannels.InstallSurfaceCancel]
 const notificationClientChannels = [IpcChannels.NotificationShow, IpcChannels.NotificationDismiss]
 const notificationChannels = new Set<string>([IpcChannels.NotificationDismiss, IpcChannels.NotificationState, IpcChannels.NotificationMeasure, IpcChannels.NotificationOpenLink])
 const modalChannels = new Set<string>([IpcChannels.ModalReady, IpcChannels.ModalRespond])

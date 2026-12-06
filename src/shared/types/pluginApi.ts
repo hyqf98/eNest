@@ -386,6 +386,11 @@ export interface EnestPluginApi {
     call<T = unknown>(method: string, args?: unknown[], options?: { timeoutMs?: number }): Promise<T>
     stop(): Promise<void>
   }
+  /**
+   * 本插件声明的常驻服务（`backend.service`）的运行状态。服务不依赖当前页面实例，
+   * 状态变化经 `service.changed` 事件推送；没有声明服务时返回 stopped 且 enabled 为 false。
+   */
+  service: { status(): Promise<import('@shared/types/plugin/backend').PluginServiceStatus> }
   onBeforeClose(cb: (event: PluginBeforeCloseEvent) => void | Promise<unknown>): Unsubscribe
   /** 关闭已开始（best-effort），通常已在 beforeClose 完成清理 */
   onDestroy(cb: () => void): Unsubscribe

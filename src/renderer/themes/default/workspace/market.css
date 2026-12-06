@@ -16,7 +16,9 @@
 .market-page-heading > div { min-width: 0; }
 .market-page-heading h1 { margin: 0; font-size: calc(26px * var(--appearance-font-scale, 1)); line-height: 1.25; letter-spacing: -0.03em; font-weight: 650; overflow-wrap: anywhere; }
 .market-page-heading p { margin: 8px 0 0; font-size: calc(12px * var(--appearance-font-scale, 1)); color: var(--text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.market-refresh {
+/* 标题行右侧的操作组：刷新与安装共用同一枚图标按钮外观，组内自身不被标题列挤压。 */
+.market-heading-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.market-icon-btn {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -30,16 +32,17 @@
   color: var(--text-2);
   font-size: calc(12px * var(--appearance-font-scale, 1));
 }
-.market-refresh:hover:not(:disabled) {
+.market-icon-btn:hover:not(:disabled) {
   color: var(--link);
   border-color: color-mix(in srgb, var(--link) 28%, var(--border));
   background: color-mix(in srgb, var(--surface) 88%, transparent);
 }
+.market-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 刷新专属：图标随悬停转动，刷新进行中持续旋转。 */
 .market-refresh:disabled { cursor: wait; color: var(--text-3); }
 .market-refresh svg { transition: transform .18s ease; }
 .market-refresh:not(:disabled):hover svg { transform: rotate(45deg); }
 .market-refresh[aria-busy='true'] svg { animation: market-refresh-spin 1s linear infinite; }
-.market-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .market-source-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; margin-bottom: 20px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 .market-source-notice { display: block; }
 .market-featured { margin-bottom: 16px; }
@@ -64,14 +67,14 @@
     ), var(--atmosphere-paint), var(--surface);
 }
 
-:root.has-bg-atmosphere .market-refresh {
+:root.has-bg-atmosphere .market-icon-btn {
   background: linear-gradient(
       color-mix(in srgb, var(--surface) 42%, transparent),
       color-mix(in srgb, var(--surface) 42%, transparent)
     ), var(--atmosphere-paint), var(--surface);
 }
 
-:root.has-bg-atmosphere .market-refresh {
+:root.has-bg-atmosphere .market-icon-btn {
   border-color: color-mix(in srgb, var(--text) 10%, transparent);
 }
 
@@ -544,6 +547,144 @@
 :root[data-anim] .page-home .card:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* 安装入口对话框：由市场标题行的安装按钮打开。遮罩沿用详情页的分档，面板与行内操作沿用市场页的令牌，
+   行内操作复用 .market-icon-btn，与标题行的图标按钮同一套外观。 */
+/* 遮罩与 .detail-backdrop 同一组值：以暗色压低页面、按明暗分档。不能用文字色当基色——深色主题的文字色是浅色，
+   叠出来的是一层白雾，反而把页面提亮。首页文档不使用 backdrop-filter（背景是持续绘制的水墨，逐层模糊代价高），这里只靠底色建立层次。 */
+.install-source-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: 4vh 4vw;
+  background: rgba(8, 10, 16, 0.45);
+}
+:root[data-theme='dark'] .install-source-overlay { background: rgba(0, 0, 0, 0.62); }
+/* 自定义类名会替换公共基座的默认外观，因此定位由这里声明：fixed 并在视口内绝对居中。
+   高度必须按内容收缩——只写 inset + margin:auto 会让面板在竖直方向撑满；用 margin 而不是
+   translate 居中，避免与任何 transform 类动画相互覆盖。层级要高于同一层叠上下文里的遮罩。 */
+.install-source-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 151;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(460px, 92vw);
+  height: fit-content;
+  max-height: 86vh;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+}
+.install-source-dialog:focus { outline: none; }
+.install-source-dialog h2 {
+  margin: 0;
+  font-size: calc(15px * var(--appearance-font-scale, 1));
+  line-height: 1.4;
+  font-weight: 650;
+}
+.install-source-dialog p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: calc(12.5px * var(--appearance-font-scale, 1));
+  line-height: 1.6;
+}
+/* 来源分段：三个等宽的图标+文字项，选中的那一项实底强调，其余透明。 */
+.install-source-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.install-source-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: calc(12px * var(--appearance-font-scale, 1));
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.install-source-tab svg { flex: 0 0 auto; }
+.install-source-tab:hover:not(:disabled):not([aria-selected='true']) { color: var(--text); }
+.install-source-tab[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent);
+}
+.install-source-tab:disabled { opacity: .55; cursor: wait; }
+.install-source-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.install-source-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* 输入框与图标按钮同一行，三者等高（32px）并垂直居中对齐。 */
+.install-source-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.install-source-row .market-icon-btn { flex: 0 0 32px; }
+/* 提交是这一行的主操作：用强调色底把它与旁边的「浏览」区分开；禁用时保留位置，不塌陷。
+   特异性要压过上面 :root.has-bg-atmosphere .market-icon-btn 的氛围底色，否则有氛围背景时主操作会失去强调色。 */
+.install-source-row .install-source-submit:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.install-source-row .install-source-submit:not(:disabled):hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  color: var(--accent-contrast);
+}
+.install-source-row .install-source-submit:disabled { background: color-mix(in srgb, var(--surface) 78%, transparent); color: var(--text-3); }
+/* 与设置页 .field input[type="text"] 同一组尺寸；首页文档不加载设置页样式，这里按同值声明。 */
+.install-source-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: calc(12.5px * var(--appearance-font-scale, 1));
+  font-family: var(--mono);
+}
+.install-source-input::placeholder { color: var(--text-3); font-family: inherit; }
+.install-source-input:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.install-source-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+.install-source-input:disabled { opacity: .55; }
+/* 提示行比说明文字更弱：特异性要高于上面的 .install-source-dialog p 才能生效。 */
+.install-source-dialog .install-source-hint { color: var(--text-3); font-size: calc(11.5px * var(--appearance-font-scale, 1)); }
+.install-source-error { margin: 0; color: var(--danger); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 只做淡入：进场动画若改写 transform，会覆盖 Radix 用来居中的 translate。 */
+.install-source-overlay { animation: install-source-fade .18s ease both; }
+.install-source-dialog { animation: install-source-fade .18s ease both; }
+:root[data-anim='low'] :is(.install-source-dialog, .install-source-overlay) { animation-duration: .12s; }
+:root[data-anim='high'] :is(.install-source-dialog, .install-source-overlay) { animation-duration: .26s; }
+@keyframes install-source-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  :is(.install-source-dialog, .install-source-overlay) { animation: none; }
+}
+@media (max-width: 520px) {
+  .install-source-dialog { padding: 16px; }
+  /* 窄屏下分段项收紧内边距；文字必须保留——图标对辅助技术是隐藏的，去掉文字后这一项就没有可读名称。 */
+  .install-source-tab { padding: 0 2px; gap: 4px; }
 }
 
 @media (min-width: 1440px) {

@@ -33,7 +33,7 @@ export function FileSearchSettings() {
     catch { setError(english ? 'Could not save. Select a specific folder, not your home or an entire disk.' : '未能保存设置；请选择具体的文件夹，不能选择整个用户目录或磁盘。') }
     finally { setBusy(false) }
   }
-  return <><Field label={label} desc={english ? 'Include a separate Files group in Quick and Home. Searches names only; no plugin is required.' : '在小窗口与桌面页单独显示文件分组。只查文件名，无需安装 Anything。'}>
+  return <><Field label={label} desc={english ? 'Include a separate Files group in Quick and Home. Searches names only.' : '在小窗口与桌面页单独显示文件分组。只查文件名。'}>
     <Switch aria-label={label} checked={preferences?.enabled ?? false} disabled={!preferences || busy} onCheckedChange={value => void update({ operation: 'enable', value })} />
   </Field>{IS_WINDOWS && preferences?.enabled && <Field label={english ? 'Everything HTTP (optional)' : 'Everything HTTP（可选）'} desc={english ? 'Only the port you choose on 127.0.0.1 is used. No credentials. Falls back to Windows Search if unavailable.' : '仅连接 127.0.0.1 上你指定的端口，不传账号密码。不可用时自动回退 Windows Search。'}>
     <div className="file-search-settings-roots"><div><code>127.0.0.1 :</code><Input className="file-search-port" type="number" aria-label={english ? 'Local Everything port' : '本机 Everything 端口'} placeholder={english ? 'Port' : '端口'} min={1} max={65535} value={port} onChange={event => setPort(event.target.value)} />

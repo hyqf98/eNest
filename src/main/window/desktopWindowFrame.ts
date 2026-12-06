@@ -13,6 +13,13 @@ export function createDesktopWindow(options: BaseWindowConstructorOptions & { ba
   })
   const win = new BaseWindow({
     ...options, frame: false, roundedCorners: true, hasShadow: true,
+    // Windows 可缩放的无边框窗口默认保留 WS_THICKFRAME，系统在左、右、下各留一圈缩放边框，
+    // 而 setShape 的原点在这圈边框外侧，圆角裁剪因此错位并把左边框裁成一条常驻竖线。
+    // 代价是没有系统阴影与窗口动画（已实测）：DWM 的非客户区渲染随样式位一起关闭。
+    // 拖边缘与四角缩放不受影响，Chromium 自己响应命中测试，不依赖这个样式位；
+    // Electron 文档称会失去拖边缩放，在当前版本上与实测不符。
+    // 要保留阴影就得用系统度量算出那圈边框（Electron 的几何 API 不包含它），需要新增原生调用能力，暂不做。
+    thickFrame: process.platform !== 'win32',
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: buttonPosition(options.width ?? 0) } : {}),
     ...(linux ? { transparent: true, backgroundColor: '#00000000' } : {}),
   })

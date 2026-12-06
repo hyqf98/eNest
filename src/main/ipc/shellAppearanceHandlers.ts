@@ -15,7 +15,7 @@ import { themePackRegistry } from '@main/theme/themePacks'
 import { appearanceService } from '@main/theme/appearanceService'
 import { importAppearanceFont, pickAppearanceMedia, removeAppearanceFont, resolveAppearanceResource } from '@main/theme/appearanceResources'
 import { homeSurfaceManager, retryHomeSurface, setHomeSurfaceVisible } from '@main/home/HomeSurfaceManager'
-import { sendShellEvent } from '@main/window/createShellWindow'
+import { getShellWebContents, sendShellEvent } from '@main/window/createShellWindow'
 import { setOrbTheme } from '@main/window/orbRailViews'
 
 /** 自定义字体允许的扩展名 */
@@ -71,8 +71,29 @@ export function registerShellAppearanceHandlers(): void {
     return appearanceService.setAppearanceMode(mode)
   })
 
-  handleShellIpc(IpcChannels.ShellSetHomeVisible, (_e, visible: unknown) => {
+  /**
+   * 撤走首页前，确认主壳已经把含首页静帧与设置页的那一帧画出来。
+   *
+   * 首页原生视图盖着主壳期间，系统合成器不会及时采纳主壳的新帧；此时直接撤走首页，
+   * 屏幕先露出空白或只有背景的旧画面。这里分两步：
+   * 1. 截图促使主壳的输出表面刷新一次（截图自身返回的位图往往仍是旧图层，只用它的副作用）；
+   * 2. 等主壳真的走过两帧动画回调，说明此后的帧里已经包含刚挂上去的图层。
+   * 只做第 1 步时约三四成仍会露出旧画面；第 2 步补上「画过」这个确定性，
+   * 但合成器是否在首页撤走前采纳仍由系统决定，不能保证完全消除。
+   */
+  async function flushShellPaint(): Promise<void> {
+    const contents = getShellWebContents()
+    if (!contents || contents.isDestroyed()) return
+    await contents.capturePage().catch(() => undefined)
+    // 主壳被盖住时帧回调可能被推迟：另设截止时间，超时照常撤走首页，不让设置页卡在半透明状态。
+    await Promise.race([
+      contents.executeJavaScript('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))', true).catch(() => undefined),
+      new Promise<void>(resolve => { const timer = setTimeout(resolve, 120); timer.unref?.() }),
+    ])
+  }
+  handleShellIpc(IpcChannels.ShellSetHomeVisible, async (_e, visible: unknown) => {
     if (typeof visible !== 'boolean') throw new Error('Invalid home visibility')
+    if (!visible) await flushShellPaint()
     setHomeSurfaceVisible(visible)
   })
   handleShellIpc(IpcChannels.ShellGetHomeTransitionFrame, async event => {

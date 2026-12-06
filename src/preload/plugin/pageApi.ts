@@ -36,6 +36,7 @@ export const pluginPageApi: EnestPluginApi = {
   },
   runtime: { acquireActivity: (reason) => call<string>('runtime.acquire', [reason]), releaseActivity: (token) => call<void>('runtime.release', [token]) },
   backend: { call: (method, args = [], options = {}) => call('backend.call', [method, args, options]), stop: () => call('backend.stop') },
+  service: { status: () => call('service.status') },
   onBeforeSuspend(cb) {
     onPluginEvent('beforeSuspend', cb)
     return () => offPluginEvent('beforeSuspend', cb)

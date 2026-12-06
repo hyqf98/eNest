@@ -182,6 +182,13 @@ export interface HomeRuntimeConfig {
   revision: number
 }
 
+/**
+ * 安装来源。首页只提交来源种类与来源字符串，不获得路径授权：
+ * 省略 source 的本地来源由宿主打开系统选择器，选中的目标即授权；
+ * 仓库来源由宿主克隆到自己的临时目录。
+ */
+export type HomeInstallSourceKind = 'repository' | 'folder' | 'package' | 'auto'
+
 export type HomeAction =
   | { type: 'navigate'; route: WorkspaceRoute }
   | { type: 'activateSearchResult'; handle: string; query?: string; input?: import('./quick').QuickInputSelection }
@@ -198,6 +205,7 @@ export type HomeAction =
   | { type: 'setPluginEnabled'; pluginId: string; enabled: boolean }
   | { type: 'uninstallPlugin'; pluginId: string }
   | { type: 'refreshCatalog'; reason?: 'manual' | 'boot' }
+  | { type: 'installSource'; kind: HomeInstallSourceKind; source?: string }
   | { type: 'setHomeVisible'; visible: boolean }
   /**
    * 首页自绘 Tab 条的动作。首页铺满整窗、盖住主壳标题栏，classic 模式下主壳
@@ -218,6 +226,8 @@ export interface HomeActionResponse {
   input?: import('./quick').QuickImageContext[]
   state?: import('./quickTheme').QuickStateSnapshot
   opened?: { stateKey: string; at: number }
+  /** 已入队的安装任务；进度与结果改由 install 命令推送，这里不等待安装完成 */
+  job?: { id: string; name: string }
 }
 
 export interface HomeReadyPayload {
@@ -243,6 +253,8 @@ export type HomeCommand =
       name?: string
       status: 'queued' | 'progress' | 'done' | 'error'
       progress?: number
+      /** 当前阶段的文字（如「安装依赖」）；逐行日志只在宿主安装浮层显示 */
+      step?: string
       error?: string
     }
 

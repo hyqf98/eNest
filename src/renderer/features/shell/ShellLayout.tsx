@@ -18,6 +18,7 @@ import { useShellEvents } from '@renderer/features/shell/useShellEvents'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { SettingsSurfaceController } from '@renderer/features/settings/SettingsSurfaceController'
+import { useSettingsExitMotion } from '@renderer/themes/default/settings/settingsMotion'
 
 /** 按窗口宽度写入 --shell-scale（0.85–1.1）；标题栏 36px 固定不缩放。 */
 function useShellScale(): void {
@@ -45,6 +46,9 @@ export function ShellLayout({ onSettingsPainted }: { onSettingsPainted: () => Pr
   useShellScale()
   const { t } = useI18n()
   const view = useShellStore((s) => s.view)
+  const settingsLeaving = useShellStore((s) => s.settingsLeaving)
+  const settingsTransition = useAppearanceStore((s) => s.appearance.layout.settingsTransition ?? 'slide')
+  useSettingsExitMotion(settingsLeaving, settingsTransition)
   const tabStyle = useShellStore((s) => s.tabStyle)
   const appearanceTabStyle = useAppearanceStore((s) => s.appearance.layout.tabStyle)
   const appearanceTabAutoHide = useAppearanceStore((s) => s.appearance.layout.tabAutoHide)
@@ -136,8 +140,9 @@ export function ShellLayout({ onSettingsPainted }: { onSettingsPainted: () => Pr
         <div className="stage">
           <Suspense fallback={<div className="page" role="status" aria-busy="true"><div className="empty">{t('common.loading')}</div></div>}>
             {view === 'home' && <HomeRecovery />}
-            {/* 设置由原生壳渲染层独占；主题 Workspace 不再提供设置页 */}
-            {view === 'settings' && <SettingsSurfaceController onPainted={onSettingsPainted} />}
+            {/* 设置由原生壳渲染层独占；主题 Workspace 不再提供设置页。
+                退场期间保留同一实例：原生首页先在下方显示，设置页再沿入场反方向擦走。 */}
+            {(view === 'settings' || settingsLeaving) && <SettingsSurfaceController onPainted={onSettingsPainted} />}
           </Suspense>
           {view === 'plugin' && <PluginHostChrome />}
         </div>

@@ -11,9 +11,10 @@ import { MarketCategoryView } from '@renderer/themes/default/workspace/MarketCat
 import { PluginCardView } from '@renderer/themes/default/workspace/PluginCardView'
 import { PluginDetailView } from '@renderer/themes/default/workspace/PluginDetailView'
 import { usePluginDetailMotion } from '@renderer/themes/default/workspace/usePluginDetailMotion'
-import { RotateCwIcon } from '@renderer/components/icons'
+import { RotateCwIcon, PackagePlusIcon } from '@renderer/components/icons'
 import { animateCards, playHeroIn } from '@renderer/themes/default/motion/workspaceMotion'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
+import { InstallSourceDialog } from '@renderer/themes/default/workspace/InstallSourceDialog'
 import { DefaultWorkspaceSearch } from './DefaultWorkspaceSearch'
 import { HomeTabStrip } from '@renderer/themes/default/workspace/HomeTabStrip'
 import type { DefaultWorkspaceController, DefaultWorkspaceState } from './WorkspaceController'
@@ -205,7 +206,12 @@ export function DefaultWorkspace({ controller }: { controller: DefaultWorkspaceC
     <section className="page page-home" aria-label={t('nav.market')} data-scrollbar="auto-hide">
       <div className="home-scroll" ref={scrollRef}>
         <header className="market-page-heading"><div><h1>{english ? 'Plugin marketplace' : '插件市场'}</h1><p>{english ? `${plugins.length} plugins · ${installedCount} installed` : `${plugins.length} 个插件 · 已安装 ${installedCount} 个`}</p></div>
-          <button type="button" className="market-refresh" onClick={() => void controller.refreshCatalog()} disabled={state.refreshing} aria-busy={state.refreshing} title={state.refreshing ? english ? 'Refreshing…' : '正在刷新…' : english ? 'Refresh marketplace' : '刷新市场'} aria-label={english ? 'Refresh marketplace' : '刷新插件市场'}><RotateCwIcon size={15} /></button>
+          <div className="market-heading-actions">
+            <InstallSourceDialog onSubmit={controller.installSource}>
+              <button type="button" className="market-icon-btn market-install" title={t('market.installTitle')} aria-label={t('market.installTitle')}><PackagePlusIcon size={15} /></button>
+            </InstallSourceDialog>
+            <button type="button" className="market-icon-btn market-refresh" onClick={() => void controller.refreshCatalog()} disabled={state.refreshing} aria-busy={state.refreshing} title={state.refreshing ? english ? 'Refreshing…' : '正在刷新…' : english ? 'Refresh marketplace' : '刷新市场'} aria-label={english ? 'Refresh marketplace' : '刷新插件市场'}><RotateCwIcon size={15} /></button>
+          </div>
         </header>
         <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} />
         {state.message && <div className="market-source-notice default-workspace-notice" role="status"><span>{state.message}</span><button type="button" className="btn btn-ghost btn-sm" onClick={controller.dismissMessage}>{english ? 'Dismiss' : '关闭提示'}</button></div>}

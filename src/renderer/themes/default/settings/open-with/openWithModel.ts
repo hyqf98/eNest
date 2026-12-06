@@ -12,8 +12,7 @@ export interface SaveOutcome {
   error?: string
 }
 
-export const statusLabel = (row: OpenWithRow, packaged: boolean, t: (k: string) => string): string => {
-  if (!packaged) return t(copy + 'devOnly')
+export const statusLabel = (row: OpenWithRow, t: (k: string) => string): string => {
   switch (row.status) {
     case 'default': return t(copy + 'status.default')
     case 'candidate': return t(copy + 'status.candidate')

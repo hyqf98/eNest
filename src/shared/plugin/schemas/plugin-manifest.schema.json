@@ -63,6 +63,7 @@
         "type": "string",
         "enum": [
           "backend.node",
+          "service.listen",
           "clipboard.read",
           "clipboard.write",
           "clipboard.readImage",
@@ -903,6 +904,33 @@
           "type": "string",
           "pattern": "^backend/(?:[A-Za-z0-9_@-]+/)*[A-Za-z0-9_-]+\\.(cjs|mjs|js)$",
           "maxLength": 240
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "setting"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "setting": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "defaultPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "loopbackOnly": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -2767,6 +2795,41 @@
             "contains": {
               "const": "backend.node"
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "backend"
+        ],
+        "properties": {
+          "backend": {
+            "required": [
+              "service"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "permissions"
+        ],
+        "properties": {
+          "permissions": {
+            "allOf": [
+              {
+                "contains": {
+                  "const": "backend.node"
+                }
+              },
+              {
+                "contains": {
+                  "const": "service.listen"
+                }
+              }
+            ]
           }
         }
       }

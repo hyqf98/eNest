@@ -3,6 +3,7 @@ import { handleShellIpc } from '@main/ipc/ipcSecurity'
 import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 import { isBuiltinCapability } from '@shared/pluginPermissionPolicy'
 import { refreshPluginBackgrounds, stopPluginBackground } from '@main/plugin/pluginBackgroundRuntime'
+import { reconcileService } from '@main/plugin/pluginServiceRuntime'
 import { shell } from 'electron'
 import { EXTERNAL_URL_PROTOCOLS } from '@shared/shell/application'
 import type { PermissionGrantSetPayload, PermissionResponsePayload } from '@shared/types/ipc/permissions'
@@ -130,6 +131,8 @@ export function registerPluginPermissionHandlers(): void {
         getRuntimeScope(id)?.markClosing()
         await pluginHost.closePlugin(id, 'tab-close')
       }
+      // 常驻服务只依赖持久授权：权限被收回即停止；改为「允许」后已开启的服务重新满足条件即拉起。
+      void reconcileService(id)
       return { ok: true }
     }
   )

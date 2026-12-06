@@ -179,6 +179,18 @@ export function getShellWebContents(): WebContents | null {
   return shellView?.webContents ?? null
 }
 
+/**
+ * 窗口可见时关闭主壳的后台节流：首页原生视图盖住主壳期间 Chromium 会把主壳当作后台页面，
+ * 节流动画与定时器，而设置页的入场过渡正是趁这段时间挂载、取静帧并等待绘制的。
+ * 窗口隐藏或最小化后恢复节流，主壳不必在托盘常驻时持续出帧。
+ */
+export function syncShellThrottling(): void {
+  const contents = getShellWebContents()
+  if (!contents || contents.isDestroyed()) return
+  const visible = !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
+  contents.setBackgroundThrottling(!visible)
+}
+
 export function getShellBounds(): Rectangle {
   if (!mainWindow) return { x: 0, y: 0, width: 1200, height: 800 }
   return mainWindow.getContentBounds()

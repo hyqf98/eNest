@@ -141,6 +141,7 @@ export class PermissionService {
         '本次将统一授权以下能力：',
         ...permissions.map(permission => `• ${permissionLabel(permission)}`),
         ...(permissions.includes('backend.node') ? ['本机后端拥有 Node.js 的文件、网络和系统访问能力，不受页面沙箱限制。仅授权你信任的插件。'] : []),
+        ...(permissions.includes('service.listen') ? ['常驻服务会一直运行到应用退出，插件页面关闭后仍然监听本机端口。只有选择“授权并记住”后，插件才能开启常驻服务。'] : []),
         '',
         '“授权并记住”后，同样的能力不再重复询问。',
         '“本次运行允许”或“暂不允许”仅对当前插件实例有效，结束运行后失效。',

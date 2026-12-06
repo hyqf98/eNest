@@ -101,8 +101,10 @@ export function MappedRow({ row, list, busy, selected, onToggle, onSetDefault, o
         <div className="open-with-type-cell">
           <div className="open-with-type-line">
             <span className="open-with-type">{label}</span>
-            <button type="button" className={`open-with-chip open-with-chip--${statusTone(row)}`} onClick={onInspect} title={t(copy + 'inspect')}>
-              {inspected || !list.packaged ? statusLabel(row, list.packaged, t) : t(copy + 'inspect')}
+            {/* 系统状态检测仅安装版可用：开发环境下胶囊置灰，只标「系统状态」，不显示环境说明 */}
+            <button type="button" className={`open-with-chip open-with-chip--${statusTone(row)}`} onClick={onInspect}
+              title={list.packaged ? t(copy + 'inspect') : t(copy + 'systemStatus')} disabled={!list.packaged}>
+              {!list.packaged ? t(copy + 'systemStatus') : inspected ? statusLabel(row, t) : t(copy + 'inspect')}
             </button>
           </div>
           <p className="open-with-row-desc">{desc}</p>

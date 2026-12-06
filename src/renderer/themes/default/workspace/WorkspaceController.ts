@@ -1,6 +1,6 @@
 // 用受限工作区桥接协调路由、目录和可见性；请求与回执携带运行代次，旧结果不能覆盖新界面。
 import type {
-  EnestWorkspaceApi, HomeAction, HomeAppearanceSnapshot, HomeCatalog, HomeCommand,
+  EnestWorkspaceApi, HomeAction, HomeActionResponse, HomeAppearanceSnapshot, HomeCatalog, HomeCommand, HomeInstallSourceKind,
   HomeDetail, HomeRuntimeConfig, HomeSearchEntry, HomeSearchResult, HomeSearchScope, HomeTabsSnapshot
 } from '@shared/types/home'
 import type { QuickCommandKind, QuickImageContext } from '@shared/types/quick'
@@ -89,6 +89,8 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   let configSequence = 0
   let detailSequence = 0
   let navigationSequence = 0
+  // 上一次被宿主确认的路由：导航被拒绝时回到它，保持与主进程记录的已确认路由一致。
+  let confirmedRoute: WorkspaceRoute = { page: 'catalog' }
   let refreshSequence = 0
   let searchTimer: ReturnType<typeof setTimeout> | undefined
   let readmeController: AbortController | undefined
@@ -431,6 +433,32 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     }
   }
 
+  /**
+   * 提交安装来源。宿主接受后任务进入安装队列，进度与日志由宿主安装浮层呈现，这里不等待安装完成。
+   * 返回 undefined 表示已入队；返回 'cancelled' 表示用户关闭了宿主选择器；其余返回值是需要展示给
+   * 用户修正的拒绝原因（地址格式、路径不合法、首页表面未激活等）。本方法不向调用方抛错：
+   * 对话框据此把原因就地显示，而不是让提交静默失败。
+   */
+  async function installSource(kind: HomeInstallSourceKind, source?: string): Promise<string | undefined> {
+    if (disposed) return message('工作区已关闭。', 'The workspace is closed.')
+    let result: HomeActionResponse
+    try {
+      result = await bridge.action({ type: 'installSource', kind, ...(source ? { source } : {}) })
+    } catch (error) {
+      // 桥接层的拒绝以异常形式到达，且带着 Electron 的方法名包装（"Error invoking remote method '…': Error: …"）。
+      // 首页未激活或已换代是已知情形：剥掉包装换成可操作的提示；其余原因（安装校验等）去掉包装后原样保留。
+      const detail = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : ''
+      if (/Home surface is not (?:active|current)|Home surface is retired/i.test(detail)) {
+        return message('首页尚未就绪，请稍后重试。', 'The home page is not ready yet. Please try again.')
+      }
+      return detail || message('操作失败，请重试。', 'Action failed. Please retry.')
+    }
+    if (!result.ok) return result.error || message('操作失败或已取消。', 'The action failed or was cancelled.')
+    // 已入队：目录稍后会随宿主的 plugins-changed 刷新，这里先清掉上一条提示避免与浮层结果并排。
+    patch({ message: undefined })
+    return undefined
+  }
+
   async function navigateWorkspace(command: Extract<HomeCommand, { type: 'navigate' }>) {
     // 拒绝旧代次和过期外观；连续导航中只有最后一次绘制返回当前路由的 ACK。
     if (!Number.isSafeInteger(command.generation) || !Number.isFinite(command.revision) ||
@@ -446,10 +474,18 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
       if (route.page === 'detail' && !await showDetail(route.pluginId)) throw new Error('Workspace detail unavailable')
       await afterPaint()
       if (disposed || sequence !== navigationSequence) return
+      confirmedRoute = route
       await bridge.ackNavigation({ requestId: command.requestId, generation: command.generation, ok: true })
     } catch {
       if (!disposed && sequence === navigationSequence) {
         await bridge.ackNavigation({ requestId: command.requestId, generation: command.generation, ok: false }).catch(() => undefined)
+        // 路由在上面已经切过去，拒绝后要回到宿主仍认定为当前的页面，否则两边各说各话。
+        // 期间若有更新的导航，sequence 已变，这里不动它的画面。
+        if (!disposed && sequence === navigationSequence) {
+          if (confirmedRoute.page === 'catalog') queueSearch(state.query, 'all')
+          patch({ route: confirmedRoute, detail: null, detailReadme: undefined })
+          if (confirmedRoute.page === 'detail') void showDetail(confirmedRoute.pluginId)
+        }
       }
     }
   }
@@ -556,7 +592,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     getState: () => state,
     searchFiles: callbacks.searchFiles,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
-    start, dispose, showDetail, queueSearch, runSearch, refreshCatalog, action, navigate, manage, setBasePage, openSearchResult,
+    start, dispose, showDetail, queueSearch, runSearch, refreshCatalog, action, navigate, manage, installSource, setBasePage, openSearchResult,
     windowControl,
     pasteInput: () => changeInput('read-clipboard'), clearInput: (id?: string) => changeInput('clear', id),
     setCategory: (category: string) => patch({ category }),

@@ -8,7 +8,7 @@ import type { InstallProgressItem, InstallSurfaceState } from '@shared/types/ins
 import { TITLEBAR_HEIGHT } from '@shared/window/chrome'
 import { registerTrustedSurface, assertSurfaceSender } from '@main/ipc/ipcSecurity'
 import { pluginHost } from '@main/plugin/PluginHost'
-import { enqueueInstall } from '@main/plugin/installQueue'
+import { enqueueInstall, cancelInstallJob } from '@main/plugin/installQueue'
 import { getMainWindow, resolvePreload, setInstallEventSink } from '@main/window/createShellWindow'
 import { resolveThemeTokens } from '@main/theme/resolveThemeCss'
 import { settingsStore } from '@main/settings/SettingsStore'
@@ -18,6 +18,8 @@ interface Surface {
   win: BaseWindow
   view: WebContentsView
   dragging: boolean
+  /** 用户把面板收起成圆钮；只影响原生视图的尺寸，任务照常进行。 */
+  collapsed: boolean
   jobs: Map<string, InstallProgressItem>
   leave?: ReturnType<typeof setTimeout>
   idle?: ReturnType<typeof setTimeout>
@@ -59,6 +61,13 @@ function destroy(surface: Surface): void {
   if (!surface.view.webContents.isDestroyed()) surface.view.webContents.close({ waitForBeforeUnload: false })
 }
 function surfaceLayout(): void { for (const surface of surfaces.values()) publish(surface) }
+/** 单个任务卡片的高度预算：只有产生日志的仓库来源任务才带可展开的日志区。 */
+const CARD_HEIGHT = 99
+const CARD_HEIGHT_WITH_LOG = 320
+/** 收起后的圆钮：直径、旋转外环外扩量与四周的点击余量。原生视图只占这一小块，不遮挡其下方的页面。 */
+const FAB_SIZE = 28
+const FAB_RING = 3
+const FAB_MARGIN = 8
 function publish(surface: Surface): void {
   if (surface.win.isDestroyed() || surface.view.webContents.isDestroyed()) return
   // A batch can contain 16 packages. Keep every pending task reachable and place
@@ -70,14 +79,24 @@ function publish(surface: Surface): void {
   clearTimeout(surface.idle)
   if (!shown) { surface.idle = setTimeout(() => destroy(surface), 8000); return }
   const bounds = surface.win.getContentBounds()
-  const width = Math.min(380, bounds.width)
-  const height = Math.min(Math.max(180, 72 + Math.min(jobs.length, 4) * 99), bounds.height - TITLEBAR_HEIGHT)
-  surface.view.setBounds(surface.dragging
-    ? { x: 0, y: 0, width: bounds.width, height: bounds.height }
-    : { x: Math.max(0, bounds.width - width - 8), y: TITLEBAR_HEIGHT + 4, width, height })
+  if (surface.dragging) {
+    surface.view.setBounds({ x: 0, y: 0, width: bounds.width, height: bounds.height })
+  } else if (surface.collapsed) {
+    // 锚在展开面板的右上角：顶线与右缘都与面板一致，收起前后圆钮不发生跳位。
+    const size = FAB_SIZE + FAB_RING * 2 + FAB_MARGIN * 2
+    const reach = FAB_RING + FAB_MARGIN
+    surface.view.setBounds({ x: Math.max(0, bounds.width - 8 - reach), y: Math.max(0, TITLEBAR_HEIGHT + 4 - reach), width: size, height: size })
+  } else {
+    const width = Math.min(380, bounds.width)
+    // 带日志的任务需要更多高度；前 4 个任务按各自类型累加，上限仍由窗口高度约束。
+    const cardsHeight = jobs.slice(0, 4).reduce((sum, job) => sum + (job.log?.length ? CARD_HEIGHT_WITH_LOG : CARD_HEIGHT), 0)
+    const height = Math.min(Math.max(180, 72 + cardsHeight), bounds.height - TITLEBAR_HEIGHT)
+    surface.view.setBounds({ x: Math.max(0, bounds.width - width - 8), y: TITLEBAR_HEIGHT + 4, width, height })
+  }
   if (surface.ready) {
     const { mode, tokens, appearance } = resolveThemeTokens()
     const state: InstallSurfaceState = { dragging: surface.dragging, jobs, theme: mode, tokens,
+      locale: settingsStore.getAll().general.locale === 'en-US' ? 'en-US' : 'zh-CN',
       animation: appearance?.animation.effective ?? settingsStore.getPluginAppearance().animationLevel ?? 'medium', appearance }
     surface.view.webContents.send(IpcChannels.InstallSurfaceState, state)
   }
@@ -89,7 +108,7 @@ function ensure(win: BaseWindow): Surface {
   const view = new WebContentsView({ webPreferences: { preload: resolvePreload('installPreload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
   view.setBackgroundColor('#00000000')
   view.setVisible(false)
-  const surface: Surface = { win, view, dragging: false, jobs: new Map(), terminal: new Map(), ready: false, closed: () => {},
+  const surface: Surface = { win, view, dragging: false, collapsed: false, jobs: new Map(), terminal: new Map(), ready: false, closed: () => {},
     release: registerTransientView(win, view, 200) }
   surfaces.set(win.id, surface)
   win.contentView.addChildView(view)
@@ -136,8 +155,16 @@ function receive(payload: ShellEventPayload): void {
     if (!win || win.isDestroyed()) return
     const surface = ensure(win)
     const previous = surface.jobs.get(payload.jobId)
-    if (payload.type === 'install-progress') surface.jobs.set(payload.jobId, { id: payload.jobId, name: payload.name, status: 'active', progress: payload.progress, step: payload.step })
-    else finish(surface, { id: payload.jobId, name: payload.name, status: payload.ok ? 'done' : 'failed', progress: payload.ok ? 100 : previous?.progress ?? 0, error: payload.error })
+    if (payload.type === 'install-progress') {
+      surface.jobs.set(payload.jobId, { id: payload.jobId, name: payload.name, status: 'active', progress: payload.progress, step: payload.step,
+        ...(payload.phase ? { phase: payload.phase } : {}),
+        // 进度事件不带 cancellable 时不覆盖已有值：安装阶段的事件可能省略它，任务本身仍可取消。
+        ...(payload.cancellable || previous?.cancellable ? { cancellable: true } : {}),
+        ...(payload.log ? { log: payload.log } : previous?.log ? { log: previous.log } : {}) })
+    } else {
+      finish(surface, { id: payload.jobId, name: payload.name, status: payload.ok ? 'done' : 'failed', progress: payload.ok ? 100 : previous?.progress ?? 0,
+        ...(payload.error ? { error: payload.error } : {}), ...(payload.log ? { log: payload.log } : {}) })
+    }
     publish(surface)
   }
 }
@@ -179,5 +206,17 @@ export function registerInstallSurfaceHandlers(): void {
     const item = surface.jobs.get(id)
     if (!item || !['done', 'failed'].includes(item.status)) return
     clearTimeout(surface.terminal.get(id)); surface.terminal.delete(id); surface.jobs.delete(id); owners.delete(id); publish(surface)
+  })
+  // 中止只接受浮层自己显示的任务 id；是否可取消、如何终止子进程由安装队列判定。
+  ipcMain.on(IpcChannels.InstallSurfaceCancel, (event, id: unknown) => {
+    if (![...surfaces.values()].some(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)) return
+    if (typeof id === 'string') cancelInstallJob(id)
+  })
+  // 收起状态只接受布尔值；拖拽覆盖期间不收起，避免放下文件时面板突然缩小。
+  ipcMain.on(IpcChannels.InstallSurfaceCollapse, (event, collapsed: unknown) => {
+    const surface = [...surfaces.values()].find(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)
+    if (!surface || typeof collapsed !== 'boolean' || surface.dragging || surface.collapsed === collapsed) return
+    surface.collapsed = collapsed
+    publish(surface)
   })
 }

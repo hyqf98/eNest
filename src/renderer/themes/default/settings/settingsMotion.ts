@@ -24,6 +24,47 @@ export function setRevealEdge(element: HTMLElement, edge: 'left' | 'right', posi
   gsap.set(element, { maskPosition: `${position}% 0%` })
 }
 
+/**
+ * 设置页透明，底下就是主壳的画景。首页静帧与主壳画景是两份各自播放的实例，小船位置并不相同，
+ * 过渡期间它会在半透明的设置页后显形（像一只错位的幽灵船）。标记期间先收起主壳的小船，
+ * 只留与静帧一致的山水底图；过渡结束移除标记，小船再淡入回到画面。
+ */
+function setSceneryHandoff(active: boolean): void {
+  if (active) document.documentElement.dataset.settingsHandoff = ''
+  else delete document.documentElement.dataset.settingsHandoff
+}
+
+/**
+ * 设置页退场：view 已离开设置、但页面仍挂载的这一次提交里启动反向过渡。
+ * 原生首页此时已在下方显示，设置页沿入场的同一条遮罩推回起始位置后被擦走。
+ * 过渡被打断（退场中途返回设置）时在这里复位遮罩与位移，页面回到可以重新入场的干净状态。
+ */
+export function useSettingsExitMotion(leaving: boolean, preset: SettingsPageTransition) {
+  const reduced = useReducedMotion()
+  useLayoutEffect(() => {
+    if (!leaving) return
+    const page = document.querySelector<HTMLElement>('.page-settings')
+    // 页面尚未挂载或已随其它状态卸载时无从过渡，交由保留时限正常收尾。
+    if (!page || reduced || preset === 'none') return
+    const content = page.querySelector<HTMLElement>('.settings-shell')
+    const targets = content ? [page, content] : [page]
+    const timing = settingsTiming(preset)
+    if (preset === 'slide') {
+      // 入场把遮罩从 0% 推到 100%；退场从 100% 推回 0%，与入场互为逆过程。
+      setRevealEdge(page, 'right', 100)
+      gsap.to(page, { maskPosition: '0% 0%', ...timing })
+      if (content) gsap.to(content, { x: dy(16), ...timing })
+    } else {
+      gsap.to(page, { opacity: 0, ...timing })
+    }
+    return () => {
+      for (const target of targets) gsap.killTweensOf(target)
+      // 仍在文档里说明设置页没有随退场卸载，而是被重新进入：清掉退场留下的半程状态。
+      if (page.isConnected) clearSettingsMotion(page)
+    }
+  }, [leaving, preset, reduced])
+}
+
 type ReadHomeFrame = () => Promise<string | null>
 
 async function prepareHomeFrame(read: ReadHomeFrame, signal: AbortSignal): Promise<HTMLImageElement | null> {
@@ -77,9 +118,12 @@ export function useSettingsEntryMotion(ready: boolean, preset: SettingsPageTrans
       outgoing = null
       page.inert = false
       clearSettingsMotion(page)
+      setSceneryHandoff(false)
       if (content && mode === 'slide') gsap.set(content, { clearProps: 'transform' })
     }
     page.inert = true
+    // 只在有静帧交接时收起小船：直接降级显示的设置页底下没有要对齐的静帧。
+    if (reveal && readFrame) setSceneryHandoff(true)
     if (!reveal && mode === 'slide') setRevealEdge(page, 'right', 0)
     if (!reveal && mode === 'fade') gsap.set(page, { opacity: 0 })
     if (ready) void (async () => {
@@ -96,10 +140,16 @@ export function useSettingsEntryMotion(ready: boolean, preset: SettingsPageTrans
           document.body.append(outgoing)
         }
       }
-      await waitForSettingsPaint(signal)
-      if (signal.aborted) return
-      // 交接原生首页前先画好设置与静帧；否则隐藏首页时会露出未填充的视口。
+      /*
+       * 先交接、后等绘制。静帧已铺满主壳，此刻撤走首页屏幕上看不出差别；
+       * 撤走后主壳以可见身份连续出帧，后面的绘制确认和擦除才可靠。
+       * 设置页此刻仍整幅透明，不会被提前看到。
+       * 首页盖着主壳期间系统合成器不一定采纳主壳的新帧，撤走首页时仍可能先露出只有背景的旧画面；
+       * 主进程在隐藏前会先要一帧来降低概率，但没有完全消除。
+       */
       await reveal?.()
+      if (signal.aborted) return
+      await waitForSettingsPaint(signal)
       if (signal.aborted) return
       const finish = () => { settled.current = true; timeline = undefined; clean() }
       if (mode === 'none' || (reveal && !outgoing)) { finish(); return }

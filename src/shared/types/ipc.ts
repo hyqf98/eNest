@@ -154,6 +154,10 @@ export const InstallDropFiles = 'install:drop-files'
 export const InstallSurfaceReady = 'install:surface-ready'
 export const InstallSurfaceState = 'install:surface-state'
 export const InstallSurfaceDismiss = 'install:surface-dismiss'
+/** 安装浮层在展开与收起之间切换；主进程据此调整原生视图尺寸，收起后只占一个圆钮的区域 */
+export const InstallSurfaceCollapse = 'install:surface-collapse'
+/** 安装浮层请求中止进行中的任务；只影响宿主尚未提交的安装，已落盘的副作用不回滚 */
+export const InstallSurfaceCancel = 'install:surface-cancel'
 export const ShellInstallPlugin = 'shell:install-plugin'
 export const ShellGetInstallQueue = 'shell:get-install-queue'
 
@@ -420,6 +424,8 @@ export const IpcChannels = {
   InstallSurfaceReady,
   InstallSurfaceState,
   InstallSurfaceDismiss,
+  InstallSurfaceCollapse,
+  InstallSurfaceCancel,
   ShellInstallPlugin,
   ShellGetInstallQueue,
   ShellUninstallPlugin,

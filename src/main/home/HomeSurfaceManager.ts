@@ -63,6 +63,8 @@ interface Navigation {
 }
 
 class NavigationSupersededError extends Error {}
+/** 首页对一次导航明确应答「拒绝」：目标页面打不开，但首页本身仍在已确认的页面上正常工作。 */
+class RouteRejectedError extends Error {}
 
 type ContentsListener = (contents: Electron.WebContents) => void
 
@@ -78,10 +80,13 @@ function routeKey(route: WorkspaceRoute | null): string {
 function homeInstallCommand(payload: ShellEventPayload): import('@shared/types/home').HomeEventData['command'] | null {
   const publicIdentity = (value: string | undefined): string | undefined => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,256}$/.test(value) ? value : undefined
   const publicName = (value: string): string => typeof value === 'string' && value.length <= 256 && !/[\\/\u0000-\u001f\u007f]/.test(value) ? value : '插件'
+  // 首页只显示当前阶段文字；逐行日志留在宿主安装浮层，不经首页桥下发。
+  const publicStep = (value: string | undefined): string | undefined => typeof value === 'string' && value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined
   if (payload.type === 'install-progress') {
     return {
       type: 'install', jobId: publicIdentity(payload.jobId), name: publicName(payload.name), status: 'progress',
       progress: Number.isFinite(payload.progress) ? Math.max(0, Math.min(100, payload.progress)) : 0,
+      step: publicStep(payload.step),
       error: '正在安装'
     }
   }
@@ -202,6 +207,13 @@ export class HomeSurfaceManager {
     for (const listener of [...this.contentsListeners]) {
       try { listener(view.webContents) } catch { /* Subscriber cleanup must not break surface creation. */ }
     }
+    // 文档重载（Ctrl+R、开发热更新整页刷新）换了新文档，旧文档的 ready 与路由确认随之作废。
+    // 不复位的话新文档的 ready 会被旧的 true 挡掉，主进程也不再补发可见性，页面停在「不可见」：
+    // 首页因此停掉背景动效，屏幕上只剩窗口底色（表现为刷新后白屏，进一次设置才恢复）。
+    view.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+      if (isInPlace || !isMainFrame || runtime.retired) return
+      this.resetHandshake(runtime)
+    })
     view.webContents.once('render-process-gone', () => {
       if (this.current === runtime) {
         this.current = null
@@ -386,6 +398,40 @@ export class HomeSurfaceManager {
     return operation
   }
 
+  /**
+   * 已提交的首页文档重新加载：作废旧文档的握手结论，等新文档重新 ready 并确认路由。
+   * 视图保持当前可见性不主动隐藏：首页底色由视图背景兜着，新文档画好即接上，
+   * 不会停在「不可见」而丢掉背景（那正是刷新后一直白屏的原因）。
+   *
+   * 不拒绝正在等 ready 的调用方：文档重载是正常事件而不是故障，正在进行的导航应当继续等新文档。
+   * 曾经在这里抛错，导航的 catch 会把它当成首页故障并进入恢复态，之后没有任何路径解除，
+   * 首页就一直停在「已暂停」而不显示（小窗口首次打开触发依赖预构建、整页重载时出现）。
+   */
+  private resetHandshake(runtime: Runtime): void {
+    if (this.current !== runtime) return
+    // 路由结论随旧文档作废；未确认的导航按「被取代」收尾，等待方会在 ready 后重新发起。
+    this.cancelNavigation(runtime, new NavigationSupersededError('Workspace document was reloaded'))
+    runtime.ready = false
+    runtime.route = null
+    runtime.workspaceRoutes = null
+    runtime.sentAppearanceKey = ''
+    // 路由结论已作废，交互门禁随之关闭；等新文档 ready 后重新确认路由。
+    this.setRuntimeVisible(this.desiredVisible)
+    const onReady = () => {
+      clearTimeout(timer)
+      if (this.current === runtime && !runtime.retired) void this.restoreDesiredRoute(runtime)
+    }
+    const timer = setTimeout(() => {
+      const index = runtime.readyWaiters.indexOf(onReady)
+      if (index < 0) return
+      runtime.readyWaiters.splice(index, 1)
+      if (this.current !== runtime || runtime.retired) return
+      this.suspendForRecovery()
+    }, this.loadTimeout)
+    timer.unref?.()
+    runtime.readyWaiters.push(onReady)
+  }
+
   handleReady(wcId: number, payload: HomeReadyPayload): void {
     const runtime = this.current?.view.webContents.id === wcId ? this.current : this.preparing?.view.webContents.id === wcId ? this.preparing : null
     if (!runtime || runtime.view.webContents.id !== wcId) return
@@ -478,7 +524,14 @@ export class HomeSurfaceManager {
         this.publishRuntimeState(runtime)
       }
     } catch (error) {
-      if (runtime === this.current && !runtime.retired) this.suspendForRecovery()
+      if (error instanceof RouteRejectedError && runtime === this.current && !runtime.retired && runtime.route) {
+        // 首页拒绝了目标页面，但它仍停在原来的已确认页面上，并且已经自己回退到那里。
+        // 目标改回该页面：不进恢复态（那会把一个完好的首页整个藏起来），门禁照常打开。
+        // 期间若有更新的导航改了目标，这里不动它的目标。
+        if (routeKey(this.desiredRoute) === routeKey(route)) this.desiredRoute = { ...runtime.route }
+        this.setRuntimeVisible(this.desiredVisible)
+        this.publishRuntimeState(runtime)
+      } else if (runtime === this.current && !runtime.retired) this.suspendForRecovery()
       throw error
     }
   }
@@ -493,11 +546,13 @@ export class HomeSurfaceManager {
       runtime.route = { ...pending.route }
       markStartupPhase('home-route-ack', `generation=${runtime.generation} route=${pending.route.page}`)
       pending.resolve()
-    } else pending.reject(new Error('Workspace route was rejected'))
+    } else pending.reject(new RouteRejectedError('Workspace route was rejected'))
   }
 
   private async ensureDesiredRoute(runtime: Runtime): Promise<void> {
     while (!runtime.retired) {
+      // 已提交的文档重载后会短暂回到未 ready：等新文档重新 ready 再确认路由，而不是把未就绪当成故障。
+      if (!runtime.ready) await this.waitForReady(runtime)
       try { await this.requestNavigation(runtime, this.desiredRoute) }
       catch (error) {
         if (error instanceof NavigationSupersededError && !runtime.retired) continue
@@ -549,7 +604,19 @@ export class HomeSurfaceManager {
       if (runtime !== this.current) return
       this.setRuntimeVisible(this.desiredVisible)
       this.publishRuntimeState(runtime)
-    } catch {
+    } catch (error) {
+      // 重载后原目标页面打不开（例如详情对应的插件已卸载）：首页已回到目录页，目标跟过去再确认一次，
+      // 不把一次「目标不可用」当成工作区故障。
+      if (error instanceof RouteRejectedError && runtime === this.current && !runtime.retired) {
+        this.desiredRoute = { page: 'catalog' }
+        try {
+          await this.ensureDesiredRoute(runtime)
+          if (runtime !== this.current) return
+          this.setRuntimeVisible(this.desiredVisible)
+          this.publishRuntimeState(runtime)
+          return
+        } catch { /* 回到目录页仍被拒绝，按下面的工作区故障处理 */ }
+      }
       if (runtime === this.current && !runtime.retired) this.suspendForRecovery()
     }
   }
@@ -708,7 +775,8 @@ export class HomeSurfaceManager {
 
   private waitForReady(runtime: Runtime): Promise<void> {
     if (runtime.ready) return Promise.resolve()
-    if (this.preparing !== runtime) return Promise.reject(new Error('Home preparation was replaced'))
+    // 已提交的当前文档在重载期间同样处于未 ready：此时 preparing 为空，只认「准备中」会把每次导航都判成被取代。
+    if (runtime !== this.current && this.preparing !== runtime) return Promise.reject(new Error('Home preparation was replaced'))
     return new Promise<void>((resolveReady, rejectReady) => {
       const timer = setTimeout(() => {
         runtime.readyWaiters = runtime.readyWaiters.filter(fn => fn !== resolve)

@@ -1,6 +1,7 @@
 /** 宿主能力标识；基础能力直接可用，敏感能力需在 manifest 声明并取得用户授权。 */
 export type PluginPermission =
   | 'backend.node'
+  | 'service.listen'
   | 'clipboard.read'
   | 'clipboard.write'
   | 'clipboard.readImage'
@@ -49,6 +50,7 @@ export type PluginPermission =
  */
 export const PLUGIN_PERMISSIONS: readonly PluginPermission[] = [
   'backend.node',
+  'service.listen',
   'clipboard.read',
   'clipboard.write',
   'clipboard.readImage',
