@@ -13,6 +13,7 @@ import { dataBridge } from './data'
 import { installationBridge } from './installation'
 import { accountsBridge } from './accounts'
 import { permissionsBridge } from './permissions'
+import { logBridge } from './logs'
 
 /** 仅为主壳组装完整宿主接口；隔离入口应按角色装配各自子集。 */
 export const shellBridge: NativeShellApi = {
@@ -26,6 +27,7 @@ export const shellBridge: NativeShellApi = {
   ...installationBridge,
   ...accountsBridge,
   ...permissionsBridge,
+  ...logBridge,
   getMcpStatus: () => ipcRenderer.invoke(IpcChannels.ShellMcpStatus),
   configureMcp: input => ipcRenderer.invoke(IpcChannels.ShellMcpConfigure, input),
   copyMcpConnectionConfig: () => ipcRenderer.invoke(IpcChannels.ShellMcpCopyConnection),

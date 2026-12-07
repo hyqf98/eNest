@@ -26,7 +26,7 @@ export function registerShellDeveloperHandlers(): void {
   handleShellIpc(IpcChannels.ShellStartPerformanceCapture, event => captureForShell(event, startPerformanceCapture))
   handleShellIpc(IpcChannels.ShellGetPerformanceCaptureState, event => captureForShell(event, getPerformanceCaptureState))
   handleShellIpc(IpcChannels.ShellStopPerformanceCapture, event => captureForShell(event, stopPerformanceCapture))
-  handleShellIpc(IpcChannels.ShellExportPerformanceCapture, event => captureForShell(event, exportPerformanceCapture))
+  handleShellIpc(IpcChannels.ShellExportPerformanceCapture, (event, en?: unknown) => captureForShell(event, () => exportPerformanceCapture(en === true)))
 
   handleShellIpc(IpcChannels.ShellLoadDevPlugin, async (_e, dirPath?: string, options: DevPluginLoadOptions = {}) => {
     try {

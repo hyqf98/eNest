@@ -199,8 +199,12 @@ export const useShellStore = create<ShellState>((set, get) => ({
     return sessionRestore
   },
 
-  appendLog: (level, text) =>
-    set((s) => ({ devLogs: [...s.devLogs, { level, text }].slice(-200) })),
+  // 内存里的 200 条保留给现有调用方；同时上报到统一日志，否则界面层自己的记录（打开/关闭插件、
+  // 加载失败等）在旧卡片去掉后就无处可看。旧级别的 dim 在统一日志里对应 debug。
+  appendLog: (level, text) => {
+    set((s) => ({ devLogs: [...s.devLogs, { level, text }].slice(-200) }))
+    try { shellApi.writeShellLog?.(level === 'dim' ? 'debug' : level, text) } catch { /* 上报失败不影响界面 */ }
+  },
 
   refreshPlugins: async () => {
     const plugins = await shellApi.getPlugins()

@@ -6,6 +6,8 @@ export interface AppPaths {
   themes: string
   settings: string
   database: string
+  /** 运行日志目录；按天建子文件夹。 */
+  logs: string
 }
 
 /** 设置 → 插件数据：单个类别的占用 */

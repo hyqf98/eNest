@@ -29,6 +29,7 @@ export const PERMISSION_LABELS: Record<PluginPermission, string> = {
   'ui.setBadge': '设置角标',
   'ui.resize': '调整窗口尺寸',
   'ui.toast': '显示应用内提示',
+  'log.write': '写入运行日志',
   'settings.register': '注册设置项',
   'settings.page': '设置页扩展',
   hotkey: '注册全局快捷键',

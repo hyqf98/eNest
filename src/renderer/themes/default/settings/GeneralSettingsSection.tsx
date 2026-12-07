@@ -4,6 +4,9 @@ import { Select } from '@renderer/components/ui/Select'
 import { Switch } from '@renderer/components/ui/Switch'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlugIcon, RotateCwIcon, SettingsIcon } from '@renderer/components/icons'
+import { LOG_RETENTION_DAYS_OPTIONS } from '@shared/types/logging'
 import { Input } from '@renderer/components/ui/Input'
 import { ReleaseNotes } from '@renderer/features/modal/ReleaseNotes'
 import { GpuRenderingSetting } from '@renderer/features/settings/GpuRenderingSetting'
@@ -23,7 +26,7 @@ export function GeneralSettingsSection({ settings, updates }: {
     launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,
-    handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition,
+    handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition, logRetentionDays, handleLogRetention,
     handleProxyType, handleProxyFieldBlur, handleTestProxy, handleOpenDataRoot
   } = settings
   const { updateState, checkingUpdate, openUpdateDialog, handleCheckUpdate, handleInstallUpdate } = updates
@@ -47,46 +50,45 @@ export function GeneralSettingsSection({ settings, updates }: {
           aria-label={t('settings.general.launchAtLogin')}
         />
       </Field>
-      {/* 选好新目录后进入待迁移态：此时设置未变，点「迁移数据」才真正搬数据并切根 */}
+      {/* 未迁移时路径与两个图标按钮合成一个控件，图标落在路径框尾部；
+          待迁移时改用上下排列，把目标目录和「迁移」一起露出来。 */}
       <Field
+        className="field-wide"
         label={t('settings.general.dataRoot')}
         desc={pendingRoot ? t('settings.general.migratePending') : t('settings.general.dataRootDesc')}
       >
         <div className="data-root-control">
-          <code className="path-text" title={dataRoot}>
-            {loadingGeneral ? t('common.loading') : dataRoot || '—'}
-          </code>
-          {pendingRoot && (
-            <code className="path-text data-root-target" title={pendingRoot}>
-              <span aria-hidden="true">→</span> {pendingRoot}
-            </code>
-          )}
-          <div className="path-actions">
-            {pendingRoot ? (
-              <>
+          {pendingRoot ? (
+            <>
+              <code className="path-text" title={dataRoot}>
+                {loadingGeneral ? t('common.loading') : dataRoot || '—'}
+              </code>
+              <code className="path-text data-root-target" title={pendingRoot}>
+                <span aria-hidden="true">→</span> {pendingRoot}
+              </code>
+              <div className="path-actions">
                 <Button variant="ghost" size="sm" onClick={cancelMigrate} disabled={migrating}>
                   {t('settings.general.cancelChange')}
                 </Button>
                 <Button variant="primary" size="sm" onClick={handleMigrate} disabled={migrating} aria-busy={migrating}>
                   {migrating ? t('settings.general.migrating') : t('settings.general.migrateAction')}
                 </Button>
-              </>
-            ) : (
-              <>
-                <Button variant="ghost" size="sm" onClick={handleOpenDataRoot} disabled={!dataRoot}>
-                  {t('settings.general.openFolder')}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => void pickNewDataRoot()} disabled={loadingGeneral || !dataRoot || !canChangeDataRoot}>
-                  {t('settings.general.changeFolder')}
-                </Button>
-              </>
-            )}
-          </div>
+              </div>
+            </>
+          ) : (
+            <div className="settings-combo">
+              <code className="settings-combo-text" title={dataRoot}>
+                {loadingGeneral ? t('common.loading') : dataRoot || '—'}
+              </code>
+              <IconButton label={t('settings.general.openFolder')} icon={<FolderOpenIcon />} onClick={handleOpenDataRoot} disabled={!dataRoot} />
+              <IconButton label={t('settings.general.changeFolder')} icon={<FolderPlusIcon />} onClick={() => void pickNewDataRoot()} disabled={loadingGeneral || !dataRoot || !canChangeDataRoot} />
+            </div>
+          )}
         </div>
       </Field>
       {settings.hasLegacyCanvas && <Field label={locale === 'en-US' ? 'Previous canvas layout' : '旧版画布布局'}
         desc={locale === 'en-US' ? 'Export the layout, then import it in the optional Free Canvas plugin. Your original data stays here.' : '可导出布局，再到「自由画布」插件中导入。不会移动或删除原数据。'}>
-        <Button variant="ghost" size="sm" onClick={() => void settings.exportLegacyCanvas()}>{locale === 'en-US' ? 'Export JSON' : '导出 JSON'}</Button>
+        <IconButton side="left" label={locale === 'en-US' ? 'Export JSON' : '导出 JSON'} icon={<DownloadIcon />} onClick={() => void settings.exportLegacyCanvas()} />
       </Field>}
       <Field label={t('settings.general.closeBehavior')}>
         <Select
@@ -122,14 +124,25 @@ export function GeneralSettingsSection({ settings, updates }: {
               </>
             }
           ]}
+          />
+        </Field>
+      <Field label={t('settings.general.logRetention')} desc={t('settings.general.logRetentionDesc')}>
+        <Select
+          ariaLabel={t('settings.general.logRetention')}
+          value={String(logRetentionDays)}
+          minWidth={96}
+          disabled={loadingGeneral}
+          onChange={value => handleLogRetention(Number(value))}
+          options={LOG_RETENTION_DAYS_OPTIONS.map(days => ({ value: String(days), label: t('settings.general.logRetentionDays', { count: String(days) }) }))}
         />
       </Field>
-      <Field label={t('settings.general.proxy')}>
-        <div className="proxy-row">
+      {/* 代理：类型、地址与测试按钮合成一个控件。容器画唯一边框，
+          下拉与地址之间用细线分段，测试图标落在尾部；不折行。 */}
+      <Field className="field-wide" label={t('settings.general.proxy')}>
+        <div className="settings-combo">
           <Select
             value={proxyType}
             onChange={handleProxyType}
-            minWidth={132}
             ariaLabel={t('settings.general.proxyType')}
             options={[
               { value: 'system', label: t('settings.general.proxySystem') },
@@ -147,8 +160,9 @@ export function GeneralSettingsSection({ settings, updates }: {
                 onChange={(e) => setProxyHost(e.target.value)}
                 onBlur={handleProxyFieldBlur}
               />
+              <span className="settings-combo-sep" aria-hidden="true">:</span>
               <Input
-                className="proxy-port"
+                className="proxy-port settings-combo-narrow"
                 value={proxyPort}
                 placeholder={t('settings.general.proxyPortPlaceholder')}
                 aria-label={t('settings.general.proxyPort')}
@@ -158,9 +172,8 @@ export function GeneralSettingsSection({ settings, updates }: {
               />
             </>
           ) : null}
-          <Button variant="ghost" size="sm" onClick={handleTestProxy} disabled={testingProxy || proxyType === 'none'}>
-            {testingProxy ? t('settings.general.proxyTesting') : t('settings.general.proxyTest')}
-          </Button>
+          <IconButton label={testingProxy ? t('settings.general.proxyTesting') : t('settings.general.proxyTest')} icon={<PlugIcon />}
+            onClick={handleTestProxy} disabled={testingProxy || proxyType === 'none'} aria-busy={testingProxy || undefined} />
         </div>
       </Field>
       <Field
@@ -181,14 +194,11 @@ export function GeneralSettingsSection({ settings, updates }: {
                 : t('settings.general.currentVersion', { version: updateState?.currentVersion ?? '—' })
         }
       >
-        <div className="path-actions">
-          <Button variant="ghost" size="sm" onClick={handleCheckUpdate} disabled={checking || updateState?.status === 'downloading'}>
-            {checking ? t('settings.general.checkingUpdate') : t('settings.general.checkUpdate')}
-          </Button>
+        <div className="settings-combo settings-combo-actions">
+          <IconButton label={checking ? t('settings.general.checkingUpdate') : t('settings.general.checkUpdate')} icon={<RotateCwIcon />}
+            onClick={handleCheckUpdate} disabled={checking || updateState?.status === 'downloading'} aria-busy={checking || undefined} />
           {version && (
-            <Button variant="ghost" size="sm" onClick={openUpdateDialog}>
-              {t('settings.general.updateOptions')}
-            </Button>
+            <IconButton label={t('settings.general.updateOptions')} icon={<SettingsIcon />} onClick={openUpdateDialog} />
           )}
           {updateState?.status === 'downloaded' && (
             <Button variant="primary" size="sm" onClick={handleInstallUpdate}>

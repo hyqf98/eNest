@@ -3,6 +3,7 @@ import { session, WebContentsView, type WebContents } from 'electron'
 import { resolvePreload, sendShellEvent } from '@main/window/createShellWindow'
 import { applyProxyToPluginPartition } from '@main/proxy/proxyService'
 import { resolveThemeTokens, themeTokensToInjectScript } from '@main/theme/resolveThemeCss'
+import { writeLog } from '@main/logs/logService'
 import { pluginPartition, pluginProtocolUrl } from '@shared/plugin/identity'
 import type { PluginEnterPayload } from '@shared/types/plugin/lifecycle'
 import type { PluginLaunchMode, PluginUiConfig } from '@shared/types/plugin/presentation'
@@ -65,19 +66,36 @@ interface PluginViewHooks {
   onDocumentStart(): void
 }
 
+/** 把来源地址缩成文件名：file:///…/assets/index-abc.js → index-abc.js，超长或非网页地址原样截断。 */
+function shortSource(sourceId: string): string {
+  try {
+    const path = new URL(sourceId).pathname
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    return name && /^[\w.\-]{1,80}$/.test(name) ? name : sourceId.slice(0, 80)
+  } catch { return sourceId.slice(0, 80) }
+}
+
 export function bindPluginViewNavigation(pluginId: string, contents: WebContents, dev: boolean, hooks: PluginViewHooks): void {
   contents.on('render-process-gone', (_event, details) => {
-    if (hooks.current()) hooks.onCrash(details.reason)
+    if (!hooks.current()) return
+    // 界面收到的 plugin-error 只有一句原因；崩溃原因与退出码落盘，事后才有迹可循。
+    writeLog({ kind: 'crash', level: 'error', source: 'plugin-renderer', pluginId,
+      message: `render-process-gone reason=${details.reason} exitCode=${details.exitCode}` })
+    hooks.onCrash(details.reason)
   })
   contents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument && hooks.current() && hooks.live()) hooks.onDocumentStart()
   })
-  if (dev) {
-    contents.on('console-message', details => {
-      if (!hooks.current() || !hooks.live()) return
-      sendShellEvent({ type: 'plugin-log', pluginId, level: details.level === 'error' || details.level === 'warning' ? 'warn' : 'info', message: details.message.slice(0, 4000) })
-    })
-  }
+  contents.on('console-message', details => {
+    if (!hooks.current() || !hooks.live()) return
+    const message = details.message.slice(0, 4000)
+    // 开发态把所有级别的消息推给设置页的日志卡片，开发时要能看到 console.log。
+    if (dev) sendShellEvent({ type: 'plugin-log', pluginId, level: details.level === 'error' || details.level === 'warning' ? 'warn' : 'info', message })
+    // 报错与警告不论是否开发态都落盘：正式安装的插件出错后才有迹可循。info 量太大，不落盘。
+    if (details.level !== 'error' && details.level !== 'warning') return
+    writeLog({ kind: 'plugin', level: details.level === 'error' ? 'error' : 'warn', source: 'console', pluginId,
+      message: `${message} (${shortSource(details.sourceId)}:${details.lineNumber})` })
+  })
   contents.setWindowOpenHandler(({ url }) => {
     void routeExternal(pluginId, url)
     return { action: 'deny' }

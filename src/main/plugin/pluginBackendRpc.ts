@@ -134,7 +134,7 @@ function backendFor(pluginId: string): Backend {
     allowLegacyHomeMigration: getFixedDataRoot() === undefined,
     appDataPath: getAppPaths().data, packagePath: root, appExecPath: process.execPath, pageOrigin: pageOrigin(scope),
     extensionRoot: ensurePluginExtensionRoot(scope.owner.pluginId) }
-  const child = utilityProcess.fork(entry, [], { serviceName: `eNest backend ${pluginId} #${scope.owner.generation}`, stdio: 'ignore', execArgv: ['--max-old-space-size=256'], env: { ...process.env, ...proxyEnv, NODE_USE_ENV_PROXY: '1' } })
+  const child = utilityProcess.fork(entry, [], { serviceName: `eNest backend ${pluginId} #${scope.owner.generation}`, stdio: 'pipe', execArgv: ['--max-old-space-size=256'], env: { ...process.env, ...proxyEnv, NODE_USE_ENV_PROXY: '1' } })
   const releasePaths = retainAppPaths()
   let resolveExit!: () => void
   const exit = new Promise<void>(resolve => { resolveExit = resolve })
@@ -152,10 +152,16 @@ function backendFor(pluginId: string): Backend {
   child.once('exit', code => {
     const unexpected = (!backend.closed || backend.failedClose) && scope.isCurrent() && !scope.isClosing && !scope.signal.aborted
     backend.exited = true
+    // 未捕获的异常退出只通知了插件自己；这里补一条落盘，否则事后无从得知后台为什么没了。
+    // 动态导入：这个模块的测试按名字白名单加载依赖，静态导入会让它们找不到模块。
+    if (unexpected) void import('./processLogCapture').then(({ emitCrash }) => emitCrash('plugin-backend', pluginId,
+      `backend exited unexpectedly code=${Number.isFinite(code) ? code : 'none'} after ${Math.round((Date.now() - backend.startedAt) / 1000)}s`)).catch(() => {})
     if (unexpected) pluginHost.sendEvent(pluginId, { type: 'backend.event', event: 'backend.exit', data: { code: Number.isFinite(code) ? code : null, unexpected: true } })
     stop(backend, 'plugin backend exited')
     resolveExit()
   })
+  // 后台进程的错误输出原先被丢弃；限流后写进插件日志，排查时才看得到它自己打的报错。
+  void import('./processLogCapture').then(({ captureProcessOutput }) => captureProcessOutput(child, pluginId, 'backend')).catch(() => {})
   scope.signal.addEventListener('abort', abort, { once: true })
   backend.detach = scope.addDisposer(shutdown)
   if (scope.signal.aborted) abort()

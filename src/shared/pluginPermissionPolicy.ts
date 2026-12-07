@@ -13,6 +13,7 @@ export const BUILTIN_PLUGIN_CAPABILITIES = [
   'ui.setBadge',
   'ui.resize',
   'ui.toast',
+  'log.write',
   'settings.register',
   'settings.page',
   'theme',

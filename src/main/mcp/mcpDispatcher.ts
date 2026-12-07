@@ -13,7 +13,10 @@ import type { McpCallRecord } from '@shared/types/mcpSettings'
 import { getMcpCatalog, type CatalogEntry } from './mcpCatalog'
 import { failureCode, failureResult, MCP_MAX_BYTES, McpFailure } from './mcpErrors'
 import { validateMcpSchema } from './mcpSchemaValidator'
-import { logWarn } from '@main/logs/logService'
+import { logWarn, writeLog } from '@main/logs/logService'
+
+/** 慢调用阈值；超过它的成功调用写一条性能日志。 */
+const SLOW_CALL_MS = 2000
 
 interface Registration { id: string; runtime: McpRuntime }
 interface Job {
@@ -54,9 +57,16 @@ function clientDone(job: Job, result: McpToolResult, code?: McpErrorCode): void 
   job.clientSettled = true
   job.detachSignal()
   if (job.timer) clearTimeout(job.timer)
+  const durationMs = Date.now() - job.startedAt
+  const status = code === 'cancelled' ? 'cancelled' : result.isError ? 'error' : 'success'
   records.unshift({ requestId: job.id, startedAt: job.startedAt, source: job.source, pluginId: job.pluginId, toolId: job.toolId,
-    status: code === 'cancelled' ? 'cancelled' : result.isError ? 'error' : 'success', durationMs: Date.now() - job.startedAt, errorCode: code })
+    status, durationMs, errorCode: code })
   records.length = Math.min(records.length, 100)
+  // 内存里的最近调用列表重启即丢；失败或慢调用另写一条性能日志，出问题后才回溯得到。
+  if (status !== 'success' || durationMs >= SLOW_CALL_MS) {
+    writeLog({ kind: 'performance', level: status === 'error' ? 'error' : status === 'cancelled' ? 'info' : 'warn', source: 'mcp-call', pluginId: job.pluginId,
+      message: `${job.toolId} ${status} in ${durationMs}ms${code ? `: ${code}` : ''}` })
+  }
   job.resolve(result)
 }
 function release(job: Job): void {

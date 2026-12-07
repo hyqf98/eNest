@@ -83,10 +83,10 @@ export class PluginBackendCapabilities {
       return true
     }
     if (method === 'log.write') {
-      const { logInfo, logWarn } = await import('@main/logs/logService')
+      // 动态导入：加载本模块的测试按名字白名单替换依赖。校验、限流与归属规则统一在 pluginLog 里。
+      const { writePluginLog } = await import('./pluginLog')
       this.assertCurrent()
-      if (!['info', 'warn'].includes(String(params.level))) throw new Error('Invalid backend log level')
-      ;(params.level === 'info' ? logInfo : logWarn)(`plugin:${id}:${text(params.source, 64)}`, text(params.message, 16384))
+      writePluginLog(id, params)
       return true
     }
     if (method === 'files.exportDirectory') {

@@ -5,6 +5,7 @@ import { type PluginEventPayload } from '@shared/types/ipc/pluginEvents'
 import type { PluginUiConfig } from '@shared/types/plugin/presentation'
 import { resolveThemeTokens, themeTokensToInjectScript } from '@main/theme/resolveThemeCss'
 import { appearanceService } from '@main/theme/appearanceService'
+import { writeLog } from '@main/logs/logService'
 import { broadcastAuxiliaryTheme } from '@main/window/pluginAuxiliaryWindows'
 
 interface ThemeTarget {
@@ -37,7 +38,11 @@ export class PluginViewAppearance {
         view.webContents.send(IpcChannels.PluginEvent, payload)
         const appearance = appearanceService.getAppearance(ui.preferredColorScheme)
         view.webContents.send(IpcChannels.PluginEvent, { type: 'appearance-change', appearance } satisfies PluginEventPayload)
-      } catch {}
+      } catch (error) {
+        // 主题注入失败会让插件页停在旧配色上，用户看到的是「换个主题这个插件没变」。
+        writeLog({ kind: 'plugin', level: 'warn', source: 'theme-inject',
+          message: error instanceof Error ? error.message : String(error) })
+      }
     }
   }
 }

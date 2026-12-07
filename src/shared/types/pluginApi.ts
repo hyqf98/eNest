@@ -8,6 +8,7 @@ import type { DeadlineTaskStart, DeadlineTaskSnapshot } from './deadline-task'
 import type { VaultSetResult } from './vault'
 import type { LocalFileHandle, LocalFilePickOptions, LocalImageInboxEvent, LocalImageInboxState, PluginInputContext } from './local-files'
 import type { PluginToastOptions } from './notification'
+import type { LogLevel } from './logging'
 import type { McpToolHandlers } from './mcp'
 import type { PluginLaunchApi, PluginLaunchIndexEntry, PluginLaunchIndexState } from './pluginLaunch'
 import type { ShellNotice, ShellNoticeDataMap, ShellNoticeTopic, SaveRequestedEvent } from './notice'
@@ -344,6 +345,19 @@ export interface EnestPluginApi {
     resolvePath(input: PluginPathResolveInput): Promise<PluginPathResolveResult>
   }
   notify(payload: { title?: string; body?: string }): Promise<boolean>
+  /**
+   * 写一条运行日志到宿主的统一日志（设置 → 开发者 → 运行日志里可见，导出诊断包时一并带上）。
+   * 基础能力，无需声明或授权。归属由宿主按调用者填写，插件不能冒充别的来源。
+   */
+  log: {
+    /**
+     * 写入一条日志。成功表示已交给宿主落盘；超过每秒 30 条的部分会被丢弃，不报错。
+     * @param payload.level 级别：debug / info / warn / error
+     * @param payload.source 分类名，最长 64 字符；省略时为 `log`
+     * @param payload.message 正文，最长 16KiB，超出部分被截断
+     */
+    write(payload: { level: LogLevel; source?: string; message: string }): Promise<boolean>
+  }
   /** 插件私有密钥保险库：set→secretRef；无明文 get。基础能力，无需声明或授权；系统加密不可用时保存失败。 */
   vault: {
     set(key: string, secret: string): Promise<VaultSetResult>

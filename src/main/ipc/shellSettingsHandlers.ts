@@ -3,6 +3,8 @@ import { legacyCanvasExport } from '@main/settings/legacyCanvasExport'
 import { getTrustedSurfaceRole, handleShellIpc } from '@main/ipc/ipcSecurity'
 import { configureFileSearch } from '@main/launcher/fileSearchService'
 import { applyPluginMemoryMonitorSetting } from '@main/plugin/diagnostics/pluginMemoryMonitor'
+import { applyLogLineLimit, applyLogRetention, logWarn } from '@main/logs/logService'
+import { normalizeLoggingSettings } from '@shared/types/logging'
 import { writeFile } from 'node:fs/promises'
 import { dialog } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
@@ -113,6 +115,12 @@ export function registerShellSettingsHandlers(): void {
     }
     // 插件内存监控开关：立即按新值启停采样循环，避免关闭后仍在后台空跑。
     if (generalPatch && 'pluginMemoryMonitor' in generalPatch) applyPluginMemoryMonitorSetting()
+    // 日志保留天数与显示行数：立即生效；保留天数顺带清一次过期，行数调小时顺带裁现有文件。
+    if (generalPatch && 'logging' in generalPatch) {
+      const logging = normalizeLoggingSettings(result.general.logging)
+      applyLogRetention(logging.retentionDays)
+      applyLogLineLimit(logging.visibleLines)
+    }
     return visibleSettings(result)
   })
 
@@ -222,7 +230,9 @@ export function registerShellSettingsHandlers(): void {
     const state = getLoginItemState()
     const persisted = settingsStore.getAll().general.launchAtLogin === true
     if (state.supported && state.enabled !== persisted) {
-      try { await settingsStore.setAll({ general: { launchAtLogin: state.enabled } }) } catch { /* 同步失败不阻塞读取 */ }
+      // 用户可能在系统设置里改过自启，回写失败会让两处长期不一致，值得留一条记录。
+      try { await settingsStore.setAll({ general: { launchAtLogin: state.enabled } }) }
+      catch (error) { logWarn('settings', `launch-at-login preference sync failed: ${error instanceof Error ? error.message : String(error)}`) }
     }
     return state
   })
@@ -231,7 +241,9 @@ export function registerShellSettingsHandlers(): void {
   handleShellIpc(IpcChannels.ShellSetLoginItem, async (_e, enabled: boolean) => {
     const result = await setLoginItemEnabled(enabled === true)
     if (result.ok) {
-      try { await settingsStore.setAll({ general: { launchAtLogin: result.enabled } }) } catch { /* 落库失败不影响系统注册事实 */ }
+      // 系统注册成功但偏好没落库：下次启动会把系统状态当成用户选择再回写一次，先记一条。
+      try { await settingsStore.setAll({ general: { launchAtLogin: result.enabled } }) }
+      catch (error) { logWarn('settings', `launch-at-login preference persist failed: ${error instanceof Error ? error.message : String(error)}`) }
     }
     return result
   })

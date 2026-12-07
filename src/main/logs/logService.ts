@@ -1,171 +1,70 @@
 /**
- * logService — 主进程持久化日志（electron-log 5 封装）
- * 职责：将主进程启动、安装队列、插件生命周期等关键步骤写入
- *       {dataRoot}/logs/main.log（默认 ~/.eNest/logs）。
- * 为什么 electron-log：原先 appendFileSync 逐条同步手写，缺轮转易膨胀；
- *       electron-log 的 file transport 自带 maxSize 轮转与错误兜底，写入失败只经
- *       内部 error 事件打 console，绝不会拖垮业务。
- * 配置说明：
- * - resolvePathFn 重定向到 getLogsDir()（{dataRoot}/logs，可被 settings.general.dataRoot 覆盖）；
- * - maxSize = 1MB：超限轮转归档为 main.<YYYY-MM-DD_HHmmss>.old.log（自定义 archiveLogFn，
- *   原生只保留一份 main.old.log），按时间戳排序最多保留 5 份归档；
- * - 关闭 electron-log 自带 console transport，console 镜像由本模块输出，
- *   保持既有格式 `YYYY-MM-DD HH:mm:ss.SSS [LEVEL] [source] message` 不变；
- * - initialize({ preload:false }) 且 transports.ipc 关闭：不向任何渲染进程/插件会话
- *   注入 electron-log preload，也不做 __ELECTRON_LOG__ 广播（壳子渲染层与插件层均不消费）。
- * 对外 API（log/logDebug/.../getLogsDir/initLogService）签名与语义保持不变。
- * 被 index.ts 在 ensureAppDirs 后 initLogService；PluginHost / quickHandlers / DevConsole 等调用。
- * 关键依赖：electron-log/main、pathsService、node:fs（仅轮转归档用同步 rename/unlink）。
+ * 日志入口：把宿主各处的文本日志转成结构化记录，交给 logStore 按天、按类别落盘。
+ * 四个文本函数的签名保持不变——大量测试把它们替换成同名的空实现；带类别的结构化写入走 writeLog。
+ * 文件写入由 logStore 完成，控制台镜像在这里输出；两者互不影响。
+ * 分类名到类别的路由见 classifySource：只认几个固定前缀，其余一律是运行日志。
+ * 被启动入口在数据目录就绪后初始化；数据根迁移后调用 resetLogsDir 跟随新根。
  */
-import { mkdirSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { default as elog } from 'electron-log/main'
-import { getAppPaths } from '@main/paths/pathsService'
+import { applyLineLimit, applyRetention, clipMessage, getLogsDir as storeDir, initLogStore, resetLogStore, writeRecord } from './logStore'
+import type { LogEntry, LogKind, LogLevel, LogRecord } from '@shared/types/logging'
 
-export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
+export type { LogLevel }
 
-/** 单个日志文件上限（超出触发轮转归档） */
-const MAX_FILE_BYTES = 1024 * 1024
-/** 归档保留份数（main.<stamp>.old.log） */
-const MAX_ARCHIVES = 5
-/** 活跃日志文件名（electron-log file transport 默认） */
-const LOG_FILE_NAME = 'main.log'
+/** 这些分类名属于性能数据，而不是普通运行日志。 */
+const PERFORMANCE_SOURCES = new Set(['performance-capture', 'plugin-memory'])
+/** 插件后端与常驻服务上报的日志，分类名形如 plugin:<插件ID>:<来源>。 */
+const PLUGIN_SOURCE = /^plugin:([^:]{1,160}):(.{0,64})$/
 
-/** 惰性缓存的日志目录；initLogService / 首次 log 时解析 */
-let logsDir: string | null = null
-
-function pad(n: number, w = 2): string {
-  return String(n).padStart(w, '0')
+/** 分类名决定类别。插件上报的拆出插件 ID，避免插件在正文里冒充别的来源。 */
+export function classifySource(source: string): { kind: LogKind; pluginId?: string } {
+  if (PERFORMANCE_SOURCES.has(source)) return { kind: 'performance' }
+  const plugin = PLUGIN_SOURCE.exec(source)
+  if (plugin) return { kind: 'plugin', pluginId: plugin[1] }
+  return { kind: 'runtime' }
 }
 
-function todayStamp(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-function timeStamp(): string {
-  const d = new Date()
-  return `${todayStamp()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(
-    d.getMilliseconds(),
-    3
-  )}`
-}
-
-// ---------------------------------------------------------------------------
-// electron-log transport 配置（模块加载时一次性完成，幂等）
-// ---------------------------------------------------------------------------
-
-// 不向渲染进程注入 preload / 不做日志 IPC 广播（渲染层与插件层均不消费）
-elog.initialize({ preload: false })
-elog.transports.ipc.level = false
-// console 镜像由本模块自行输出以保持既有格式，关闭内置 console transport 避免重复
-elog.transports.console.level = false
-
-elog.transports.file.resolvePathFn = () => join(getLogsDir(), LOG_FILE_NAME)
-elog.transports.file.maxSize = MAX_FILE_BYTES
-elog.transports.file.format = '[{y}-{m}-{d} {h}:{i}:{s}.{ms}] [{level}] {text}'
-elog.transports.file.archiveLogFn = (oldLogFile) => archiveLog(oldLogFile.path)
-
-/** 归档名时间戳：到秒，避免同日多次轮转同名冲突 */
-function archiveStamp(): string {
-  const d = new Date()
-  return `${todayStamp()}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-}
-
-/**
- * 轮转归档：main.log → main.<stamp>.old.log，随后只保留最近 MAX_ARCHIVES 份。
- * 失败静默（electron-log 约定 archiveLogFn 不抛出；失败时原生会回退裁剪当前文件）。
- */
-function archiveLog(oldPath: string): void {
+/** 统一写入入口。补时间戳、序号与进程号后落盘；正文超长会被截断。 */
+let sequence = 0
+export function writeLog(entry: LogEntry): void {
   try {
-    const dir = dirname(oldPath)
-    const dest = join(dir, `main.${archiveStamp()}.old.log`)
-    try {
-      renameSync(oldPath, dest)
-    } catch {
-      return // 重命名失败：保留原文件，下次轮转再试
+    const record: LogRecord = {
+      time: Date.now(), seq: ++sequence, kind: entry.kind, level: entry.level, source: String(entry.source).slice(0, 64),
+      message: clipMessage(String(entry.message)), pid: process.pid,
+      ...(entry.pluginId ? { pluginId: entry.pluginId } : {})
     }
-    pruneArchives(dir)
-  } catch {
-    /* swallow: rotation must never crash the app */
-  }
+    writeRecord(record)
+  } catch { /* 日志不能拖垮业务 */ }
 }
 
-/** 删除超出保留份数的旧归档（文件名字典序 === 时间戳序） */
-function pruneArchives(dir: string): void {
-  let names: string[]
-  try {
-    names = readdirSync(dir)
-  } catch {
-    return
-  }
-  const archives = names
-    .filter((n) => n.startsWith('main.') && n.endsWith('.old.log'))
-    .sort()
-  const excess = archives.length - MAX_ARCHIVES
-  for (let i = 0; i < excess; i++) {
-    try {
-      unlinkSync(join(dir, archives[i]))
-    } catch {
-      /* ignore */
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 对外 API（签名与语义与旧实现保持一致）
-// ---------------------------------------------------------------------------
-
-/** 日志目录：{dataRoot}/logs；数据根来自 pathsService（可被 settings.general.dataRoot 覆盖） */
-export function getLogsDir(): string {
-  if (!logsDir) {
-    logsDir = join(getAppPaths().root, 'logs')
-  }
-  return logsDir
-}
-
-/** 初始化日志目录；index.ts 在 ensureAppDirs 之后调用 */
-export function initLogService(): void {
-  const dir = getLogsDir()
-  mkdirSync(dir, { recursive: true })
-}
-
-/**
- * 数据根迁移后让日志目录缓存跟随新根。已打开的写句柄仍指向旧目录里的 main.log，
- * 直到下次轮转或重启才切到新目录，所以迁移成功后仍提示重启。
- */
-export function resetLogsDir(): void {
-  logsDir = null
-  initLogService()
-}
-
-/** electron-log 各级别写函数（file transport 已配置为 silly 全量落盘） */
-const levelWriters: Record<LogLevel, (text: string) => void> = {
-  debug: (t) => elog.debug(t),
-  info: (t) => elog.info(t),
-  warn: (t) => elog.warn(t),
-  error: (t) => elog.error(t)
-}
-
-/**
- * 写一条日志。文件行格式（electron-log format）：
- *   `YYYY-MM-DD HH:mm:ss.SSS [LEVEL] [source] message`
- * console 镜像保持旧格式逐条输出。
- * 日志写入失败绝不抛出——日志不能拖垮业务（electron-log 内部经 error 事件兜底）。
- */
+/** 写一条文本日志。签名与旧实现一致；类别由分类名推断。 */
 export function log(level: LogLevel, source: string, message: string): void {
-  const line = `${timeStamp()} [${level.toUpperCase()}] [${source}] ${message}`
+  const { kind, pluginId } = classifySource(source)
   try {
-    levelWriters[level]?.(`[${source}] ${message}`)
-  } catch {
-    /* swallow: logging must never crash the app */
-  }
-  if (level === 'error') console.error(line.trimEnd())
-  else if (level === 'warn') console.warn(line.trimEnd())
-  else console.log(line.trimEnd())
+    writeLog({ kind, level, source, message, ...(pluginId ? { pluginId } : {}) })
+  } catch { /* swallow: logging must never crash the app */ }
+  // 控制台镜像：开发时在终端直接看；打包版 stdout 通常不可见，量小无碍。
+  const line = `[${new Date().toISOString()}] [${level.toUpperCase()}] [${source}] ${String(message).trimEnd()}`
+  if (level === 'error') console.error(line)
+  else if (level === 'warn') console.warn(line)
+  else console.log(line)
 }
 
 export const logDebug = (source: string, message: string): void => log('debug', source, message)
 export const logInfo = (source: string, message: string): void => log('info', source, message)
 export const logWarn = (source: string, message: string): void => log('warn', source, message)
 export const logError = (source: string, message: string): void => log('error', source, message)
+
+/** 日志目录：{数据根}/logs。 */
+export function getLogsDir(): string { return storeDir() }
+
+/** 初始化；启动入口在数据目录就绪后调用。此时不清理过期，等保留天数生效后再清。 */
+export function initLogService(): void { initLogStore() }
+
+/** 数据根迁移后让日志目录跟随新根。 */
+export function resetLogsDir(): void { resetLogStore() }
+
+/** 应用保留天数并清一次过期。设置加载后与用户修改时各调用一次。 */
+export function applyLogRetention(days: number): void { applyRetention(days) }
+
+/** 应用显示行数：内存缓冲与文件行数上限都跟随。设置加载后与用户修改时各调用一次。 */
+export function applyLogLineLimit(lines: number): void { applyLineLimit(lines) }

@@ -1,24 +1,26 @@
 /**
  * DevConsoleSection — 设置 → 开发者
- * 加载本地源码目录并直接打开插件 → 启动/停止调试 / 移除；开发中列表与日志。
+ * 加载本地源码目录并直接打开插件 → 启动/停止调试 / 移除；开发中列表与运行日志。
  * DevTools 与重载走键盘快捷键（插件内/壳内 F12、⌘⌥I、⌘R），不再放按钮；
  * 热更新由壳子自动负责：优先拉起开发服务走框架 HMR，否则监听目录变更自动重载。
  * 列表标签显示后台自动识别结果（Vite / Next / Nuxt / webpack / 自定义命令 / 静态 HTML / 构建产物）。
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { notify } from '@renderer/features/notification/notifyService'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { shellApi } from '@renderer/services/shellApi'
 import type { MissingDevPlugin } from '@shared/types/ipc/development'
 import { useI18n } from '@renderer/hooks/useI18n'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { ExternalLinkIcon, PlayIcon, StopIcon, Trash2Icon } from '@renderer/components/icons'
 import { SettingsPluginRow } from './SettingsPluginRow'
+import { RuntimeLogCard } from './RuntimeLogCard'
 
 /** 失效的开发插件读不到显示名，用 id 末段代替（与源码目录名一致）。 */
 const shortId = (id: string) => id.slice(id.lastIndexOf('.') + 1) || id
 
 export function DevConsoleSection() {
-  const devLogs = useShellStore((s) => s.devLogs)
   const loadDevPlugin = useShellStore((s) => s.loadDevPlugin)
   const startDebugPlugin = useShellStore((s) => s.startDebugPlugin)
   const stopDebugPlugin = useShellStore((s) => s.stopDebugPlugin)
@@ -32,12 +34,7 @@ export function DevConsoleSection() {
   const [devQuery, setDevQuery] = useState('')
   // 登记还在但已无法加载的开发插件（目录被移走 / 清单读不出 / id 变了）：置灰展示，只允许移出
   const [missingPlugins, setMissingPlugins] = useState<MissingDevPlugin[]>([])
-  const logRef = useRef<HTMLDivElement>(null)
   const { t } = useI18n()
-
-  useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
-  }, [devLogs])
 
   // 浏览器预览没有原生桥（listMissingDevPlugins 为可选方法），此时视为没有失效项
   const refreshMissing = async () => {
@@ -101,16 +98,6 @@ export function DevConsoleSection() {
     if (item.reason === 'directory-missing') return t('devConsole.missingDirectory')
     if (item.reason === 'id-changed') return t('devConsole.missingIdChanged', { id: shortId(item.actualId ?? '') })
     return t('devConsole.missingManifest')
-  }
-
-  const copyLogs = async () => {
-    const text = devLogs.map((l) => l.text).join('\n')
-    try {
-      await navigator.clipboard.writeText(text)
-      notify.success(t('devConsole.copied'))
-    } catch (error) {
-      notify.error(error instanceof Error ? error.message : String(error))
-    }
   }
 
   /** 区分尚未准备的开发服务、实际连接的服务、离线产物和静态源码。 */
@@ -205,41 +192,36 @@ export function DevConsoleSection() {
                         </>
                       }
                     >
+                      {/* 三个动作都用图标：文字按钮在重复列表里占宽且不齐，
+                          功能名走悬停提示，与设置页其它行保持一致。 */}
                       <div className="dev-plugin-actions">
                         {running ? (
                           <>
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              type="button"
+                            <IconButton
+                              label={t('devConsole.view')}
+                              icon={<ExternalLinkIcon />}
                               onClick={() => void openPlugin(p.id)}
-                            >
-                              {t('devConsole.view')}
-                            </button>
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              type="button"
+                            />
+                            <IconButton
+                              label={t('devConsole.stop')}
+                              icon={<StopIcon />}
                               onClick={() => void handleStop(p.id)}
-                            >
-                              {t('devConsole.stop')}
-                            </button>
+                            />
                           </>
                         ) : (
-                          <button
-                            className="btn btn-primary btn-sm"
-                            type="button"
+                          <IconButton
+                            label={t('devConsole.start')}
+                            icon={<PlayIcon />}
                             disabled={!!debuggingId && !isSelf}
                             onClick={() => void handleStart(p.id)}
-                          >
-                            {t('devConsole.start')}
-                          </button>
+                          />
                         )}
-                        <button
-                          className="btn btn-danger btn-sm"
-                          type="button"
+                        <IconButton
+                          tone="danger"
+                          label={t('devConsole.remove')}
+                          icon={<Trash2Icon />}
                           onClick={() => void handleRemove(p.id, p.name)}
-                        >
-                          {t('devConsole.remove')}
-                        </button>
+                        />
                       </div>
                     </SettingsPluginRow>
                   )
@@ -252,13 +234,12 @@ export function DevConsoleSection() {
                     detail={`${item.path} · ${missingReason(item)}`}
                   >
                     <div className="dev-plugin-actions">
-                      <button
-                        className="btn btn-danger btn-sm"
-                        type="button"
+                      <IconButton
+                        tone="danger"
+                        label={t('devConsole.remove')}
+                        icon={<Trash2Icon />}
                         onClick={() => void handleRemoveMissing(item)}
-                      >
-                        {t('devConsole.remove')}
-                      </button>
+                      />
                     </div>
                   </SettingsPluginRow>
                 ))}
@@ -268,30 +249,8 @@ export function DevConsoleSection() {
         )}
       </div>
 
-      <div className="s-card">
-        <div className="dev-card-head">
-          <h2 className="dev-log-heading">{t('devConsole.logs')}</h2>
-          <div className="dev-card-head-actions">
-            <span className="tag">{devLogs.length}</span>
-            <button
-              className="btn btn-ghost btn-sm"
-              type="button"
-              disabled={!devLogs.length}
-              onClick={() => void copyLogs()}
-            >
-              {t('devConsole.copyLogs')}
-            </button>
-          </div>
-        </div>
-        <div className="dev-log" ref={logRef}>
-          {devLogs.map((l, i) => (
-            <div key={i} className={`dev-log-line ${l.level === 'info' ? '' : l.level}`}>
-              {l.text}
-            </div>
-          ))}
-        </div>
-      </div>
-
+      {/* 运行日志取代了原来只显示内存里 200 条的「日志」卡片：那部分消息现在也进了统一日志。 */}
+      <RuntimeLogCard />
     </>
   )
 }

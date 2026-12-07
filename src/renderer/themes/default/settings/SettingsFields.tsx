@@ -2,14 +2,17 @@
 export function Field({
   label,
   desc,
+  className,
   children,
 }: {
   label: string
   desc?: string
+  /** 附加类名：需要更宽右列的行（并排多个控件）用它区分。 */
+  className?: string
   children: React.ReactNode
 }) {
   return (
-    <div className="field">
+    <div className={['field', className].filter(Boolean).join(' ')}>
       <div>
         <div className="label">{label}</div>
         {desc ? <p className="desc">{desc}</p> : null}

@@ -1,5 +1,6 @@
 import type { AnimationLevel, CustomFontMeta, TabStyle } from './appearanceRegistration'
 import type { PluginMemoryMonitorSettings } from './pluginMemory'
+import type { LoggingSettings } from './logging'
 import type { PluginWindowGeometry, SessionTabRef } from '@shared/types/plugin/session'
 import type { ProxyConfig } from './proxy'
 import type { QuickLauncherSettings } from './quickPreferences'
@@ -24,6 +25,8 @@ export interface GeneralSettings {
   notifyPosition?: 'center' | 'bottom-right'
   /** 插件内存监控任务及异常通知偏好。 */
   pluginMemoryMonitor?: PluginMemoryMonitorSettings
+  /** 日志保留天数；缺省 7 天。 */
+  logging?: LoggingSettings
   /** Tab 样式；变更即时生效 */
   tabStyle?: TabStyle
   /** 动画效果强度；变更即时生效 */

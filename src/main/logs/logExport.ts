@@ -1,0 +1,159 @@
+/**
+ * 导出诊断包：把保留期内的日志（已脱敏）连同环境信息、插件清单、诊断快照写进一个文件夹。
+ * 分两步：先扫描生成预览给用户确认，确认后再落盘，两步之间用一次性凭据对应。
+ * 写盘时重新读取、重新脱敏——预览之后日志还在增长，新内容同样要处理，也不能把预览时的旧内容写出去。
+ * 不收插件私有数据、剪贴板历史、设置正文、密钥库与崩溃转储：要么隐私太重，要么体积太大。
+ */
+import { app } from 'electron'
+import { cpus, homedir, release, totalmem } from 'node:os'
+import { mkdir, open, readFile, stat, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { getPluginDiagnostics } from '@main/plugin/diagnostics/pluginDiagnostics'
+import { getPluginMemorySnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
+import { pluginRegistry } from '@main/plugin/PluginRegistry'
+import { appearanceService } from '@main/theme/appearanceService'
+import { settingsStore } from '@main/settings/SettingsStore'
+import { redactText } from './logRedact'
+import { listLogFiles } from './logStore'
+import type { LogExportPreview, LogExportResult, LogSensitiveHit } from '@shared/types/logging'
+
+/** 预览凭据的有效期；超时后需要重新点一次导出。 */
+const PREVIEW_TTL_MS = 5 * 60_000
+/** 单个文件参与扫描的上限；超大的文件只处理末尾这一段，避免导出时卡住。 */
+const MAX_FILE_BYTES = 8 * 1024 * 1024
+/** 每个文件在预览里最多列出的命中数；预览是让人扫一眼的，列几百处反而看不清。 */
+const MAX_HITS_PER_FILE = 50
+const EXPORT_DIR_PREFIX = 'eNest-诊断-'
+
+const README = [
+  'eNest 诊断包',
+  '============',
+  '',
+  '这个文件夹由 eNest 的「设置 → 开发者 → 运行日志 → 导出诊断包」生成，用于在 GitHub 提交问题时附上。',
+  '',
+  '各文件说明：',
+  '  logs/             运行日志，已自动替换常见的密钥、邮箱与本机用户目录',
+  '  environment.txt   版本、系统与芯片、运行环境',
+  '  plugins.txt       已安装插件的 ID、版本与启用状态',
+  '  diagnostics.json  导出那一刻的内存与调用统计',
+  '',
+  '不包含：插件的私有数据、剪贴板历史、设置内容、密钥库、崩溃转储。',
+  '',
+  '上传前请再检查一遍：自动替换不能保证百分百干净，',
+  '尤其是业务日志里自己拼的连接地址、账号或文件名。'
+].join('\n') + '\n'
+
+interface PendingExport { createdAt: number; files: Array<{ absolute: string; relative: string }> }
+let pending: PendingExport | null = null
+let previewSequence = 0
+
+function pad(n: number): string { return String(n).padStart(2, '0') }
+function timestamp(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+}
+
+/** 读取一个日志文件用于导出：超过上限的只取末尾，并在开头注明。 */
+async function readForExport(path: string): Promise<string> {
+  const { size } = await stat(path)
+  if (size <= MAX_FILE_BYTES) return readFile(path, 'utf8')
+  const handle = await open(path, 'r')
+  try {
+    const tail = Buffer.alloc(MAX_FILE_BYTES)
+    await handle.read(tail, 0, MAX_FILE_BYTES, size - MAX_FILE_BYTES)
+    // 从第一个换行处开始，避免开头是半行。
+    const start = tail.indexOf(10)
+    return `[文件较大，只保留末尾 ${Math.round(MAX_FILE_BYTES / 1048576)} MiB]\n${tail.subarray(start + 1).toString('utf8')}`
+  } finally { await handle.close() }
+}
+
+/** 扫描所有日志文件并生成预览：每个文件多少行、多大，以及命中的敏感内容在哪些行。
+    异步逐个处理：保留期内可能有上百 MB 日志，同步读会卡住主进程。 */
+export async function previewExport(): Promise<LogExportPreview> {
+  const files = listLogFiles()
+  const sensitive: LogSensitiveHit[] = []
+  const entries: LogExportPreview['files'] = []
+  for (const { absolute, relative } of files) {
+    try {
+      const text = await readForExport(absolute)
+      const { hits } = redactText(text, homedir())
+      for (const hit of hits.slice(0, MAX_HITS_PER_FILE)) sensitive.push({ file: relative, line: hit.line, kind: hit.kind })
+      entries.push({ path: relative, lines: text.split('\n').length, bytes: (await stat(absolute)).size })
+    } catch { entries.push({ path: relative, lines: 0, bytes: 0 }) }
+  }
+  pending = { createdAt: Date.now(), files }
+  return { files: entries, sensitive, token: ++previewSequence }
+}
+
+/** 相对路径只允许「一段日期目录 + 一个文件名」，不允许向上返回或绝对路径，避免写到目标文件夹外面。 */
+function safeRelative(relative: string): string | null {
+  if (relative.includes('..') || relative.startsWith('/') || /^[A-Za-z]:/.test(relative)) return null
+  return /^[\d-]{10}\/[\w.-]+$/.test(relative) || /^legacy\/main(?:\.[\w.-]+)?\.log$/.test(relative) ? relative : null
+}
+
+function environment(): string {
+  const appearance = appearanceService.getAppearance()
+  return [
+    `eNest 版本：${app.getVersion()}${app.isPackaged ? '' : '（源码运行）'}`,
+    `操作系统：${process.platform} ${process.arch} ${release()}`,
+    `逻辑核心：${cpus().length}`,
+    `物理内存：${Math.round(totalmem() / 1073741824)} GiB`,
+    `Electron：${process.versions.electron}`,
+    `Chromium：${process.versions.chrome}`,
+    `Node：${process.versions.node}`,
+    `当前主题：${appearance.theme.source} / ${appearance.theme.id}（${appearance.mode}）`,
+    `语言：${settingsStore.getLocale()}`,
+    `日志保留：${settingsStore.getLoggingSettings().retentionDays} 天`,
+    `导出时间：${new Date().toLocaleString()}`
+  ].join('\n') + '\n'
+}
+
+/** 已安装插件的 ID、版本与启用状态；不含任何插件数据。 */
+async function pluginList(): Promise<string> {
+  const lines = pluginRegistry.list().map(plugin => {
+    let enabled = '未知'
+    try { enabled = pluginRegistry.isEnabled(plugin.id) ? '启用' : '停用' } catch { /* 读不到状态就标未知 */ }
+    return `${plugin.id}\t${plugin.version}\t${enabled}\t${plugin.name}`
+  })
+  return ['插件 ID\t版本\t状态\t名称', ...lines.sort()].join('\n') + '\n'
+}
+
+/** 诊断快照：只读的计数与进程内存，不含业务载荷。任何一项取不到都不影响导出。 */
+async function diagnostics(): Promise<string> {
+  const read = (get: () => unknown): unknown => { try { return get() } catch (error) { return { unavailable: String(error) } } }
+  // 调用跟踪在插件处理器模块里；它依赖很重，导出偶尔才用一次，按需加载。
+  const { getPluginCallTrace } = await import('@main/ipc/pluginHandlers')
+  return JSON.stringify({
+    memory: read(() => getPluginMemorySnapshot(true)),
+    pluginCallTrace: read(() => getPluginCallTrace()),
+    host: read(() => getPluginDiagnostics())
+  }, null, 2) + '\n'
+}
+
+/** 执行导出。凭据无效或过期时返回取消，界面提示重新点一次；校验通过后才作废凭据。 */
+export async function performExport(token: number, directory: string): Promise<LogExportResult> {
+  const current = pending
+  // 先校验再清空：凭据不对时保留它，用户不必重新预览。
+  if (!current || token !== previewSequence || current.createdAt + PREVIEW_TTL_MS < Date.now()) return { cancelled: true }
+  pending = null
+  const target = join(directory, `${EXPORT_DIR_PREFIX}${timestamp()}`)
+  await mkdir(join(target, 'logs'), { recursive: true })
+  let count = 0
+  for (const { absolute, relative } of current.files) {
+    // 相对路径不符合预期形状的直接跳过，不往目标文件夹外面写。
+    const safe = safeRelative(relative)
+    if (!safe) continue
+    try {
+      const destination = join(target, 'logs', safe)
+      // 按「日期/文件名」还原层级，读的人能对上是哪一天的日志。
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, redactText(await readForExport(absolute), homedir()).text, { encoding: 'utf8', mode: 0o600 })
+      count++
+    } catch { /* 单个文件读不到就跳过，不影响其它文件 */ }
+  }
+  await writeFile(join(target, 'environment.txt'), redactText(environment(), homedir()).text, 'utf8')
+  await writeFile(join(target, 'plugins.txt'), redactText(await pluginList(), homedir()).text, 'utf8')
+  await writeFile(join(target, 'diagnostics.json'), redactText(await diagnostics(), homedir()).text, 'utf8')
+  await writeFile(join(target, 'README.txt'), README, 'utf8')
+  return { cancelled: false, directory: target, files: count + 4 }
+}

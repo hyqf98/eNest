@@ -23,7 +23,7 @@ import { devShortcutAction, toggleDevTools } from '@main/dev/devShortcuts'
 import { registerThemeSettingsPolicy } from '@main/theme/themeSettingsSurface'
 import { resolveThemeTokens } from '@main/theme/resolveThemeCss'
 import { markStartupPhase } from '@main/logs/startupTiming'
-import { logWarn } from '@main/logs/logService'
+import { logWarn, writeLog } from '@main/logs/logService'
 import { resolveWindowIcon } from './applicationIcon'
 import { createDesktopWindow, setDesktopWindowBackground } from './desktopWindowFrame'
 
@@ -125,6 +125,19 @@ export function createShellWindow(): BaseWindow {
   applyShellBounds(win, view)
   loadRenderer(view)
   registerThemeSettingsPolicy(contents)
+  // 主壳界面进程崩溃后窗口仍在但内容已死，此前没有任何记录；先落盘原因与退出码，供事后定位。
+  contents.on('render-process-gone', (_event, details) => {
+    writeLog({ kind: 'crash', level: 'error', source: 'shell-renderer',
+      message: `render-process-gone reason=${details.reason} exitCode=${details.exitCode}` })
+  })
+  // 界面自身抛错（含 React 渲染异常）原本只在 DevTools 里能看到，用户永远看不到。
+  // 设置页曾因工具提示缺少 Provider 整棵树被卸载，但日志里一条记录都没有；这里补上。
+  // 归运行日志而非崩溃：进程没有退出，只是这棵界面树挂了。
+  contents.on('console-message', details => {
+    if (details.level !== 'error') return
+    writeLog({ kind: 'runtime', level: 'error', source: 'shell-renderer',
+      message: `${details.message.slice(0, 2000)} (${details.sourceId.slice(0, 120)}:${details.lineNumber})` })
+  })
 
   // 壳 UI 持焦时的调试快捷键（与 dev 插件 view 内一致）：F12/⌘⌥I/Ctrl+Shift+I toggle 壳 DevTools；
   // ⌘/Ctrl+R 重载当前激活的 dev 插件（无 dev 插件时无操作，不刷新壳）。

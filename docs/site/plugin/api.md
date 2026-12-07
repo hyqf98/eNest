@@ -160,6 +160,7 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `vault` | `has(keyOrRef)` | 基础能力 | 判断密钥是否存在 |
 | `vault` | `remove(keyOrRef)` | 基础能力 | 删除密钥 |
 | — | `notify({ title?, body? })` | `notify` | 系统通知 |
+| `log` | `write({ level, source?, message })` | 基础能力 | 写一条运行日志到宿主的统一日志，见[运行日志](#log--运行日志) |
 | — | `on(event, cb)` / `off(event, cb)` | 无 | 通用事件 |
 | — | `onEnter / onOut / onBeforeSuspend / onBeforeClose / onDestroy` | 无 | 生命周期；关闭或休眠前的保存回调可返回 Promise，见[生命周期](lifecycle.md) |
 | — | `setDirty(dirty)` | 基础能力 | 上报未保存数据标记（更新重启前脏检测与一键保存） |
@@ -344,19 +345,21 @@ enest.ui.getPlacement().then(placement => { /* 初始状态 */ })
 
 ### `ui.toast(payload)`
 
-由宿主管理的原生通知层渲染，显示在当前插件所属的主窗口、Quick 或独立窗口中，位于插件内容之上。默认右下角；居中通知没有遮罩，不冻结插件，均有关闭按钮。
+由宿主管理的原生通知层渲染，显示在当前插件所属的主窗口、Quick 或独立窗口中，位于插件内容之上。未指定位置时跟随用户的设置（默认居中）；居中通知没有遮罩，不冻结插件，均有关闭按钮。
 
 | 参数 | 说明 |
 |--|--|
 | `title` | 可选纯文本标题，最多 120 个字符；无标题时使用级别名称 |
 | `body` | 正文，最多 16000 个字符；标题与正文至少一个非空 |
 | `format` | `text`（默认）、`html` 或 `markdown` |
-| `position` | `bottom-right`（默认）或 `center`；保留旧宿主 `top` 兼容 |
+| `position` | `bottom-right` 或 `center`；不传则跟随用户设置；保留旧宿主 `top` 兼容 |
 | `level` | `info`、`success`、`warn`、`error`，默认 `info` |
 | `duration` | 自动关闭毫秒，范围 1500–60000；`0` 手动关闭。默认纯文本 4200、富文本 6500；超过 500 字符默认手动关闭 |
 | `message` / `type` | 兼容旧 API，分别等价于 `body` / `level`；新字段优先 |
 
 返回 `Promise<boolean>`。基础能力，无需声明或额外授权。参数非法、内容超限、容器不可用或超过频率/队列上限时拒绝 Promise。每个运行实例最多每 10 秒 10 次，每个容器最多排队 8 条；右下最多同时显示 3 条，居中/顶部各 1 条。新通知不抢焦点；悬停、键盘聚焦、窗口隐藏时暂停计时，长内容可滚动。聚焦通知后 Esc 可关闭；也可点击关闭按钮。
+
+卡片宽度跟随内容：短消息只占内容所需宽度，长内容在宽度上限处换行（居中 476、顶部 460、右下 400 像素），正文超过高度上限后出现滚动条。
 
 HTML 采用白名单重建，仅保留段落、强调、标题、列表、引用、代码、表格、分隔线和安全链接。`script`、`iframe`、SVG、样式、事件处理器、表单、媒体与图片均不加载；任意 class/id/style/data 属性被丢弃。Markdown 复用宿主的安全渲染器，不执行原始 HTML、不加载图片。链接仅允许无凭据的 HTTP(S)/mailto，经宿主打开系统浏览器，不导航插件或通知页面。插件来源名称由宿主填写，插件不能指定其它来源。
 
@@ -366,7 +369,7 @@ await enest.ui.toast({ message: '已保存', type: 'success' })
 
 await enest.ui.toast({
   title: '导入完成', body: '**成功 24 项**\n\n- 数据已写入本地\n- 可继续编辑',
-  format: 'markdown', position: 'bottom-right', level: 'success'
+  format: 'markdown', level: 'success'
 })
 
 await enest.ui.toast({
@@ -1351,6 +1354,61 @@ await enest.backend.call('connect', [{ host, username, secretRef }])
 ```js
 await enest.notify({ title: '备份完成', body: '已写入 128 个文件' })
 ```
+
+---
+
+## log — 运行日志
+
+插件把运行中的关键步骤、异常和警告交给宿主的统一日志。这些日志在「设置 → 开发者 → 运行日志」里实时可见，按天保存在数据目录的 `logs` 文件夹，导出诊断包时一并带上。用户在 GitHub 提交问题时附上诊断包，维护者就能看到插件自己记录的上下文。
+
+### `enest.log.write(payload)`
+
+| | |
+|--|--|
+| **权限** | 无（基础能力，无需声明或授权） |
+| **参数** | `payload: { level, source?, message }` |
+| **返回** | `Promise<boolean>` |
+
+| 参数 | 说明 |
+|--|--|
+| `level` | 必填，`debug` / `info` / `warn` / `error` 之一 |
+| `source` | 可选的分类名，最长 64 字符；缺省为 `log` |
+| `message` | 必填正文，最长 16 KiB，超出部分被截断 |
+
+**调用入口与授权**：普通插件主页面可用，后台进程与常驻服务请改用宿主控制通道的 `log.write`（见[后端说明](backend.md)）。归属由宿主按调用者填写，插件不能冒充别的来源。
+
+**输入与预算**：每个插件每秒最多写入 30 条。超出的部分被丢弃，不报错；窗口结束时宿主补一条「已丢弃 N 条」，读日志的人能知道这里被限流过。
+
+**成功语义**：返回 `true` 表示已接受并落盘。被限流丢弃的调用同样返回 `true`——写入日志不该让业务失败。
+
+**失败、取消与清理**：`level` 不是四个合法值之一、`message` 不是字符串时 Promise 拒绝，没有任何内容写入。可以安全重试。日志写入不持有句柄或监听，无需清理。
+
+**平台与兼容**：三平台行为一致，没有系统授权要求。旧宿主没有 `enest.log` 时，该属性为 `undefined`，调用前应判断：
+
+```js
+// 推荐写法：旧宿主上退回控制台，不报错
+function logError(source, message) {
+  if (window.enest?.log) return enest.log.write({ level: 'error', source, message })
+  console.error(`[${source}] ${message}`)
+}
+
+await enest.log.write({ level: 'info', source: 'sync', message: '开始同步 24 个文件' })
+await enest.log.write({ level: 'warn', source: 'sync', message: '3 个文件被跳过：只读' })
+await enest.log.write({ level: 'error', source: 'sync', message: `同步失败：${error.message}` })
+```
+
+**用 kit 的帮手，省掉上面的判空**：`@enest/plugin-kit/log` 已经把这些处理好了——旧宿主没有桥时静默跳过、写入失败不抛错、分类名截到 64 字符、正文截到 16 KiB。插件里只要一行：
+
+```js
+import { logInfo, logWarn, logError, errorText } from '@enest/plugin-kit/log'
+
+logWarn('sync', '3 个文件被跳过：只读')
+logError('save', `保存失败：${errorText(error)}`)
+```
+
+它永远不抛错，调用方不用 catch。后端进程 import 不到 kit，请改用 `console.warn` / `console.error`（宿主会自动接住并写进统一日志），或后端自己的 `log.write`。
+
+?> 不要把令牌、密码或文件内容写进日志。导出的诊断包会自动替换常见的密钥格式，但识别不了的格式会原样留着。
 
 ---
 

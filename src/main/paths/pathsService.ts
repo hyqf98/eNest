@@ -79,7 +79,8 @@ export function getAppPaths(overrideRoot?: string): AppPaths {
     data: join(root, DATA_SUBDIR),
     themes: join(root, THEMES_DIR),
     settings: join(root, SETTINGS_FILE),
-    database: join(root, DATA_SUBDIR, DATABASE_FILE)
+    database: join(root, DATA_SUBDIR, DATABASE_FILE),
+    logs: join(root, 'logs')
   }
 }
 

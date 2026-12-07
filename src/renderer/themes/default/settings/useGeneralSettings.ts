@@ -1,5 +1,5 @@
 // 通用设置状态保留在页级以跨标签复用；写入前归一表单和平台默认值。
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import type { Locale } from '@renderer/i18n'
 import { shellApi } from '@renderer/services/shellApi'
@@ -7,6 +7,7 @@ import { toastStore } from '@renderer/features/notification/useToast'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { formatBytes } from '@shared/format/bytes'
 import type { ProxyConfig, ProxyType } from '@shared/types/proxy'
+import { DEFAULT_LOGGING_SETTINGS, normalizeLoggingSettings, type LoggingSettings } from '@shared/types/logging'
 
 type CloseBehavior = 'minimize-tray' | 'quit'
 export type NotifyPosition = 'center' | 'bottom-right'
@@ -18,7 +19,7 @@ function normalizeCloseBehavior(v: unknown): CloseBehavior {
 
 /** 消息通知位置归一：仅认 center，其余（含缺省）归 bottom-right */
 function normalizeNotifyPosition(v: unknown): NotifyPosition {
-  return v === 'center' ? 'center' : 'bottom-right'
+  return v === 'bottom-right' ? 'bottom-right' : 'center'
 }
 
 /** 从宿主设置快照读取通用设置。 */
@@ -56,7 +57,10 @@ export function useGeneralSettings() {
   const [dataRoot, setDataRoot] = useState('')
   const [canChangeDataRoot, setCanChangeDataRoot] = useState(false)
   const [closeBehavior, setCloseBehavior] = useState<CloseBehavior>('minimize-tray')
-  const [notifyPosition, setNotifyPosition] = useState<NotifyPosition>('bottom-right')
+  const [notifyPosition, setNotifyPosition] = useState<NotifyPosition>('center')
+  const [logRetentionDays, setLogRetentionDays] = useState(DEFAULT_LOGGING_SETTINGS.retentionDays)
+  /** 显示行数的当前值；只用于提交时补齐 logging，不在通用页单独渲染。 */
+  const logVisibleLinesRef = useRef<number>(DEFAULT_LOGGING_SETTINGS.visibleLines)
   const [loadingGeneral, setLoadingGeneral] = useState(true)
   const [proxyType, setProxyType] = useState<ProxyType>('system')
   const [proxyHost, setProxyHost] = useState('')
@@ -75,6 +79,9 @@ export function useGeneralSettings() {
         setHasLegacyCanvas(settings.hasLegacyCanvas === true)
         setCloseBehavior(general.closeBehavior)
         setNotifyPosition(general.notifyPosition)
+        setLogRetentionDays(normalizeLoggingSettings(settings.general?.logging as Partial<LoggingSettings> | undefined).retentionDays)
+        // 记下显示行数，改保留天数时原样带上：logging 整体替换，漏了会被重置成默认。
+        logVisibleLinesRef.current = normalizeLoggingSettings(settings.general?.logging as Partial<LoggingSettings> | undefined).visibleLines
         // 代理：优先专用 getProxy，回落 settings.general.proxy
         try {
           const proxy = shellApi.getProxy
@@ -176,6 +183,18 @@ export function useGeneralSettings() {
       })
     },
     [],
+  )
+
+  /** 日志保留天数：UI 乐观更新；主进程写入后立即按新值清理过期日志。失败则回滚显示。 */
+  const handleLogRetention = useCallback(
+    (days: number) => {
+      const previous = logRetentionDays
+      setLogRetentionDays(days)
+      // logging 是整体替换：带上当前显示行数，避免改保留天数时把它重置成默认。
+      const logging = normalizeLoggingSettings({ retentionDays: days, visibleLines: logVisibleLinesRef.current })
+      void shellApi.setSettings({ general: { logging } }).catch(() => setLogRetentionDays(previous))
+    },
+    [logRetentionDays],
   )
 
   /** 持久化 + 即时 setProxy；表单不完整时仅提示不落盘 */
@@ -333,6 +352,7 @@ export function useGeneralSettings() {
 
   return {
     launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
+    logRetentionDays, handleLogRetention,
     hasLegacyCanvas, exportLegacyCanvas: () => shellApi.exportLegacyCanvas?.().catch(error => toastStore.getState().push(String(error))),
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,

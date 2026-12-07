@@ -40,7 +40,7 @@ export function PerformanceCaptureSection({ visible }: { visible: boolean }) {
     setBusy(true); setError(null); setNotice(null)
     try {
       if (action === 'export') {
-        const result = await shellApi.exportPerformanceCapture()
+        const result = await shellApi.exportPerformanceCapture(locale === 'en-US')
         if (mounted.current) setNotice(result.exported
           ? t('settings.performance.exported', { count: String(result.sampleCount) })
           : t('settings.performance.exportCancelled'))
@@ -80,7 +80,7 @@ export function PerformanceCaptureSection({ visible }: { visible: boolean }) {
       </Button>
       <Button variant="ghost" size="sm" disabled={busy || !running} onClick={() => { void act('stop') }}>{t('settings.performance.stop')}</Button>
       <Button variant="ghost" size="sm" disabled={busy || stopping || !state?.sampleCount || unavailable} onClick={() => { void act('export') }}>
-        {running ? t('settings.performance.stopAndExport') : t('settings.performance.exportJson')}
+        {running ? t('settings.performance.stopAndExport') : t('settings.performance.export')}
       </Button>
     </div>
     {state && state.status !== 'idle' && !unavailable && <p className="performance-capture-status" role="status">

@@ -6,6 +6,7 @@ import type { WebLoginRequest, WebLoginResult } from '@shared/types/webLogin'
 import type { PluginPathResolveInput, PluginPathResolveResult } from '@shared/types/plugin/paths'
 import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/screen'
 import type { SysProcessInfo, SysPortInfo, LauncherTarget } from '@shared/types/pluginApi/system'
+import type { LogLevel } from '@shared/types/logging'
 import type { EnestPluginApi } from '@shared/types/pluginApi'
 import { call } from './rpc'
 import { subscribePluginEvent } from './events'
@@ -76,6 +77,9 @@ export const systemApi = {
       call<PluginPathResolveResult>('shell.resolvePath', [input])
   },
   notify: (payload: { title?: string; body?: string }) => call<boolean>('notify', [payload]),
+  log: {
+    write: (payload: { level: LogLevel; source?: string; message: string }) => call<boolean>('log.write', [payload])
+  },
   vault: {
     set: (key: string, secret: string) => call<VaultSetResult>('vault.set', [key, secret]),
     has: (keyOrRef: string) => call<boolean>('vault.has', [keyOrRef]),
@@ -101,4 +105,4 @@ export const systemApi = {
     startDrag: (exportId) => call('localFiles.startDrag', [exportId]),
     endDrag: () => call('localFiles.endDrag', [])
   }
-} satisfies Pick<EnestPluginApi, 'fs' | 'sys' | 'launcher' | 'shell' | 'notify' | 'vault' | 'localFiles'>
+} satisfies Pick<EnestPluginApi, 'fs' | 'sys' | 'launcher' | 'shell' | 'notify' | 'log' | 'vault' | 'localFiles'>

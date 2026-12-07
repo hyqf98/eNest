@@ -14,7 +14,7 @@ import { applyHardwareAccelerationBeforeReady } from '@main/settings/hardwareAcc
 import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { ensureAppDirs } from '@main/paths/pathsService'
 import { migrateToDataRoot } from '@main/paths/migrate'
-import { initLogService, logError, logInfo, logWarn } from '@main/logs/logService'
+import { applyLogLineLimit, applyLogRetention, initLogService, logError, logInfo, logWarn, writeLog } from '@main/logs/logService'
 import { markStartupPhase } from '@main/logs/startupTiming'
 import { kvStore } from '@main/db/sqliteService'
 import { flushAll } from '@main/db/pluginStorage'
@@ -80,6 +80,7 @@ import { initDeadlineTasks, shutdownDeadlineTasks, shutdownDeadlineTasksSync } f
 import { permissionService } from '@main/plugin/PermissionService'
 import { registerThemeSettingsHandlers } from '@main/theme/themeSettingsSurface'
 import { registerMcpHandlers } from '@main/ipc/mcpHandlers'
+import { registerShellLogHandlers } from '@main/ipc/shellLogHandlers'
 import { mcpService } from '@main/mcp/mcpService'
 
 registerSchemesAsPrivileged()
@@ -200,6 +201,18 @@ process.on('unhandledRejection', (reason) => {
   console.error('[main] unhandledRejection:', msg)
 })
 
+/**
+ * 系统子进程意外消失（GPU、网络服务、工具进程等）此前完全没有记录。
+ * 正常退出（clean-exit）是常态，不记；其余原因都写进崩溃日志，带进程类型、名称与退出码。
+ */
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason === 'clean-exit') return
+  try {
+    writeLog({ kind: 'crash', level: 'error', source: 'child-process',
+      message: `type=${details.type}${details.name ? ` name=${details.name}` : ''}${details.serviceName ? ` service=${details.serviceName}` : ''} reason=${details.reason} exitCode=${details.exitCode}` })
+  } catch { /* 日志不能拖垮业务 */ }
+})
+
 /** 开发态：父进程（electron-vite）死亡时子 Electron 必须退出，防止孤儿进程占着热键 */
 function watchDevParentProcess(): void {
   if (app.isPackaged) return
@@ -257,13 +270,20 @@ void app.whenReady().then(async () => {
       return 'skipped'
     })
     ensureAppDirs()
-    // 日志服务在数据目录就绪后立刻初始化，后续 boot / install 全部落盘
+    // 日志服务在数据目录就绪后立刻初始化，后续 boot / install 全部落盘。
+    // 此时不清过期：保留天数要等下面的设置加载后才知道，过早清理会按默认值误删。
     initLogService()
     logInfo('main', 'ready')
     // 日志在目录就绪后才落盘；启动耗时仍从 Electron 实际 ready 的时刻计算。
     markStartupPhase('app-ready', undefined, appReadyAt)
     if (migration !== 'skipped') logInfo('main', `legacy root ${migration}`)
     await settingsStore.load()
+    // 设置就绪后才能按用户的保留天数清理过期日志，并应用显示行数上限。
+    {
+      const logging = settingsStore.getLoggingSettings()
+      applyLogRetention(logging.retentionDays)
+      applyLogLineLimit(logging.visibleLines)
+    }
     // 代理需在创建窗口/启动 updater 前应用，确保首批网络请求走代理
     await applyProxyFromSettings()
     logInfo('main', 'proxy ok')
@@ -407,6 +427,7 @@ void app.whenReady().then(async () => {
     registerPluginWindowHandlers()
     registerAuxiliaryHandlers()
     registerThemeSettingsHandlers()
+    registerShellLogHandlers()
     registerHomeIpc(homeSurfaceManager)
     logInfo('main', 'ipc ok')
     void mcpService.initialize().catch(error => logWarn('mcp', `initialization failed: ${String(error)}`))

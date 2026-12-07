@@ -9,6 +9,7 @@ import { getPluginOwnedProcesses } from '@main/plugin/pluginOwnedProcesses'
 import { getMainWindow } from '@main/window/createShellWindow'
 import { logInfo } from '@main/logs/logService'
 import { PerformanceCaptureRecorder } from '@main/plugin/diagnostics/performanceCaptureRecorder'
+import { formatPerformanceReport } from '@main/plugin/diagnostics/performanceReport'
 import { startMainEventLoopCapture } from '@main/plugin/diagnostics/performanceCaptureEventLoop'
 import { trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 import type { PerformanceCaptureExportResult, PerformanceCaptureProcess, PerformanceCaptureSample } from '@shared/types/performanceCapture'
@@ -99,19 +100,22 @@ export const getPerformanceCaptureState = () => recorder.state()
 export const stopPerformanceCapture = () => recorder.stop()
 
 let exporting = false
-export async function exportPerformanceCapture(): Promise<PerformanceCaptureExportResult> {
+/** 导出人可读的 Markdown 报告。语言由调用方给出：这个模块不读设置，保持只依赖采集数据本身。 */
+export async function exportPerformanceCapture(en = false): Promise<PerformanceCaptureExportResult> {
   if (exporting) throw new Error('Performance export is already open')
   exporting = true
   try {
     await recorder.stop()
     const report = recorder.report()
-    const options = { title: 'Export eNest performance recording', defaultPath: `eNest-performance-${new Date(report.state.startedAt!).toISOString().replace(/[:.]/g, '-')}.json`,
-      filters: [{ name: 'JSON', extensions: ['json'] }] }
+    // 原始样本体量大且难以阅读，不再直接落盘。
+    const options = { title: en ? 'Export eNest performance recording' : '导出 eNest 性能诊断记录',
+      defaultPath: `eNest-performance-${new Date(report.state.startedAt!).toISOString().replace(/[:.]/g, '-')}.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }] }
     const window = getMainWindow()
     const result = await trackNativeInteraction(window && !window.isDestroyed() ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options))
     if (result.canceled || !result.filePath) return { exported: false, sampleCount: report.samples.length }
-    try { await writeFile(result.filePath, JSON.stringify(report, null, 2), { encoding: 'utf8', mode: 0o600 }) }
-    catch { throw new Error('Could not write the performance recording; choose a writable location') }
+    try { await writeFile(result.filePath, formatPerformanceReport(report, en), { encoding: 'utf8', mode: 0o600 }) }
+    catch { throw new Error(en ? 'Could not write the performance recording; choose a writable location' : '性能诊断记录写入失败，请换一个可写的位置') }
     logInfo('performance-capture', `export capture=${report.state.captureId} samples=${report.samples.length}`)
     return { exported: true, sampleCount: report.samples.length }
   } finally { exporting = false }

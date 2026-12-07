@@ -128,6 +128,8 @@ const METHOD_PERMISSION: Record<string, PluginPermission | null> = {
   'localFiles.startDrag': null,
   'localFiles.endDrag': null,
   'ui.toast': 'ui.toast',
+  // 写日志是基础能力：只进宿主文件，不碰外部资源；归属由宿主按调用者填入。
+  'log.write': 'log.write',
   'settings.register': 'settings.register',
   'settings.get': null,
   'settings.set': null,
@@ -217,10 +219,19 @@ export function getPluginCallTrace(): PluginCallTraceEntry[] {
   return pluginCallTrace.slice()
 }
 
-/** 追加一条调用跟踪（热路径：纯对象操作，永不抛错） */
+/** 慢调用阈值；超过它的调用写一条性能日志，全部调用都记量太大。 */
+const SLOW_CALL_MS = 2000
+
+/** 追加一条调用跟踪（热路径：纯对象操作，永不抛错）。失败或慢调用另写一条性能日志。 */
 function recordPluginCall(entry: PluginCallTraceEntry): void {
   pluginCallTrace.push(entry)
   if (pluginCallTrace.length > PLUGIN_CALL_TRACE_LIMIT) pluginCallTrace.shift()
+  if (entry.ok && entry.durationMs < SLOW_CALL_MS) return
+  // 动态导入：加载本模块的测试按名字白名单替换日志服务，其中没有 writeLog。
+  void import('@main/logs/logService').then(({ writeLog }) => writeLog({
+    kind: 'performance', level: entry.ok ? 'warn' : 'error', source: 'plugin-call', pluginId: entry.pluginId,
+    message: `${entry.method} ${entry.ok ? 'slow' : 'failed'} in ${entry.durationMs}ms${entry.error ? `: ${entry.error}` : ''}`
+  })).catch(() => {})
 }
 
 /**
@@ -416,6 +427,12 @@ async function dispatch(
       showNotification(pluginHost.getContainerWindow(pluginId), args[0], {
         owner: scope, source: manifest.name, signal: scope.signal
       })
+      return true
+    }
+    case 'log.write': {
+      // 不要求可交互：后台或正在关闭的插件同样需要留下记录。归属取自宿主的运行上下文。
+      const { writePluginLog } = await import('@main/plugin/pluginLog')
+      writePluginLog(pluginId, args[0])
       return true
     }
     case 'settings.register': {

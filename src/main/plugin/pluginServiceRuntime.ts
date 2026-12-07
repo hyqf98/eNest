@@ -25,6 +25,7 @@ import { ensurePluginExtensionRoot } from '@main/plugin/pluginPrivatePaths'
 import { getAppPaths, retainAppPaths } from '@main/paths/pathsService'
 import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { logInfo, logWarn } from '@main/logs/logService'
+import { captureProcessOutput, emitCrash } from './processLogCapture'
 import { declaresServicePermissions, desiredServiceSetting, serviceDeclarationOf } from './pluginServiceDeclaration'
 
 /** 自动重启的退避间隔；用尽后停在 failed，等用户重新开启或应用重启。 */
@@ -48,6 +49,8 @@ interface ServiceProcess {
   resolveExit: () => void
   unregister: () => void
   releasePaths: () => void
+  /** 启动时刻；异常退出时用来算存活时长。 */
+  startedAt: number
 }
 
 const services = new Map<string, ServiceProcess>()
@@ -159,9 +162,9 @@ function handleHostRequest(process: ServiceProcess, message: { id?: number; meth
       return resolveSecret(pluginId, params.ref, () => { if (process.exited || process.closing) throw new Error('Plugin service is closing') })
     }
     if (message.method === 'log.write') {
-      if (!['info', 'warn'].includes(String(params.level))) throw new Error('Invalid backend log level')
-      const source = String(params.source ?? '').slice(0, 64), text = String(params.message ?? '').slice(0, 16_384)
-      ;(params.level === 'info' ? logInfo : logWarn)(`plugin:${pluginId}:${source}`, text)
+      // 动态导入：加载本模块的测试把日志服务换成只有两个函数的空壳，静态依赖链会在打包时缺导出。
+      const { writePluginLog } = await import('./pluginLog')
+      writePluginLog(pluginId, params)
       return true
     }
     if (message.method === 'network.resolveProxy') {
@@ -213,7 +216,7 @@ function startService(pluginId: string): void {
     pageOrigin: null, extensionRoot: ensurePluginExtensionRoot(pluginId)
   }
   const child = utilityProcess.fork(entry.entry, [], {
-    serviceName: `eNest service ${pluginId}`, stdio: 'ignore', execArgv: ['--max-old-space-size=256'],
+    serviceName: `eNest service ${pluginId}`, stdio: 'pipe', execArgv: ['--max-old-space-size=256'],
     env: { ...process.env, ...proxyEnv, NODE_USE_ENV_PROXY: '1' }
   })
   const releasePaths = retainAppPaths()
@@ -222,7 +225,7 @@ function startService(pluginId: string): void {
   const service: ServiceProcess = {
     pluginId, buildRevision: build, child, exited: false, closing: false, intentional: false,
     restarts: current?.restarts ?? 0, address: '', endpoints: new Map(), exit, resolveExit,
-    unregister: () => {}, releasePaths
+    unregister: () => {}, releasePaths, startedAt: Date.now()
   }
   if (current?.restartTimer) { clearTimeout(current.restartTimer); delete current.restartTimer }
   services.set(pluginId, service)
@@ -230,10 +233,15 @@ function startService(pluginId: string): void {
   // resident：关闭页面实例时的「停止该插件全部进程」不带走常驻服务（它由本模块独立启停）
   service.unregister = registerPluginProcess({ pluginId, kind: 'runtime', resident: true, getPid: () => service.exited ? undefined : child.pid, stop: shutdown })
   logInfo('plugin-service', `started ${pluginId} build=${build}`)
+  // 服务进程的输出原先被丢弃；限流后写进插件日志，排查时才看得到它自己打的报错。
+  captureProcessOutput(child, pluginId, 'service')
 
   child.once('error', () => { logWarn('plugin-service', `failed ${pluginId}`) })
   child.once('exit', code => {
     service.exited = true
+    // 非主动停止的退出单独落一条崩溃记录；下面的重启警告只说明「将要重启」，不说明「为什么退出」。
+    if (!service.intentional) emitCrash('plugin-service', pluginId,
+      `service exited unexpectedly code=${Number.isFinite(code) ? code : 'none'} after ${Math.round((Date.now() - service.startedAt) / 1000)}s restarts=${service.restarts}`)
     for (const release of service.endpoints.values()) release()
     service.endpoints.clear()
     service.unregister(); service.releasePaths()

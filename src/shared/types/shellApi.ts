@@ -18,6 +18,7 @@ import type { ThemeSettingsConfig, ThemeSettingsSnapshot, ThemeSettingsAction, T
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import type { PluginMemorySnapshot } from '@shared/types/pluginMemory'
 import type { PerformanceCaptureState, PerformanceCaptureExportResult } from '@shared/types/performanceCapture'
+import type { LogClearResult, LogExportPreview, LogExportResult, LogQuery, LogRecord, LogLevel } from '@shared/types/logging'
 import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import type { OrbEventPayload, OrbRailState, OrbRailSyncRequest } from '@shared/types/ipc/orbRail'
 import type { InstallJobInfo } from '@shared/types/ipc/install'
@@ -43,7 +44,23 @@ export interface ShellApi {
   startPerformanceCapture(): Promise<PerformanceCaptureState>
   getPerformanceCaptureState(): Promise<PerformanceCaptureState>
   stopPerformanceCapture(): Promise<PerformanceCaptureState>
-  exportPerformanceCapture(): Promise<PerformanceCaptureExportResult>
+  /** en 为 true 时报告用英文书写，否则用中文；由设置页按当前界面语言传入。 */
+  exportPerformanceCapture(en?: boolean): Promise<PerformanceCaptureExportResult>
+  /** 按条件读取最近的运行日志（内存里保留最近 500 条）。 */
+  readLogs(query: LogQuery): Promise<LogRecord[]>
+  /** 订阅新日志；返回退订函数，退订后主进程停止推送。 */
+  onLogRecord(cb: (record: LogRecord) => void): () => void
+  /** 清空全部日志，返回删掉的文件数。 */
+  clearLogs(): Promise<LogClearResult>
+  /** 导出前先取预览：将打包的文件与检测到的疑似敏感内容。 */
+  previewLogExport(): Promise<LogExportPreview>
+  /** 用预览返回的凭据执行导出；会让用户选一个位置新建诊断文件夹。 */
+  exportLogs(token: number): Promise<LogExportResult>
+  /**
+   * 界面层把发生在自己这边的记录写进统一日志（打开/关闭插件、加载失败等）。
+   * 归类为运行日志，来源固定为 `renderer`，正文最长 4KiB。
+   */
+  writeShellLog?(level: LogLevel, message: string): void
   restoreTabs(ids: string[]): Promise<void>
   /** enter.code 透传给插件 onEnter（首页卡片/轨道入口等贡献点打开场景） */
   openPlugin(id: string, enter?: { code?: string; payload?: unknown }): Promise<void>

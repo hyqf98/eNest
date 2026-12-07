@@ -243,7 +243,18 @@ port.on('message', ({ data: request }) => {
 | `files.pick/save` | `{ options }` → 文件句柄列表 / 保存句柄或 null；复用原生选择器与归属校验；`save` 的可选 `defaultName` 由插件指定，省略时不预设文件类型 |
 | `files.exportDirectory/export` | `{}` → 私有临时目录；`{ paths }` → `{ exportId }`，最多 1000 个、必须位于当前后端签发目录内 |
 | `storage.get/set` | `{ key }` / `{ key, value }`；仅本插件 KV，沿用 512KiB 单值与写入/缓存配额 |
-| `log.write` | `{ level: 'info' \| 'warn', source, message }`；宿主绑定插件来源，最长 16KiB，不应记录凭证或文件内容 |
+| `log.write` | `{ level: 'debug' \| 'info' \| 'warn' \| 'error', source, message }`；宿主绑定插件来源，分类名最长 64 字符、正文最长 16KiB（超出截断），不应记录凭证或文件内容 |
+
+**日志怎么写**：后端进程里 `console.log` / `console.warn` / `console.error` 的输出会被宿主接住并写进统一日志（每个进程每秒最多 10 行，超出丢弃），所以临时调试直接用 `console.*` 就能在「设置 → 开发者 → 运行日志」里看到。但带结构、需要分类、或要控制级别的记录请用 `log.write`：它不受行数限制影响，能指定 `source`，且每秒可写 30 条。
+
+```js
+// 临时调试：够用，但无法指定分类与级别
+console.error('[sync] 连接失败', error.message)
+
+// 正式记录：有分类、有级别，导出诊断包时更容易定位
+await hostCall(owner, 'log.write', { level: 'error', source: 'sync', message: `连接失败：${error.message}` })
+await hostCall(owner, 'log.write', { level: 'info', source: 'sync', message: `已同步 ${count} 个文件` })
+```
 
 文件流最多 64 个打开 token、8 个在途读取、单块 256KiB；使用普通文件 FD、拒绝最终符号链接，读前/读后比较 dev/ino/size/mtime/ctime。关闭或代次失效时拒绝新读取并等待在途读取后关闭 FD。大文件不能通过整文件缓冲规避限制。导出临时目录最多 32 个，1 小时过期或后端回收时删除；活动目录不能跨后端代次共享。`files.close` 在协作关闭期间仍可用。
 

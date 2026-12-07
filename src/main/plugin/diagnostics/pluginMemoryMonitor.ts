@@ -39,7 +39,7 @@ let snapshot: PluginMemorySnapshot = emptySnapshot()
 function preferences() { return settingsStore.getPluginMemoryMonitorSettings() }
 function emptySnapshot(): PluginMemorySnapshot {
   return { sampledAt: null, intervalMs: INTERVAL_MS, settings: normalizePluginMemoryMonitor(), totalMemoryBytes: null,
-    hostMemoryBytes: null, sharedMemoryBytes: null, unavailableProcessCount: 0, plugins: [], processes: [] }
+    hostMemoryBytes: null, sharedMemoryBytes: null, appMemoryBytes: null, unavailableProcessCount: 0, plugins: [], processes: [] }
 }
 function sumKnown(processes: PluginMemoryProcess[]): number | null {
   return processes.some(item => item.memoryBytes === null) ? null : processes.reduce((sum, item) => sum + item.memoryBytes!, 0)
@@ -237,6 +237,9 @@ async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<numb
   for (const id of history.keys()) if (!ids.has(id)) history.delete(id)
   snapshot = { sampledAt: now, intervalMs: INTERVAL_MS, settings, totalMemoryBytes: sumKnown(processes.filter(item => item.pluginIds.length > 0)),
     hostMemoryBytes: sumKnown(processes.filter(item => item.pluginIds.length === 0)), sharedMemoryBytes: sumKnown(processes.filter(item => item.shared)),
+    // 整体占用：processes 已按 PID 去重，直接全量求和就是「宿主 + 插件」的真实总量。
+    // 共享进程只出现一次，不会因为被多个插件引用而重复计入。
+    appMemoryBytes: sumKnown(processes),
     unavailableProcessCount: processes.filter(item => item.memoryBytes === null).length, plugins, processes }
 }
 

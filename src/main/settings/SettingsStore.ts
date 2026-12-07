@@ -27,6 +27,7 @@ import { filterPermissionGrants, isBuiltinCapability } from '@shared/pluginPermi
 import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import type { PluginShortcutBinding } from '@shared/types/shortcuts'
 import { DEFAULT_PLUGIN_MEMORY_MONITOR, normalizePluginMemoryMonitor } from '@shared/types/pluginMemory'
+import { DEFAULT_LOGGING_SETTINGS, LOG_VISIBLE_LINES_MAX, LOG_VISIBLE_LINES_MIN, normalizeLoggingSettings } from '@shared/types/logging'
 import { emptyOpenWithRoutes, validOpenWithValue, type OpenWithRoutes } from '@shared/types/openWith'
 import type { AppearanceSettings, LegacyAppearanceBackup } from '@shared/types/appearance'
 import { migrateAppearanceSettings, THEME_PROFILE_LEGACY, themeProfileKey } from '@shared/theme/appearance'
@@ -70,9 +71,10 @@ const DEFAULTS: SettingsData = {
     locale: 'zh-CN',
     hardwareAcceleration: true,
     closeBehavior: 'minimize-tray',
-    notifyPosition: 'bottom-right',
+    notifyPosition: 'center',
     launchAtLogin: false,
     pluginMemoryMonitor: { ...DEFAULT_PLUGIN_MEMORY_MONITOR },
+    logging: { ...DEFAULT_LOGGING_SETTINGS },
     tabStyle: 'classic',
     animationLevel: 'medium',
     fontFamily: '',
@@ -220,6 +222,11 @@ export class SettingsStore {
   getPluginMemoryMonitorSettings() {
     this.ensureLoaded()
     return normalizePluginMemoryMonitor(this.data.general.pluginMemoryMonitor)
+  }
+
+  getLoggingSettings() {
+    this.ensureLoaded()
+    return normalizeLoggingSettings(this.data.general.logging)
   }
 
   getHardwareAccelerationPreference(): boolean {
@@ -469,6 +476,21 @@ export class SettingsStore {
         throw new Error('invalid plugin memory monitor preferences')
       }
       partial = { ...partial, general: { ...partial.general, pluginMemoryMonitor: normalizePluginMemoryMonitor(value) } }
+    }
+    if (partial.general && Object.hasOwn(partial.general, 'logging')) {
+      // 保留天数只接受给定档位；行数接受 1–5000 的任意整数（用户可以手填），
+      // 越界值直接报错，不悄悄改成边界值。
+      const value = partial.general.logging
+      const invalidShape = !value || typeof value !== 'object' || Array.isArray(value)
+      if (invalidShape) throw new Error('invalid logging preferences')
+      const normalized = normalizeLoggingSettings(value)
+      const lines = (value as { visibleLines?: unknown }).visibleLines
+      const linesValid = typeof lines === 'number' && Number.isInteger(lines)
+        && lines >= LOG_VISIBLE_LINES_MIN && lines <= LOG_VISIBLE_LINES_MAX
+      if (normalized.retentionDays !== (value as { retentionDays?: number }).retentionDays || !linesValid) {
+        throw new Error('invalid logging preferences')
+      }
+      partial = { ...partial, general: { ...partial.general, logging: normalized } }
     }
     if (partial.general && 'dataRoot' in partial.general) {
       if (getFixedDataRoot() !== undefined) throw new Error(FIXED_DATA_ROOT_ERROR)

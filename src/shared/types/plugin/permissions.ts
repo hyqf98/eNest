@@ -23,6 +23,7 @@ export type PluginPermission =
   | 'ui.setBadge'
   | 'ui.resize'
   | 'ui.toast'
+  | 'log.write'
   | 'settings.register'
   | 'settings.page'
   | 'hotkey'
@@ -72,6 +73,7 @@ export const PLUGIN_PERMISSIONS: readonly PluginPermission[] = [
   'ui.setBadge',
   'ui.resize',
   'ui.toast',
+  'log.write',
   'settings.register',
   'settings.page',
   'hotkey',

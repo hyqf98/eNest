@@ -33,6 +33,8 @@ export interface GeneralSettingsData {
   proxy?: { type: 'system' | 'none' | 'http'; host?: string; port?: number }
   /** 启动 Splash 背景；缺省 brand = 默认品牌色 */
   splashBackground?: SplashBackgroundConfig
+  /** 日志设置：保留天数与设置页显示行数；缺省用 @shared/types/logging 的默认值 */
+  logging?: import('./logging').LoggingSettings
   [key: string]: unknown
 }
 
