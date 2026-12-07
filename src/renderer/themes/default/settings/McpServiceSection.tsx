@@ -256,12 +256,13 @@ export function McpServiceSection() {
         {running ? (
           <>
             <div className="mcp-endpoint" role="group" aria-label={t('mcp.endpoint')}>
-              <div className="mcp-endpoint-row">
+              {/* 地址与端口合成一个控件：地址占主体，端口固定窄列，与数据目录同一个外观。 */}
+              <div className="settings-combo">
                 <span className="mcp-endpoint-label">{t('mcp.endpoint')}</span>
-                <code className="mcp-endpoint-value">{status.endpoint}</code>
+                <code className="settings-combo-text mcp-endpoint-value">{status.endpoint}</code>
                 <span className="mcp-endpoint-label">{t('mcp.port')}</span>
                 <Input
-                  className="mcp-port-input"
+                  className="mcp-port-input settings-combo-narrow"
                   value={portText}
                   inputMode="numeric"
                   aria-label={t('mcp.port')}
@@ -270,10 +271,10 @@ export function McpServiceSection() {
                   onBlur={handleApplyPort}
                   onKeyDown={(e) => { if (e.key === 'Enter') handleApplyPort() }}
                 />
-                <span className="desc">{t('mcp.portHint')}</span>
               </div>
+              {/* 端口提示独占一行：挤在地址/端口同一行时只会分到一小段宽度，右侧明明空着却折成多行。 */}
+              <p className="mcp-endpoint-hint">{t('mcp.portHint')}</p>
             </div>
-
             <div className="mcp-actions">
               <Button variant="primary" size="sm" disabled={busy} onClick={() => void handleCopyConnection()}>
                 {t('mcp.copyConnection')}

@@ -23,7 +23,9 @@
 .trusted-file-quick .file-search-input input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; outline: 0; }
 .trusted-file-quick .file-search-body { overflow: auto; padding: 8px 16px 14px; }
 .trusted-file-quick .file-search-body > p { font-size: 12px; color: var(--text-3); }
-.file-search-settings-roots { display: grid; justify-items: end; gap: 6px; min-width: 0; }
-.file-search-settings-roots > div { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
-.file-search-settings-roots code { overflow-wrap: anywhere; font-size: 11px; }
-.file-search-settings-roots .file-search-port { width: 84px; }
+/* 设置页的备用目录列表：每条目录一个合并控件（路径 + 移除图标），
+   动作按钮另起一排右对齐。合并控件的外观来自 settingsCombo.css。 */
+.file-search-settings-roots { display: grid; justify-items: stretch; gap: 6px; min-width: 0; width: 100%; }
+.file-search-settings-roots .settings-combo { width: 100%; }
+.file-search-root-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.file-search-settings-roots .file-search-port { flex: 1 1 auto; width: auto; min-width: 4ch; text-align: right; }

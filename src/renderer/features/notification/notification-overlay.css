@@ -1,8 +1,28 @@
 /* 独立通知窗不绘制整窗背景；卡片保持最小所需高度，溢出由卡片栈与正文分层滚动。 */
-html, body, #root { margin: 0; padding: 0; width: 100%; background: transparent !important; }
+html, body, #root { margin: 0; padding: 0; width: 100%; min-height: 100%; background: transparent !important; }
 html { color-scheme: light dark; }
 body { font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif); }
 * { box-sizing: border-box; }
-.notification-overlay-stack { display: flex; flex-direction: column; gap: 10px; padding: 9px; max-height: 100vh; overflow-y: auto; }
-.notification-overlay-stack .notify-card { flex-shrink: 0; }
-.notification-overlay-stack .notify-body { max-height: 260px; }
+.notification-overlay-stack {
+  /* 按内容宽度排布：短消息收窄，长消息撞到上限后换行。上限由页面从宿主下发的数值写入，这里只是兜底。
+     上限只写固定值、不掺 100vw：原生窗口刚创建时只有最小宽度，若栈跟着窗口变窄，
+     长内容会提前换行，量出的宽度就永远回不到真实值。最小宽度同样由宿主兜在窗口上，卡片不硬撑。 */
+  --notify-max-width: 458px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 9px;
+  width: max-content;
+  max-width: calc(var(--notify-max-width) + 18px);
+  max-height: 100vh;
+  overflow-y: auto;
+}
+.notification-overlay-stack .notify-card { flex-shrink: 0; width: auto; min-width: 0; max-width: 100%; }
+/* 卡片宽度跟随内容：内容区不吃剩余宽度，正文只在撞到卡片上限时才换行。
+   仅限原生通知窗——壳内降级卡片的宽度固定，关闭按钮要靠内容区撑满才会贴到最右侧。 */
+.notification-overlay-stack .notify-content { flex: 0 1 auto; }
+/* 窗口比卡片宽时（短消息被最小宽度兜住）：居中/顶部通知水平居中，右下角通知贴右边缘。 */
+:root[data-notify-position='center'] .notification-overlay-stack,
+:root[data-notify-position='top'] .notification-overlay-stack { margin-inline: auto; align-items: center; }
+.notification-overlay-stack .notify-body { max-height: min(260px, 60vh); }

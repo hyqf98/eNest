@@ -16,7 +16,23 @@
 .performance-capture-status { margin: 12px 0 0; color: var(--text-2); font-size: 11px; line-height: 1.7; font-variant-numeric: tabular-nums; }
 .performance-capture-status code { display: block; overflow-wrap: anywhere; color: var(--text-2); font-size: 10px; }
 .plugin-memory-threshold { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; }
-.plugin-memory-threshold input { width: 104px; text-align: right; font-variant-numeric: tabular-nums; }
+/* 输入「1G」这类短文本只需五六个字符宽；88px 仍有余量，收到 76px 让右侧留白更少。 */
+.plugin-memory-threshold input { width: 76px; min-width: 0; padding-inline: 8px; text-align: right; font-variant-numeric: tabular-nums; }
+/* eNest 整体占用：卡片里最需要一眼看到的数字，单独放大并给一层浅底，与下方分项区分。 */
+.plugin-memory-app-total {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 16px 0 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.plugin-memory-app-label { flex: 0 0 auto; color: var(--text-2); font-size: calc(12.5px * var(--appearance-font-scale, 1)); font-weight: 550; }
+.plugin-memory-app-value { flex: 0 0 auto; color: var(--text); font-size: calc(26px * var(--appearance-font-scale, 1)); font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.plugin-memory-app-hint { flex: 1 1 100%; color: var(--text-3); font-size: calc(11.5px * var(--appearance-font-scale, 1)); line-height: 1.5; }
 .plugin-memory-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--border); }
 .plugin-memory-summary { display: flex; flex-wrap: wrap; gap: 16px 32px; margin: 16px 0; }
 .plugin-memory-summary > div { min-width: 0; }

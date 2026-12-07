@@ -258,3 +258,133 @@ export function AlertIcon(props: IconProps) {
   )
 }
 
+/** Lucide plus（新增） */
+export function PlusIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M5 12h14" />
+      <path d="M12 5v14" />
+    </svg>
+  )
+}
+
+/** Lucide folder-open（打开文件夹） */
+export function FolderOpenIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+    </svg>
+  )
+}
+
+/** Lucide folder-plus（选择或新建文件夹） */
+export function FolderPlusIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M12 10v6" />
+      <path d="M9 13h6" />
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+    </svg>
+  )
+}
+
+/** Lucide plug（测试连接） */
+export function PlugIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M12 22v-5" />
+      <path d="M15 8V2" />
+      <path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z" />
+      <path d="M9 8V2" />
+    </svg>
+  )
+}
+
+/** Lucide unplug（断开连接） */
+export function UnplugIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="m19 5 3-3" />
+      <path d="m2 22 3-3" />
+      <path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z" />
+      <path d="M7.5 13.5 10 11" />
+      <path d="M10.5 16.5 13 14" />
+      <path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z" />
+    </svg>
+  )
+}
+
+/** Lucide download（导入或导出文件） */
+export function DownloadIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M12 15V3" />
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m7 10 5 5 5-5" />
+    </svg>
+  )
+}
+
+/** Lucide rotate-ccw（还原为默认值） */
+export function RotateCcwIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+    </svg>
+  )
+}
+
+/** Lucide image-up（选择背景图片） */
+export function ImageUpIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21" />
+      <path d="m14 19.5 3-3 3 3" />
+      <path d="M17 22v-5.5" />
+      <circle cx="9" cy="9" r="2" />
+    </svg>
+  )
+}
+
+/** Lucide monitor-play（重放开屏动画） */
+export function MonitorPlayIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z" />
+      <path d="M12 17v4" />
+      <path d="M8 21h8" />
+      <rect x="2" y="3" width="20" height="14" rx="2" />
+    </svg>
+  )
+}
+
+/** Lucide play（启动调试） */
+export function PlayIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <polygon points="6 3 20 12 6 21 6 3" />
+    </svg>
+  )
+}
+
+/** Lucide square（停止调试） */
+export function StopIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+    </svg>
+  )
+}
+
+/** Lucide external-link（打开插件） */
+export function ExternalLinkIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
+  )
+}
+

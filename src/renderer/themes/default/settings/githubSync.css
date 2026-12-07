@@ -19,19 +19,13 @@
 .sync-bound strong { font-size: calc(15px * var(--appearance-font-scale, 1)); font-weight: 600; overflow-wrap: anywhere; }
 .sync-repository { container: sync-repository / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .sync-repository > p { margin: 0; }
-.sync-connect { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 8px; }
+/* 仓库名与「发现 / 连接」合成一个控件，单行不折行。 */
+.sync-connect { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 8px; }
 .sync-repo-label { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 550; }
 .sync-repo-label > :first-child { flex: none; }
 .sync-repo-owner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-weight: 400; }
-.sync-connect > input { width: 100%; }
-.sync-repo-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.sync-connect > .settings-combo > input { width: 100%; }
 .sync-access { display: inline-block; max-width: 100%; color: var(--link); text-underline-offset: 3px; }
-@container sync-repository (max-width: 38em) {
-  .sync-connect { grid-template-columns: minmax(0, 1fr); }
-}
-@container sync-repository (max-width: 23em) {
-  .sync-repo-actions { grid-template-columns: minmax(0, 1fr); }
-}
 .sync-auto label, .sync-report strong { font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 600; }
 .sync-auto .switch { flex-shrink: 0; }
 .sync-select-all { display: flex; gap: 6px; align-items: center; white-space: nowrap; font-size: calc(12px * var(--appearance-font-scale, 1)); }

@@ -77,20 +77,22 @@
 }
 
 /*
- * 激活项：实底 + 更深描边 + 轻微投影，靠"浮起来"区分。
+ * 激活项：靠底色深浅与描边区分，不用 accent 底线。
  *
- * 不再用 `inset 0 -2px 0 accent` 底线：标题栏材质本身已接近透明，那 2px 橙色
- * 会贴着 tab 下沿形成一条突兀的横线（用户两次反馈"底部有橙色"）。
- * 选中语义改由背景与投影表达，与首页自绘 Tab 条保持同一套视觉。
+ * 底色跟随标题栏透明度（--appearance-tab-opacity）：标题栏全透明时标签页只留一圈细线，
+ * 透出窗口背景，与标题栏材质保持一致；不透明时才回到实底。固定实底会在透明档下
+ * 留一块白底，和标题栏脱节。
+ * 不用 `inset 0 -2px 0 accent` 底线：那 2px 橙色会贴着 tab 下沿形成一条突兀横线（用户两次反馈）。
+ * 投影同样淡出，透明档下不该有"浮起"的实心块。
  */
 .home-tab.active,
 .tab.active {
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) calc(var(--appearance-tab-opacity, 0) * 100%), transparent);
   color: var(--text);
   font-weight: 600;
   box-shadow:
     inset 0 0 0 1px var(--border-strong),
-    0 1px 3px rgba(15, 23, 42, 0.1);
+    0 1px 3px rgba(15, 23, 42, calc(var(--appearance-tab-opacity, 0) * 0.1));
 }
 
 .tab .ico,
@@ -152,10 +154,11 @@
   color: var(--danger);
 }
 
+/* 崩溃底色同样跟随标题栏透明度：透明档下只留红字与红描边，不留一块实色底。 */
 .tab.crashed:hover,
 .tab.crashed.active {
   color: var(--danger);
-  background: var(--danger-soft);
+  background: color-mix(in srgb, var(--danger-soft) calc(var(--appearance-tab-opacity, 0) * 100%), transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent);
 }
 

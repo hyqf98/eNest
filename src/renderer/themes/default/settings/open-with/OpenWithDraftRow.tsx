@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { OpenWithKey, OpenWithRow } from '@shared/types/openWith'
 import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
 import { Input } from '@renderer/components/ui/Input'
 import { Select } from '@renderer/components/ui/Select'
 import { XIcon } from '@renderer/components/icons'
@@ -267,15 +268,12 @@ export function DraftRow({ rows, routedKeys, busy, onCancel, onSave }: {
           >
             {saving ? t(copy + 'savingShort') : batchKeys.length > 1 ? t(copy + 'saveN', { count: String(batchKeys.length) }) : t(copy + 'save')}
           </Button>
-          <Button
-            variant="ghost"
-            className="open-with-icon-btn open-with-remove"
-            aria-label={t(copy + 'cancelNew')}
-            title={t(copy + 'cancelNew')}
+          <IconButton
+            className="open-with-remove"
+            label={t(copy + 'cancelNew')}
+            icon={<XIcon size={14} />}
             onClick={onCancel}
-          >
-            <XIcon size={14} />
-          </Button>
+          />
         </div>
 
         {matched && matched.providers.length > 1 && (

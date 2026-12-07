@@ -45,6 +45,20 @@ export const ShellStartPerformanceCapture = 'shell:start-performance-capture'
 export const ShellGetPerformanceCaptureState = 'shell:get-performance-capture-state'
 export const ShellStopPerformanceCapture = 'shell:stop-performance-capture'
 export const ShellExportPerformanceCapture = 'shell:export-performance-capture'
+/** 设置页 → 主进程：按条件读取最近的运行日志。仅主壳可用。 */
+export const ShellLogRead = 'shell:log-read'
+/** 主进程 → 设置页：订阅后每写入一条日志就推送一条。仅主壳可用。 */
+export const ShellLogEvent = 'shell:log-event'
+/** 设置页 → 主进程：开始/停止接收日志推送。仅主壳可用。 */
+export const ShellLogSubscribe = 'shell:log-subscribe'
+export const ShellLogUnsubscribe = 'shell:log-unsubscribe'
+/** 设置页 → 主进程：清空全部日志。仅主壳可用。 */
+export const ShellLogClear = 'shell:log-clear'
+/** 界面层 → 主进程：把自己这边的记录写进统一日志（单向，不等回执）。仅主壳可用。 */
+export const ShellLogWrite = 'shell:log-write'
+/** 设置页 → 主进程：导出诊断包。先取预览，确认后再执行。仅主壳可用。 */
+export const ShellLogExportPreview = 'shell:log-export-preview'
+export const ShellLogExport = 'shell:log-export'
 export const ThemeChromeSnapshot = 'theme-chrome:snapshot'
 export const ThemeChromeChanged = 'theme-chrome:changed'
 export const ThemeChromeAction = 'theme-chrome:action'
@@ -345,6 +359,14 @@ export const IpcChannels = {
   ShellGetPerformanceCaptureState,
   ShellStopPerformanceCapture,
   ShellExportPerformanceCapture,
+  ShellLogRead,
+  ShellLogEvent,
+  ShellLogSubscribe,
+  ShellLogUnsubscribe,
+  ShellLogClear,
+  ShellLogWrite,
+  ShellLogExportPreview,
+  ShellLogExport,
   ThemeChromeSnapshot,
   ThemeChromeChanged,
   ThemeChromeAction,

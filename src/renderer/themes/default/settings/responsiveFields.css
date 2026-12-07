@@ -7,11 +7,24 @@
     gap: 10px;
   }
 
+  /* 独立成行的输入与下拉占满可用宽度；合并控件内部的不受影响，
+     它们由 settingsCombo.css 按「谁吸收剩余宽度」分配。 */
   .field select,
-.field input[type="text"] {
+  .field input[type="text"] {
     width: 100%;
     min-width: 0;
   }
+
+  .field .settings-combo > select,
+  .field .settings-combo > input[type="text"]:not(.settings-combo-narrow),
+  .field .settings-combo .ui-select,
+  .field .settings-combo .ui-select-trigger {
+    width: auto;
+  }
+
+  /* 只有主输入区吸收剩余宽度；带窄列标记的端口保持固定宽度，
+     否则窄屏下会把这一行挤到两行。 */
+  .field .settings-combo > input[type="text"]:not(.settings-combo-narrow) { flex: 1 1 auto; }
 
   .path-actions {
     width: 100%;
@@ -19,7 +32,12 @@
     justify-content: flex-start;
   }
 
+  /* 独立成行展示的路径（待迁移态的当前/目标目录）占满整行。 */
   .path-text {
+    flex-basis: auto;
+  }
+
+  .data-root-control > .path-text {
     flex-basis: 100%;
   }
 

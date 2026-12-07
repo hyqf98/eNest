@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { RotateCwIcon } from '@renderer/components/icons'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { notify } from '@renderer/features/notification/notifyService'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
@@ -200,7 +202,7 @@ export function PluginDataSection() {
                 : usage ? t('settings.pluginData.scannedAt', { time: new Date(usage.scannedAt).toLocaleTimeString(locale) }) : ''}
             </span>
             <div className="plugin-data-toolbar-actions">
-              <Button variant="ghost" size="sm" disabled={disabled} onClick={() => { setLoading(true); void refresh() }}>{t('settings.pluginData.refresh')}</Button>
+              <IconButton label={t('settings.pluginData.refresh')} icon={<RotateCwIcon />} disabled={disabled} onClick={() => { setLoading(true); void refresh() }} />
               <Button variant="danger" size="sm" disabled={disabled || !hasAnyData} onClick={() => void clearAll()}>{t('settings.pluginData.clearAll')}</Button>
             </div>
           </div>

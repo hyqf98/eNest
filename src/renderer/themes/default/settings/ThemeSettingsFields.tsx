@@ -5,7 +5,8 @@ import type { ResolvedAppearance, ThemeBackgroundPaletteDeclaration, ThemeFieldC
 import { themeSettingsPresentation } from '@shared/theme/settingsPresentation'
 import { themeFieldHelp, themeFieldLabel, themeGroupDescription, themeGroupTitle, themeOptionDescription, themeOptionLabel } from '@shared/theme/themeLabels'
 import { useI18n } from '@renderer/hooks/useI18n'
-import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { DownloadIcon, ImageUpIcon, MonitorPlayIcon, RotateCcwIcon, XIcon } from '@renderer/components/icons'
 import { Select } from '@renderer/components/ui/Select'
 import { Slider } from '@renderer/components/ui/Slider'
 import { Switch } from '@renderer/components/ui/Switch'
@@ -155,12 +156,16 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
       {field.type === 'slider' && <div className="appearance-slider-row"><Slider disabled={unavailable} aria-label={label} min={field.min} max={field.max} step={field.step} value={[Number(value)]} onValueChange={next => onChange(field, next[0] ?? Number(field.default))} onValueCommit={onCommit} /><output>{sliderText(field, Number(value), formatValue)}</output></div>}
       {field.type === 'switch' && <Switch disabled={unavailable} aria-label={label} checked={value === true} onCheckedChange={next => commit(field, next)} />}
       {field.type === 'select' && (presentation ? <ThemeSettingChoices label={label} disabled={unavailable} presentation={presentation} options={field.options ?? []} palettes={palettes} value={value as string | number | boolean | null} onChange={next => commit(field, next)} /> : <Select disabled={unavailable} ariaLabel={label} value={String(value)} onChange={selected => commit(field, field.options?.find(item => String(item.value) === selected)?.value ?? field.default)} options={(field.options ?? []).map(option => ({ label: themeOptionLabel(option, locale), value: String(option.value) }))} />)}
-      {field.type === 'font' && <div className="appearance-font-controls">
+      {field.type === 'font' && <div className="settings-combo settings-combo-font">
         <Select disabled={unavailable} ariaLabel={label} value={String(value) || '__theme-default'} onChange={selected => commit(field, selected === '__theme-default' ? String(field.default) : selected)} options={fontOptions.map(option => ({ ...option, value: option.value || '__theme-default' }))} />
-        <Button variant="ghost" size="sm" disabled={unavailable || importingFont !== null} aria-label={t('settings.themeFields.importFontAria', { label })} onClick={() => onImportFont(field)}>{importingFont === field.key ? t('settings.themeFields.importing') : t('settings.themeFields.importFont')}</Button>
-        {selectedFont && onRemoveFont && <Button variant="ghost" size="sm" disabled={unavailable} onClick={() => onRemoveFont(selectedFont)}>{t('settings.themeFields.removeFont')}</Button>}
+        <IconButton label={importingFont === field.key ? t('settings.themeFields.importing') : t('settings.themeFields.importFontAria', { label })} icon={<DownloadIcon />}
+          disabled={unavailable || importingFont !== null} aria-busy={importingFont === field.key || undefined} onClick={() => onImportFont(field)} />
+        {selectedFont && onRemoveFont && <IconButton tone="danger" label={t('settings.themeFields.removeFont')} icon={<XIcon />} disabled={unavailable} onClick={() => onRemoveFont(selectedFont)} />}
       </div>}
-      {field.type === 'media' && <div className="appearance-media-controls"><Button variant="ghost" size="sm" disabled={unavailable} onClick={() => onPickMedia(field)}>{field.binding.target === 'splash' ? t('settings.themeFields.pickImage') : t('settings.themeFields.pickMedia')}</Button>{media && <Button variant="ghost" size="sm" disabled={unavailable} onClick={() => commit(field, null)}>{t('settings.themeFields.removeMedia')}</Button>}</div>}
+      {field.type === 'media' && <div className="settings-combo settings-combo-actions">
+        <IconButton label={field.binding.target === 'splash' ? t('settings.themeFields.pickImage') : t('settings.themeFields.pickMedia')} icon={<ImageUpIcon />} disabled={unavailable} onClick={() => onPickMedia(field)} />
+        {media && <IconButton tone="danger" label={t('settings.themeFields.removeMedia')} icon={<XIcon />} disabled={unavailable} onClick={() => commit(field, null)} />}
+      </div>}
     </div>
   }
 
@@ -180,8 +185,8 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
           <h3 className="appearance-group-title">{title}</h3>
           {(resetColorsAction || previewSplashAction) && (
             <div className="appearance-group-tools">
-              {resetColorsAction && <Button variant="ghost" size="sm" disabled={disabled} onClick={onResetColors}>{t('settings.themeFields.resetColors')}</Button>}
-              {previewSplashAction && <Button variant="ghost" size="sm" disabled={disabled} onClick={onPreviewSplash}>{t('settings.themeFields.replaySplash')}</Button>}
+              {resetColorsAction && <IconButton label={t('settings.themeFields.resetColors')} icon={<RotateCcwIcon />} disabled={disabled} onClick={onResetColors} />}
+              {previewSplashAction && <IconButton label={t('settings.themeFields.replaySplash')} icon={<MonitorPlayIcon />} disabled={disabled} onClick={onPreviewSplash} />}
             </div>
           )}
         </div>

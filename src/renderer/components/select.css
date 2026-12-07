@@ -11,6 +11,13 @@
 .ui-select-portal .ui-select-option[data-state='checked'] { color: var(--accent); }
 .ui-select-portal .ui-select-option:disabled { color: var(--text-3); opacity: .55; cursor: not-allowed; }
 .ui-select-portal .ui-select-check { flex: 0 0 16px; text-align: center; }
+/* 选项图标（插件图标等）：固定 16px，不参与文字压缩；与文案之间留 8px。
+   .ui-select-option > span:first-child 的 min-width:0 会命中这里，用 width 固定住。 */
+.ui-select-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 16px; width: 16px; height: 16px; margin-right: 8px; overflow: hidden; }
+.ui-select-icon > * { width: 16px; height: 16px; max-width: 16px; max-height: 16px; object-fit: contain; }
+/* 触发器内的图标与文字同一行居中，不需要额外下边距。 */
+.ui-select-trigger .ui-select-value { display: inline-flex; align-items: center; min-width: 0; }
+.ui-select-trigger .ui-select-icon { margin-right: 7px; }
 .color-pop.color-pop-portal { box-sizing: border-box; right: auto; z-index: 1200; overflow: auto; box-shadow: var(--shadow-float); }
 .color-pop-portal .react-colorful { width: 100%; }
 .color-pop-portal .color-hex-input { height: 36px; border-radius: 8px; font-size: 13px; }

@@ -36,6 +36,37 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Icon button：只有图标、没有常驻边框和底色，功能名称靠工具提示说明。
+   悬停才浮出一层底色，所以放在任何卡片、标题行或表单行里都不会显得突兀。
+   不沿用 .btn：那一套自带边框、固定高度和内边距，是给文字按钮用的。 */
+.ui-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.ui-icon-btn-glyph { display: inline-flex; align-items: center; justify-content: center; }
+.ui-icon-btn-glyph svg { width: 16px; height: 16px; }
+.ui-icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.ui-icon-btn:active:not(:disabled) { background: color-mix(in srgb, var(--text) 14%, transparent); }
+.ui-icon-btn[data-tone='danger']:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+.ui-icon-btn:disabled { opacity: .4; cursor: default; }
+/* 忙碌中的按钮是禁用的，用户悬停不上去，看不到提示里的「进行中」；用旋转的图标直接表达。 */
+.ui-icon-btn[aria-busy='true'] .ui-icon-btn-glyph { animation: ui-icon-btn-spin 1s linear infinite; }
+@keyframes ui-icon-btn-spin { to { transform: rotate(360deg); } }
+.ui-icon-btn:focus-visible { outline: none; box-shadow: var(--focus-ring-tight); }
+@media (prefers-reduced-motion: reduce) { .ui-icon-btn { transition: none; } .ui-icon-btn[aria-busy='true'] .ui-icon-btn-glyph { animation: none; } }
+@media (forced-colors: active) { .ui-icon-btn:focus-visible { outline: 2px solid Highlight; box-shadow: none; } }
+
 /* Checkbox：与设置页原生 checkbox 视觉一致（16px 方框 + accent 勾） */
 .ui-checkbox {
   display: grid;

@@ -142,7 +142,7 @@ function snapshot(key: string): ThemeSettingsSnapshot {
   const groups: ThemeSettingsSnapshot['groups'] = [{ id: 'general', title: en ? 'General' : '通用', fields: [
     add('locale', { label: en ? 'Language' : '语言', type: 'select', value: all.general.locale, options: [{ label: '简体中文', value: 'zh-CN' }, { label: 'English', value: 'en-US' }] }, { type: 'general', key: 'locale' }),
     add('close', { label: en ? 'Close button' : '关闭窗口时', type: 'select', value: all.general.closeBehavior === 'quit' ? 'quit' : 'minimize-tray', options: [{ label: en ? 'Keep in tray' : '最小化到托盘', value: 'minimize-tray' }, { label: en ? 'Quit' : '退出软件', value: 'quit' }] }, { type: 'general', key: 'closeBehavior' }),
-    add('notify', { label: en ? 'Notifications' : '通知位置', type: 'select', value: all.general.notifyPosition === 'center' ? 'center' : 'bottom-right', options: [{ label: en ? 'Center' : '居中', value: 'center' }, { label: en ? 'Bottom right' : '右下角', value: 'bottom-right' }] }, { type: 'general', key: 'notifyPosition' })
+    add('notify', { label: en ? 'Notifications' : '通知位置', type: 'select', value: all.general.notifyPosition === 'bottom-right' ? 'bottom-right' : 'center', options: [{ label: en ? 'Center' : '居中', value: 'center' }, { label: en ? 'Bottom right' : '右下角', value: 'bottom-right' }] }, { type: 'general', key: 'notifyPosition' })
   ] }]
   const pack = themePackRegistry.list().find(pack => pack.source === appearance.theme.source && pack.id === appearance.theme.id) as ThemePackV2 | undefined
   if (pack?.schemaVersion === 2) {

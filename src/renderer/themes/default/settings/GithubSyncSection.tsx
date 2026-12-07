@@ -1,6 +1,8 @@
 // GitHub 同步页区分认证、已连接和同步进度；令牌与远端操作经宿主服务，不写入普通表单。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { RotateCwIcon, UnplugIcon } from '@renderer/components/icons'
 import { Checkbox } from '@renderer/components/ui/Checkbox'
 import { Input } from '@renderer/components/ui/Input'
 import { Select } from '@renderer/components/ui/Select'
@@ -84,20 +86,21 @@ export function GithubSyncSection({ accountId, login }: { accountId?: number; lo
   const refreshList = () => { if (!failedTransfer) setError(''); void refresh() }
 
   return <section className="s-card github-sync" aria-labelledby="github-sync-title">
-    <header className="sync-heading"><div><h2 id="github-sync-title">{label('title')}</h2><p>{label('intro')}</p></div><Button size="sm" variant="ghost" disabled={disabled} onClick={refreshList}>{label('refresh')}</Button></header>
+    <header className="sync-heading"><div><h2 id="github-sync-title">{label('title')}</h2><p>{label('intro')}</p></div><IconButton label={label('refresh')} icon={<RotateCwIcon />} disabled={disabled} onClick={refreshList} /></header>
     {!accountId ? <p className="sync-note">{label('reauth')}</p> : <div className="sync-repository">
-      {repository ? <div className="sync-bound"><div><span className="sync-caption">{label('privateRepo')}</span><strong>{target}</strong></div><Button size="sm" variant="ghost" disabled={disabled} onClick={() => void run(async () => {
+      {repository ? <div className="sync-bound"><div><span className="sync-caption">{label('privateRepo')}</span><strong>{target}</strong></div><IconButton tone="danger" label={label('disconnect')} icon={<UnplugIcon />} disabled={disabled} onClick={() => void run(async () => {
         if (!await confirmAction({ title: label('disconnect'), message: label('disconnectHint', { target }), confirmLabel: label('disconnect') })) return
         await shellApi.disconnectGithubRepository(accountId, repository.id); if (live.current) { setName(repository.name); choose(new Set()) }
-      })}>{label('disconnect')}</Button></div> : <>
+      })} /></div> : <>
         <form className="sync-connect" onSubmit={event => { event.preventDefault(); if (!disabled && name.trim()) void run(() => shellApi.connectGithubRepository(accountId, name.trim())) }}>
           <label htmlFor="sync-repo-name" className="sync-repo-label">
             <span>{label('repoName')}</span><span className="sync-repo-owner" title={`@${login}`}>@{login}</span>
           </label>
-          <Input id="sync-repo-name" aria-describedby="sync-repo-hint" value={name} onChange={event => setName(event.target.value)} maxLength={100} disabled={disabled} placeholder={DEFAULT_SYNC_REPOSITORY} autoComplete="off" spellCheck={false} required />
-          <div className="sync-repo-actions">
-            <Button variant="ghost" type="button" disabled={disabled} onClick={() => void run(async () => { const names = await shellApi.discoverGithubRepositories(accountId); if (live.current) setCandidates(names) }, false)}>{label('discover')}</Button>
-            <Button variant="primary" type="submit" disabled={disabled || !name.trim()}>{label('connect')}</Button>
+          {/* 仓库名与两个动作合成一个控件：输入框占主体，按钮落在尾部。 */}
+          <div className="settings-combo settings-combo-buttons">
+            <Input id="sync-repo-name" aria-describedby="sync-repo-hint" value={name} onChange={event => setName(event.target.value)} maxLength={100} disabled={disabled} placeholder={DEFAULT_SYNC_REPOSITORY} autoComplete="off" spellCheck={false} required />
+            <Button variant="ghost" size="sm" type="button" disabled={disabled} onClick={() => void run(async () => { const names = await shellApi.discoverGithubRepositories(accountId); if (live.current) setCandidates(names) }, false)}>{label('discover')}</Button>
+            <Button variant="primary" size="sm" type="submit" disabled={disabled || !name.trim()}>{label('connect')}</Button>
           </div>
         </form>
         {candidates && (candidates.length ? <Select value={candidates.includes(name) ? name : ''} options={candidates.map(value => ({ value, label: value }))} onChange={setName} ariaLabel={label('chooseRepo')} placeholder={label('chooseRepo')} disabled={disabled} /> : <p role="status">{label('noneFound')}</p>)}

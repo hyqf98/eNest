@@ -34,7 +34,8 @@
 
 .plugin-data-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-top: 14px; }
 .plugin-data-toolbar .desc { color: var(--text-3); font-size: 11px; line-height: 1.5; }
-.plugin-data-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* 图标按钮与文字按钮高度不同（28 与 26），按中心线对齐，避免一个被拉伸或顶对齐。 */
+.plugin-data-toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 .plugin-data-message { margin: 16px 0; color: var(--text-2); font-size: 12px; line-height: 1.7; }
 .plugin-data-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0; color: var(--danger); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }

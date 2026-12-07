@@ -5,6 +5,11 @@ export type PluginToastType = NotificationLevel
 export type NotificationFormat = 'text' | 'html' | 'markdown'
 export type NotificationPosition = 'top' | 'center' | 'bottom-right'
 
+/** 卡片宽度跟随内容，但被夹在这组上下限之间；右下角是贴边小卡，上限比居中小一档。 */
+export const NOTIFICATION_WIDTH_RANGE: Record<NotificationPosition, { min: number; max: number }> = {
+  top: { min: 280, max: 460 }, center: { min: 320, max: 476 }, 'bottom-right': { min: 260, max: 400 }
+}
+
 export interface NotificationOptions {
   title?: string
   body?: string
@@ -39,6 +44,8 @@ export interface NotificationItem {
 export interface NotificationOverlayState {
   items: NotificationItem[]
   position: NotificationPosition
+  /** 当前位置的宽度上下限（CSS 像素），页面用它约束卡片，宿主用它夹住原生窗口宽度。 */
+  widthRange: { min: number; max: number }
   animationLevel: AnimationLevel
   theme: { mode: 'light' | 'dark'; tokens: Record<string, string> }
   visible: boolean
@@ -54,6 +61,7 @@ export interface NotificationOverlayApi {
   getState(): Promise<NotificationOverlayState>
   onState(listener: (state: NotificationOverlayState) => void): () => void
   dismiss(id: number): Promise<void>
-  measure(height: number): void
+  /** 回报卡片栈的内容宽度与高度（CSS 像素）；宿主在最小/最大宽度之间取整后设定原生窗口边界。 */
+  measure(width: number, height: number): void
   openLink(url: string): Promise<void>
 }

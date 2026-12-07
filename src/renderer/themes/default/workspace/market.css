@@ -635,40 +635,71 @@
 .install-source-tab:disabled { opacity: .55; cursor: wait; }
 .install-source-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .install-source-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-/* 输入框与图标按钮同一行，三者等高（32px）并垂直居中对齐。 */
-.install-source-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.install-source-row .market-icon-btn { flex: 0 0 32px; }
-/* 提交是这一行的主操作：用强调色底把它与旁边的「浏览」区分开；禁用时保留位置，不塌陷。
-   特异性要压过上面 :root.has-bg-atmosphere .market-icon-btn 的氛围底色，否则有氛围背景时主操作会失去强调色。 */
+/* 输入框容器自带边框、底色与聚焦环；内部的 input 与图标按钮都去掉自身边框，视觉上合成一个输入框。 */
+.install-source-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 4px 0 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.install-source-row:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.install-source-row:has(.install-source-input:disabled) { opacity: .55; }
+.install-source-row:has(.install-source-input[aria-invalid='true']) { border-color: var(--danger); }
+.install-source-row:has(.install-source-input[aria-invalid='true']:focus-within) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 30%, transparent); }
+/* 尾部图标按钮：无边框无底色的方块，悬停才浮出一层。特异性要压过 .market-icon-btn 与氛围底色两处。 */
+.install-source-row .market-icon-btn {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  box-shadow: none;
+}
+.install-source-row .market-icon-btn:not(:disabled):hover {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.install-source-row .market-icon-btn:focus-visible { outline-offset: -2px; }
+/* 提交是这一行的主操作：实底强调色，禁用时退成浅灰并保留位置。 */
 .install-source-row .install-source-submit:not(:disabled) {
-  border-color: transparent;
+  border: 0;
   background: var(--accent);
   color: var(--accent-contrast);
 }
 .install-source-row .install-source-submit:not(:disabled):hover {
-  border-color: transparent;
+  border: 0;
   background: color-mix(in srgb, var(--accent) 88%, var(--text));
   color: var(--accent-contrast);
 }
-.install-source-row .install-source-submit:disabled { background: color-mix(in srgb, var(--surface) 78%, transparent); color: var(--text-3); }
+.install-source-row .install-source-submit:disabled { border: 0; background: transparent; color: var(--text-3); }
 /* 与设置页 .field input[type="text"] 同一组尺寸；首页文档不加载设置页样式，这里按同值声明。 */
 .install-source-input {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  height: 32px;
+  height: 100%;
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: transparent;
   color: var(--text);
   font-size: calc(12.5px * var(--appearance-font-scale, 1));
   font-family: var(--mono);
 }
 .install-source-input::placeholder { color: var(--text-3); font-family: inherit; }
-.install-source-input:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
-.install-source-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
-.install-source-input:disabled { opacity: .55; }
+.install-source-input:focus-visible { outline: none; }
 /* 提示行比说明文字更弱：特异性要高于上面的 .install-source-dialog p 才能生效。 */
 .install-source-dialog .install-source-hint { color: var(--text-3); font-size: calc(11.5px * var(--appearance-font-scale, 1)); }
 .install-source-error { margin: 0; color: var(--danger); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

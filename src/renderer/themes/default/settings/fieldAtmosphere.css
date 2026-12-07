@@ -2,6 +2,15 @@
 :root.has-bg-media.has-bg-atmosphere .s-card :is(input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='color']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']), textarea, .ui-select-trigger) {
   background: var(--atmosphere-field);
 }
+/* 合并控件：氛围底只画在容器上。内层再画一层会在控件里浮出第二块底色，
+   看起来像"输入框套输入框"；容器的底色与单独控件保持一致。
+   纯动作组（只有图标按钮、没有输入）不该有容器底色，否则按钮外会多出一块白框。 */
+:root.has-bg-media.has-bg-atmosphere .s-card .settings-combo:not(.settings-combo-actions) {
+  background: var(--atmosphere-field);
+}
+:root.has-bg-media.has-bg-atmosphere .s-card .settings-combo :is(input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='color']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']), textarea, .ui-select-trigger) {
+  background: transparent;
+}
 :root.has-bg-media.has-bg-atmosphere .s-card .hint,
 :root.has-bg-media.has-bg-atmosphere .field .desc,
 :root.has-bg-media.has-bg-atmosphere .settings-header p { color: var(--atmosphere-muted); }

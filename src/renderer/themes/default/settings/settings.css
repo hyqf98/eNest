@@ -107,10 +107,27 @@
 .page-settings .s-card > .hint { margin-top: -12px; margin-bottom: 20px; }
 .page-settings :is(.hint, .desc) { color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 .page-settings .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width)); align-items: center; gap: 24px; min-height: 68px; padding: 16px 0; }
+/* 一行里并排多个控件（数据目录的路径 + 图标、代理的类型 + 地址 + 测试）
+   用宽档右列；窄屏下收到 240px 时同样是这两行需要额外空间。 */
+.page-settings .field.field-wide { grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width-wide)); }
 .page-settings .field:first-of-type { padding-top: 0; }
 .page-settings .field:last-child { padding-bottom: 0; }
 .page-settings .field > div:first-child { min-width: 0; }
 .page-settings .field > :nth-child(2) { justify-self: end; max-width: 100%; }
+/* 宽档行里的复合控件：内容需要吸收剩余宽度时才铺满整列（路径、地址这类长文本），
+   纯「下拉 + 图标」没有可延展的内容，铺满只会留一大片空白。
+   数据目录这类「只读文字 + 图标」的容器也按内容收窄：路径本身有省略号，
+   不需要先占满 400px 再省略。 */
+.page-settings .field.field-wide > :nth-child(2) { justify-self: stretch; width: 100%; }
+.page-settings .field.field-wide > .settings-combo:not(:has(input, textarea)),
+.page-settings .field.field-wide > .data-root-control:not(:has(input, textarea)) {
+  justify-self: end;
+  width: auto;
+  max-width: 100%;
+}
+/* 收窄后的路径框按内容伸缩：短路径不拖空白，长路径最多到 320px 后省略。
+   min-width 保证两个图标与一段可读路径始终放得下。 */
+.page-settings .field.field-wide > .data-root-control { width: auto; min-width: 200px; max-width: min(320px, 100%); }
 .page-settings .field .label { color: var(--text); font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 550; line-height: 1.5; }
 .page-settings .field .desc { margin: 4px 0 0; font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 /* 右列控件统一占满右列：宽度只由 --settings-control-width 决定，
@@ -118,7 +135,11 @@
    注意 .field > :nth-child(2) 的 justify-self:end 会让表单控件按内容收缩
    （input 的 size=20、select 的 min-width），所以这里显式 stretch + 100%。
    switch / 色块 / 按钮 / 分段控件等定尺控件保持自身尺寸，不参与拉伸。 */
-.page-settings .field > :is(.ui-select-trigger, .plugin-setting-select, .plugin-setting-input, .plugin-slider-row, .appearance-slider-row, .font-size-slider-row, textarea) { justify-self: stretch; width: 100%; min-width: 0; max-width: 100%; }
+/* 下拉不铺满右列：它的宽度应当由最长选项决定，然后靠右对齐。
+   铺满会让「最小化到后台」「7 天」这类短选项外面拖出一大片空白边框。
+   输入框、滑杆与多行文本仍占满，它们需要的是可输入的横向空间。 */
+.page-settings .field > :is(.ui-select-trigger, .plugin-setting-select) { justify-self: end; width: auto; min-width: 0; max-width: 100%; }
+.page-settings .field > :is(.plugin-setting-input, .plugin-slider-row, .appearance-slider-row, .font-size-slider-row, textarea) { justify-self: stretch; width: 100%; min-width: 0; max-width: 100%; }
 .page-settings .field > input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']):not([type='file']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']) { justify-self: stretch; width: 100%; min-width: 0; max-width: 100%; }
 .page-settings .btn,
 .page-settings :is(.account-provider, .account-secondary, .account-pending-actions button, .account-pending-actions a, .account-error button) { box-sizing: border-box; min-height: var(--settings-control-h); height: var(--settings-control-h); padding: 0 14px; border-radius: 9px; font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
@@ -144,6 +165,18 @@
 .page-settings :is(.chip, .font-slot-chip) { box-sizing: border-box; min-height: var(--settings-control-h); height: var(--settings-control-h); padding: 0 12px; border-radius: 9px; font-size: calc(13px * var(--appearance-font-scale, 1)); }
 .page-settings .ui-select-trigger,
 .page-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { box-sizing: border-box; height: var(--settings-control-h); min-height: var(--settings-control-h); min-width: 0; max-width: 100%; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface-2); color: var(--text); font: inherit; font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1.5; position: static; transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease; }
+/* 合并控件内部：边框、底色、圆角、内高都归容器，内部控件只负责内容。
+   用 .page-settings .settings-combo 双类选择器提高特异性，压过上面那条
+   「设置页统一 input 外观」，否则合成控件会被重新拆成一个个带框的独立控件。 */
+.page-settings .settings-combo :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])) {
+  height: auto;
+  min-height: 0;
+  padding: 0 2px 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
 /* 鼠标激活：只把边框收紧到强调色，不叠加粗环（此前的矩形 outline 是"加粗很丑"的来源）。 */
 .page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):focus { outline: none; border-color: color-mix(in srgb, var(--accent) 72%, var(--border-strong)); }
 /* 键盘聚焦：边框 + 沿圆角贴合的柔光环；outline 置透明只为 forced-colors 保留可见描边。 */
@@ -161,12 +194,9 @@
 .page-settings input[type='checkbox']:focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings .path-actions { width: 100%; max-width: 100%; gap: 8px; }
 .page-settings .path-text { box-sizing: border-box; display: block; height: var(--settings-control-h); line-height: 34px; padding: 0 10px; font-size: calc(12px * var(--appearance-font-scale, 1)); }
-.page-settings .proxy-row { width: 100%; max-width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 8px; }
-.page-settings .proxy-row .ui-select { width: 100%; min-width: 0 !important; }
-.page-settings .proxy-row .ui-select-trigger { width: 100%; min-width: 0; }
-.page-settings .proxy-row .btn { grid-column: 2; grid-row: 1; width: 100%; min-width: 0; padding-inline: 8px; }
-.page-settings .proxy-row :is(.proxy-host, .proxy-port, .proxy-url) { width: 100%; min-width: 0; max-width: 100%; }
-.page-settings .proxy-row .proxy-url { grid-column: 1 / -1; }
+/* 合并控件：有输入内容的行占满右列；纯动作组按内容取宽（否则一个图标按钮外会拖出一大片空白）。 */
+.page-settings .settings-combo { width: 100%; height: var(--settings-control-h); }
+.page-settings .settings-combo.settings-combo-actions { width: auto; height: auto; }
 .page-settings .theme-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
 .page-settings .theme-card { width: auto; min-width: 0; padding: 16px; border-radius: 12px; }
 .page-settings .theme-card strong { font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 550; }
@@ -233,16 +263,26 @@
   /* 右列收窄同样走变量，宿主与插件设置项保持一致。 */
   .page-settings { --settings-control-width: 240px; }
   .page-settings .field { grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width)); gap: 16px; }
+  /* 数据目录与代理是多控件横排，240px 装不下「下拉 + 地址 + 按钮」；
+     这两行继续走宽档右列，基础规则已声明，这里不再重复覆盖。 */
   .page-settings .dev-plugin-item { flex-wrap: wrap; }
   .page-settings .dev-plugin-actions { width: 100%; justify-content: flex-end; }
 }
 @media (max-width: 580px) {
   .page-settings .field { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .page-settings .field > :nth-child(2) { justify-self: start; }
+  /* 单列后宽档的 400px 会顶破页面；这一档宽度只由可用空间决定。 */
+  .page-settings .field.field-wide { grid-template-columns: minmax(0, 1fr); }
+  .page-settings .field.field-wide > :nth-child(2) { justify-self: stretch; width: 100%; }
   .page-settings .field:has(> .switch) { grid-template-columns: minmax(0, 1fr) auto; }
+  /* 合并控件内部的下拉要按内容取宽，不能吃满整行；其余单独成行的控件照旧占满。 */
   .page-settings .field :is(.ui-select, .plugin-setting-input, .plugin-setting-select, .plugin-slider-row, .font-size-slider-row),
   .page-settings .field > input[type='range'] { width: 100%; }
+  .page-settings .field .settings-combo > .ui-select,
+  .page-settings .field .settings-combo > .ui-select-trigger { width: auto; }
   .page-settings .path-text { flex-basis: auto; }
+  /* 单列后右列宽度约束消失：合成控件占满整行，图标仍贴在路径尾部。 */
+  .page-settings .data-root-control { width: 100%; max-width: 100%; }
   .page-settings .bg-effects-heading { flex-wrap: wrap; }
   .page-settings .theme-card { padding: 12px; }
   .page-settings .account-card { padding: 24px; }
@@ -276,31 +316,11 @@
   --open-with-row-h: calc(2 * var(--open-with-row-pad) + var(--open-with-row-content) + 2 * var(--open-with-row-border));
   --open-with-row-gap: 8px;
   --open-with-list-max-h: calc(3 * var(--open-with-row-h) + 2 * var(--open-with-row-gap));
-  --open-with-icon-size: 32px;
 }
-/* 卡片标题行：标题与右侧图标操作（+/系统设置）同一行 */
+/* 卡片标题行：标题与右侧图标操作（+/系统设置）同一行；图标按钮自带悬停提示与无边框外观 */
 .s-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; }
 .page-settings .s-card .s-card-head h2 { margin: 0; }
-.open-with-head-actions { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-/* 图标按钮：+ 与系统默认应用设置同尺寸，和 .btn-ghost 同语言但压成方块 */
-.open-with-section .open-with-icon-btn.btn {
-  box-sizing: border-box;
-  width: var(--open-with-icon-size);
-  height: var(--open-with-icon-size);
-  min-width: var(--open-with-icon-size);
-  min-height: var(--open-with-icon-size);
-  padding: 0;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
-  color: var(--text-2);
-  box-shadow: none;
-}
-.open-with-section .open-with-icon-btn.btn:hover:not(:disabled) {
-  background: var(--surface-3);
-  color: var(--text);
-  border-color: color-mix(in srgb, var(--border-strong) 70%, var(--accent) 30%);
-}
+.open-with-head-actions { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .open-with-list {
   display: flex;
   flex-direction: column;
@@ -334,7 +354,7 @@
 .open-with-row-body--oneline { display: flex; align-items: center; gap: 12px; }
 .open-with-row-body--oneline .open-with-type-cell { flex: 0 0 auto; min-width: 0; max-width: 42%; }
 .open-with-row-body--oneline .open-with-provider-cell { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; }
-.open-with-row-body--oneline .open-with-remove.btn { flex: 0 0 auto; }
+.open-with-row-body--oneline .open-with-remove { flex: 0 0 auto; }
 .open-with-type-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .open-with-chip {
   flex: 0 0 auto;
@@ -349,22 +369,11 @@
 .open-with-chip--ok { color: var(--ok, #2e9e5b); background: color-mix(in srgb, var(--ok, #2e9e5b) 12%, transparent); }
 .open-with-chip--warn { color: var(--warn, #b8860b); background: color-mix(in srgb, var(--warn, #b8860b) 12%, transparent); }
 .open-with-chip--muted { color: var(--text-3); background: color-mix(in srgb, var(--text-3) 12%, transparent); }
-/* 移除按钮平时极淡，行内 hover 才显眼（键盘聚焦同样可见） */
-.open-with-section .open-with-remove.btn {
-  color: var(--text-3);
-  border-color: transparent;
-  background: transparent;
-  opacity: 0.45;
-  transition: opacity 0.15s, color 0.15s, background 0.15s;
-}
-.open-with-section .open-with-row:hover .open-with-remove.btn,
-.open-with-section .open-with-remove.btn:hover:not(:disabled),
-.open-with-section .open-with-remove.btn:focus-visible { opacity: 1; }
-.open-with-section .open-with-remove.btn:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
-  background: var(--danger-soft);
-}
+/* 移除按钮平时极淡，行内 hover 才显眼（键盘聚焦同样可见）；颜色与悬停底色由图标按钮自己负责 */
+.open-with-section .open-with-remove { opacity: 0.45; transition: opacity 0.15s; }
+.open-with-section .open-with-row:hover .open-with-remove,
+.open-with-section .open-with-remove:hover:not(:disabled),
+.open-with-section .open-with-remove:focus-visible { opacity: 1; }
 .open-with-row-desc { margin: 4px 0 0; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.5; }
 .open-with-providers {
   display: flex;

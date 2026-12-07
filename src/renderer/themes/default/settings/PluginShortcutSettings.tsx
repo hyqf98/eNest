@@ -217,7 +217,12 @@ export function PluginShortcutSettings() {
         <Select className="shortcut-picker" ariaLabel={t('settings.pluginShortcut.pickerAria')} value={picker} onChange={pick}
           disabled={!!busyId || !!draft || !candidates.length}
           placeholder={!installed.length ? t('settings.pluginShortcut.emptyInstalledTitle') : candidates.length ? t('settings.pluginShortcut.pickerPlaceholder') : t('settings.pluginShortcut.pickerExhausted')}
-          options={candidates.map(plugin => ({ value: plugin.id, label: plugin.name }))} />
+          options={candidates.map(plugin => ({
+            value: plugin.id,
+            label: plugin.name,
+            // 带上插件图标：几十个插件只靠名字辨认太慢。
+            icon: <PluginIcon src={plugin.icon} glyph={plugin.glyph ?? '?'} size={16} />
+          }))} />
         <input
           type="search"
           className="shortcut-search-input"

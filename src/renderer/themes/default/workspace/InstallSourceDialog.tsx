@@ -86,6 +86,7 @@ export function InstallSourceDialog({ children, onSubmit }: InstallSourceDialogP
           </button>)}
         </div>
         <form className="install-source-field" onSubmit={handleInput}>
+          {/* 图标按钮画在输入框容器内部：容器负责边框与聚焦环，内层 input 去掉自身边框。 */}
           <div className="install-source-row">
             <Input className="install-source-input" value={value} aria-label={placeholder}
               placeholder={placeholder} onChange={event => setValues(current => ({ ...current, [tab]: event.target.value }))}

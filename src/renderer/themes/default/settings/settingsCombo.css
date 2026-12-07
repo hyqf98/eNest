@@ -1,0 +1,221 @@
+/*
+ * 设置页里「一行多个控件」的统一外观：容器画一个边框和一个聚焦环，
+ * 内部的下拉、输入、图标按钮都去掉自己的边框与底色，视觉上是一个整体控件，
+ * 动作图标贴在尾部。数据目录、代理、MCP 地址、Everything 端口等行共用这一套。
+ *
+ * 为什么统一：此前每一行各写一套（有的给每个控件画边框、有的用网格排两行），
+ * 同一页里出现三种观感，窄屏下还会折行。合并成一个容器后，整行只有一道边框，
+ * 内部只负责内容。
+ */
+
+/* 容器：一行内容的唯一边框。高度固定为控件标准高，内部控件按它收缩。 */
+.settings-combo {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--settings-control-h, 36px);
+  padding: 0 4px 0 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+/* 聚焦环画在容器上，内部控件自己不再画环；键盘操作时整行只有一道高亮。 */
+.settings-combo:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* 容器内右侧的一段内容（下拉、按钮组）不吃掉剩余宽度；其余交给主输入区。 */
+.settings-combo > .ui-select,
+.settings-combo > .ui-select-trigger,
+.settings-combo > .ui-icon-btn {
+  flex: 0 0 auto;
+}
+
+/* 容器内部的图标按钮：方角、无边框，悬停才浮出一层浅底。 */
+.settings-combo > .ui-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+/* 内容不足时把动作推到右端：代理未选 HTTP 时只有下拉与测试按钮，
+   紧贴左边缘会显得这一行没画完。放在有文字输入的行里时由输入框吸收剩余宽度，
+   这条规则的 margin-left:auto 不会生效。 */
+.settings-combo > .ui-icon-btn:last-child { margin-left: auto; }
+
+/* 内部的下拉：去掉自身边框与底色，只保留文字与箭头。 */
+.settings-combo > .ui-select-trigger {
+  height: 100%;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  min-width: 0;
+}
+
+.settings-combo > .ui-select-trigger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+/* 下拉与后续内容之间画一道细分割线，让「选择类型 / 填写内容」两段可读。 */
+.settings-combo > .ui-select:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: -1px;
+  bottom: 6px;
+  width: 1px;
+  background: var(--border);
+}
+
+.settings-combo > .ui-select { position: relative; }
+
+/* 内部输入框：填满剩余宽度，自身不留边框、高度与最小高度，
+   否则设置页统一给 input 的 min-height 会把容器撑破。 */
+.settings-combo > input[type="text"],
+.settings-combo > input[type="number"],
+.settings-combo input.settings-combo-field {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0 2px 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: calc(12.5px * var(--appearance-font-scale, 1));
+}
+
+.settings-combo input:focus-visible,
+.settings-combo input:focus {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+}
+
+/* 容器内部的分段文本（路径、地址等只读展示）。
+   高度撑满容器并用 line-height 垂直居中：设置页把 code 设成固定行高，
+   不覆盖的话会比旁边的图标按钮低几个像素。 */
+.settings-combo > .settings-combo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 0 2px 0 10px;
+  color: var(--text-2);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(11.5px * var(--appearance-font-scale, 1));
+  line-height: 1.5;
+}
+
+/* 容器内部的分隔符（例如地址的主机与端口之间）。 */
+.settings-combo > .settings-combo-sep {
+  flex: 0 0 auto;
+  padding: 0 1px;
+  color: var(--text-3);
+  font-size: calc(12.5px * var(--appearance-font-scale, 1));
+}
+
+/* 只读的地址前缀（例如本机回环地址）：不比输入框更显眼。 */
+.settings-combo > .settings-combo-prefix {
+  flex: 0 0 auto;
+  padding: 0 0 0 10px;
+  color: var(--text-2);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(12px * var(--appearance-font-scale, 1));
+  white-space: nowrap;
+}
+
+/* 数字类窄字段：只占固定宽度，不参与拉伸（5 位端口号够用）。
+   用像素而不是 ch：ch 依赖字体，等宽字体下 6ch 会宽到 130px+。
+   选择器带上 input[type] 是为了压过上面那条更具体的输入框规则。 */
+.settings-combo > input.settings-combo-narrow,
+.settings-combo > .settings-combo-narrow {
+  flex: 0 0 56px;
+  width: 56px;
+  min-width: 56px;
+  max-width: 56px;
+  box-sizing: border-box;
+  text-align: right;
+  padding-right: 6px;
+}
+
+/* 只放动作按钮的一组：不画容器边框，按钮本身就是完整控件，右对齐即可。
+   有文字按钮参与时这个容器也不该出现外框，否则会出现"按钮套按钮"。 */
+.settings-combo.settings-combo-actions {
+  gap: 6px;
+  height: auto;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  justify-content: flex-end;
+}
+
+.settings-combo.settings-combo-actions:focus-within {
+  border: 0;
+  box-shadow: none;
+}
+
+/* 输入框 + 文字按钮：容器仍画外框，内部按钮去掉边框与底色，
+   在容器内表现为分段动作，而不是几个并排的独立按钮。 */
+.settings-combo.settings-combo-buttons {
+  gap: 4px;
+  padding-right: 3px;
+}
+
+.settings-combo.settings-combo-buttons > .btn {
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.settings-combo.settings-combo-buttons > .btn:hover:not(:disabled) {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* 主操作实底：容器里的提交按钮保留强调色，一眼看出是这一行的主动作。 */
+.settings-combo.settings-combo-buttons > .btn-primary:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.settings-combo.settings-combo-buttons > .btn-primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+/* 下拉 + 图标按钮：下拉占满剩余宽度，图标贴尾。字体选择属于这种。 */
+.settings-combo.settings-combo-font {
+  padding-right: 3px;
+}
+
+.settings-combo.settings-combo-font > .ui-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-combo.settings-combo-font > .ui-select > .ui-select-trigger {
+  width: 100%;
+}
+
+/* 窄屏：容器仍占满可用宽度，单行不折行。 */
+@media (max-width: 580px) {
+  .settings-combo:not(.settings-combo-actions) { width: 100%; }
+}

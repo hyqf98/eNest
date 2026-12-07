@@ -1,4 +1,5 @@
 // 把调用方的候选项转换为统一的选择控件，控制值由页面传入，弹层行为由 Radix 接管。
+import type { ReactNode } from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
 // 弹层定位规则（.ui-select-pop.ui-select-portal 的宽度与 right:auto）必须由本组件
 // 自己引入，不能依赖 ColorPickerField 顺带加载：插件设置页没有 color 字段时那份
@@ -10,6 +11,8 @@ export interface SelectOption<T extends string> {
   value: T
   label: string
   disabled?: boolean
+  /** 选项前的图标元素（如插件图标）；只在提供时渲染，缺省行为与以前一致。 */
+  icon?: ReactNode
 }
 
 interface SelectProps<T extends string> {
@@ -51,6 +54,7 @@ export function Select<T extends string>({
         style={minWidth ? { minWidth } : undefined}
       >
         <span className={`ui-select-value${current ? '' : ' is-placeholder'}`}>
+          {current?.icon && <span className="ui-select-icon" aria-hidden="true">{current.icon}</span>}
           {current?.label ?? placeholder ?? value}
         </span>
         {hint && <span className="ui-select-hint">{hint}</span>}
@@ -75,6 +79,7 @@ export function Select<T extends string>({
                 disabled={option.disabled}
                 className="ui-select-option"
               >
+                {option.icon && <span className="ui-select-icon" aria-hidden="true">{option.icon}</span>}
                 <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
                 <span className="ui-select-check" aria-hidden="true">{option.value === value ? '✓' : ''}</span>
               </SelectPrimitive.Item>

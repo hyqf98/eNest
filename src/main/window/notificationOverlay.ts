@@ -6,7 +6,7 @@ import { IpcChannels } from '@shared/types/ipc'
 import { SHELL_PARTITION } from '@shared/shell/application'
 import { TITLEBAR_HEIGHT } from '@shared/window/chrome'
 import { normalizeNotification, NOTIFICATION_QUEUE_LIMIT, safeNotificationLink } from '@shared/notifications/notification'
-import type { NotificationItem, NotificationOverlayState, NotificationPosition } from '@shared/types/notification'
+import { NOTIFICATION_WIDTH_RANGE, type NotificationItem, type NotificationOverlayState, type NotificationPosition } from '@shared/types/notification'
 import { handleShellIpc, onShellIpc, registerTrustedSurface, getTrustedSurfaceRole } from '@main/ipc/ipcSecurity'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { resolveThemeTokens } from '@main/theme/resolveThemeCss'
@@ -14,11 +14,13 @@ import { resolvePreload, setNotificationAppearanceSink } from './createShellWind
 import { registerTransientView, raiseTransientViews } from './transientViews'
 
 interface Entry { item: NotificationItem; owner: object; removeAbort?: () => void }
-interface Layer { host: Host; position: NotificationPosition; view: WebContentsView; measured: number; ready: boolean; release: () => void }
+interface Layer { host: Host; position: NotificationPosition; view: WebContentsView; measured: { width: number; height: number }; ready: boolean; release: () => void }
 interface Host { win: BaseWindow; entries: Entry[]; layers: Map<NotificationPosition, Layer> }
 const hosts = new Map<number, Host>()
 const layers = new Map<number, Layer>()
 const rates = new WeakMap<object, number[]>()
+/** 页面回报尺寸的可信区间；越界的数值直接丢弃，不当作新尺寸使用。 */
+const MEASURE_LIMITS = { minWidth: 100, maxWidth: 1600, minHeight: 40, maxHeight: 5000 }
 let sequence = 0
 let registered = false
 
@@ -31,6 +33,7 @@ function state(layer: Layer): NotificationOverlayState {
   const theme = resolveThemeTokens('auto')
   return {
     items: visibleEntries(layer), position: layer.position,
+    widthRange: NOTIFICATION_WIDTH_RANGE[layer.position],
     animationLevel: theme.appearance?.animation.effective ?? (raw === 'low' || raw === 'high' ? raw : 'medium'),
     theme,
     appearance: theme.appearance,
@@ -41,8 +44,9 @@ function layout(layer: Layer): void {
   const { win } = layer.host
   if (win.isDestroyed() || layer.view.webContents.isDestroyed()) return
   const area = win.getContentBounds()
-  const width = Math.min(layer.position === 'center' ? 476 : 410, Math.max(180, area.width - 24))
-  const height = Math.min(Math.ceil(layer.measured), Math.max(70, area.height - TITLEBAR_HEIGHT - 24))
+  const range = NOTIFICATION_WIDTH_RANGE[layer.position]
+  const width = Math.min(Math.max(Math.ceil(layer.measured.width), range.min), range.max, Math.max(180, area.width - 24))
+  const height = Math.min(Math.ceil(layer.measured.height), Math.max(70, area.height - TITLEBAR_HEIGHT - 24))
   const x = layer.position === 'bottom-right' ? area.width - width - 10 : Math.round((area.width - width) / 2)
   const y = layer.position === 'top' ? TITLEBAR_HEIGHT + 6 : layer.position === 'bottom-right' ? area.height - height - 10 : Math.max(TITLEBAR_HEIGHT, Math.round((area.height - height) / 2))
   layer.view.setBounds({ x: Math.max(0, x), y: Math.max(0, y), width, height })
@@ -75,6 +79,7 @@ function remove(host: Host, id: number): void {
   sync(host)
 }
 function createLayer(host: Host, position: NotificationPosition): Layer {
+  const range = NOTIFICATION_WIDTH_RANGE[position]
   const preferences: WebPreferences & { backgroundColor?: string } = {
     backgroundColor: '#00000000', preload: resolvePreload('notificationPreload.cjs'),
     contextIsolation: true, nodeIntegration: false, sandbox: true, partition: SHELL_PARTITION
@@ -83,7 +88,7 @@ function createLayer(host: Host, position: NotificationPosition): Layer {
   view.setBackgroundColor('#00000000')
   view.setVisible(false)
   host.win.contentView.addChildView(view)
-  const layer: Layer = { host, position, view, measured: 180, ready: false, release: registerTransientView(host.win, view, 100) }
+  const layer: Layer = { host, position, view, measured: { width: range.min, height: 180 }, ready: false, release: registerTransientView(host.win, view, 100) }
   host.layers.set(position, layer)
   layers.set(view.webContents.id, layer)
   layout(layer)
@@ -133,7 +138,7 @@ function hostFor(win: BaseWindow): Host {
 
 /** Only the card-sized native regions intercept input; the surrounding plugin remains interactive. */
 function defaultNotifyPosition(): NotificationPosition {
-  return settingsStore.getAll().general.notifyPosition === 'center' ? 'center' : 'bottom-right'
+  return settingsStore.getAll().general.notifyPosition === 'bottom-right' ? 'bottom-right' : 'center'
 }
 export function showNotification(win: BaseWindow | null | undefined, payload: unknown, context: { owner: object; source?: string; signal?: AbortSignal }): number {
   if (!win || win.isDestroyed() || context.signal?.aborted) throw new Error('notification container unavailable')
@@ -197,11 +202,15 @@ export function registerNotificationHandlers(): void {
     remove(host, id)
   })
   handleShellIpc(IpcChannels.NotificationState, event => state(requireLayer(event.sender)))
-  onShellIpc(IpcChannels.NotificationMeasure, (event, height: unknown) => {
+  onShellIpc(IpcChannels.NotificationMeasure, (event, rawWidth: unknown, rawHeight: unknown) => {
     const layer = layers.get(event.sender.id)
     if (!layer) return
-    if (typeof height !== 'number' || !Number.isFinite(height) || height < 40 || height > 5000) return
-    layer.measured = Math.ceil(height)
+    // 只有宽高同时落在可信区间才采纳；缺参或越界都保留上一次的尺寸。
+    const width = typeof rawWidth === 'number' && Number.isFinite(rawWidth) ? rawWidth : NaN
+    const height = typeof rawHeight === 'number' && Number.isFinite(rawHeight) ? rawHeight : NaN
+    if (width < MEASURE_LIMITS.minWidth || width > MEASURE_LIMITS.maxWidth) return
+    if (height < MEASURE_LIMITS.minHeight || height > MEASURE_LIMITS.maxHeight) return
+    layer.measured = { width, height }
     layout(layer)
     layer.view.setVisible(true)
     raiseTransientViews(layer.host.win)

@@ -2,6 +2,7 @@
 import { useMemo } from 'react'
 import type { OpenWithEntryRow, OpenWithListResult, OpenWithRow } from '@shared/types/openWith'
 import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
 import { Checkbox } from '@renderer/components/ui/Checkbox'
 import { Switch } from '@renderer/components/ui/Switch'
 import { PluginIcon } from '@renderer/components/PluginIcon'
@@ -128,16 +129,14 @@ export function MappedRow({ row, list, busy, selected, onToggle, onSetDefault, o
             }}
           />
         </div>
-        <Button
-          variant="ghost"
-          className="open-with-icon-btn open-with-remove"
-          aria-label={`${t(copy + 'removeFor')} ${label}`}
-          title={t(copy + 'remove')}
+        <IconButton
+          tone="danger"
+          className="open-with-remove"
+          label={`${t(copy + 'removeFor')} ${label}`}
+          icon={<XIcon size={14} />}
           disabled={busy}
           onClick={onRemove}
-        >
-          <XIcon size={14} />
-        </Button>
+        />
       </div>
     </li>
   )

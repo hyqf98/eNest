@@ -12,7 +12,6 @@
 .dev-card-head h2 {
   margin: 0 0 3px;
 }
-.s-card .dev-card-head > .dev-log-heading { margin: 0; }
 
 .dev-head-actions {
   display: flex;
@@ -134,33 +133,7 @@
   white-space: nowrap;
 }
 
-.dev-log {
-  height: 220px;
-  overflow: auto;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface-3) 50%, var(--bg));
-  border: 1px solid var(--border);
-  font-family: var(--mono);
-  font-size: calc(11px * var(--appearance-font-scale, 1));
-  line-height: 1.65;
-  color: var(--text-2);
-  /* 全局禁用选择的例外：日志需要可选中复制 */
-  user-select: text;
-  cursor: text;
-}
-
-.dev-log-line.dim { color: var(--text-3); }
-.dev-log-line.warn { color: #d97706; }
-
-:root[data-theme="dark"] .dev-log {
-  background: #0b0d12;
-  color: #8be9b8;
-}
-:root[data-theme="dark"] .dev-log-line.dim { color: #5a6478; }
-:root[data-theme="dark"] .dev-log-line.warn { color: #f0b429; }
-
-/* DevConsole 调用跟踪面板：紧凑表格 + 滚动容器（与 dev-log 同视觉量级） */
+/* DevConsole 调用跟踪面板：紧凑表格 + 滚动容器 */
 .dev-trace {
   height: 240px;
   overflow: auto;
@@ -263,29 +236,26 @@
   background: var(--surface-2);
 }
 
-.mcp-endpoint-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
+/* 端点行用 settingsCombo.css 的合并控件；这里只补它内部的标签与地址排版。 */
+.mcp-endpoint .settings-combo { width: 100%; }
 
-.mcp-endpoint-row .mcp-endpoint-label { min-width: 0; }
-
-.mcp-endpoint-row .mcp-endpoint-value { flex: 0 1 auto; }
-
-.mcp-endpoint-row .desc {
-  min-width: 0;
-  flex: 1 1 160px;
+.mcp-endpoint-hint {
+  margin: 0;
+  color: var(--text-3);
+  font-size: calc(12px * var(--appearance-font-scale, 1));
+  line-height: 1.45;
 }
 
 .mcp-endpoint-label {
   font-size: calc(12px * var(--appearance-font-scale, 1));
   color: var(--text-3);
-  min-width: 56px;
+  white-space: nowrap;
   flex: 0 0 auto;
+  padding-left: 10px;
 }
+
+/* 端口标签紧跟地址之后，间距略小，读起来是两段。 */
+.settings-combo > .mcp-endpoint-label + .mcp-endpoint-label { padding-left: 6px; }
 
 .mcp-endpoint-value {
   font-family: var(--mono);
@@ -293,6 +263,7 @@
   color: var(--text);
   word-break: break-all;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 /* 工具目录并入服务卡，用发丝线与上方运行信息分隔 */

@@ -1,6 +1,8 @@
 // 插件内存面板只在打开后读取宿主诊断快照并刷新；展示样本，不把它当作发行版基准。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { RotateCwIcon } from '@renderer/components/icons'
 import { Input } from '@renderer/components/ui/Input'
 import { Switch } from '@renderer/components/ui/Switch'
 import { Tooltip, TooltipProvider } from '@renderer/components/ui/Tooltip'
@@ -14,6 +16,7 @@ import {
   type PluginMemoryProcess,
   type PluginMemorySnapshot
 } from '@shared/types/pluginMemory'
+import { formatMemoryThreshold, parseMemoryThreshold } from '@shared/types/memoryThreshold'
 import './pluginMemory.css'
 
 const REFRESH_INTERVAL_MS = 5000
@@ -93,7 +96,7 @@ export function PluginMemorySection() {
       const next = normalizePluginMemoryMonitor(settings.general?.pluginMemoryMonitor as Partial<PluginMemoryMonitorSettings> | undefined)
       confirmed.current = next
       setMonitor(next)
-      setThreshold(String(next.warningThresholdMiB))
+      setThreshold(formatMemoryThreshold(next.warningThresholdMiB))
     } catch (error) {
       if (mounted.current && version === settingsVersion.current) {
         setSettingsError(t('settings.pluginMemory.settingsReadFailed', { error: errorMessage(error) }))
@@ -172,7 +175,7 @@ export function PluginMemorySection() {
     const previous = confirmed.current
     if (!previous || saving.current || settingsLoading) return
     const next = normalizePluginMemoryMonitor({ ...previous, ...patch })
-    setThreshold(String(next.warningThresholdMiB))
+    setThreshold(formatMemoryThreshold(next.warningThresholdMiB))
     if (next.enabled === previous.enabled && next.alertsEnabled === previous.alertsEnabled && next.warningThresholdMiB === previous.warningThresholdMiB) return
     saving.current = true
     settingsVersion.current++
@@ -186,7 +189,7 @@ export function PluginMemorySection() {
     } catch (error) {
       if (mounted.current) {
         setMonitor(previous)
-        setThreshold(String(previous.warningThresholdMiB))
+        setThreshold(formatMemoryThreshold(previous.warningThresholdMiB))
         const message = t('settings.pluginMemory.saveFailed', { error: errorMessage(error) })
         setSettingsError(message)
         notify.error(message)
@@ -203,13 +206,14 @@ export function PluginMemorySection() {
 
   const commitThreshold = () => {
     if (!confirmed.current || saving.current) return
-    const value = Number(threshold)
-    if (!threshold.trim() || !Number.isInteger(value) || value < 128 || value > 8192) {
-      setThreshold(String(confirmed.current.warningThresholdMiB))
+    // 支持「512」「512M」「1G」等写法，统一换成 MiB 后保存；无法识别就恢复原值。
+    const parsed = parseMemoryThreshold(threshold)
+    if (parsed.mib === null) {
+      setThreshold(formatMemoryThreshold(confirmed.current.warningThresholdMiB))
       notify.warn(t('settings.pluginMemory.invalidThreshold'))
       return
     }
-    void saveSettings({ warningThresholdMiB: value })
+    void saveSettings({ warningThresholdMiB: parsed.mib })
   }
 
   const closePlugin = async (pluginId: string, name: string) => {
@@ -297,24 +301,24 @@ export function PluginMemorySection() {
                 <p className="desc" id="plugin-memory-threshold-desc">{t('settings.pluginMemory.thresholdDesc')}</p>
               </div>
               <div className="plugin-memory-threshold">
+                {/* 文本输入而非数字输入：要能写 1G / 512M；单位由内容决定，
+                    固定显示 MiB 在输入 1G 时会产生误导。 */}
                 <Input
                   id="plugin-memory-threshold"
                   aria-describedby="plugin-memory-threshold-desc"
-                  type="number"
-                  inputMode="numeric"
-                  min={128}
-                  max={8192}
-                  step={1}
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="512M"
                   value={threshold}
                   disabled={controlsDisabled || !monitor.enabled}
                   onChange={event => setThreshold(event.target.value)}
                   onBlur={commitThreshold}
                   onKeyDown={event => {
                     if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
-                    if (event.key === 'Escape') { event.preventDefault(); setThreshold(String(confirmed.current?.warningThresholdMiB ?? 512)) }
+                    if (event.key === 'Escape') { event.preventDefault(); setThreshold(formatMemoryThreshold(confirmed.current?.warningThresholdMiB ?? 512)) }
                   }}
                 />
-                <span>MiB</span>
               </div>
             </div>
           </div>
@@ -331,7 +335,15 @@ export function PluginMemorySection() {
           <span className="desc">
             {measured && sampledAt != null ? t('settings.pluginMemory.sampledAt', { time: new Date(sampledAt).toLocaleTimeString(locale) }) : t('settings.pluginMemory.notSampled')}
           </span>
-          {!isMockShell && <Button variant="ghost" size="sm" disabled={refreshing || !visible} aria-busy={refreshing} onClick={() => { void refresh() }}>{t(refreshing ? 'settings.pluginMemory.refreshing' : 'settings.pluginMemory.refresh')}</Button>}
+          {!isMockShell && <IconButton label={t(refreshing ? 'settings.pluginMemory.refreshing' : 'settings.pluginMemory.refresh')} icon={<RotateCwIcon />}
+            disabled={refreshing || !visible} aria-busy={refreshing} onClick={() => { void refresh() }} />}
+        </div>
+
+        {/* 整体占用放在最上面单独放大：这是用户最想一眼看到的一个数。 */}
+        <div className="plugin-memory-app-total" role="status" aria-live="polite">
+          <span className="plugin-memory-app-label">{t('settings.pluginMemory.appTotal')}</span>
+          <strong className="plugin-memory-app-value">{measured && snapshot?.appMemoryBytes != null ? memory(snapshot.appMemoryBytes) : '—'}</strong>
+          <span className="plugin-memory-app-hint">{t('settings.pluginMemory.appTotalHint')}</span>
         </div>
 
         <dl className="plugin-memory-summary">

@@ -18,6 +18,7 @@
 @import './shellWidgets.css';
 @import '@renderer/themes/default/settings/profileAndFields.css';
 @import './formWidgets.css';
+@import '@renderer/themes/default/settings/settingsCombo.css';
 @import '@renderer/themes/default/settings/quickHotkeyPresets.css';
 @import '@renderer/themes/default/settings/developerControls.css';
 @import '@renderer/themes/default/settings/pathsAndProxy.css';

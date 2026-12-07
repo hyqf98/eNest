@@ -197,7 +197,7 @@ export const DEFAULT_SETTINGS: ShellSettingsData = {
     locale: 'zh-CN',
     hardwareAcceleration: true,
     closeBehavior: 'minimize-tray',
-    notifyPosition: 'bottom-right',
+    notifyPosition: 'center',
     tabStyle: 'classic',
     animationLevel: 'medium',
     fontFamily: '',

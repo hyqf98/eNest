@@ -29,6 +29,7 @@ import type { AppearanceSettings, AppearanceSnapshot, ThemePackV2, ThemeProfileP
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import { normalizePluginMemoryMonitor, type PluginMemoryMonitorSettings, type PluginMemorySnapshot } from '@shared/types/pluginMemory'
 import { PERFORMANCE_CAPTURE_LIMITS, type PerformanceCaptureState, type PerformanceCaptureExportResult } from '@shared/types/performanceCapture'
+import type { LogRecord } from '@shared/types/logging'
 import { migrateAppearanceSettings, patchThemeProfile, resolveAppearance, themeProfileKey } from '@shared/theme/appearance'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { createShortcutMock } from './shortcutMock'
@@ -82,6 +83,9 @@ export function createMockApi(): ShellApi {
   let appearanceState: AppearanceSettings | undefined
   const quickStateKey = 'enest.preview.quick-provider-state.v1'
   let previewQuickContext: import('@shared/types/quick').QuickImageContext[] = []
+  // 运行日志的预览数据：一份内存列表，readLogs 从这里读、writeShellLog 往这里写。
+  const previewLogRecords: LogRecord[] = []
+  let previewLogSequence = 0
   const readQuickState = (): QuickProviderStateSnapshot => {
     const saved = localStorage.getItem(quickStateKey)
     if (saved === null) return { revision: 0, value: null, legacy: Reflect.get(readMockSettings().general ?? {}, 'quickLauncher') }
@@ -125,7 +129,8 @@ export function createMockApi(): ShellApi {
     data: '~/.eNest/data',
     themes: '~/.eNest/themes',
     settings: '~/.eNest/settings.json',
-    database: '~/.eNest/data/enest.db'
+    database: '~/.eNest/data/enest.db',
+    logs: '~/.eNest/logs'
   }
 
   const mockAppearance = (): AppearanceSnapshot => {
@@ -201,6 +206,7 @@ export function createMockApi(): ShellApi {
         totalMemoryBytes: null,
         hostMemoryBytes: null,
         sharedMemoryBytes: null,
+        appMemoryBytes: null,
         unavailableProcessCount: 0,
         plugins: [],
         processes: [],
@@ -214,6 +220,29 @@ export function createMockApi(): ShellApi {
     async startPerformanceCapture() { throw new Error('Browser preview cannot record native performance') },
     async stopPerformanceCapture() { throw new Error('Browser preview cannot record native performance') },
     async exportPerformanceCapture() { throw new Error('Browser preview cannot export native performance') },
+    // 浏览器预览没有宿主日志：一份内存列表供日志卡片显示。开头是四条样例让卡片能看出布局，
+    // 界面层经 writeShellLog 写入的记录会追加进去；清空与导出一律不可用。
+    async readLogs(query) {
+      const now = Date.now()
+      if (previewLogRecords.length === 0) previewLogRecords.push(
+        { time: now - 9000, seq: ++previewLogSequence, kind: 'runtime', level: 'info', source: 'main', message: 'window ok' },
+        { time: now - 7000, seq: ++previewLogSequence, kind: 'plugin', level: 'error', source: 'console', pluginId: 'com.github.eNest.demo', message: 'TypeError: cannot read properties of undefined (index-abc.js:42)' },
+        { time: now - 5000, seq: ++previewLogSequence, kind: 'performance', level: 'warn', source: 'plugin-call', pluginId: 'com.github.eNest.demo', message: 'storage.get slow in 2310ms' },
+        { time: now - 3000, seq: ++previewLogSequence, kind: 'crash', level: 'error', source: 'plugin-renderer', pluginId: 'com.github.eNest.demo', message: 'render-process-gone reason=crashed exitCode=11' })
+      const kinds = query?.kinds?.length ? new Set(query.kinds) : undefined
+      const search = query?.search?.trim().toLowerCase()
+      return previewLogRecords.filter(record => (!kinds || kinds.has(record.kind))
+        && (!query?.minLevel || ['debug', 'info', 'warn', 'error'].indexOf(record.level) >= ['debug', 'info', 'warn', 'error'].indexOf(query.minLevel))
+        && (!search || `${record.source} ${record.message}`.toLowerCase().includes(search)))
+    },
+    onLogRecord() { return () => {} },
+    async clearLogs() { const removedFiles = previewLogRecords.length ? 1 : 0; previewLogRecords.length = 0; return { removedFiles } },
+    async previewLogExport() { throw new Error('Browser preview cannot export native logs') },
+    async exportLogs() { throw new Error('Browser preview cannot export native logs') },
+    writeShellLog(level, message) {
+      previewLogRecords.push({ time: Date.now(), seq: ++previewLogSequence, kind: 'runtime', level, source: 'renderer', message })
+      if (previewLogRecords.length > 500) previewLogRecords.splice(0, previewLogRecords.length - 500)
+    },
     async restoreTabs(ids) {
       for (const id of ids) {
         const plugin = mockRegistry.getById(id)

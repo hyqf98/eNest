@@ -13,6 +13,7 @@ import { usePluginSettings } from './usePluginSettings'
 import { useSettingsUpdates } from './useSettingsUpdates'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { SettingsIcon, UserIcon, PaletteIcon, KeyboardIcon, TerminalIcon, DatabaseIcon } from '@renderer/components/icons'
+import { TooltipProvider } from '@renderer/components/ui/Tooltip'
 import './pluginSettings.css'
 import './settings.css'
 
@@ -103,25 +104,28 @@ export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: 
   }
 
   return (
-    <section ref={pageRef} className="page page-settings" data-scrollbar="auto-hide">
-      <div className="settings-shell">
-        <div className="settings-header">
-          <h1>{t('settings.title')}</h1>
-        </div>
-        <SettingsTabs
-          tabs={allTabs}
-          active={settingsTab}
-          moreLabel={t('settings.tabs.more')}
-          collapseLabel={t('settings.tabs.collapse')}
-          onChange={setSettingsTab}
-        />
-
-        <Suspense fallback={<div className="settings-section-loading" role="status" aria-busy="true" />}>
-          <div ref={setPanel} aria-busy={panelPending}>
-            <SettingsPanelTransition tab={panelTab} tabs={allTabs} preset={transition} renderPanel={renderPanel} />
+    // 一组提示共用一个 Provider：相邻图标按钮之间能跳过首次延迟，不必各自包一层。
+    <TooltipProvider>
+      <section ref={pageRef} className="page page-settings" data-scrollbar="auto-hide">
+        <div className="settings-shell">
+          <div className="settings-header">
+            <h1>{t('settings.title')}</h1>
           </div>
-        </Suspense>
-      </div>
-    </section>
+          <SettingsTabs
+            tabs={allTabs}
+            active={settingsTab}
+            moreLabel={t('settings.tabs.more')}
+            collapseLabel={t('settings.tabs.collapse')}
+            onChange={setSettingsTab}
+          />
+
+          <Suspense fallback={<div className="settings-section-loading" role="status" aria-busy="true" />}>
+            <div ref={setPanel} aria-busy={panelPending}>
+              <SettingsPanelTransition tab={panelTab} tabs={allTabs} preset={transition} renderPanel={renderPanel} />
+            </div>
+          </Suspense>
+        </div>
+      </section>
+    </TooltipProvider>
   )
 }

@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FileSearchPreferenceRequest, FileSearchPreferences } from '@shared/types/fileSearch'
 import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { FolderPlusIcon, XIcon } from '@renderer/components/icons'
 import { Switch } from '@renderer/components/ui/Switch'
 import { Input } from '@renderer/components/ui/Input'
 import { IS_WINDOWS } from '@shared/platform'
@@ -35,12 +37,25 @@ export function FileSearchSettings() {
   }
   return <><Field label={label} desc={english ? 'Include a separate Files group in Quick and Home. Searches names only.' : '在小窗口与桌面页单独显示文件分组。只查文件名。'}>
     <Switch aria-label={label} checked={preferences?.enabled ?? false} disabled={!preferences || busy} onCheckedChange={value => void update({ operation: 'enable', value })} />
-  </Field>{IS_WINDOWS && preferences?.enabled && <Field label={english ? 'Everything HTTP (optional)' : 'Everything HTTP（可选）'} desc={english ? 'Only the port you choose on 127.0.0.1 is used. No credentials. Falls back to Windows Search if unavailable.' : '仅连接 127.0.0.1 上你指定的端口，不传账号密码。不可用时自动回退 Windows Search。'}>
-    <div className="file-search-settings-roots"><div><code>127.0.0.1 :</code><Input className="file-search-port" type="number" aria-label={english ? 'Local Everything port' : '本机 Everything 端口'} placeholder={english ? 'Port' : '端口'} min={1} max={65535} value={port} onChange={event => setPort(event.target.value)} />
+  </Field>{IS_WINDOWS && preferences?.enabled && <Field className="field-wide" label={english ? 'Everything HTTP (optional)' : 'Everything HTTP（可选）'} desc={english ? 'Only the port you choose on 127.0.0.1 is used. No credentials. Falls back to Windows Search if unavailable.' : '仅连接 127.0.0.1 上你指定的端口，不传账号密码。不可用时自动回退 Windows Search。'}>
+    {/* 地址、端口与动作合成一个控件：地址是只读前缀，端口吃剩余宽度，按钮落在尾部。 */}
+    <div className="settings-combo settings-combo-buttons">
+      <span className="settings-combo-prefix">127.0.0.1</span>
+      <span className="settings-combo-sep" aria-hidden="true">:</span>
+      <Input className="file-search-port" type="number" aria-label={english ? 'Local Everything port' : '本机 Everything 端口'} placeholder={english ? 'Port' : '端口'} min={1} max={65535} value={port} onChange={event => setPort(event.target.value)} />
       <Button size="sm" variant="ghost" disabled={busy || !validPort || Number(port) === preferences.everythingPort} onClick={() => void update({ operation: 'everything', port: Number(port) })}>{preferences.everythingPort ? english ? 'Apply' : '应用' : english ? 'Enable' : '启用'}</Button>
-      {preferences.everythingPort && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'everything', port: null })}>{english ? 'Disable' : '停用'}</Button>}</div></div>
+      {preferences.everythingPort && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'everything', port: null })}>{english ? 'Disable' : '停用'}</Button>}
+    </div>
   </Field>}{preferences?.enabled && <Field label={english ? 'Fallback folders' : '备用检索目录'} desc={english ? 'Used only without a system index. A bounded, temporary name cache never reads file contents.' : '仅在系统索引不可用时按需读取所选目录。文件名只在内存限量缓存，不读取文件内容。'}>
-    <div className="file-search-settings-roots">{preferences.roots.map((root, index) => <div key={root}><code dir="auto">{root}</code><Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'remove-root', index })}>{english ? 'Remove' : '移除'}</Button></div>)}
-      <div><Button size="sm" variant="ghost" disabled={busy || preferences.roots.length >= 8} onClick={() => void update({ operation: 'add-root' })}>{english ? 'Choose folder…' : '选择文件夹…'}</Button>{preferences.roots.length > 0 && <><Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'pause', value: !preferences.paused })}>{preferences.paused ? english ? 'Resume fallback' : '恢复备用检索' : english ? 'Pause fallback' : '暂停备用检索'}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'clear' })}>{english ? 'Clear cache' : '清理缓存'}</Button></>}</div>
+    <div className="file-search-settings-roots">{preferences.roots.map((root, index) => (
+      <div key={root} className="settings-combo">
+        <code className="settings-combo-text" dir="auto">{root}</code>
+        <IconButton tone="danger" label={english ? 'Remove' : '移除'} icon={<XIcon />} disabled={busy} onClick={() => void update({ operation: 'remove-root', index })} />
+      </div>
+    ))}
+      <div className="file-search-root-actions">
+        <IconButton side="right" label={english ? 'Choose folder…' : '选择文件夹…'} icon={<FolderPlusIcon />} disabled={busy || preferences.roots.length >= 8} onClick={() => void update({ operation: 'add-root' })} />
+        {preferences.roots.length > 0 && <><Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'pause', value: !preferences.paused })}>{preferences.paused ? english ? 'Resume fallback' : '恢复备用检索' : english ? 'Pause fallback' : '暂停备用检索'}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'clear' })}>{english ? 'Clear cache' : '清理缓存'}</Button></>}
+      </div>
     </div></Field>}{error && <p role="alert">{error}</p>}</>
 }
