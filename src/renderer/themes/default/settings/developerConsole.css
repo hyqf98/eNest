@@ -26,50 +26,18 @@
   flex-shrink: 0;
 }
 
-.dev-load-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.dev-load-input {
-  flex: 1;
-  min-width: 0;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: calc(12px * var(--appearance-font-scale, 1));
-  outline: none;
-}
-
-.dev-load-input:focus {
-  border-color: var(--accent);
-  box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent));
-}
-
-/* 搜索框固定在滚动区外面；列表限高并内部滚动，避免开发插件多时把整页拉长。
-   两者都撑满卡片内宽：滚动条槽位只存在于列表内部，不影响搜索框宽度。 */
-.dev-search { display: flex; margin-bottom: 10px; }
-.dev-search-input {
-  flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 11px;
-  border: 1px solid var(--border-strong); border-radius: 9px;
-  background: var(--surface-2); color: var(--text);
-  font: inherit; font-size: calc(12.5px * var(--appearance-font-scale, 1));
-  transition: border-color .15s ease, box-shadow .15s ease;
-}
-.dev-search-input::placeholder { color: var(--text-3); }
-.dev-search-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
-.dev-search-input::-webkit-search-cancel-button { appearance: none; }
-
+/* 列表限高、内部滚动。悬停时行向上抬 2px（中/高动画档），而滚动容器裁到的是自己的 padding 盒边缘，
+   第一行抬起的那 2px 会超出上边界被裁掉，高亮看起来像被顶部挡住。
+   给容器留内边距把裁剪边界往外推，再用等量负外边距抵消，列表在卡片里的位置不变。
+   左右也留同样的量：行本身不外扩，但窄屏下折行后的阴影会贴边。
+   内边距在裁剪盒以内，所以它能起作用；负外边距只挪动盒子的位置，不改变裁剪范围。 */
 .dev-plugin-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
   max-height: 420px;
+  padding: 4px;
+  margin: -4px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

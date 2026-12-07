@@ -1,31 +1,5 @@
-/* 开发者加载区突出主要入口，路径与调试选项在自己的表单轨道内布局。 */
+/* 开发者分区的插件行与调试选项布局；加载入口是标题行的图标按钮，不再有独立的加载区。 */
 
-/* 开发者：一键加载 */
-.dev-load-hero {
-  padding: 8px 0 4px;
-}
-.dev-load-primary {
-  min-width: 160px;
-  height: 38px;
-  font-weight: 600;
-}
-.dev-load-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 12px;
-}
-.dev-load-row .dev-load-input {
-  flex: 1;
-  min-width: 0;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: calc(13px * var(--appearance-font-scale, 1));
-}
 .dev-plugin-item {
   cursor: default;
   display: flex;

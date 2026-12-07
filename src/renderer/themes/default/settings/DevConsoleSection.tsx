@@ -13,7 +13,8 @@ import { shellApi } from '@renderer/services/shellApi'
 import type { MissingDevPlugin } from '@shared/types/ipc/development'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { ExternalLinkIcon, PlayIcon, StopIcon, Trash2Icon } from '@renderer/components/icons'
+import { ExpandSearch } from '@renderer/components/ui/ExpandSearch'
+import { ExternalLinkIcon, PlayIcon, PlusIcon, StopIcon, Trash2Icon } from '@renderer/components/icons'
 import { SettingsPluginRow } from './SettingsPluginRow'
 import { RuntimeLogCard } from './RuntimeLogCard'
 
@@ -28,7 +29,6 @@ export function DevConsoleSection() {
   const openPlugin = useShellStore((s) => s.openPlugin)
   const plugins = useShellStore((s) => s.plugins)
   const tabs = useShellStore((s) => s.tabs)
-  const [dirPath, setDirPath] = useState('')
   const [loading, setLoading] = useState(false)
   const [debuggingId, setDebuggingId] = useState<string | null>(null)
   const [devQuery, setDevQuery] = useState('')
@@ -53,12 +53,12 @@ export function DevConsoleSection() {
   const visibleMissing = missingPlugins.filter(m => matches(shortId(m.id), m.id, m.path))
   const openIds = new Set(tabs.map((t) => t.pluginId))
 
-  const load = async (path?: string) => {
+  const load = async () => {
     if (loading) return
     setLoading(true)
     try {
-      await loadDevPlugin(path !== undefined ? path : '')
-      if (path?.trim()) setDirPath('')
+      // 不带路径：宿主打开系统目录选择器，选中后加载；取消时宿主返回 null，这里不做任何事。
+      await loadDevPlugin('')
     } catch (error) {
       notify.error(error instanceof Error ? error.message : String(error))
     } finally {
@@ -115,61 +115,28 @@ export function DevConsoleSection() {
 
   return (
     <>
-      <div className="s-card">
-        <h2>{t('devConsole.title')}</h2>
-        <p className="hint">{t('devConsole.subtitle')}</p>
-
-        <div className="dev-load-hero">
-          <button
-            className="btn btn-primary dev-load-primary"
-            type="button"
-            disabled={loading}
-            onClick={() => void load('')}
-          >
-            {loading ? t('common.loading') : t('devConsole.browse')}
-          </button>
+      {/* 「开发者」与「开发中」并在同一张卡片里：加载入口与插件列表是一件事的两步，
+          拆成两张卡会让中间隔一道卡间距和一条描边。 */}
+      <div className="s-card dev-card">
+        {/* 标题行右端是两个图标：＋ 打开系统的目录选择来加载插件（路径只能来自系统选择器），
+            搜索从图标左侧展开、按名称 / 插件 ID / 本地路径查找。列表直接跟在标题下面，不再单独设小节标题。 */}
+        <div className="dev-card-head">
+          <div>
+            <h2>{t('devConsole.title')}</h2>
+            <p className="hint">{t('devConsole.subtitle')}</p>
+          </div>
+          <div className="dev-card-head-actions">
+            {devPlugins.length > 0 || missingPlugins.length > 0 ? (
+              <ExpandSearch value={devQuery} onChange={setDevQuery} width={220}
+                label={t('devConsole.searchPlaceholder')} clearLabel={t('common.clearSearch')} />
+            ) : null}
+            <IconButton side="left" label={t('devConsole.browse')} icon={<PlusIcon />} disabled={loading} aria-busy={loading} onClick={() => void load()} />
+          </div>
         </div>
-
-        <div className="dev-load-row">
-          <input
-            type="text"
-            className="dev-load-input"
-            aria-label={t('devConsole.pathPlaceholder')}
-            placeholder={t('devConsole.pathPlaceholder')}
-            value={dirPath}
-            onChange={(e) => setDirPath(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && dirPath.trim()) void load(dirPath.trim())
-            }}
-          />
-          <button
-            className="btn btn-ghost btn-sm"
-            type="button"
-            disabled={loading || !dirPath.trim()}
-            onClick={() => void load(dirPath.trim())}
-          >
-            {t('devConsole.loadDir')}
-          </button>
-        </div>
-      </div>
-
-      <div className="s-card">
-        <h2>{t('devConsole.developing')}</h2>
         {devPlugins.length === 0 && missingPlugins.length === 0 ? (
           <p className="desc">{t('devConsole.emptyDesc')}</p>
         ) : (
           <>
-            {/* 搜索框在滚动区外面：列表滚到哪儿都能改关键词。 */}
-            <div className="dev-search">
-              <input
-                type="search"
-                className="dev-search-input"
-                value={devQuery}
-                onChange={e => setDevQuery(e.target.value)}
-                placeholder={t('devConsole.searchPlaceholder')}
-                aria-label={t('devConsole.searchPlaceholder')}
-              />
-            </div>
             {visibleDevPlugins.length === 0 && visibleMissing.length === 0 ? <p className="desc" role="status">{t('devConsole.searchEmpty')}</p> : (
               <div className="dev-plugin-list" data-scrollbar="auto-hide">
                 {visibleDevPlugins.map((p) => {

@@ -4,9 +4,7 @@
 .dev-source-options input,
 .dev-source-options select { width:100%; min-width:0; border:1px solid var(--border); border-radius:.5rem; padding:.6rem; color:var(--text); background:var(--surface); font:inherit; }
 .dev-url-field { grid-column:1/-1; }
-.dev-plugin-meta,
-.dev-load-input { min-width:0; }
+.dev-plugin-meta { min-width:0; }
 .dev-plugin-path { overflow-wrap:anywhere; white-space:normal; }
 .dev-plugin-actions { flex-wrap:wrap; }
-.dev-load-row { flex-wrap:wrap; }
 @media (max-width: 62rem) { .dev-plugin-item { flex-wrap:wrap; } .dev-plugin-actions { flex-basis:100%; justify-content:flex-start; } }
