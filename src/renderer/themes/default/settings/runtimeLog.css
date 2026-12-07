@@ -13,9 +13,8 @@
 /* Select 的 className 加在触发器本身（不是外层包装），所以直接命中 .ui-select-trigger。
    统一高度与字号，让下拉、搜索、行数输入看起来是同一排控件。
    这里用 !important：设置页有一条「通用控件高度」规则带多个 :not()，特异性极高，
-   不加无法覆盖，否则搜索框与行数输入停在 36px、和 30px 的下拉高低不齐。 */
+   不加无法覆盖，否则行数输入停在 36px、和 30px 的下拉高低不齐。 */
 .page-settings .runtime-log-filters .ui-select-trigger,
-.page-settings .runtime-log-filters .runtime-log-search,
 .page-settings .runtime-log-filters .runtime-log-lines-input {
   height: var(--runtime-log-control-h) !important;
   min-height: var(--runtime-log-control-h) !important;
@@ -24,10 +23,12 @@
   font-size: calc(12px * var(--appearance-font-scale, 1));
   font-family: inherit;
 }
-/* 两个下拉宽度由内容决定，不吃满；搜索框吸收剩余宽度。 */
+/* 搜索是图标展开控件：整组高度与同排控件一致，展开后的输入框字号跟随本行。 */
+.page-settings .runtime-log-filters .expand-search.runtime-log-search { height: var(--runtime-log-control-h); }
+.page-settings .runtime-log-filters .expand-search.runtime-log-search .expand-search-input { height: var(--runtime-log-control-h); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+/* 两个下拉宽度由内容决定，不吃满；搜索收起时只占一个图标位，行数控件靠右。 */
 .runtime-log-select { flex: 0 0 auto; }
 .runtime-log-filters .ui-select-trigger.runtime-log-select { min-width: 108px; padding: 0 8px; }
-.runtime-log-search { flex: 1 1 180px; min-width: 0; padding: 0 8px; }
 /* 行数区：常用档位下拉 + 自定义输入 + 单位，整组推到最右。 */
 .runtime-log-lines { display: flex; align-items: center; gap: 6px; min-width: 0; margin-inline-start: auto; }
 .runtime-log-filters .ui-select-trigger.runtime-log-lines-select { flex: 0 0 auto; min-width: 0; padding: 0 6px 0 8px; }
@@ -39,8 +40,8 @@
   font-variant-numeric: tabular-nums;
 }
 .runtime-log-lines-unit { flex: 0 0 auto; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+/* 搜索控件自己画聚焦环（容器内描边），不在这里重复加外圈。 */
 .runtime-log-filters .ui-select-trigger:focus-visible,
-.runtime-log-search:focus-visible,
 .runtime-log-lines-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
 
 /* 用户往上翻之后才出现，点一下回到最新；高度与同排控件一致。 */

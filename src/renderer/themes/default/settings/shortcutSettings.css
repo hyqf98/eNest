@@ -1,7 +1,6 @@
 /* 快捷键分区共用计数、冲突和录制样式；按键组合与说明的排布在窄屏也可读。 */
 .shortcut-settings { display: grid; gap: 20px; }
 .shortcut-settings .s-card { margin: 0; min-width: 0; }
-.shortcut-section-head .hint { margin-bottom: 18px; }
 .shortcut-count { margin-left: 6px; color: var(--text-3); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .shortcut-settings button:focus-visible, .shortcut-recorder input:focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .shortcut-settings button:disabled { opacity: .5; cursor: not-allowed; }
@@ -14,24 +13,17 @@
 .shortcut-recorder .btn { flex-shrink: 0; }
 .shortcut-location { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
 /*
- * 工具栏（新增选择器 + 搜索框）固定在滚动区外面，列表滚动时始终可见。
- * 插件多时列表限高并内部滚动，避免整页被几十个插件组拉成一条长墙。
- * 两者都撑满卡片内宽：滚动条槽位只存在于列表内部，不影响工具栏宽度。
+ * 标题行右端是两个图标：＋ 弹出可新增的插件，搜索从图标左侧展开。
+ * 两者并排靠右，搜索展开时整组向左让位，标题占剩下的宽度。
  */
-.shortcut-toolbar { display: flex; gap: 10px; margin-bottom: 12px; }
-.shortcut-picker { flex: 0 1 260px; min-width: 0; }
-.shortcut-search { display: flex; flex: 1 1 auto; min-width: 0; }
-.shortcut-search-input {
-  /* 与同行的 Select 触发器等高：设置页通用控件高度，不硬编码像素。 */
-  flex: 1 1 auto; min-width: 0; width: 100%; height: var(--settings-control-h, 34px); padding: 0 11px;
-  border: 1px solid var(--border-strong); border-radius: 9px;
-  background: var(--surface-2); color: var(--text);
-  font: inherit; font-size: calc(12.5px * var(--appearance-font-scale, 1));
-  transition: border-color .15s ease, box-shadow .15s ease;
-}
-.shortcut-search-input::placeholder { color: var(--text-3); }
-.shortcut-search-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
-.shortcut-search-input::-webkit-search-cancel-button { appearance: none; }
+.shortcut-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shortcut-section-head > div:first-child { min-width: 0; }
+.page-settings .s-card .shortcut-section-head h2 { margin: 0; }
+/* 图标按钮高 28px，标题行高是 16px × 1.5 = 24px（随字体缩放变化）。行内垂直居中后两者中心本来就在同一高度。 */
+.shortcut-head-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 2px; }
+/* 加号菜单里的插件图标与名称等高对齐；菜单项沿用 .ui-menu-item 的内边距。 */
+.shortcut-add-menu .ui-menu-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.shortcut-add-menu { max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; }
 /* 列表限高 + 内部滚动；滚动条走 scrollbar.css 的「只在滚动时出现」约定。 */
 .shortcut-plugin-groups {
   display: grid; gap: 12px;
@@ -89,9 +81,6 @@
   .shortcut-binding-main > .switch { grid-column: 2; grid-row: 2; }
   .shortcut-plugin-head { flex-wrap: wrap; }
   .shortcut-plugin-actions { margin-left: auto; }
-  /* 窄屏时选择器与搜索框上下堆叠，各自占满整行。 */
-  .shortcut-toolbar { flex-direction: column; }
-  .shortcut-picker { flex: 1 1 auto; }
 }
 .shortcut-recorder-input { position: relative; }
 .shortcut-recorder-input input { padding-right: 38px; cursor: pointer; }

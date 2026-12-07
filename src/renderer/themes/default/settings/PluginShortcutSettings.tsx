@@ -13,7 +13,10 @@ import { ShortcutProbeFeedback, useDescribeShortcutProbe } from './ShortcutProbe
 import { Switch } from '@renderer/components/ui/Switch'
 import { Checkbox } from '@renderer/components/ui/Checkbox'
 import { Segmented } from '@renderer/components/ui/Segmented'
-import { Select } from '@renderer/components/ui/Select'
+import { ExpandSearch } from '@renderer/components/ui/ExpandSearch'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@renderer/components/ui/DropdownMenu'
+import { PlusIcon } from '@renderer/components/icons'
 
 /** `forced` is a host-granted authorization and never travels back from the page. */
 function toInput(binding: PluginShortcutBinding): PluginShortcutInput {
@@ -39,8 +42,6 @@ export function PluginShortcutSettings() {
   const [recording, setRecording] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  // 受控且恒为空：Radix Select 选中后值会停在该项，清空才能连续选同一个插件。
-  const [picker, setPicker] = useState('')
   const busy = useRef(false)
   const request = useRef(0)
   const groupRefs = useRef(new Map<string, HTMLElement>())
@@ -200,38 +201,36 @@ export function PluginShortcutSettings() {
   const groups = [...installed.map(plugin => ({ id: plugin.id, plugin })), ...missing].filter(group => matches(group) && listed(group))
   // 选择器只提供还没有任何绑定的插件；已有的在分组头部用「＋」追加。
   const candidates = installed.filter(plugin => !hasBindings(plugin.id))
-  const pick = (pluginId: string): void => {
-    setPicker('')
-    if (pluginId) newBinding(pluginId)
-  }
+  const addable = candidates.length > 0 && !busyId && !draft
+  // 加号不可用时说明原因：没装插件、全都设过、正在编辑或正在保存，各自有不同的提示。
+  const addLabel = installed.length === 0 ? t('settings.pluginShortcut.emptyInstalledTitle')
+    : candidates.length === 0 ? t('settings.pluginShortcut.pickerExhausted')
+      : t('settings.pluginShortcut.pickerAria')
   return <section className="s-card" aria-label={t('settings.pluginShortcut.cardAria')}>
-    <div className="shortcut-section-head"><div><h2>{t('settings.pluginShortcut.title')} <span className="shortcut-count">{snapshot.bindings.length}</span></h2>
-      <p className="hint">{t('settings.pluginShortcut.hint')}</p></div>
+    {/* 标题行右侧是两个图标：＋ 选插件并新建，搜索从图标左侧展开；不再占一整行工具条。 */}
+    <div className="shortcut-section-head"><div><h2>{t('settings.pluginShortcut.title')} <span className="shortcut-count">{snapshot.bindings.length}</span></h2></div>
+      <div className="shortcut-head-actions">
+        <ExpandSearch value={query} onChange={setQuery} width={200}
+          label={t('settings.pluginShortcut.searchPlaceholder')} clearLabel={t('common.clearSearch')} />
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <IconButton className="shortcut-add-trigger" side="left" label={addLabel}
+              disabled={!addable}
+              icon={<PlusIcon />} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="shortcut-add-menu" align="end" aria-label={t('settings.pluginShortcut.pickerAria')}>
+            {candidates.map(plugin => <DropdownMenuItem key={plugin.id} onSelect={() => newBinding(plugin.id)}>
+              <PluginIcon src={plugin.icon} glyph={plugin.glyph ?? '?'} size={16} />
+              <span className="ui-menu-label">{plugin.name}</span>
+            </DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </div>
     {filter && <div className="shortcut-location">{t('settings.pluginShortcut.located', { name: plugins.find(plugin => plugin.id === filter)?.name ?? filter })}
       <button type="button" className="btn btn-ghost" onClick={() => setFilter(null)}>{t('settings.pluginShortcut.cancelLocate')}</button></div>}
     {error && <p className="shortcut-error" role="alert">{error} <button type="button" className="btn btn-ghost" disabled={!!busyId} onClick={() => void refresh()}>{t('settings.pluginShortcut.refreshState')}</button></p>}
     {loading ? <p className="shortcut-empty" role="status">{t('settings.pluginShortcut.loading')}</p> : <>
-      {/* 新增与搜索固定在滚动区外面：列表滚到哪儿都能改关键词。 */}
-      <div className="shortcut-toolbar">
-        <Select className="shortcut-picker" ariaLabel={t('settings.pluginShortcut.pickerAria')} value={picker} onChange={pick}
-          disabled={!!busyId || !!draft || !candidates.length}
-          placeholder={!installed.length ? t('settings.pluginShortcut.emptyInstalledTitle') : candidates.length ? t('settings.pluginShortcut.pickerPlaceholder') : t('settings.pluginShortcut.pickerExhausted')}
-          options={candidates.map(plugin => ({
-            value: plugin.id,
-            label: plugin.name,
-            // 带上插件图标：几十个插件只靠名字辨认太慢。
-            icon: <PluginIcon src={plugin.icon} glyph={plugin.glyph ?? '?'} size={16} />
-          }))} />
-        <input
-          type="search"
-          className="shortcut-search-input"
-          value={query}
-          onChange={event => setQuery(event.target.value)}
-          placeholder={t('settings.pluginShortcut.searchPlaceholder')}
-          aria-label={t('settings.pluginShortcut.searchAria')}
-        />
-      </div>
       {groups.length ? <div className="shortcut-plugin-groups" data-scrollbar="auto-hide">
       {groups.map(({ id, plugin }) => {
         const bindings = snapshot.bindings.filter(binding => binding.pluginId === id)

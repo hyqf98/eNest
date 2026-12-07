@@ -13,6 +13,7 @@ import { FolderOpenIcon, Trash2Icon, DownloadIcon } from '@renderer/components/i
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Select } from '@renderer/components/ui/Select'
 import { Input } from '@renderer/components/ui/Input'
+import { ExpandSearch } from '@renderer/components/ui/ExpandSearch'
 import './runtimeLog.css'
 
 /** 行数还没读到时按默认档显示；真实值来自设置里的 logging.visibleLines。 */
@@ -230,8 +231,8 @@ export function RuntimeLogCard() {
         onChange={value => setMinLevel(value as LogLevel | '')}
         options={[{ value: '', label: t('devConsole.log.allLevels') },
           ...LEVELS.map(item => ({ value: item, label: `${t(`devConsole.log.level.${item}`)} +` }))]} />
-      <Input type="search" className="runtime-log-search" aria-label={t('devConsole.log.search')} placeholder={t('devConsole.log.search')}
-        value={search} onChange={event => setSearch(event.target.value)} />
+      <ExpandSearch value={search} onChange={setSearch} width={180} className="runtime-log-search"
+        label={t('devConsole.log.search')} clearLabel={t('common.clearSearch')} />
       {/* 行数：常用档位可选，也能手填 1–5000 之间的任意值。改小会立即清理更早的记录。 */}
       <div className="runtime-log-lines">
         <Select className="runtime-log-lines-select" ariaLabel={t('devConsole.log.linesLabel')} value=""
