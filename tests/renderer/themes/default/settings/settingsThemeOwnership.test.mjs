@@ -13,7 +13,7 @@ const theme = file => read(`src/renderer/themes/default/settings/${file}`)
 const components = ['SettingsTabs', 'ProfileSection', 'AppearanceSettingsSection', 'ThemeSettingsFields',
   'ThemeSettingChoices', 'ThemeSelectionCards', 'QuickSettingsSection', 'PluginShortcutSettings',
   'HotkeyPresetCards', 'ShortcutRecorder', 'ShortcutProbeFeedback', 'DevConsoleSection',
-  'PluginMemorySection', 'PerformanceCaptureSection', 'LanguageSelect', 'TopTabBarSection',
+  'PluginMemorySection', 'PerformanceCaptureSection', 'LanguageSelect',
   'GeneralSettingsSection', 'PluginSettingsSection']
 
 test('settings components have one physical owner and no retired compatibility entries', () => {
@@ -33,26 +33,29 @@ test('settings components have one physical owner and no retired compatibility e
   assert.equal(existsSync(join(root, 'src/renderer/pages/SettingsPage.tsx')), false)
   assert.equal(existsSync(join(root, 'src/renderer/pages/DevConsolePage.tsx')), false)
   const layout = read('src/renderer/features/shell/ShellLayout.tsx')
-  assert.match(layout, /import\('@renderer\/features\/settings\/SettingsSurfaceController'\)/)
-  assert.match(layout, /default: module\.SettingsSurfaceController/)
-  assert.match(read('src/renderer/features/settings/SettingsSurfaceController.tsx'), /import\('@renderer\/themes\/default\/settings\/DefaultSettingsPage'\)/)
+  const controller = read('src/renderer/features/settings/SettingsSurfaceController.tsx')
+  // 设置页由 ShellLayout 里的 SettingsSurfaceController 承载；按需加载在控制器内部对默认设置页做，不在布局层。
+  assert.match(layout, /import \{ SettingsSurfaceController \} from '@renderer\/features\/settings\/SettingsSurfaceController'/)
+  assert.match(layout, /<SettingsSurfaceController /)
+  assert.match(controller, /lazy\(\(\) => import\('@renderer\/themes\/default\/settings\/DefaultSettingsPage'\)/)
 })
 
 test('default settings keeps the complete original sections, drafts, failures and lazy adapters', () => {
   const page = theme('DefaultSettingsPage.tsx')
-  assert.match(page, /export function DefaultSettingsPage\(\)/)
+  assert.match(page, /export function DefaultSettingsPage\(/)
   for (const section of ['ProfileSection', 'AppearanceSettingsSection', 'DevConsoleSection', 'QuickSettingsSection', 'PluginMemorySection']) {
     assert.match(page, new RegExp(`lazy\\(\\(\\) => import\\('\\./${section}'\\)`))
   }
   for (const [module, behaviors] of [
     ['DefaultSettingsPage.tsx', ['setSettingsTab', 'useGeneralSettings()', 'useSettingsUpdates()', 'usePluginSettings()']],
     ['useGeneralSettings.ts', ['setProxy', 'testProxy', 'setSettings', 'loadingGeneral']],
-    ['TopTabBarSection.tsx', ['updateThemeProfile', 'saveFailed']],
+    // 标签栏外观原在 TopTabBarSection，随外观页拆分并入 TabBarFields：提交、失败回滚与过期请求保护都要跟着走。
+    ['TabBarFields.tsx', ['updateThemeProfile', 'saveFailed']],
     ['useSettingsUpdates.ts', ['openUpdateDialog']],
     ['usePluginSettings.ts', ['pluginSections', 'pluginSettings']],
   ]) for (const behavior of behaviors) assert.ok(theme(module).includes(behavior), `${module}: ${behavior}`)
   assert.match(page, /settingsTab\.startsWith\('p:'\)/)
-  assert.match(theme('TopTabBarSection.tsx'), /request === requestVersion\.current/)
+  assert.match(theme('TabBarFields.tsx'), /request === requestVersion\.current/)
   assert.match(theme('SettingsTabs.tsx'), /ResizeObserver/)
   assert.match(theme('SettingsTabs.tsx'), /is-expanded/)
   assert.match(theme('SettingsTabs.tsx'), /collapsedForActive/)
@@ -71,7 +74,8 @@ test('all setting surface CSS is theme-owned without retired compatibility impor
     assert.ok(theme(target).length > 500, target)
   }
   const css = theme('settings.css')
-  for (const preserved of ['--settings-glass-blur: 20px', '.page-settings', '::before', 'backdrop-filter', 'data-anim', 'prefers-reduced-transparency']) assert.ok(css.includes(preserved), preserved)
+  // 玻璃模糊由「卡片不透明度」驱动（全透明时不磨砂，否则背景动效会被糊成色带），不再是写死的 20px。
+  for (const preserved of ['--settings-glass-blur: calc(var(--settings-card-opacity) * 20px)', '.page-settings', '::before', 'backdrop-filter', 'data-anim', 'prefers-reduced-transparency']) assert.ok(css.includes(preserved), preserved)
 })
 
 test('moving keyboard presentation does not bypass suspension restoration or commit late captures', async () => {
