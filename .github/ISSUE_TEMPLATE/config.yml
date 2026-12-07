@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: eNest 插件问题
+    url: https://github.com/hyqf98/eNest_plugin/issues/new/choose
+    about: 某个官方插件自身的问题，请到插件仓库反馈。
+  - name: 安全问题请私下反馈
+    url: https://github.com/hyqf98
+    about: 漏洞和权限绕过请勿公开发布，请联系维护者私下说明。

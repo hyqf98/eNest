@@ -1,0 +1,97 @@
+name: 缺陷反馈
+description: eNest 本体运行出错、行为不符合预期、界面显示异常时使用
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。带 `*` 的项必填，其余尽量填写。信息越完整，定位越快。
+
+        提交前请检查：日志和截图里不要带有令牌、密码、个人文件路径和连接地址。
+  - type: input
+    id: enest-version
+    attributes:
+      label: eNest 版本 *
+      description: 在「设置 → 通用 → 软件更新」里查看，例如 0.0.1。源码运行的填提交号。
+      placeholder: 例如 0.0.1
+    validations:
+      required: true
+  - type: dropdown
+    id: install-source
+    attributes:
+      label: 安装方式
+      description: 从哪里拿到这个版本的 eNest。
+      options:
+        - 官网或 GitHub Release 下载的安装包
+        - 源码运行（npm run dev）
+        - 自己构建的安装包
+        - 其他
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统 *
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: 系统版本与芯片 *
+      description: macOS 在「关于本机」里查看；Windows 在设置 → 系统 → 系统信息里查看；Linux 填发行版和内核。
+      placeholder: 例如 macOS 15.1 Apple M2 / Windows 11 23H2 x64 / Ubuntu 24.04 x64
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述 *
+      description: 出了什么问题。界面显示异常时请说明是哪个页面、哪个主题、浅色还是深色。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 *
+      description: 按顺序写出能再次出现问题的操作。
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+      description: 按上面的步骤操作后，你认为应该出现什么结果。
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 出现频率
+      options:
+        - 每次都能复现
+        - 偶尔出现
+        - 只出现过一次
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或录屏
+      description: 把图片拖进这个输入框。建议标注出问题的位置。
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志
+      description: 日志文件在「设置 → 通用 → 数据目录 → 打开目录」后的 logs 文件夹里，文件名是 main.log。只贴出错时间点前后的内容，不必贴整个文件。
+      render: shell
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息
+      description: 其他有助于定位的情况。例如问题是否在升级后出现、是否只在某个插件里出现、换一个主题是否正常。
