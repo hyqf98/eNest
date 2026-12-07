@@ -12,5 +12,4 @@
   background: transparent;
 }
 :root.has-bg-media.has-bg-atmosphere .s-card .hint,
-:root.has-bg-media.has-bg-atmosphere .field .desc,
-:root.has-bg-media.has-bg-atmosphere .settings-header p { color: var(--atmosphere-muted); }
+:root.has-bg-media.has-bg-atmosphere .field .desc { color: var(--atmosphere-muted); }

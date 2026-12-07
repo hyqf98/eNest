@@ -58,6 +58,16 @@
   min-width: 0;
 }
 
+/* 内部的下拉聚焦时也不自己画环。下拉自带沿触发器圆角的键盘焦点环，
+   但在合并控件里触发器的边框与圆角都已清掉（外框归容器），
+   那个环会画成一个没有圆角的矩形，再叠在容器的外框上——选中一项后收起时尤其明显。
+   聚焦表现统一由上面容器的 :focus-within 给。特异性要压过 select.css 的通用焦点环。 */
+.settings-combo > .ui-select-trigger.ui-select-trigger:focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .settings-combo > .ui-select-trigger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
@@ -201,18 +211,16 @@
   background: color-mix(in srgb, var(--accent) 88%, var(--text));
 }
 
-/* 下拉 + 图标按钮：下拉占满剩余宽度，图标贴尾。字体选择属于这种。 */
+/* 下拉 + 图标按钮：下拉按内容取宽，图标紧贴其后，整组靠右对齐。字体选择属于这种。
+   此前这里让下拉 flex:1 铺满右列，字体行会拖出一大片空白边框，
+   和设置页「下拉不铺满右列」的约定相冲突。 */
 .settings-combo.settings-combo-font {
+  width: auto;
   padding-right: 3px;
 }
 
-.settings-combo.settings-combo-font > .ui-select {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 .settings-combo.settings-combo-font > .ui-select > .ui-select-trigger {
-  width: 100%;
+  min-width: 0;
 }
 
 /* 窄屏：容器仍占满可用宽度，单行不折行。 */

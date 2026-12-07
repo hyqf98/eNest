@@ -18,21 +18,27 @@
 .plugin-memory-threshold { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; }
 /* 输入「1G」这类短文本只需五六个字符宽；88px 仍有余量，收到 76px 让右侧留白更少。 */
 .plugin-memory-threshold input { width: 76px; min-width: 0; padding-inline: 8px; text-align: right; font-variant-numeric: tabular-nums; }
-/* eNest 整体占用：卡片里最需要一眼看到的数字，单独放大并给一层浅底，与下方分项区分。 */
+/* eNest 整体占用：区块里最需要一眼看到的数字，单独放大，嵌在性能诊断子块的上部。
+   它与外层子块是嵌套关系：外层用 surface-2 调的 --memory-surface，这里用 surface 调的
+   --settings-inset-raised（同一组跟随卡片透明度的变量，分段控件选中态也用它），
+   浅色下是白块压在浅灰块上，两层分得开；写死 --surface-2 时它也是卡内唯一不透的色块。 */
 .plugin-memory-app-total {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 6px 12px;
-  margin: 16px 0 4px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--settings-inset-edge, var(--border));
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--settings-inset-raised, var(--surface));
 }
 .plugin-memory-app-label { flex: 0 0 auto; color: var(--text-2); font-size: calc(12.5px * var(--appearance-font-scale, 1)); font-weight: 550; }
-.plugin-memory-app-value { flex: 0 0 auto; color: var(--text); font-size: calc(26px * var(--appearance-font-scale, 1)); font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.plugin-memory-app-hint { flex: 1 1 100%; color: var(--text-3); font-size: calc(11.5px * var(--appearance-font-scale, 1)); line-height: 1.5; }
+/* 占用 / 剩余（总内存）：占用是大数，后面的剩余与总量是把它放回机器尺度看的从属信息，字号小一档、颜色浅一档。 */
+.plugin-memory-app-figures { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.plugin-memory-app-value { color: var(--text); font-size: calc(26px * var(--appearance-font-scale, 1)); font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.plugin-memory-app-system { color: var(--text-2); font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 500; font-variant-numeric: tabular-nums; }
+.plugin-memory-app-cap { color: var(--text-3); }
 .plugin-memory-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--border); }
 .plugin-memory-summary { display: flex; flex-wrap: wrap; gap: 16px 32px; margin: 16px 0; }
 .plugin-memory-summary > div { min-width: 0; }

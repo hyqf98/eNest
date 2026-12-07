@@ -23,13 +23,33 @@
   --settings-glass-saturation: calc(1 + var(--settings-card-opacity) * 0.18);
   /* 不支持 backdrop-filter 时退回实色，透明度再低也保证可读。 */
   --settings-glass-fallback: var(--surface);
+  /*
+   * 卡内嵌套表面（标签栏、分段控件、滑杆簇等）同样跟随「卡片透明度」。
+   * 定义在这里而不是外观页的样式里：标签栏在任何页签下都要显示，
+   * 而外观页的样式是懒加载的，先开「通用」时标签栏会取不到值。
+   * 只变淡不加模糊——每个小控件各开一层磨砂代价高，且会层层叠出雾面；
+   * 保留基线不透明度，卡片完全透明时控件仍有极淡的轮廓可辨。
+   */
+  --settings-inset-surface: color-mix(in srgb, var(--surface-2) calc(22% + var(--settings-card-opacity) * 62%), transparent);
+  --settings-inset-raised: color-mix(in srgb, var(--surface) calc(40% + var(--settings-card-opacity) * 60%), transparent);
+  --settings-inset-edge: color-mix(in srgb, var(--border) calc(30% + var(--settings-card-opacity) * 70%), transparent);
   background: transparent;
+}
+/*
+ * 氛围字段表面在设置页内换掉最底下的实色层（与卡片内嵌套表面同一处理）。
+ * 全局的 --atmosphere-field 是「氛围渐变 + 氛围绘制 + 实色 --surface-2」三层，最后一层让它永远不透明，
+ * 而且标签栏、分段控件的氛围规则直接引用它，逐个覆盖选择器比不过。
+ * 在变量源头替换那一层，氛围色调保留，只有底随卡片透明度变淡，所有引用它的控件一次到位。
+ */
+:root.has-bg-atmosphere .page-settings {
+  --atmosphere-field: linear-gradient(var(--atmosphere-field-veil), var(--atmosphere-field-veil)), var(--atmosphere-paint), var(--settings-inset-surface);
 }
 :root[data-theme='dark'] .page-settings {
   --settings-glass-edge: color-mix(in srgb, var(--border-strong) calc(var(--settings-card-opacity) * 75%), transparent);
   --settings-glass-shadow: #00000024;
 }
-.page-settings .settings-shell { max-width: 960px; padding-top: 32px; }
+/* 页头只有标签栏，顶部不再放标题：标签栏是第一个元素，顶部只留与窗口边框的一点呼吸空间。 */
+.page-settings .settings-shell { max-width: 960px; padding-top: 16px; }
 .settings-panel-stage { position: relative; }
 .settings-panel-stage[data-switching='slide'] > .settings-panel { will-change: transform; }
 .settings-panel-stage[data-switching='fade'] > .settings-panel { will-change: opacity; }
@@ -92,14 +112,28 @@
 }
 /* 减少透明/高对比是可达性要求，优先级高于用户设置：此时强制实色可读。 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .page-settings { --settings-glass-fill: var(--surface); --settings-glass-blur: 0px; --settings-glass-saturation: 1; }
+  .page-settings { --settings-glass-fill: var(--surface); --settings-glass-blur: 0px; --settings-glass-saturation: 1; --settings-inset-surface: var(--surface-2); --settings-inset-raised: var(--surface); --settings-inset-edge: var(--border); }
   .page-settings :is(.s-card, .account-card)::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 /* 设置卡片不随 hover 位移，避免原生选择器和磨砂采样跟着跳动。 */
 :root[data-anim] .page-settings .s-card:hover { transform: none; }
-.page-settings .settings-header { margin-bottom: 24px; }
-.page-settings .settings-header h1 { font-size: calc(24px * var(--appearance-font-scale, 1)); font-weight: 650; }
-.page-settings .settings-tabs { margin-bottom: 24px; gap: 4px; padding: 4px; }
+/*
+ * 标签栏跟随「卡片透明度」：它不是卡片，而是压在背景上的一个导航控件，
+ * 所以用卡内嵌套表面的那一组变量，而不是卡片自己的玻璃层。
+ * 区别在两端：卡片可以完全透出背景动效（线性到 0），标签栏承载全部页签的文字，
+ * 完全透明后只剩几个字裸浮在动效上，所以保留一层极淡的底（--settings-inset-surface 自带基线）。
+ * 描边则直接跟卡片走，两者始终像同一套材质。不加模糊：磨砂会把它糊成一条色带。
+ * 此前它写死 --surface-2，卡片调透明后整页只剩它一块实色。
+ */
+.page-settings .settings-tabs {
+  margin-bottom: 16px;
+  gap: 4px;
+  padding: 4px;
+  border-color: var(--settings-glass-edge);
+  background: var(--settings-inset-surface);
+}
+/* 当前标签比底板更实一档，保证「选中」在低透明度下仍可辨。 */
+.page-settings .settings-tabs button.active { background: var(--settings-inset-raised); border-color: var(--settings-inset-edge); box-shadow: none; }
 .page-settings .settings-tabs :is(.settings-tab, .tabs-more-toggle) { height: 32px; min-height: 32px; min-width: 0; padding-inline: 16px; font-size: calc(13px * var(--appearance-font-scale, 1)); }
 .page-settings .settings-tabs .tabs-more-toggle { gap: 5px; }
 .page-settings .s-card { padding: 24px; margin-bottom: 20px; box-shadow: none; }
@@ -156,7 +190,7 @@
 /* 定尺控件的聚焦环：box-shadow 沿各自圆角贴合。
    .btn 的静息态在下面被显式压成 box-shadow:none，因此这里必须同时给出聚焦环，
    不能依赖 shellWidgets 的 .btn:focus-visible（同特异性且更早加载会被覆盖）。 */
-.page-settings :is(.chip, .ui-select-trigger, .color-swatch-btn, .switch, .font-slot-chip):focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
+.page-settings :is(.chip, .ui-select-trigger, .color-swatch-btn, .switch, .font-slot-chip):not(.settings-combo *):focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings .btn:focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings :is(button, input):disabled { cursor: not-allowed; opacity: .5; }
 .page-settings .switch { width: 40px; height: 24px; min-width: 40px; padding: 0; }
@@ -177,10 +211,17 @@
   background: transparent;
   box-shadow: none;
 }
-/* 鼠标激活：只把边框收紧到强调色，不叠加粗环（此前的矩形 outline 是"加粗很丑"的来源）。 */
-.page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):focus { outline: none; border-color: color-mix(in srgb, var(--accent) 72%, var(--border-strong)); }
+/* 图标展开搜索框（ExpandSearch）同理：外框由它自己的容器画，里面的输入框只负责文字与光标。
+   不清掉的话，设置页的统一外观会给它套上 36px 高、1px 边框和聚焦光环，
+   从 28px 的容器里上下各凸出 4px，变成「框里套框」。内边距保持组件自己的，不借用合并控件的。 */
+.page-settings .expand-search input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { height: auto; min-height: 0; padding: 0 4px 0 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* 下面两条是「独立控件」的聚焦表现。复合控件（合并控件、图标展开搜索框）的内部不参与：
+   它们的边框与圆角已清掉，外框和聚焦环都由容器画。内部若再画环，会画成一个没有圆角的矩形
+   叠在容器外框上——下拉选中一项后收起时尤其明显（Radix 会把焦点交还触发器并命中 :focus-visible）。
+   用 :not(.容器 *) 从源头排除，比事后堆特异性压它稳。 */
+.page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):not(.settings-combo *, .expand-search *):focus { outline: none; border-color: color-mix(in srgb, var(--accent) 72%, var(--border-strong)); }
 /* 键盘聚焦：边框 + 沿圆角贴合的柔光环；outline 置透明只为 forced-colors 保留可见描边。 */
-.page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):focus-visible { outline: 2px solid transparent; outline-offset: 0; border-color: var(--accent); box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
+.page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):not(.settings-combo *, .expand-search *):focus-visible { outline: 2px solid transparent; outline-offset: 0; border-color: var(--accent); box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings input[type='number'] { appearance: textfield; font-variant-numeric: tabular-nums; }
 .page-settings input::-webkit-inner-spin-button,
 .page-settings input::-webkit-outer-spin-button { appearance: none; margin: 0; }
@@ -224,18 +265,20 @@
 .page-settings .plugin-settings-card .plugin-settings-section > .label { color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); margin-bottom: 8px; }
 .page-settings .shortcut-settings { gap: 20px; }
 .page-settings .shortcut-settings .s-card { margin: 0; }
-.page-settings .shortcut-section-head .hint { margin-top: -12px; margin-bottom: 20px; }
 .page-settings .shortcut-plugin-actions { gap: 8px; }
 .page-settings .shortcut-editor-fields { gap: 16px; }
 .page-settings .shortcut-recorder-input input { padding-right: 36px; }
 .page-settings .shortcut-plugin-group { padding: 16px; border-radius: 12px; }
 .page-settings .shortcut-probe { color: var(--text-2); }
-.page-settings .dev-load-hero { margin-bottom: 16px; }
-.page-settings .dev-load-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.page-settings .dev-load-row .dev-load-input { width: 100%; }
 .page-settings .dev-plugin-item { gap: 12px; }
 .page-settings .dev-plugin-actions { gap: 8px; flex-wrap: wrap; }
 .page-settings .dev-card-head { align-items: center; margin-bottom: 16px; }
+/* 开发者卡头是「标题 + 说明」两行：图标若在两行之间居中，会漂到标题下方。
+   改成顶对齐，再把多出的半个行高差收回来——图标 28px、标题行高 24px，差 4px，
+   各分 2px 才能让图标中心落在标题那一行的中心。 */
+.page-settings .dev-card > .dev-card-head { align-items: flex-start; margin-bottom: 0; }
+/* 说明到下方列表的间距统一由说明自己的下边距给（12px），卡头不再叠加一段。 */
+.page-settings .dev-card > .dev-card-head .dev-card-head-actions { margin-top: -2px; }
 .page-settings .account-page { padding: 8px 0 24px; }
 .page-settings .settings-shell:has(> .account-page:not(.is-connected)) {
   display: flex;
@@ -258,7 +301,7 @@
 .page-settings .account-footer { margin-top: 24px; padding-top: 16px; }
 .page-settings .account-local-note { grid-row: 3; align-self: start; margin: 16px 0 0; }
 @media (max-width: 760px) {
-  .page-settings .settings-shell { padding: 24px 16px 80px; }
+  .page-settings .settings-shell { padding: 16px 16px 80px; }
   .page-settings .s-card { padding: 20px; }
   /* 右列收窄同样走变量，宿主与插件设置项保持一致。 */
   .page-settings { --settings-control-width: 240px; }

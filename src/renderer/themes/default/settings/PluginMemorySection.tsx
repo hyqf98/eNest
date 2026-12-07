@@ -277,7 +277,22 @@ export function PluginMemorySection() {
       <section ref={sectionRef} className="s-card plugin-memory-section" aria-labelledby="plugin-memory-title">
         <h2 id="plugin-memory-title">{t('settings.pluginMemory.title')}</h2>
         <p className="hint">{t('settings.pluginMemory.hint')}</p>
-        <PerformanceCaptureSection visible={visible} />
+        {/* 整体占用与性能诊断并在同一个子块里：一个看当前占用，一个按需记录一段时间，都是「资源」这一件事。
+            数字来自本组件的内存快照，作为子节点传入，采集组件不接触快照逻辑。 */}
+        <PerformanceCaptureSection visible={visible}>
+          {/* 占用 / 剩余（总内存）：把 eNest 的占用放回整台机器的尺度里看。
+              剩余与总量是系统级读数，不依赖进程采样——进程内存读不到时它们仍然显示。 */}
+          <div className="plugin-memory-app-total" role="status" aria-live="polite">
+            <span className="plugin-memory-app-label">{t('settings.pluginMemory.appTotal')}</span>
+            <span className="plugin-memory-app-figures">
+              <strong className="plugin-memory-app-value">{measured && snapshot?.appMemoryBytes != null ? memory(snapshot.appMemoryBytes) : '—'}</strong>
+              <span className="plugin-memory-app-system">
+                / {memory(snapshot?.systemFreeMemoryBytes)}
+                {snapshot?.systemTotalMemoryBytes != null && <span className="plugin-memory-app-cap"> ({memory(snapshot.systemTotalMemoryBytes)})</span>}
+              </span>
+            </span>
+          </div>
+        </PerformanceCaptureSection>
 
         {monitor ? (
           <div className="plugin-memory-controls" aria-busy={settingsSaving}>
@@ -337,13 +352,6 @@ export function PluginMemorySection() {
           </span>
           {!isMockShell && <IconButton label={t(refreshing ? 'settings.pluginMemory.refreshing' : 'settings.pluginMemory.refresh')} icon={<RotateCwIcon />}
             disabled={refreshing || !visible} aria-busy={refreshing} onClick={() => { void refresh() }} />}
-        </div>
-
-        {/* 整体占用放在最上面单独放大：这是用户最想一眼看到的一个数。 */}
-        <div className="plugin-memory-app-total" role="status" aria-live="polite">
-          <span className="plugin-memory-app-label">{t('settings.pluginMemory.appTotal')}</span>
-          <strong className="plugin-memory-app-value">{measured && snapshot?.appMemoryBytes != null ? memory(snapshot.appMemoryBytes) : '—'}</strong>
-          <span className="plugin-memory-app-hint">{t('settings.pluginMemory.appTotalHint')}</span>
         </div>
 
         <dl className="plugin-memory-summary">

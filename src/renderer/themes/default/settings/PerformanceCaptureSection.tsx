@@ -1,12 +1,12 @@
 // 性能采集表单仅发出宿主诊断请求，明确展示来源、输出路径和阶段，不在页面内自行测量。
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@renderer/components/ui/Button'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
 import type { PerformanceCaptureState } from '@shared/types/performanceCapture'
 
 /** Viewing status is cheap; only an explicit click starts native collection in main. */
-export function PerformanceCaptureSection({ visible }: { visible: boolean }) {
+export function PerformanceCaptureSection({ visible, children }: { visible: boolean; children?: ReactNode }) {
   const { t, locale } = useI18n()
   const [state, setState] = useState<PerformanceCaptureState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -69,6 +69,8 @@ export function PerformanceCaptureSection({ visible }: { visible: boolean }) {
     shutdown: t('settings.performance.stopShutdown')
   }
   return <div className="performance-capture" aria-labelledby="performance-capture-title" aria-busy={busy}>
+    {/* 实时整体占用放在采集表单上方：它是这个区块里最需要一眼看到的数，采集是按需的下一步操作。 */}
+    {children}
     <div className="performance-capture-heading">
       <h3 id="performance-capture-title">{t('settings.performance.title')}</h3>
       <span className="plugin-memory-badge" role="status">{state ? labels[state.status] : t('settings.performance.loadingStatus')}</span>

@@ -64,6 +64,9 @@ export interface PluginMemorySnapshot {
    * 与 totalMemoryBytes 的区别是它包含宿主自己的进程，用来回答「整个应用占多少」。
    */
   appMemoryBytes: number | null
+  /** 系统总物理内存与当前可用内存，单位字节；用来把整体占用放回「整台机器」的尺度里看。 */
+  systemTotalMemoryBytes: number | null
+  systemFreeMemoryBytes: number | null
   unavailableProcessCount: number
   plugins: PluginMemoryEntry[]
   processes: PluginMemoryProcess[]

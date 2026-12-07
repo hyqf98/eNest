@@ -26,13 +26,25 @@ interface SelectProps<T extends string> {
   /** 值为空字符串时显示的占位文案 */
   placeholder?: string
   className?: string
+  /**
+   * 触发器的最小宽度（像素），写成内联样式。弹层与触发器等宽，所以这个值同时决定弹层能有多窄。
+   * 不传时使用样式表里 `.ui-select-trigger` 的 min-width，页面可以在样式表里按使用点覆盖。
+   */
   minWidth?: number
+  /**
+   * 触发器不窄于最长的那个选项，由内容自己撑开，不写死像素。
+   * 用于选项都很短、长度接近的下拉（如代理类型）：切换选项时触发器不再忽宽忽窄，
+   * 弹层也不会因为触发器太窄而被最小宽度撑到旁边的控件下面。
+   * 选项长短差异大的下拉不要开——会把触发器撑到最长的那一项。
+   */
+  fitOptions?: boolean
 }
 
 /**
  * 统一下拉选择：视觉沿用 `.ui-select-*` 体系（app.css / select.css），
  * 键盘导航、type-ahead、焦点管理由 Radix Select 提供（焦点停留在触发器，与旧实现一致）。
- * 弹层为 popper 定位，宽度不小于触发器（select.css 中消费 --radix-select-trigger-width）。
+ * 弹层为 popper 定位，宽度与触发器相等（select.css 中消费 --radix-select-trigger-width），
+ * 因此属性行里弹层不会比控件本身宽；需要更宽时调高 minWidth，触发器与弹层一同变宽。
  */
 export function Select<T extends string>({
   value,
@@ -44,19 +56,38 @@ export function Select<T extends string>({
   placeholder,
   className,
   minWidth,
+  fitOptions = false,
 }: SelectProps<T>) {
   const current = options.find((option) => option.value === value)
+  // fitOptions 下每个选项都渲染成一个不可见的占位，格子宽取其中最宽者。
+  // 不在脚本里挑「最长的一项」：字符数不等于渲染宽度（四个汉字远宽于 HTTP），交给浏览器量才准。
+  const ghosts = fitOptions ? [...new Set([...options.map((option) => option.label), current?.label ?? placeholder ?? value])] : []
   return (
     <SelectPrimitive.Root value={value} onValueChange={(next) => onChange(next as T)} disabled={disabled}>
       <SelectPrimitive.Trigger
-        className={`ui-select-trigger${className ? ` ${className}` : ''}`}
+        className={`ui-select-trigger${fitOptions ? ' ui-select-fit' : ''}${className ? ` ${className}` : ''}`}
         aria-label={ariaLabel}
         style={minWidth ? { minWidth } : undefined}
       >
-        <span className={`ui-select-value${current ? '' : ' is-placeholder'}`}>
-          {current?.icon && <span className="ui-select-icon" aria-hidden="true">{current.icon}</span>}
-          {current?.label ?? placeholder ?? value}
-        </span>
+        {/* 同一个网格单元格里放「当前文字」和不可见的「最长选项」：格子宽取两者较宽者，
+            触发器于是始终放得下最长选项，而当前文字照常显示。 */}
+        {fitOptions ? (
+          <span className="ui-select-fit-cell">
+            <span className={`ui-select-value${current ? '' : ' is-placeholder'}`}>
+              {current?.icon && <span className="ui-select-icon" aria-hidden="true">{current.icon}</span>}
+              {current?.label ?? placeholder ?? value}
+            </span>
+            <span className="ui-select-fit-ghost" aria-hidden="true">
+              {/* 所有选项叠在同一个位置：格子宽取最宽者。 */}
+              {ghosts.map((label) => <span key={label}>{label}</span>)}
+            </span>
+          </span>
+        ) : (
+          <span className={`ui-select-value${current ? '' : ' is-placeholder'}`}>
+            {current?.icon && <span className="ui-select-icon" aria-hidden="true">{current.icon}</span>}
+            {current?.label ?? placeholder ?? value}
+          </span>
+        )}
         {hint && <span className="ui-select-hint">{hint}</span>}
         <SelectPrimitive.Icon className="ui-select-caret">
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">

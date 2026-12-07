@@ -144,6 +144,9 @@ export function GeneralSettingsSection({ settings, updates }: {
             value={proxyType}
             onChange={handleProxyType}
             ariaLabel={t('settings.general.proxyType')}
+            // 触发器不窄于最长的选项（「全局代理」）：切换选项时不再忽宽忽窄，
+            // 弹层也不会因为触发器太窄而被最小宽度撑到测试按钮下面、伸出整个控件。
+            fitOptions
             options={[
               { value: 'system', label: t('settings.general.proxySystem') },
               { value: 'none', label: t('settings.general.proxyNone') },

@@ -137,10 +137,12 @@
 :root[data-anim='low'] .color-field-compact { transition: none; }
 /* 字体与媒体的控件行统一走 settingsCombo.css；这里只管右列宽度与省略。 */
 .settings-combo .ui-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 字体绑定字段（三种字体 + 字号比例）共用右列宽度，滑杆与下拉在同一条竖线上 */
+/* 字体绑定字段（三种字体 + 字号比例）共用右列宽度，右边缘在同一条竖线上 */
 .page-settings .field.appearance-field-target-font { grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width-wide, 400px)); align-items: center; gap: 12px 24px; }
-.page-settings .field.appearance-field-target-font > .settings-combo { justify-self: stretch; width: 100%; }
-/* 字号比例：滑杆与上面三个下拉同宽，读数带单位后也保持单行 */
+/* 字体下拉按内容取宽、靠右对齐：它只有「当前字体名 + 箭头 + 导入按钮」，没有可延展的内容，
+   铺满 400px 只会拖出一大片空白边框。字号滑杆不同，它需要横向行程，仍占满整列。 */
+.page-settings .field.appearance-field-target-font > .settings-combo { justify-self: end; width: auto; max-width: 100%; }
+/* 字号比例：滑杆占满右列，读数带单位后也保持单行 */
 .page-settings .field.appearance-field-target-font .appearance-slider-row { max-width: none; justify-content: stretch; }
 .page-settings .field.appearance-field-target-font .appearance-slider-row .ui-slider { flex: 1 1 auto; }
 /* 字样：用所选字体渲染的一小段示例，放在标签下方，一眼看出字形 */
@@ -212,27 +214,15 @@
 .appearance-inline-status.is-error { color: var(--danger, #f05b5b); }
 
 /*
- * 卡内嵌套表面跟随「卡片透明度」。
+ * 卡内嵌套表面跟随「卡片透明度」：变量定义在 settings.css 的 .page-settings 里，
+ * 标签栏在任何页签下都要用到，不能只放在这份懒加载的样式里。
+ * 这里只负责把变量用到外观页自己的控件上。
  * 设置卡片本身由 settings.css 的玻璃层随透明度变淡，但分段控件、滑杆簇、预览卡、下拉和输入框
  * 仍是实色：卡片调透明后，它们成为卡内仅剩的实色块。
  * 这里只让底色变淡，不加模糊——每个小控件各开一层磨砂代价高，且会层层叠出雾面。
  * 保留基线不透明度：卡片完全透明时控件仍有极淡的轮廓可辨，不会糊进背景动效。
  * 本块必须排在上面各基础规则与 @media 之后，才能覆盖它们的底色。
  */
-.page-settings {
-  --settings-inset-surface: color-mix(in srgb, var(--surface-2) calc(22% + var(--settings-card-opacity) * 62%), transparent);
-  --settings-inset-raised: color-mix(in srgb, var(--surface) calc(40% + var(--settings-card-opacity) * 60%), transparent);
-  --settings-inset-edge: color-mix(in srgb, var(--border) calc(30% + var(--settings-card-opacity) * 70%), transparent);
-}
-/*
- * 氛围字段表面在设置页内换掉最底下的实色层。
- * 全局的 --atmosphere-field 是「氛围渐变 + 氛围绘制 + 实色 --surface-2」三层，最后一层让它永远不透明，
- * 而且它由 :root.has-bg-atmosphere .segmented 这类高特异性规则直接引用，逐个覆盖选择器比不过。
- * 在变量源头替换那一层，氛围色调保留，只有底随卡片透明度变淡，所有引用它的控件一次到位。
- */
-:root.has-bg-atmosphere .page-settings {
-  --atmosphere-field: linear-gradient(var(--atmosphere-field-veil), var(--atmosphere-field-veil)), var(--atmosphere-paint), var(--settings-inset-surface);
-}
 /* 分段控件的选中段：需要比底更实，保证「当前选中」可读。 */
 .page-settings .segmented button.active { background: var(--settings-inset-raised); }
 /* 布局与动画里的滑杆簇（内容宽度 / 密度 / 间距 / 列数） */
@@ -248,13 +238,8 @@
  */
 .page-settings .appearance-settings .ui-select-trigger,
 .page-settings .appearance-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--settings-inset-surface); }
-/* 可达性优先：用户要求减少透明或更高对比时回到实色，与设置卡片的处理一致。 */
+/* 可达性优先：用户要求减少透明或更高对比时回到实色，与设置卡片的处理一致（变量回落写在 settings.css）。 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .page-settings {
-    --settings-inset-surface: var(--surface-2);
-    --settings-inset-raised: var(--surface);
-    --settings-inset-edge: var(--border);
-  }
   .page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):hover:not(:disabled) { background: var(--surface-3); }
   .page-settings .appearance-settings .ui-select-trigger,
   .page-settings .appearance-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { background: var(--surface-2); }

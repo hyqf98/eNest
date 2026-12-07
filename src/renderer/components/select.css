@@ -1,8 +1,20 @@
 /* 下拉和取色弹层通过 Portal 脱离卡片裁切；高亮是当前导航项，选中是已提交值，两者分别着色。 */
 
+/* fitOptions：触发器宽度不小于最长的那个选项。
+   当前文字与「所有选项的不可见副本」放进同一个网格单元格（都指向 1/1），格子宽取其中最宽者，
+   触发器于是始终放得下最长选项。占位用 visibility 藏起来，只贡献宽度、照常贡献高度——
+   不能把它压成 0 高，否则单元格撑不起触发器。 */
+.ui-select-fit-cell { display: grid; flex: 1 1 auto; min-width: 0; }
+.ui-select-fit-cell > * { grid-area: 1 / 1; min-width: 0; }
+.ui-select-fit-ghost { display: grid; visibility: hidden; white-space: nowrap; }
+/* 选项副本彼此也叠在同一格，宽度才是「最宽的一项」而不是全部相加。 */
+.ui-select-fit-ghost > span { grid-area: 1 / 1; }
+
 /* 触发器聚焦：柔光环沿 border-radius 贴合；矩形 outline 只在 forced-colors 下退回系统描边。 */
 .ui-select-trigger:focus-visible { outline: 2px solid transparent; outline-offset: 0; border-color: var(--accent); box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
-.ui-select-pop.ui-select-portal { box-sizing: border-box; right: auto; width: max(var(--radix-select-trigger-width, 180px), 180px); z-index: 1200; padding: 4px; overscroll-behavior: contain; animation: none; box-shadow: var(--shadow-float); }
+/* 弹层与触发器等宽。触发器被压得比选项还窄时（代理类型、窄屏下的属性行）弹层才略微超出，
+   下限取「内边距 + 四五个汉字 + 勾选位」的量级；此前这里是 180px，窄触发器的弹层会比属性行宽出一截。 */
+.ui-select-pop.ui-select-portal { box-sizing: border-box; right: auto; width: max(var(--radix-select-trigger-width), 104px); z-index: 1200; padding: 4px; overscroll-behavior: contain; animation: none; box-shadow: var(--shadow-float); }
 .ui-select-portal .ui-select-option { min-height: 36px; height: auto; padding: 8px 10px; line-height: 1.5; }
 .ui-select-portal .ui-select-option > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .ui-select-portal .ui-select-option.highlighted,

@@ -108,9 +108,7 @@ export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: 
     <TooltipProvider>
       <section ref={pageRef} className="page page-settings" data-scrollbar="auto-hide">
         <div className="settings-shell">
-          <div className="settings-header">
-            <h1>{t('settings.title')}</h1>
-          </div>
+          {/* 页头只有标签栏：分区名由下方各卡片的标题给出，不再单独放一个「设置」大标题。 */}
           <SettingsTabs
             tabs={allTabs}
             active={settingsTab}

@@ -207,6 +207,8 @@ export function createMockApi(): ShellApi {
         hostMemoryBytes: null,
         sharedMemoryBytes: null,
         appMemoryBytes: null,
+        systemTotalMemoryBytes: null,
+        systemFreeMemoryBytes: null,
         unavailableProcessCount: 0,
         plugins: [],
         processes: [],

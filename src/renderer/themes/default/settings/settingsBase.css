@@ -19,23 +19,6 @@
   -webkit-backdrop-filter: none;
 }
 
-.settings-header {
-  margin-bottom: 18px;
-}
-
-.settings-header h1 {
-  margin: 0;
-  font-size: clamp(22px, 2.4vw, 26px);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-}
-
-.settings-header p {
-  margin: 6px 0 0;
-  color: var(--text-2);
-  font-size: 13px;
-}
-
 /*
  * 始终撑满内容区宽度，与下方设置卡片左右对齐。
  * 之前折叠时用 width: fit-content，条目少就缩成一条短条，与卡片宽度不一致；

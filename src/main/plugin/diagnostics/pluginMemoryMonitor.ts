@@ -1,5 +1,6 @@
 /** 按插件和原生表面归属采集内存，区分诊断快照与按配置运行的内存提醒。 */
 import { app, webContents } from 'electron'
+import { freemem, totalmem } from 'node:os'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { pluginHost } from '@main/plugin/PluginHost'
@@ -37,9 +38,14 @@ let lastErrorAt = 0
 let snapshot: PluginMemorySnapshot = emptySnapshot()
 
 function preferences() { return settingsStore.getPluginMemoryMonitorSettings() }
+/** 系统总内存与可用内存不依赖进程采样，空快照也给得出；读取失败时为空而不是 0。 */
+function systemMemory(): Pick<PluginMemorySnapshot, 'systemTotalMemoryBytes' | 'systemFreeMemoryBytes'> {
+  try { return { systemTotalMemoryBytes: totalmem(), systemFreeMemoryBytes: freemem() } }
+  catch { return { systemTotalMemoryBytes: null, systemFreeMemoryBytes: null } }
+}
 function emptySnapshot(): PluginMemorySnapshot {
   return { sampledAt: null, intervalMs: INTERVAL_MS, settings: normalizePluginMemoryMonitor(), totalMemoryBytes: null,
-    hostMemoryBytes: null, sharedMemoryBytes: null, appMemoryBytes: null, unavailableProcessCount: 0, plugins: [], processes: [] }
+    hostMemoryBytes: null, sharedMemoryBytes: null, appMemoryBytes: null, ...systemMemory(), unavailableProcessCount: 0, plugins: [], processes: [] }
 }
 function sumKnown(processes: PluginMemoryProcess[]): number | null {
   return processes.some(item => item.memoryBytes === null) ? null : processes.reduce((sum, item) => sum + item.memoryBytes!, 0)
@@ -240,6 +246,8 @@ async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<numb
     // 整体占用：processes 已按 PID 去重，直接全量求和就是「宿主 + 插件」的真实总量。
     // 共享进程只出现一次，不会因为被多个插件引用而重复计入。
     appMemoryBytes: sumKnown(processes),
+    // 可用内存每次采样重新读：它是整台机器的瞬时值，缓存起来会越放越旧。
+    ...systemMemory(),
     unavailableProcessCount: processes.filter(item => item.memoryBytes === null).length, plugins, processes }
 }
 
