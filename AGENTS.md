@@ -12,12 +12,34 @@ eNest 是插件化桌面壳，不是把一组业务工具写在一起的桌面�
 
 ## 文档的唯一入口
 
-- `docs/site/`：产品官网和下载页；`docs/site/plugin/`：官方插件 API 与开发指南。
+- `docs/site/`：产品官网和下载页；`docs/site/plugin/`：官方插件 API 与开发指南。这两个是给外部用户看的，发布到网站。
+- `docs/internal/`：内部技术文档，只给维护者看，不发布到网站，也不放进官网和 API 文档的目录。规则见下文「内部技术文档的存放与命名」。
 - 本文件：宿主性质、工程边界与开发约束。根 `README.md`：项目入口与常用命令。
 - 不再建立 `docs/engineering/`、`docs/TASK_STATES/` 或重复的架构/阶段/审计报告。修复过程和当次验证结论留在任务回复、PR 或 Git 记录；只有用户明确要求交付独立文档时再创建。
 - 长期有效的契约直接更新对应官方指南，不能只写在过程报告中。产品页不把开发版本称为已发布版本，不把源码、截图、静态检查或构建通过称为原生验收。
 - `docs/site/plugin/api-types.md` 与插件 SDK 类型由脚本生成，不手改；`eNest_plugin/docs/developer/` 和 AI 技能 `eNest_plugin/skills/enest-development/references/` 是同一批官方指南的同步副本，不另立一套标准，也不在副本中修改。`docs/site/plugin/` 供网页版显示并作为唯一编辑点，改完运行同步命令，两处副本同时更新。
 - 工具自己的必要使用说明紧邻工具保存；运行报告、截图和性能输出使用被忽略的 `.cache/verification/`，不得回写 `docs/`，任务临时产物用完清理。
+
+### 内部技术文档的存放与命名
+
+内部技术文档单独放在 `docs/internal/`，路径固定为 `docs/internal/<分支名>/<年月日>-<中文名称>.md`。只按分支和日期两级存放，不按源码模块分子目录，也不放进 `docs/site/`。
+
+```text
+docs/internal/
+  feat/quick-launcher/                    分支：照抄 Git 分支名
+    20261208-全局快捷键冲突处理.md         文件：年月日 + 中文名称
+  main/
+    20261208-插件私有存储与文件句柄.md
+    20261210-运行日志按天切分.md
+```
+
+1. **分支**：照抄写文档时所在的 Git 分支名，原样保留 `feat/`、`fix/` 这类前缀，不改写、不翻译。在 `main` 上直接写的文档放 `main/`。
+2. **文件名**：`年月日-中文名称.md`。日期写文档创建那天的八位数，如 `20261208`；中文名称说明这份文档讲什么功能，用名词或名词短语，不加「说明」「文档」「总结」这类后缀，也不写「最终版」「修订」「第二稿」。改内容就改原文件。
+3. **文档归属靠名称和索引，不靠目录**：涉及哪块代码写在文档开头，并在 `docs/internal/README.md` 的清单里登记。不建 `hotkey/`、`quick/` 这类和源码对应的模块目录。
+4. **只收长期有用的内容**：内部技术方案怎么设计、为什么这样定、有哪些约束和边界。当次验证结论、修复过程、阶段汇报不放进 `docs/internal/`。同一功能只有一份文档，有新做法就更新它，不按日期留多份。
+5. **登记索引**：新增或改名文档后，同步更新 `docs/internal/README.md` 的清单。
+
+`docs/site/` 是网站发布目录，只放官网和 API 文档，内部技术文档不得放进去。`docs/internal/` 不在发布范围内，不会被发布到网站。
 
 ## 工程目录与导入
 
@@ -112,7 +134,8 @@ node eNest_plugin/scripts/sync-developer-docs.mjs --host-root .
 node eNest_plugin/scripts/sync-developer-docs.mjs --host-root . --check
 ```
 
-- 不主动运行单元测试、浏览器/native smoke 或性能用例；只有用户明确要求时才执行。构建遇到历史测试失败应跳过，不为变绿去修改无关历史断言。静态检查、构建和真实运行验收分别报告。
+- **除非用户明确要求，禁止全量跑测试**。用户没有点名要跑测试时，不要执行 `npm test`、`npm run test:packaging`、不带文件路径的 `node --test`、`node --test tests/`、`npm run test:ui`、`npm run test:backend`、`npm run test:tools` 这类会扫整个目录的命令，也不要自行验证改动去跑项目已有的用例。需要确认改动是否正确时，只做类型检查和静态检查（`npm run typecheck`、`npm run audit:source`、`npm run audit:contracts`）。用户要求跑测试时，优先只跑和改动相关的单个用例文件，并写明实际执行了哪些文件、哪些没跑；只有用户明确说「全量」时才跑全部。
+- 历史测试出问题直接跳过。构建或打包被存量用例卡住时，用跳过测试的方式继续，不去分析、修复或逐个排查历史用例的失败原因，也不为变绿去修改无关的历史断言。静态检查、构建和真实运行验收分别报告，没执行的明确写「未执行」。
 - 性能评估分宿主、主题/renderer、插件/扩展、发布包与目标平台；写清版本或脏工作树、场景、样本数、单位和未测项。分别记录下载件、解包应用、`app.asar`、按需插件；不得用 `out/`、开发进程瞬时内存或其他架构的数字代替发布指标。具体口径见[宿主开发指南](docs/site/plugin/host-development.md#性能与包体评估)。
 - 修改前检查工作区，保留已有改动；遇到未知并发改动先确认，不用 reset/checkout 覆盖，不擅自提交或推送。
 - 打包图标只认 `build/icon.{icns,ico,png}`；`assets/icons` 是运行时资源。系统关联声明同步 `build/open-with.json` 与 builder；通用运行时/许可证不能为减包体随意裁剪。

@@ -2617,7 +2617,7 @@ export interface ThemeSettingsGroup {
     fields: ThemeSettingsField[];
 }
 
-export type ThemeColorToken = '--bg' | '--surface' | '--surface-2' | '--surface-3' | '--text' | '--text-2' | '--text-3' | '--accent' | '--ok' | '--danger' | '--border' | '--border-strong' | '--link';
+export type ThemeColorToken = '--bg' | '--surface' | '--surface-2' | '--surface-3' | '--text' | '--text-2' | '--text-3' | '--accent' | '--ok' | '--warning' | '--danger' | '--border' | '--border-strong' | '--link';
 
 export type SettingsPageTransition = 'slide' | 'fade' | 'none';
 

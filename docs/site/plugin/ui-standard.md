@@ -250,10 +250,12 @@ const off = enest.ui.onThemeChange(({ mode, tokens }) => {
 | `--accent` | 强调色 | `#bd542b` | `#e98654` |
 | `--ok` | 成功色 | `#318469` | `#77bfa4` |
 | `--ok-soft` | 成功色淡底（自动派生） | `color-mix(in srgb, --ok 12%, transparent)` | `color-mix(in srgb, --ok 16%, transparent)` |
+| `--warning` | 警告色（需注意但不阻断） | `#a86a12` | `#e0b25f` |
+| `--warning-soft` | 警告色淡底（自动派生） | `color-mix(in srgb, --warning 12%, transparent)` | `color-mix(in srgb, --warning 16%, transparent)` |
 | `--danger` | 危险色 | `#c54f46` | `#e79589` |
 | `--link` | 链接色 | `#bd542b` | `#e98654` |
 
-> 基础色以 `src/shared/theme/presets.ts` 的 `THEME_TOKEN_PRESETS` 为准；实际值由活动主题 variant 与 Profile 解析为同一 `ResolvedAppearance`，插件不自行叠加旧 overrides。`--accent-soft` / `--ok-soft` / `--danger-soft` / `--link` / `--glow-color` / `--bg-dot` / `--border-dashed` 为派生 token（`resolveThemePalette`，soft 比例 light 12% / dark 16%）。
+> 基础色以 `src/shared/theme/presets.ts` 的 `THEME_TOKEN_PRESETS` 为准；实际值由活动主题 variant 与 Profile 解析为同一 `ResolvedAppearance`，插件不自行叠加旧 overrides。`--accent-soft` / `--ok-soft` / `--warning-soft` / `--danger-soft` / `--link` / `--glow-color` / `--bg-dot` / `--border-dashed` 为派生 token（`resolveThemePalette`，soft 比例 light 12% / dark 16%）。
 
 注入时还会设置：
 

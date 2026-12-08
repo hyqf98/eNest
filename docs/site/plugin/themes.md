@@ -262,14 +262,35 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 
 | binding.target | 允许的 key |
 | --- | --- |
-| `token` | `--bg`、`--surface`、`--surface-2`、`--surface-3`、`--text`、`--text-2`、`--text-3`、`--accent`、`--ok`、`--danger`、`--border`、`--border-strong`、`--link` |
-| `layout` | `density`、`gap`、`sidebarWidth`、`contentWidth`、`columns`、`tabStyle`、`tabOpacity`、`tabAutoHide`、`settingsTransition`、`detailTransition` |
+| `token` | `--bg`、`--surface`、`--surface-2`、`--surface-3`、`--text`、`--text-2`、`--text-3`、`--accent`、`--ok`、`--warning`、`--danger`、`--border`、`--border-strong`、`--link` |
+| `layout` | `density`、`gap`、`sidebarWidth`、`contentWidth`、`columns`、`tabStyle`、`tabOpacity`、`cardOpacity`、`tabAutoHide`、`orbDock`、`settingsTransition`、`detailTransition` |
 | `component` | `controlRadius`、`cardRadius`、`panelRadius`、`borderWidth` |
 | `font` | `body`、`heading`、`mono`、`cjk`、`latin`、`scale` |
 | `background` | `texture`、`intensity`、`speed`、`direction`、`effect`、`media`、`warmth`、`grain`、`scale`、`wash`、`kind`、`palette`、`color`、`opacity`、`fit` |
 | `splash` | `type`、`media`、`opacity` |
 | `animation` | `level` |
 | `notification` | `layout`、`accent`、`radius`、`borderWidth`、`density`、`shadow` |
+
+字段最终落到哪些 CSS 变量、影响哪些表面，下表是完整对应关系。主题改这些字段就等于改宿主各处的外观，不需要也不允许通过注入 CSS 选择器来覆盖。
+
+| 字段 | 注入的 CSS 变量 | 影响的表面 |
+| --- | --- | --- |
+| `tokens.*` | 同名变量（`--bg`、`--accent` 等），另派生 `--accent-soft` / `--ok-soft` / `--warning-soft` / `--danger-soft` / `--link` / `--glow-color` / `--bg-dot` / `--border-dashed` | 全壳：卡片、文字、边框、按钮、图标 |
+| `fonts.body / heading / mono` | `--font` / `--font-heading` / `--font-mono` / `--mono` | 正文、标题、代码与数字 |
+| `fonts.scale` | `--appearance-font-scale`、`--font-size-base` | 全壳字号；设置页所有 `font-size` 都乘这个比例 |
+| `components.controlRadius` | `--appearance-control-radius`，并重映射 `--radius-sm` | 输入框、下拉、按钮、分段控件 |
+| `components.cardRadius` | `--appearance-card-radius`，并重映射 `--radius-lg` | 卡片、确认面板、通知卡 |
+| `components.panelRadius` | `--appearance-panel-radius`，并重映射 `--radius-xl` | 弹层、面板 |
+| `components.borderWidth` | `--appearance-border-width` | 控件与卡片的描边宽度（设置页的输入框、日志面板等同样跟随） |
+| `layout.density` | `--appearance-density` | 目录页留白，以及设置页的控件高度、卡片内距、字段间距 |
+| `layout.gap` | `--appearance-gap` | 目录页与首页的栅格间距 |
+| `layout.cardOpacity` | `--appearance-card-opacity` | 卡片与设置页所有嵌套控件表面的不透明度（标签栏、下拉、路径框等同步变淡） |
+| `layout.tabOpacity` | `--appearance-tab-opacity` | 标题栏背景材质 |
+| `layout.contentWidth` / `columns` / `sidebarWidth` | `--appearance-content-width` / `--appearance-columns` / `--appearance-sidebar-width` | 目录页容器宽度、列数与侧栏宽度 |
+| `background.*` | `--appearance-bg-effect` / `-texture` / `-intensity` / `-speed` / `-duration` / `-direction` / `-warmth` / `-grain` / `-scale` / `-wash` | 背景层与背景动效 |
+| `notifications.*` | `--appearance-notification-radius` / `-border-width` / `-density` | 通知卡 |
+
+设置页的控件底色由 `layout.cardOpacity` 驱动：它换算成 `--settings-inset-surface` 等嵌套表面变量，标签栏、下拉、输入框、日志面板、外观卡片都跟同一条曲线变淡，不会出现卡片透明了而控件还是白块。想单独调控件底色，改 `--surface-2`（浅色下的控件基色）或 `cardOpacity`，没有第二个开关。
 
 `layout.settingsTransition`（`slide / fade / none`）和 `layout.detailTransition`（`pop / card / fade / none`）是可选的呈现参数，可在 variant 中声明，也可绑定为 `select`。内置默认主题的 `slide` 从窗口右边缘逐渐显现设置，背景不随页面横移；切换标签时标题和标签栏保持原位，正文按标签顺序从对应方向交接。插件详情默认轻弹；选择 `card` 时从触发卡片展开，无来源时改为轻弹。独立首页只收到 `layout.detailTransition`，不接收设置页偏好或原始 Profile。这些值不改变路由、窗口或动画强度；默认主题在系统开启「减少动态效果」时直接切换。
 

@@ -128,7 +128,7 @@ npm run dev
 | `npm run pack:dir` | 生成当前平台的未打包应用目录 |
 | `npm run dist` | 生成当前平台安装包，不上传发布 |
 
-主进程或 preload 改动后需要重启开发进程；页面开发支持 HMR。用例入口和隔离数据要求见 [tests/README.md](tests/README.md)。
+主进程或 preload 改动后需要重启开发进程；页面开发支持 HMR。用例只在明确需要时按文件单独运行，没有要求时不要全量跑；入口和隔离数据要求见 [tests/README.md](tests/README.md)。
 
 打包配置在 [electron-builder.yml](electron-builder.yml)。原生辅助程序从 `src/native/` 构建到 `.cache/native/bin/`，安装包仍放在应用资源的 `native/` 目录下。CI 使用各平台的原生构建任务，只有 `v*` 标签触发公开发布，手动构建不会自动发布。签名、更新元数据和跨平台打包说明见 [发布工具文档](scripts/packaging/README.md)。设置页支持通过默认浏览器登录 GitHub，选择插件备份到自己的私库或在另一台电脑恢复；发布者的一次性配置、自动建库及恢复范围见 [GitHub 登录与私库同步](scripts/auth/README.md)。
 
@@ -186,7 +186,8 @@ src/shared        跨端契约、常量和纯模型；插件 schema 位于 plugi
 src/shared/theme  外观解析，schema/ 校验主题，profile/ 维护用户偏好及迁移
 src/native        按能力放置原生辅助程序及其平台编译逻辑
 tests             用例、夹具与开发预览
-docs/site         产品官网与官方插件 API
+docs/site         官网与官方插件 API 文档，发布到网站
+docs/internal     内部技术文档，只给维护者看，按分支和日期归档
 scripts/build     将功能包中的窗口 HTML 映射到稳定的开发和发行地址
 scripts/audit     源码边界和插件 IPC 契约的静态审计
 scripts/packaging 打包配置生成、发布清单、许可证与原生产物核对
@@ -199,7 +200,7 @@ eNest_plugin      独立插件仓库，不纳入宿主 Git
 
 遇到问题可以提交 [Issue](https://github.com/hyqf98/eNest/issues)。请写明操作系统与处理器架构、eNest 和插件版本，以及能复现问题的步骤；截图和脱敏日志也有帮助。某个插件自身的问题，可以提交到 [插件仓库](https://github.com/hyqf98/eNest_plugin/issues)。
 
-修复问题、补充文档和改进插件都欢迎。较大的功能或接口调整，建议先开 Issue 讨论。修改宿主前请阅读 [AGENTS.md](AGENTS.md)；维护官网可参考 [网站说明](docs/site/README.md)。提交日志或截图前，请去掉令牌、个人文件路径和连接信息。
+修复问题、补充文档和改进插件都欢迎。较大的功能或接口调整，建议先开 Issue 讨论。修改宿主前请阅读 [AGENTS.md](AGENTS.md)；维护官网可参考 [网站说明](docs/site/README.md)；内部技术文档的存放和命名规则见 [内部技术文档](docs/internal/README.md)。提交日志或截图前，请去掉令牌、个人文件路径和连接信息。
 
 ## 许可证
 
