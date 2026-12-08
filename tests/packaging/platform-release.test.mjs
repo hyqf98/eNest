@@ -82,7 +82,7 @@ test('per-platform electron-builder resources exclude foreign helpers from a mix
   const root = await workspace(t), source = join(root, '.cache/native/bin')
   await nativeFixture(source, 'darwin'); await nativeFixture(source, 'win32')
   await mkdir(join(root, 'assets/icons'), { recursive: true })
-  for (const name of ['dock-runtime.png', 'enest-icon-256.png']) await writeFile(join(root, 'assets/icons', name), 'png')
+  for (const name of ['dock-runtime.png', 'enest-icon-256.png', 'tray-icon.png', 'tray-icon@2x.png']) await writeFile(join(root, 'assets/icons', name), 'png')
   for (const [platform, key] of [['darwin', 'mac'], ['win32', 'win']]) {
     const destination = join(root, key)
     const matchers = getFileMatchers(config, 'extraResources', destination, { macroExpander: value => value,
@@ -90,7 +90,8 @@ test('per-platform electron-builder resources exclude foreign helpers from a mix
     await copyFiles(matchers)
     const { files } = await verifyNativePayload({ platform, arch: 'x64', directory: join(destination, 'native') })
     assert.equal(files.length, platform === 'darwin' ? 5 : 4)
-    assert.equal((await readdir(join(destination, 'icons'))).length, 2)
+    // macOS 多两个菜单栏图标（tray-icon / @2x）。
+    assert.equal((await readdir(join(destination, 'icons'))).length, platform === 'darwin' ? 4 : 2)
   }
   assert.ok(config.win.target.some(target => target.target === 'zip'))
 })

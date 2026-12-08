@@ -27,7 +27,8 @@ test('macOS verification checks both locale locations and preserves required Chr
   await mkdir(join(framework, 'Libraries'))
   for (const file of ['LICENSE.electron.txt', 'LICENSES.chromium.html']) await writeFile(join(resourcesDir, file), 'license')
   await mkdir(join(resourcesDir, 'icons'))
-  for (const icon of ['dock-runtime.png', 'enest-icon-256.png']) await writeFile(join(resourcesDir, 'icons', icon), 'png')
+  // macOS 需要额外的菜单栏图标（tray-icon / @2x），非 darwin 只有前两项。
+  for (const icon of ['dock-runtime.png', 'enest-icon-256.png', 'tray-icon.png', 'tray-icon@2x.png']) await writeFile(join(resourcesDir, 'icons', icon), 'png')
   for (const file of ['icudtl.dat', 'resources.pak', 'chrome_100_percent.pak', 'chrome_200_percent.pak', 'v8_context_snapshot.arm64.bin']) await writeFile(join(framework, 'Resources', file), 'runtime')
   await writeFile(join(framework, 'Libraries/libffmpeg.dylib'), 'ffmpeg')
   await writeFile(join(framework, 'Electron Framework'), 'runtime')

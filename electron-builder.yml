@@ -33,7 +33,7 @@ afterPack: scripts/packaging/after-pack.mjs
 extraResources:
   - from: assets/icons
     to: icons
-    filter: [enest-icon-256.png, dock-runtime.png, tray-icon.png, tray-icon@2x.png]
+    filter: [enest-icon-256.png, dock-runtime.png]
 
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 
@@ -121,6 +121,10 @@ mac:
     - from: .cache/native/bin
       to: native
       filter: [account-storage.cjs, account-storage.node, clipboard-helper, open-with-helper, process-memory-helper]
+    # 菜单栏图标只有 macOS 用；Windows/Linux 的托盘沿用窗口图标（带底板）。
+    - from: assets/icons
+      to: icons
+      filter: [tray-icon.png, tray-icon@2x.png]
   hardenedRuntime: false
   gatekeeperAssess: false
   target:
