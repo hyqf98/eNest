@@ -1,13 +1,14 @@
 /**
- * 导出诊断包：把保留期内的日志（已脱敏）连同环境信息、插件清单、诊断快照写进一个文件夹。
+ * 导出诊断包：把保留期内的日志（已脱敏）连同环境信息、插件清单、诊断快照压成一个 zip 包。
  * 分两步：先扫描生成预览给用户确认，确认后再落盘，两步之间用一次性凭据对应。
  * 写盘时重新读取、重新脱敏——预览之后日志还在增长，新内容同样要处理，也不能把预览时的旧内容写出去。
  * 不收插件私有数据、剪贴板历史、设置正文、密钥库与崩溃转储：要么隐私太重，要么体积太大。
  */
 import { app } from 'electron'
+import AdmZip from 'adm-zip'
 import { cpus, homedir, release, totalmem } from 'node:os'
 import { mkdir, open, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { getPluginDiagnostics } from '@main/plugin/diagnostics/pluginDiagnostics'
 import { getPluginMemorySnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
@@ -21,6 +22,11 @@ import type { LogExportPreview, LogExportResult, LogSensitiveHit } from '@shared
 const PREVIEW_TTL_MS = 5 * 60_000
 /** 单个文件参与扫描的上限；超大的文件只处理末尾这一段，避免导出时卡住。 */
 const MAX_FILE_BYTES = 8 * 1024 * 1024
+/**
+ * 整包内容上限。压缩在内存里同步完成，读进来的总量必须有上限，
+ * 否则日志积压多时会把主进程的内存和响应一起拖垮。超出后停止加入后续文件。
+ */
+const MAX_TOTAL_BYTES = 64 * 1024 * 1024
 /** 每个文件在预览里最多列出的命中数；预览是让人扫一眼的，列几百处反而看不清。 */
 const MAX_HITS_PER_FILE = 50
 const EXPORT_DIR_PREFIX = 'eNest-诊断-'
@@ -29,9 +35,9 @@ const README = [
   'eNest 诊断包',
   '============',
   '',
-  '这个文件夹由 eNest 的「设置 → 开发者 → 运行日志 → 导出诊断包」生成，用于在 GitHub 提交问题时附上。',
+  '这个压缩包由 eNest 的「设置 → 开发者 → 运行日志 → 导出诊断包」生成，用于在 GitHub 提交问题时附上。',
   '',
-  '各文件说明：',
+  '包内文件说明：',
   '  logs/             运行日志，已自动替换常见的密钥、邮箱与本机用户目录',
   '  environment.txt   版本、系统与芯片、运行环境',
   '  plugins.txt       已安装插件的 ID、版本与启用状态',
@@ -51,6 +57,11 @@ function pad(n: number): string { return String(n).padStart(2, '0') }
 function timestamp(): string {
   const d = new Date()
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+}
+
+/** 保存对话框里预填的文件名，例如 `eNest-诊断-2026-12-08_143250.zip`。 */
+export function defaultArchiveName(): string {
+  return `${EXPORT_DIR_PREFIX}${timestamp()}.zip`
 }
 
 /** 读取一个日志文件用于导出：超过上限的只取末尾，并在开头注明。 */
@@ -130,30 +141,49 @@ async function diagnostics(): Promise<string> {
   }, null, 2) + '\n'
 }
 
-/** 执行导出。凭据无效或过期时返回取消，界面提示重新点一次；校验通过后才作废凭据。 */
-export async function performExport(token: number, directory: string): Promise<LogExportResult> {
+/**
+ * 执行导出。凭据无效或过期时返回取消，界面提示重新点一次；校验通过后才作废凭据。
+ *
+ * 输出是一个 zip 包（不再是一个文件夹）：用户在保存对话框里选路径，这里把日志与说明
+ * 按目录结构写进包里。压缩用依赖里已有的 adm-zip，不额外引入新库。
+ * 内容都是先脱敏再入包，与文件夹导出的处理完全一致，只是写入目标从磁盘目录换成内存里的压缩包。
+ */
+export async function performExport(token: number, archivePath: string): Promise<LogExportResult> {
   const current = pending
   // 先校验再清空：凭据不对时保留它，用户不必重新预览。
   if (!current || token !== previewSequence || current.createdAt + PREVIEW_TTL_MS < Date.now()) return { cancelled: true }
   pending = null
-  const target = join(directory, `${EXPORT_DIR_PREFIX}${timestamp()}`)
-  await mkdir(join(target, 'logs'), { recursive: true })
+  const zip = new AdmZip()
   let count = 0
+  let totalBytes = 0
+  let truncated = false
   for (const { absolute, relative } of current.files) {
-    // 相对路径不符合预期形状的直接跳过，不往目标文件夹外面写。
+    // 相对路径不符合预期形状的直接跳过，不往包外面写。
     const safe = safeRelative(relative)
     if (!safe) continue
+    // 已到总量上限：不再读后续文件，包内注明，避免读到一半才发现放不下。
+    if (totalBytes >= MAX_TOTAL_BYTES) { truncated = true; break }
     try {
-      const destination = join(target, 'logs', safe)
-      // 按「日期/文件名」还原层级，读的人能对上是哪一天的日志。
-      await mkdir(dirname(destination), { recursive: true })
-      await writeFile(destination, redactText(await readForExport(absolute), homedir()).text, { encoding: 'utf8', mode: 0o600 })
+      // 包内按「logs/日期/文件名」还原层级，读的人能对上是哪一天的日志。
+      const text = redactText(await readForExport(absolute), homedir()).text
+      const buffer = Buffer.from(text, 'utf8')
+      // 加入这个文件会超过总量上限时跳过它，并把后面的也一起停掉。
+      if (totalBytes + buffer.length > MAX_TOTAL_BYTES) { truncated = true; break }
+      zip.addFile(`logs/${safe.replaceAll('\\', '/')}`, buffer)
+      totalBytes += buffer.length
       count++
     } catch { /* 单个文件读不到就跳过，不影响其它文件 */ }
   }
-  await writeFile(join(target, 'environment.txt'), redactText(environment(), homedir()).text, 'utf8')
-  await writeFile(join(target, 'plugins.txt'), redactText(await pluginList(), homedir()).text, 'utf8')
-  await writeFile(join(target, 'diagnostics.json'), redactText(await diagnostics(), homedir()).text, 'utf8')
-  await writeFile(join(target, 'README.txt'), README, 'utf8')
-  return { cancelled: false, directory: target, files: count + 4 }
+  zip.addFile('environment.txt', Buffer.from(redactText(environment(), homedir()).text, 'utf8'))
+  zip.addFile('plugins.txt', Buffer.from(redactText(await pluginList(), homedir()).text, 'utf8'))
+  zip.addFile('diagnostics.json', Buffer.from(redactText(await diagnostics(), homedir()).text, 'utf8'))
+  // 超出总量上限时在说明里写清楚，避免拿包的人以为日志不全是因为程序没写。
+  const readme = truncated
+    ? `${README}\n注意：日志总量超过 ${Math.round(MAX_TOTAL_BYTES / 1048576)} MiB，包内只包含前 ${count} 个日志文件，其余未导出。\n`
+    : README
+  zip.addFile('README.txt', Buffer.from(readme, 'utf8'))
+  // 确保目标目录存在；用户选的是完整文件路径，上级目录一般已存在，这里兜底。
+  await mkdir(dirname(archivePath), { recursive: true })
+  await writeFile(archivePath, zip.toBuffer(), { mode: 0o600 })
+  return { cancelled: false, archivePath, files: count + 4 }
 }

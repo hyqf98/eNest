@@ -3,8 +3,8 @@ import { getTrustedSurfaceRole, handleShellIpc, onShellIpc } from '@main/ipc/ipc
 import { IpcChannels } from '@shared/types/ipc'
 import { clearLogs, onLogRecord, readRecent } from '@main/logs/logStore'
 import { writeLog } from '@main/logs/logService'
-import { performExport, previewExport } from '@main/logs/logExport'
-import { openDialogWithMemory } from '@main/settings/dialogMemory'
+import { defaultArchiveName, performExport, previewExport } from '@main/logs/logExport'
+import { saveDialogWithMemory } from '@main/settings/dialogMemory'
 import { getMainWindow } from '@main/window/createShellWindow'
 import { LOG_LEVELS, type LogClearResult, type LogExportPreview, type LogExportResult, type LogQuery, type LogRecord, type LogLevel } from '@shared/types/logging'
 
@@ -50,9 +50,18 @@ export function registerShellLogHandlers(): void {
   handleShellIpc(IpcChannels.ShellLogExport, async (event, token: number): Promise<LogExportResult> => {
     requireShell(event)
     if (!Number.isSafeInteger(token)) return { cancelled: true }
-    // 让用户选一个位置，宿主在那里新建诊断文件夹；取消则什么都不写。
-    const [directory] = await openDialogWithMemory({ properties: ['openDirectory', 'createDirectory'] }, getMainWindow() as never)
-    if (!directory) return { cancelled: true }
-    return performExport(token, directory)
+    // 让用户选保存位置，导出成单个 zip；取消则什么都不写。
+    // 默认文件名带时间戳，连续导出不会互相覆盖。
+    const owner = getMainWindow()
+    if (!owner || owner.isDestroyed()) return { cancelled: true }
+    // 走带记忆的保存对话框：下次导出默认落在上次选的目录。
+    const target = await saveDialogWithMemory({
+      title: '导出诊断包 / Export diagnostics',
+      defaultPath: defaultArchiveName(),
+      filters: [{ name: 'ZIP', extensions: ['zip'] }],
+    }, owner)
+    // 对话框期间窗口可能被关闭，落盘前再确认一次目标还在。
+    if (!target || owner.isDestroyed() || event.sender.isDestroyed()) return { cancelled: true }
+    return performExport(token, target)
   })
 }

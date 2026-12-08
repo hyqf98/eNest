@@ -90,4 +90,5 @@ export interface LogExportPreview {
   /** 预览的凭据；确认导出时原样带回，避免两次扫描之间内容变化。 */
   token: number
 }
-export interface LogExportResult { cancelled: boolean; directory?: string; files?: number }
+/** 导出结果：导出成单个 zip 文件，`archivePath` 是它的完整路径。 */
+export interface LogExportResult { cancelled: boolean; archivePath?: string; files?: number }

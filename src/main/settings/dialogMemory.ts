@@ -3,8 +3,8 @@
  * 记忆位置只作为默认入口；路径仍由调用方验证，不代表文件访问授权。
  */
 import { statSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { dialog, type BrowserWindow, type OpenDialogOptions } from 'electron'
+import { dirname, isAbsolute, join } from 'node:path'
+import { dialog, type BaseWindow, type BrowserWindow, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 import { settingsStore } from '@main/settings/SettingsStore'
 
@@ -44,4 +44,23 @@ export async function openDialogWithMemory(options: OpenDialogOptions, parent?: 
   if (result.canceled || !result.filePaths.length) return []
   rememberDirectory(folderOf(result.filePaths[0], directoryChoice))
   return result.filePaths
+}
+
+/**
+ * `showSaveDialog` with the same start-folder memory as the open dialog.
+ * A bare file name is placed in the remembered folder; a full path from the caller wins;
+ * the folder of a successful save becomes the remembered one.
+ */
+export async function saveDialogWithMemory(options: SaveDialogOptions, parent?: BaseWindow): Promise<string | null> {
+  const remembered = rememberedDirectory()
+  const name = options.defaultPath
+  // 调用方给完整路径就尊重它；只给文件名时拼到上次的位置；没给就用上次的位置当起点。
+  const start = !name ? remembered : isAbsolute(name) ? name : remembered ? join(remembered, name) : name
+  const dialogOptions: SaveDialogOptions = start ? { ...options, defaultPath: start } : options
+  const result = await trackNativeInteraction(parent
+    ? dialog.showSaveDialog(parent, dialogOptions)
+    : dialog.showSaveDialog(dialogOptions))
+  if (result.canceled || !result.filePath) return null
+  rememberDirectory(dirname(result.filePath))
+  return result.filePath
 }
