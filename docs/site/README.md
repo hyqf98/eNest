@@ -68,7 +68,7 @@ docs/site/
 
 ## 下载与发行
 
-当前源码版本为 `0.0.1`，公开发行已暂停。下载页不链接已撤下的附件，保留平台架构和源码启动说明。
+当前已发布版本为 `0.0.1`，附件在 [v0.0.1 发行页](https://github.com/hyqf98/eNest/releases/tag/v0.0.1)。下载页按平台链接其中的安装包：macOS 两种架构的 `.dmg`、Windows 的 `.exe` 与免安装 `.zip`、Linux 的 `.AppImage` 与 `.deb`。安装包未做代码签名与公证。
 
 发布新版本后，依据真实发行记录更新状态、平台附件、签名状态和兼容性说明。不要把 `package.json` 中的开发版本当成已发布版本，不猜测附件 URL、包体大小或最低系统要求；没有对应平台附件时应明确说明。
 
@@ -88,6 +88,6 @@ python3.13 -m http.server 8080 --bind 127.0.0.1 --directory docs/site
 
 ## 发布站点
 
-`.github/workflows/deploy-pages.yml` 将 `docs/site/` 上传为 Pages 静态产物。当前已暂停 **Deploy Pages** 工作流。恢复部署时，确认仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，再启用该工作流；启用后可手动触发，也可由 `main` 上的相关文件变更触发。
+`.github/workflows/deploy-pages.yml` 将 `docs/site/` 上传为 Pages 静态产物。**Deploy Pages** 工作流处于启用状态：仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，`main` 上 `docs/site/**` 的变更会自动触发，也可手动触发。
 
 站点更新与桌面发行是两回事：Pages 部署不会生成或发布桌面安装包，也不表示插件或原生功能已经验收。维护网站不要求自动提交、推送或发布。

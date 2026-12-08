@@ -51,6 +51,13 @@
   border-radius: 50%;
 }
 
+/* 已发布：空心圈改成强调色实心点。配合 .is-released 加在状态标签或首屏徽标上。 */
+.is-released > span[aria-hidden],
+.is-released .download-status-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
 .download-emblem {
   position: relative;
   display: grid;
@@ -195,7 +202,25 @@
 .download-platform-spec { display: grid; gap: 6px; font-size: 14px; }
 .download-platform-spec strong { font-weight: 550; }
 .download-platform-spec span { color: var(--muted); font-size: 12px; }
-.download-platform-state { margin: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* 每个平台的下载入口：主格式做成描边按钮，备用格式用文字链接跟在后面。
+   两者都指向发布页的附件，窄屏时整体换到规格下方。 */
+.download-platform-links { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
+.download-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color .2s, color .2s, background .2s;
+}
+.download-link:hover { border-color: var(--accent); color: var(--accent); }
+.download-link:active { transform: translateY(1px); }
 
 .download-release-note { max-width: 75ch; margin: 20px 0 0; color: var(--muted); font-size: 12px; line-height: 1.9; }
 
@@ -307,7 +332,9 @@
   .download-platform-heading { gap: 14px; }
   .download-platform h3 { font-size: 26px; }
   .download-platform-spec { grid-row: 2; margin-left: 29px; }
-  .download-platform-state { grid-row: 1; grid-column: 2; font-size: 11px; }
+  /* 窄屏下下载按钮独占第三行并左对齐：两个按钮放在右上角会把平台名挤掉。 */
+  .download-platform-links { grid-row: 3; grid-column: 1 / -1; justify-content: flex-start; margin-left: 29px; gap: 10px; }
+  .download-link { min-height: 36px; padding: 7px 14px; font-size: 12px; }
   .download-start, .download-details { grid-template-columns: 1fr; gap: 36px; padding-block: 24px 64px; }
   .download-details { padding-top: 44px; }
   .download-steps li { gap: 18px; }

@@ -99,7 +99,17 @@
 
 ## 安装与运行
 
-目前公开发行已暂停，体验桌面端请从源码启动。可在[官网查看下载说明](https://hyqf98.github.io/eNest/download.html)；恢复发行后，以 [GitHub Releases](https://github.com/hyqf98/eNest/releases) 的实际附件为准。GitHub 自动生成的 Source code 压缩包不是安装包。
+### 下载安装包
+
+当前版本 **0.0.1**，安装包在 [GitHub Releases](https://github.com/hyqf98/eNest/releases/tag/v0.0.1)，也可在[官网下载页](https://hyqf98.github.io/eNest/download.html)按平台选择。
+
+| 平台 | 架构 | 安装包 |
+| --- | --- | --- |
+| macOS | Apple 芯片（arm64）/ Intel（x64） | `.dmg` |
+| Windows | x64 | `.exe` 安装向导，另有免安装 `.zip` |
+| Linux | x64 | `.AppImage`，另有 `.deb` |
+
+安装包未做代码签名与公证，首次打开时系统可能提示未知开发者，核对文件来源与发布页的 SHA-256 后再放行。GitHub 自动生成的 Source code 压缩包不是安装包。
 
 ### 从源码启动
 
