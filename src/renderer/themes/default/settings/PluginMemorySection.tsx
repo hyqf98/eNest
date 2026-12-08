@@ -1,8 +1,7 @@
 // 插件内存面板只在打开后读取宿主诊断快照并刷新；展示样本，不把它当作发行版基准。
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { RotateCwIcon } from '@renderer/components/icons'
+import { RotateCwIcon, XIcon } from '@renderer/components/icons'
 import { Input } from '@renderer/components/ui/Input'
 import { Switch } from '@renderer/components/ui/Switch'
 import { Tooltip, TooltipProvider } from '@renderer/components/ui/Tooltip'
@@ -342,7 +341,7 @@ export function PluginMemorySection() {
         {settingsError && (
           <div className="plugin-memory-error" role="alert">
             <span>{settingsError}</span>
-            {!settingsSaving && <Button variant="ghost" size="sm" onClick={() => { void readSettings() }} disabled={settingsLoading}>{t('settings.pluginMemory.retry')}</Button>}
+            {!settingsSaving && <IconButton label={t('settings.pluginMemory.retry')} icon={<RotateCwIcon />} onClick={() => { void readSettings() }} disabled={settingsLoading} />}
           </div>
         )}
 
@@ -419,9 +418,7 @@ export function PluginMemorySection() {
                         {plugin.status !== 'idle' && (
                           <Tooltip content={t(plugin.canClose ? 'settings.pluginMemory.closeHint' : 'settings.pluginMemory.hostManagedHint')}>
                             <span tabIndex={plugin.canClose ? undefined : 0} aria-label={plugin.canClose ? undefined : t('settings.pluginMemory.hostManagedHint')}>
-                              <Button variant="ghost" size="sm" disabled={isClosing || !plugin.canClose} aria-busy={isClosing} aria-label={`${t(plugin.canClose ? 'settings.pluginMemory.closePlugin' : 'settings.pluginMemory.hostManagedHint')} · ${plugin.name}`} onClick={() => { void closePlugin(plugin.pluginId, plugin.name) }}>
-                                {t(!plugin.canClose ? 'settings.pluginMemory.hostManaged' : isClosing ? 'settings.pluginMemory.closing' : 'settings.pluginMemory.closePlugin')}
-                              </Button>
+                              <IconButton disabled={isClosing || !plugin.canClose} aria-busy={isClosing} aria-label={`${t(plugin.canClose ? 'settings.pluginMemory.closePlugin' : 'settings.pluginMemory.hostManagedHint')} · ${plugin.name}`} label={t(!plugin.canClose ? 'settings.pluginMemory.hostManaged' : isClosing ? 'settings.pluginMemory.closing' : 'settings.pluginMemory.closePlugin')} icon={<XIcon />} onClick={() => { void closePlugin(plugin.pluginId, plugin.name) }} />
                             </span>
                           </Tooltip>
                         )}

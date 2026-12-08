@@ -6,6 +6,16 @@ export type OpenWithKind = 'ext' | 'scheme'
 
 export const copy = 'settings.openWith.'
 
+/**
+ * 常见文件类型：即使没有插件声明也列在候选里，让用户知道可以填哪些。
+ * 选中后若没有插件声明，草稿行会提示「没有插件声明该类型」，而不是静默失败。
+ * 顺序按使用频率排，靠前的更容易被看到。
+ */
+export const COMMON_FILE_TYPES = [
+  'md', 'txt', 'json', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg',
+  'csv', 'html', 'xml', 'yaml', 'yml', 'sql', 'log', 'zip', 'mp4', 'mp3',
+] as const
+
 /** 保存结果：失败原因留在草稿行内展示，不走全局通知 */
 export interface SaveOutcome {
   ok: boolean

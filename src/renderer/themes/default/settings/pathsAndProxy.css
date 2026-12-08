@@ -19,8 +19,8 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: calc(11.5px * var(--appearance-font-scale, 1));
   color: var(--text-2);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  background: var(--settings-inset-surface);
+  border: var(--appearance-border-width, 1px) solid var(--border);
   border-radius: 8px;
   padding: 6px 10px;
 }

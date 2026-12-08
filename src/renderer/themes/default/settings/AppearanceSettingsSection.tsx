@@ -8,7 +8,8 @@ import { themePackName } from '@shared/theme/themeLabels'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { shellApi } from '@renderer/services/shellApi'
-import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { RotateCcwIcon, RotateCwIcon } from '@renderer/components/icons'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { ThemeSelectionCards } from './ThemeSelectionCards'
 import { ThemeSettingsFields } from './ThemeSettingsFields'
@@ -227,7 +228,7 @@ export function AppearanceSettingsSection() {
             ? <ThemeSelectionCards packs={appearance.packs} selected={appearance.profile.identity} mode={appearance.appearance.mode} pendingKey={switching} disabled={Boolean(switching) || importingFont !== null} onSelect={identity => void activate(identity)} />
             : <div className="appearance-empty" role="status">
               <p>{t('settings.appearance.emptyThemes')}</p>
-              <Button variant="ghost" size="sm" onClick={reload}>{t('settings.appearance.reload')}</Button>
+              <IconButton label={t('settings.appearance.reload')} icon={<RotateCwIcon />} onClick={reload} />
             </div>}
 
         {/* 壳级材质浓度：标题栏与设置卡片的透明度。归属壳，但与主题呈现放在一起更好找。 */}
@@ -268,7 +269,7 @@ export function AppearanceSettingsSection() {
           </div>
         </div>
         <div className="appearance-section appearance-section-tuning" role="group" aria-label={t('settings.appearance.tuningCardAria')}>
-          {appearance.appearance.diagnostics.some(item => item.code === 'home.recovery') && <div className="appearance-recovery" role="status"><p>{t('settings.appearance.recoveryNotice')}</p><Button variant="ghost" size="sm" disabled={retrying} onClick={async () => {
+          {appearance.appearance.diagnostics.some(item => item.code === 'home.recovery') && <div className="appearance-recovery" role="status"><p>{t('settings.appearance.recoveryNotice')}</p><IconButton label={retrying ? t('settings.appearance.retrying') : t('settings.appearance.retryTheme')} icon={<RotateCwIcon />} disabled={retrying} onClick={async () => {
             await flush()
             setRetrying(true)
             try {
@@ -277,7 +278,7 @@ export function AppearanceSettingsSection() {
               await useAppearanceStore.getState().refresh()
             } catch { setError(t('settings.appearance.retryFailed')) }
             finally { setRetrying(false) }
-          }}>{retrying ? t('settings.appearance.retrying') : t('settings.appearance.retryTheme')}</Button></div>}
+          }} /></div>}
           {activePack && tuningSchema
             ? <ThemeSettingsFields embedded schema={tuningSchema} appearance={appearance.appearance} values={mergedValues} customFonts={appearance.customFonts} importingFont={importingFont} palettes={activePack.palettes} disabled={Boolean(switching)} onChange={queue} onCommit={() => void flush()} onPickMedia={field => void pickMedia(field)} onImportFont={field => void importFont(field)} onRemoveFont={font => void removeFont(font)} onResetColors={() => void resetColors()} onPreviewSplash={() => { void flush().then(() => window.dispatchEvent(new Event('enest:preview-splash'))) }} />
             : <p className="desc appearance-inline-status" role="status">{error ?? t('settings.appearance.loadingThemes')}</p>}
@@ -285,7 +286,7 @@ export function AppearanceSettingsSection() {
         </div>
         <div className="appearance-unified-footer">
           <span className="appearance-save-status" role="status" aria-live="polite">{saving ? t('settings.appearance.saving') : t('settings.appearance.savedHint')}</span>
-          {activePack && <Button variant="ghost" size="sm" onClick={async () => { await flush(); try { await useAppearanceStore.getState().updateThemeProfile({ theme: appearance.profile.identity, reset: true }) } catch { setError(t('settings.appearance.resetThemeFailed')) } }}>{t('settings.appearance.resetTheme')}</Button>}
+          {activePack && <IconButton label={t('settings.appearance.resetTheme')} icon={<RotateCcwIcon />} onClick={async () => { await flush(); try { await useAppearanceStore.getState().updateThemeProfile({ theme: appearance.profile.identity, reset: true }) } catch { setError(t('settings.appearance.resetThemeFailed')) } }} />}
         </div>
       </section>
     </div>

@@ -5,7 +5,7 @@ import { Switch } from '@renderer/components/ui/Switch'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlugIcon, RotateCwIcon, SettingsIcon } from '@renderer/components/icons'
+import { ArrowRightIcon, DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlugIcon, RotateCwIcon, SettingsIcon, XIcon } from '@renderer/components/icons'
 import { LOG_RETENTION_DAYS_OPTIONS } from '@shared/types/logging'
 import { Input } from '@renderer/components/ui/Input'
 import { ReleaseNotes } from '@renderer/features/modal/ReleaseNotes'
@@ -67,12 +67,8 @@ export function GeneralSettingsSection({ settings, updates }: {
                 <span aria-hidden="true">→</span> {pendingRoot}
               </code>
               <div className="path-actions">
-                <Button variant="ghost" size="sm" onClick={cancelMigrate} disabled={migrating}>
-                  {t('settings.general.cancelChange')}
-                </Button>
-                <Button variant="primary" size="sm" onClick={handleMigrate} disabled={migrating} aria-busy={migrating}>
-                  {migrating ? t('settings.general.migrating') : t('settings.general.migrateAction')}
-                </Button>
+                <IconButton label={t('settings.general.cancelChange')} icon={<XIcon />} onClick={cancelMigrate} disabled={migrating} />
+                <IconButton label={migrating ? t('settings.general.migrating') : t('settings.general.migrateAction')} icon={<ArrowRightIcon />} disabled={migrating} aria-busy={migrating} onClick={handleMigrate} />
               </div>
             </>
           ) : (
@@ -204,9 +200,7 @@ export function GeneralSettingsSection({ settings, updates }: {
             <IconButton label={t('settings.general.updateOptions')} icon={<SettingsIcon />} onClick={openUpdateDialog} />
           )}
           {updateState?.status === 'downloaded' && (
-            <Button variant="primary" size="sm" onClick={handleInstallUpdate}>
-              {t('settings.general.installUpdate')}
-            </Button>
+            <IconButton label={t('settings.general.installUpdate')} icon={<DownloadIcon />} onClick={handleInstallUpdate} />
           )}
         </div>
       </Field>

@@ -4,8 +4,8 @@
  * 仅壳视图可调用（原生 IPC 已校验 sender 角色）；mock 预览不轮询。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRightIcon } from '@renderer/components/icons'
-import { Button } from '@renderer/components/ui/Button'
+import { ChevronRightIcon, CopyIcon, RotateCwIcon } from '@renderer/components/icons'
+import { IconButton } from '@renderer/components/ui/IconButton'
 import { Switch } from '@renderer/components/ui/Switch'
 import { Input } from '@renderer/components/ui/Input'
 import { useI18n } from '@renderer/hooks/useI18n'
@@ -276,12 +276,8 @@ export function McpServiceSection() {
               <p className="mcp-endpoint-hint">{t('mcp.portHint')}</p>
             </div>
             <div className="mcp-actions">
-              <Button variant="primary" size="sm" disabled={busy} onClick={() => void handleCopyConnection()}>
-                {t('mcp.copyConnection')}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => { void refresh(); setCatalogRefresh(value => value + 1) }}>
-                {t('mcp.refresh')}
-              </Button>
+              <IconButton label={t('mcp.copyConnection')} icon={<CopyIcon />} disabled={busy} onClick={() => void handleCopyConnection()} />
+              <IconButton label={t('mcp.refresh')} icon={<RotateCwIcon />} onClick={() => { void refresh(); setCatalogRefresh(value => value + 1) }} />
             </div>
           </>
         ) : null}

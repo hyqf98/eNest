@@ -13,44 +13,146 @@
 /* Select 的 className 加在触发器本身（不是外层包装），所以直接命中 .ui-select-trigger。
    统一高度与字号，让下拉、搜索、行数输入看起来是同一排控件。
    这里用 !important：设置页有一条「通用控件高度」规则带多个 :not()，特异性极高，
-   不加无法覆盖，否则行数输入停在 36px、和 30px 的下拉高低不齐。 */
-.page-settings .runtime-log-filters .ui-select-trigger,
-.page-settings .runtime-log-filters .runtime-log-lines-input {
+   不加无法覆盖，否则行数输入停在 36px、和 30px 的下拉高低不齐。
+   字号同样要 !important：那条规则把字号设成 13px，比这一行设计的 12px 大一号。
+   行数输入自己有更具体的规则，这里只管两个下拉。 */
+.page-settings .runtime-log-filters .ui-select-trigger {
   height: var(--runtime-log-control-h) !important;
   min-height: var(--runtime-log-control-h) !important;
   box-sizing: border-box;
   border-radius: var(--radius-sm);
-  font-size: calc(12px * var(--appearance-font-scale, 1));
+  font-size: calc(12px * var(--appearance-font-scale, 1)) !important;
   font-family: inherit;
 }
-/* 搜索是图标展开控件：整组高度与同排控件一致，展开后的输入框字号跟随本行。 */
-.page-settings .runtime-log-filters .expand-search.runtime-log-search { height: var(--runtime-log-control-h); }
-.page-settings .runtime-log-filters .expand-search.runtime-log-search .expand-search-input { height: var(--runtime-log-control-h); font-size: calc(12px * var(--appearance-font-scale, 1)); }
-/* 两个下拉宽度由内容决定，不吃满；搜索收起时只占一个图标位，行数控件靠右。 */
+/* 搜索是常驻输入框：这一行横向空间够，不再用图标展开。
+   占满两个下拉与行数控件之间的剩余宽度；高度、字号与同排控件一致。
+   双类选择器 + !important 压过设置页「统一 input 外观」的 36px 高与 13px 字号。 */
+.page-settings .runtime-log-filters .runtime-log-search-input {
+  flex: 1 1 180px;
+  min-width: 0;
+  height: var(--runtime-log-control-h) !important;
+  min-height: var(--runtime-log-control-h) !important;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: calc(12px * var(--appearance-font-scale, 1)) !important;
+  font-family: inherit;
+}
+/* 两个下拉宽度由内容决定，不吃满；行数控件靠右。 */
 .runtime-log-select { flex: 0 0 auto; }
 .runtime-log-filters .ui-select-trigger.runtime-log-select { min-width: 108px; padding: 0 8px; }
-/* 行数区：常用档位下拉 + 自定义输入 + 单位，整组推到最右。 */
-.runtime-log-lines { display: flex; align-items: center; gap: 6px; min-width: 0; margin-inline-start: auto; }
-.runtime-log-filters .ui-select-trigger.runtime-log-lines-select { flex: 0 0 auto; min-width: 0; padding: 0 6px 0 8px; }
-.runtime-log-lines-input {
-  width: 4.6em;
+/* 行数：一个控件里既有输入框也有箭头。输入框占主体，箭头点开常用档位。 */
+.runtime-log-lines {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  border: var(--appearance-border-width, 1px) solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--settings-inset-surface);
+  overflow: hidden;
+}
+/* 输入框在合并控件里不画自己的边框与圆角，外框归容器。
+   设置页有一条「统一 input 外观」规则带四个 :not() 属性选择器，特异性 (0,5,1)，
+   普通类选择器压不过；这里用 !important，与同文件里控制高度的那几条保持一致。 */
+.page-settings .runtime-log-lines .runtime-log-lines-input {
+  /* 只放 1–4 位数字：按 ch 定宽，字号一变宽度跟着走，不会留一条空档。
+     左右各留 8px，数字不贴边、也不贴着右侧分隔线。 */
+  width: calc(4ch + 16px);
   min-width: 0;
-  padding: 0 6px;
+  height: calc(var(--runtime-log-control-h) - 2px) !important;
+  min-height: calc(var(--runtime-log-control-h) - 2px) !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: calc(12px * var(--appearance-font-scale, 1)) !important;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.runtime-log-lines-input:focus { outline: none; box-shadow: none; }
+/* 箭头按钮：与输入框同在一个容器里，不画分隔线——只有一个控件的感觉。
+   悬停只让箭头颜色变深，不铺底色：按钮是直角的，铺一层底色会在圆角容器里
+   浮出一个左直边的矩形色块，看起来就像控件被切成两半。 */
+.runtime-log-lines-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: calc(var(--runtime-log-control-h) - 2px);
+  border: 0;
+  background: transparent;
+  /* 箭头是这一小段唯一的功能提示，颜色太淡会看着像装饰；用次级文字色，与数字一致。 */
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color .15s ease;
+}
+.runtime-log-lines-toggle:hover:not(:disabled) { background: transparent; color: var(--accent); }
+.runtime-log-lines-toggle:disabled { opacity: .5; cursor: not-allowed; }
+/* 展开时箭头翻转，和 Radix Select 触发器的表现一致。 */
+.runtime-log-lines-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.runtime-log-lines-toggle svg { transition: transform .15s ease; }
+:root[data-anim='low'] .runtime-log-lines-toggle svg { transition: none; }
 .runtime-log-lines-unit { flex: 0 0 auto; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
-/* 搜索控件自己画聚焦环（容器内描边），不在这里重复加外圈。 */
+/* 常用档位菜单：Portal 到 body，定位由 useAnchoredPopover 给出。
+   菜单项要压过设置页的按钮通用样式（它带 .btn 以外的默认按钮规则），
+   否则选中项的颜色、内边距、悬停底色都不生效。 */
+.runtime-log-lines-menu {
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  overflow-y: auto;
+  border: var(--appearance-border-width, 1px) solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-float, 0 12px 32px rgb(0 0 0 / .14));
+}
+.runtime-log-lines-menu button {
+  min-height: 28px;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--text-2) !important;
+  font-size: calc(12.5px * var(--appearance-font-scale, 1)) !important;
+  font-weight: 400 !important;
+  line-height: 28px;
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+.runtime-log-lines-menu button:hover { background: var(--surface-2) !important; color: var(--text) !important; }
+/* 当前档位：左侧一条强调色竖条，配合文字色，比只变色更好认。 */
+.runtime-log-lines-menu button[aria-selected='true'] {
+  position: relative;
+  color: var(--accent) !important;
+  font-weight: 500 !important;
+}
+.runtime-log-lines-menu button[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+/* 下拉与搜索输入框自己画聚焦环，不在这里重复加外圈。 */
 .runtime-log-filters .ui-select-trigger:focus-visible,
-.runtime-log-lines-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+.runtime-log-search-input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
 
 /* 用户往上翻之后才出现，点一下回到最新；高度与同排控件一致。 */
 .runtime-log-follow {
   flex: 0 0 auto;
   height: var(--runtime-log-control-h);
   padding: 0 10px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
-  border-radius: 999px;
+  border: var(--appearance-border-width, 1px) solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--accent);
   font-size: calc(11.5px * var(--appearance-font-scale, 1));
@@ -62,8 +164,8 @@
   overflow: auto;
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
+  border: var(--appearance-border-width, 1px) solid var(--border);
+  background: var(--settings-inset-surface);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: calc(11.5px * var(--appearance-font-scale, 1));
   line-height: 1.65;
@@ -81,23 +183,59 @@
 /* 级别着色只动文字，不铺底色，避免长列表变成色块。 */
 .runtime-log-row[data-level='debug'] .runtime-log-level { color: var(--text-3); }
 .runtime-log-row[data-level='info'] .runtime-log-level { color: var(--text-2); }
-.runtime-log-row[data-level='warn'] .runtime-log-level { color: var(--warning, #b8860b); }
+.runtime-log-row[data-level='warn'] .runtime-log-level { color: var(--warning); }
 .runtime-log-row[data-level='error'] .runtime-log-level { color: var(--danger); }
 .runtime-log-row[data-level='error'] .runtime-log-message { color: var(--danger); }
-:root[data-theme='dark'] .runtime-log-source { color: #5a6478; }
+
+/* 右键菜单：Portal 到 body，按点击位置固定定位。
+   样式与下拉弹层一致，但必须自己写全——它不在 .ui-menu 体系里，
+   而且设置页的按钮通用规则会改写内边距与颜色。 */
+.runtime-log-menu {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  min-width: 168px;
+  padding: 4px;
+  border: var(--appearance-border-width, 1px) solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-float, 0 12px 32px rgb(0 0 0 / .14));
+}
+.runtime-log-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--text-2) !important;
+  font-size: calc(12.5px * var(--appearance-font-scale, 1)) !important;
+  font-weight: 400 !important;
+  line-height: 28px;
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+.runtime-log-menu button:hover { background: var(--surface-2) !important; color: var(--text) !important; }
+.runtime-log-menu button svg { flex: 0 0 auto; width: 14px; height: 14px; color: var(--text-3); }
+.runtime-log-menu button:hover svg { color: var(--text-2); }
 
 /* 导出前确认：卡片内展开，不再开新窗口 */
 .runtime-log-preview {
   margin-top: 12px;
   padding: 14px 16px;
-  border: 1px solid var(--border);
+  border: var(--appearance-border-width, 1px) solid var(--border);
   border-radius: 12px;
-  background: var(--surface-2);
+  background: var(--settings-inset-surface);
 }
 .runtime-log-preview h3 { margin: 0 0 8px; font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 600; }
 .runtime-log-preview p { margin: 0 0 6px; }
-.runtime-log-preview-warn { color: var(--warning, #b8860b); }
-.runtime-log-preview-files { max-height: 220px; overflow: auto; margin: 10px 0; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.runtime-log-preview-warn { color: var(--warning); }
+.runtime-log-preview-files { max-height: 220px; overflow: auto; margin: 10px 0; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: var(--radius-sm); }
 .runtime-log-preview-files table { width: 100%; border-collapse: collapse; font-size: calc(11.5px * var(--appearance-font-scale, 1)); }
 .runtime-log-preview-files th,
 .runtime-log-preview-files td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
@@ -105,5 +243,5 @@
 .runtime-log-preview-files tr:last-child td { border-bottom: 0; }
 .runtime-log-preview-files code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); overflow-wrap: anywhere; }
 .runtime-log-preview-hits { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
-.runtime-log-hit { padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--warning, #b8860b) 16%, transparent); color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); }
+.runtime-log-hit { padding: 1px 6px; border-radius: var(--radius-pill); background: var(--warning-soft); color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); }
 .runtime-log-preview-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

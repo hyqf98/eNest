@@ -1,6 +1,7 @@
 // 性能采集表单仅发出宿主诊断请求，明确展示来源、输出路径和阶段，不在页面内自行测量。
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { DownloadIcon, PlayIcon, StopIcon } from '@renderer/components/icons'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
 import type { PerformanceCaptureState } from '@shared/types/performanceCapture'
@@ -77,13 +78,19 @@ export function PerformanceCaptureSection({ visible, children }: { visible: bool
     </div>
     <p className="desc">{t('settings.performance.desc')}</p>
     <div className="performance-capture-actions">
-      <Button variant="primary" size="sm" disabled={busy || running || stopping || unavailable || !state} onClick={() => { void act('start') }}>
-        {state?.sampleCount ? t('settings.performance.startNew') : t('settings.performance.start')}
-      </Button>
-      <Button variant="ghost" size="sm" disabled={busy || !running} onClick={() => { void act('stop') }}>{t('settings.performance.stop')}</Button>
-      <Button variant="ghost" size="sm" disabled={busy || stopping || !state?.sampleCount || unavailable} onClick={() => { void act('export') }}>
-        {running ? t('settings.performance.stopAndExport') : t('settings.performance.export')}
-      </Button>
+      <IconButton
+        label={state?.sampleCount ? t('settings.performance.startNew') : t('settings.performance.start')}
+        icon={<PlayIcon />}
+        disabled={busy || running || stopping || unavailable || !state}
+        onClick={() => { void act('start') }}
+      />
+      <IconButton label={t('settings.performance.stop')} icon={<StopIcon />} disabled={busy || !running} onClick={() => { void act('stop') }} />
+      <IconButton
+        label={running ? t('settings.performance.stopAndExport') : t('settings.performance.export')}
+        icon={<DownloadIcon />}
+        disabled={busy || stopping || !state?.sampleCount || unavailable}
+        onClick={() => { void act('export') }}
+      />
     </div>
     {state && state.status !== 'idle' && !unavailable && <p className="performance-capture-status" role="status">
       {t('settings.performance.summary', {

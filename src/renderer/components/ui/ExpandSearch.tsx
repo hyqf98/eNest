@@ -1,5 +1,5 @@
 // 图标展开搜索框：平时只有一个搜索图标，点击后输入框从图标左侧展开；用于空间紧张的工具条与标题行。
-import { useEffect, useId, useRef, useState, type CSSProperties, type FocusEvent } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { SearchIcon, XIcon } from '@renderer/components/icons'
 import './ui.css'
 import './ExpandSearch.css'
@@ -17,13 +17,23 @@ export interface ExpandSearchProps {
   className?: string
 }
 
+/**
+ * 收起只由两种操作触发：再点一次图标，或按下 Esc。
+ * 不用失焦收起：用户点开列表里的条目、切到别的区域看结果时，输入框不应该突然缩回去，
+ * 否则正在生效的过滤条件会被藏起来，列表看着像无故变空。
+ */
 export function ExpandSearch({ value, onChange, label, clearLabel, width = 220, disabled = false, className = '' }: ExpandSearchProps) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const inputId = useId()
 
-  // 有关键词时保持展开：收起会把还在生效的过滤条件藏起来，列表看着像无故变空。
-  const expanded = (open || value.length > 0) && !disabled
+  /**
+   * 展开只看 open，value 不参与判断。外部带进来的关键词不会让控件自动展开
+   * （那是调用方的事），也不会因为清空而收起。
+   * 收起只有两条路：再点一次图标，或按 Esc。
+   */
+  const expanded = open && !disabled
   const collapse = () => {
     setOpen(false)
     if (document.activeElement === inputRef.current) inputRef.current?.blur()
@@ -34,19 +44,25 @@ export function ExpandSearch({ value, onChange, label, clearLabel, width = 220, 
     if (open) inputRef.current?.focus()
   }, [open])
 
-  // 焦点离开整个控件且没有关键词时收起。relatedTarget 是焦点去向，用它区分「在控件内部移动」和「真的离开」。
-  // React 的 onBlur 对应原生 focusout（会冒泡），所以挂在容器上就能接住子元素的失焦。
-  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
-    if (event.currentTarget.contains(event.relatedTarget)) return
-    if (!inputRef.current?.value) setOpen(false)
-  }
+  // Esc 收起：输入框里的 Esc 自己处理并阻止冒泡，这里接的是焦点落在图标按钮或空白处的情况。
+  useEffect(() => {
+    if (!expanded) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (!containerRef.current?.contains(document.activeElement)) return
+      event.stopPropagation()
+      collapse()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [expanded])
 
   return (
     <div
+      ref={containerRef}
       className={['expand-search', className].filter(Boolean).join(' ')}
       data-open={expanded ? 'true' : 'false'}
       style={{ '--expand-search-width': `${width}px` } as CSSProperties}
-      onBlur={onBlur}
     >
       {/* 输入区绝对定位在图标左侧：展开时向左长出，图标留在原位。 */}
       <div className="expand-search-field">
@@ -63,11 +79,11 @@ export function ExpandSearch({ value, onChange, label, clearLabel, width = 220, 
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
-            // Esc 先清空再收起；停在本控件内，不冒泡成「关闭页面」之类更大的动作。
+            // Esc 收起并清空，与点图标一致；停在本控件内，不冒泡成「关闭页面」之类更大的动作。
             if (event.key !== 'Escape') return
             event.stopPropagation()
-            if (inputRef.current?.value) onChange('')
-            else collapse()
+            onChange('')
+            collapse()
           }}
           tabIndex={expanded ? 0 : -1}
         />
@@ -81,17 +97,18 @@ export function ExpandSearch({ value, onChange, label, clearLabel, width = 220, 
       <button
         type="button"
         className="ui-icon-btn expand-search-toggle"
-        aria-label={label}
-        title={label}
+        aria-label={expanded ? clearLabel : label}
+        title={expanded ? clearLabel : label}
         aria-expanded={expanded}
         aria-controls={inputId}
         disabled={disabled}
-        // 已展开时再点图标：有关键词就清空，没有就收起。mousedown 上阻止默认，焦点不落到按钮上。
+        // 点图标就是唯一的开关：收起时点开，展开时收起并清空关键词。
+        // mousedown 上阻止默认，焦点不落到按钮上，收起后不会留下一个聚焦的图标。
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           if (!expanded) { setOpen(true); return }
-          if (inputRef.current?.value) { onChange(''); inputRef.current?.focus() }
-          else collapse()
+          onChange('')
+          collapse()
         }}
       >
         <span className="ui-icon-btn-glyph"><SearchIcon /></span>

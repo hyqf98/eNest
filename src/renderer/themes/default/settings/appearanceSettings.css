@@ -28,7 +28,7 @@
 .appearance-panel-fields { min-width: 0; }
 .page-settings .appearance-panel-fields > .field:first-child { border-top: 0; }
 .appearance-inline-status { margin: 4px 0 0; }
-.appearance-empty { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 16px; border: 1px dashed var(--border-strong); border-radius: var(--appearance-control-radius, 10px); background: var(--surface-2); }
+.appearance-empty { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 16px; border: 1px dashed var(--border-strong); border-radius: var(--appearance-control-radius, 10px); background: var(--settings-inset-surface); }
 .appearance-empty > p { margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 
 /* —— 主题切换卡片 —— */
@@ -37,8 +37,8 @@
 .appearance-themes .appearance-theme-card.btn {
   display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0;
   width: 100%; max-width: none; height: auto; min-height: 0; min-width: 0; padding: 6px;
-  border: 1px solid var(--border); border-radius: var(--appearance-card-radius, 12px);
-  color: var(--text); background: var(--surface); text-align: left; white-space: normal;
+  border: var(--appearance-border-width, 1px) solid var(--border); border-radius: var(--appearance-card-radius, 12px);
+  color: var(--text); background: var(--settings-inset-raised); text-align: left; white-space: normal;
   transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease, background .16s ease;
 }
 .appearance-themes .appearance-theme-card.btn:hover:not(:disabled) { border-color: var(--border-strong); transform: translateY(-1px); }
@@ -103,7 +103,7 @@
 .page-settings .appearance-settings-group:last-of-type .appearance-group-fields > .appearance-field:last-child { padding-bottom: 0; }
 .appearance-eyebrow { color: var(--text-3); font: calc(11px * var(--appearance-font-scale, 1))/1.6 var(--font-mono); letter-spacing: .1em; }
 .appearance-save-status { min-height: 18px; margin: 7px 0 22px; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; }
-.appearance-recovery { display: flex; align-items: center; gap: 15px; justify-content: space-between; margin-bottom: 16px; padding: 13px 15px; border: 1px solid var(--border-strong); border-radius: var(--appearance-control-radius, 10px); background: var(--surface-2); }
+.appearance-recovery { display: flex; align-items: center; gap: 15px; justify-content: space-between; margin-bottom: 16px; padding: 13px 15px; border: var(--appearance-border-width, 1px) solid var(--border-strong); border-radius: var(--appearance-control-radius, 10px); background: var(--settings-inset-surface); }
 .appearance-recovery > p { margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .appearance-settings-group { min-width: 0; }
 .appearance-settings .appearance-field { gap: 22px; }
@@ -118,7 +118,7 @@
 /* 数值微调块：相邻滑杆合并为紧凑排版，省掉一整行大滑杆的纵向占用。
    固定两列而非 auto-fit：auto-fit 在奇数个字段时会留出半行空白，且各列宽度随
    minmax 浮动导致滑杆左右端不齐。固定列 + 统一 label 列宽保证纵向对齐。 */
-.appearance-slider-cluster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 22px; margin: 0 0 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--appearance-control-radius, 10px); background: var(--surface-2); }
+.appearance-slider-cluster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 22px; margin: 0 0 4px; padding: 12px 14px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: var(--appearance-control-radius, 10px); background: var(--settings-inset-surface); }
 /* 奇数个字段时最后一个跨满整行，避免右侧空出半格。 */
 .appearance-slider-cluster > .appearance-slider-row:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .appearance-slider-cluster .appearance-slider-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 44px; align-items: center; justify-content: stretch; gap: 10px; width: 100%; min-height: 32px; }
@@ -130,7 +130,7 @@
 /* 色板网格：token/颜色字段横排，取代逐行 field */
 .appearance-swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px 10px; }
 .color-field-compact { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 8px 4px 7px; border: 1px solid transparent; border-radius: 10px; transition: border-color .15s ease, background .15s ease; }
-.color-field-compact:hover { border-color: var(--border); background: var(--surface-2); }
+.color-field-compact:hover { border-color: var(--border); background: var(--settings-inset-surface); }
 .color-field-compact .color-swatch-btn { width: 100%; height: 34px; padding: 0; border-radius: 8px; }
 .color-field-compact .color-swatch-btn .color-swatch-face { width: 100%; height: 100%; border-radius: 8px; }
 .color-swatch-caption { max-width: 100%; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.4; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -175,12 +175,12 @@
   margin: -2px;
   scroll-padding-inline: 2px;
 }
-.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn) { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; min-height: 100px; height: 100px; padding: 6px 6px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); white-space: normal; text-align: left; }
-.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):hover { border-color: var(--border-strong); background: var(--surface-3); }
-.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn).active { border-color: var(--link, var(--accent)); background: var(--surface); }
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn) { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; min-height: 100px; height: 100px; padding: 6px 6px 8px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 12px; background: var(--settings-inset-surface); color: var(--text); white-space: normal; text-align: left; }
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):hover { border-color: var(--border-strong); background: var(--settings-inset-raised); }
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn).active { border-color: var(--link, var(--accent)); background: var(--settings-inset-raised); }
 /* 字段被 disabledWhen 锁定：整行降不透明度说明"当前不生效"，卡片不再响应 hover。 */
 .page-settings .field.appearance-field-locked { opacity: .55; }
-.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):disabled:hover { border-color: var(--border); background: var(--surface-2); }
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):disabled:hover { border-color: var(--border); background: var(--settings-inset-surface); }
 .appearance-field-lock-note { color: var(--text-3); }
 .bg-effect-thumbnail, .theme-gradient-preview { display: block; position: relative; overflow: hidden; width: 100%; height: 60px; flex: 0 0 60px; border-radius: 7px; }
 .bg-effect-thumbnail { background: #091017; }
@@ -190,7 +190,7 @@
 .bg-effect-aurora { background: #071410; }
 .bg-effect-orbit { background: #0c1015; }
 .bg-effect-ripple { background: radial-gradient(ellipse at 25% 75%, #132e4a, #09131f 72%); }
-.bg-effect-none { display: grid; place-items: center; color: var(--text-3); background: var(--surface-3); font-size: calc(22px * var(--appearance-font-scale, 1)); }
+.bg-effect-none { display: grid; place-items: center; color: var(--text-3); background: var(--settings-inset-surface); font-size: calc(22px * var(--appearance-font-scale, 1)); }
 .bg-effect-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; min-width: 0; margin: 6px 3px 0; color: var(--text); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 18px; font-weight: 600; }
 .bg-effect-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bg-effect-check { color: var(--link, var(--accent)); visibility: hidden; }
@@ -208,10 +208,7 @@
   .appearance-theme-check { transition: none; }
 }
 
-.appearance-seg-row { display: inline-flex; gap: 8px; }
-.appearance-opacity-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.appearance-opacity-row .ui-slider { flex: 1 1 auto; min-width: 160px; }
-.appearance-inline-status.is-error { color: var(--danger, #f05b5b); }
+.appearance-inline-status.is-error { color: var(--danger); }
 
 /*
  * 卡内嵌套表面跟随「卡片透明度」：变量定义在 settings.css 的 .page-settings 里，

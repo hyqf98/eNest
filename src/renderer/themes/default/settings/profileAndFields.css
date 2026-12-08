@@ -17,8 +17,8 @@
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: var(--surface-3);
-  border: 1px solid var(--border-strong);
+  background: var(--settings-inset-surface);
+  border: var(--appearance-border-width, 1px) solid var(--border-strong);
 }
 
 .profile-avatar img {
@@ -83,7 +83,7 @@
   letter-spacing: 0.14em;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 9%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border: var(--appearance-border-width, 1px) solid color-mix(in srgb, var(--accent) 32%, transparent);
   border-radius: 10px;
   padding: 7px 14px;
   user-select: all;
@@ -126,8 +126,8 @@
   height: 30px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
+  border: var(--appearance-border-width, 1px) solid var(--border-strong);
+  background: var(--settings-inset-raised);
   color: var(--text);
   font-size: calc(12px * var(--appearance-font-scale, 1));
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -171,8 +171,8 @@
   height: 28px;
   padding: 2px;
   border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
+  border: var(--appearance-border-width, 1px) solid var(--border);
+  background: var(--settings-inset-surface);
   cursor: pointer;
 }
 
@@ -183,8 +183,8 @@
   max-width: 240px;
   padding: 0 10px;
   border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
+  border: var(--appearance-border-width, 1px) solid var(--border);
+  background: var(--settings-inset-surface);
   color: var(--text);
   font-size: calc(12.5px * var(--appearance-font-scale, 1));
   /* 原生下拉弹层在有 backdrop-filter / transform 的祖先里会被裁切或错层 */

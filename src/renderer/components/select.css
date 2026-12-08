@@ -13,8 +13,12 @@
 /* 触发器聚焦：柔光环沿 border-radius 贴合；矩形 outline 只在 forced-colors 下退回系统描边。 */
 .ui-select-trigger:focus-visible { outline: 2px solid transparent; outline-offset: 0; border-color: var(--accent); box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 /* 弹层与触发器等宽。触发器被压得比选项还窄时（代理类型、窄屏下的属性行）弹层才略微超出，
-   下限取「内边距 + 四五个汉字 + 勾选位」的量级；此前这里是 180px，窄触发器的弹层会比属性行宽出一截。 */
-.ui-select-pop.ui-select-portal { box-sizing: border-box; right: auto; width: max(var(--radix-select-trigger-width), 104px); z-index: 1200; padding: 4px; overscroll-behavior: contain; animation: none; box-shadow: var(--shadow-float); }
+   下限取「弹层内边距 8 + 选项内边距 20 + 勾选位 16 + 选项间距 8 + 四个汉字」，共 132px。
+   此前这里是 104px，正好等于四个汉字的极限宽度，字体渲染差一点就让「全局代理」折成
+   「全局代 / 理」；再往前是 180px，窄触发器的弹层会比属性行宽出一大截。
+   132px 还留出字号缩放余量：设置页字号上限 1.3 倍时四个汉字实测 68.9px，加固定部分 52px
+   共 121px，仍有 11px 余量。 */
+.ui-select-pop.ui-select-portal { box-sizing: border-box; right: auto; width: max(var(--radix-select-trigger-width), 132px); z-index: 1200; padding: 4px; overscroll-behavior: contain; animation: none; box-shadow: var(--shadow-float); }
 .ui-select-portal .ui-select-option { min-height: 36px; height: auto; padding: 8px 10px; line-height: 1.5; }
 .ui-select-portal .ui-select-option > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .ui-select-portal .ui-select-option.highlighted,

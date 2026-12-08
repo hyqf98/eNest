@@ -9,6 +9,8 @@ import { HotkeyPresetCards, QUICK_PRESET_HOTKEYS } from './HotkeyPresetCards'
 import { PluginShortcutSettings } from './PluginShortcutSettings'
 import { ShortcutProbeFeedback } from './ShortcutProbeFeedback'
 import { Switch } from '@renderer/components/ui/Switch'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { RotateCcwIcon } from '@renderer/components/icons'
 import './shortcutSettings.css'
 
 export function QuickSettingsSection() {
@@ -72,18 +74,16 @@ export function QuickSettingsSection() {
   return (
     <div className="shortcut-settings">
       <section className="s-card" aria-label={t('settings.quickHotkey.cardAria')}>
+        {/* 标题行：标题在左；开关与恢复默认图标一起靠右，两者同高同尺度。 */}
         <div className="quick-section-head">
           <h2>{t('settings.quickHotkey.title')}</h2>
-          {config && <button type="button" className="btn btn-ghost quick-reset-btn" disabled={saving}
-            title={t('settings.quickHotkey.resetTitle')}
-            onClick={() => void apply(config.enabled, [...QUICK_PRESET_HOTKEYS], QUICK_PRESET_HOTKEYS[0], undefined, false, true)}>{t('settings.quickHotkey.reset')}</button>}
+          <span className="quick-section-spacer" aria-hidden="true" />
+          {config && <Switch className="switch quick-section-switch" checked={config.enabled} aria-label={t('settings.quickHotkey.enable')} disabled={saving}
+            onCheckedChange={() => void apply(!config.enabled, config.hotkeys, config.activeHotkey ?? '')} />}
+          {config && <IconButton className="quick-reset-btn" label={t('settings.quickHotkey.resetTitle')} icon={<RotateCcwIcon />} disabled={saving}
+            onClick={() => void apply(config.enabled, [...QUICK_PRESET_HOTKEYS], QUICK_PRESET_HOTKEYS[0], undefined, false, true)} />}
         </div>
         {loading ? <p className="hint" role="status">{t('settings.quickHotkey.loading')}</p> : config && <>
-          <div className="field">
-            <div><div className="label">{t('settings.quickHotkey.enable')}</div><p className="desc">{t('settings.quickHotkey.enableDesc')}</p></div>
-            <Switch checked={config.enabled} aria-label={t('settings.quickHotkey.enable')} disabled={saving}
-              onCheckedChange={() => void apply(!config.enabled, config.hotkeys, config.activeHotkey ?? '')} />
-          </div>
           <div className="quick-hotkey-block">
             <HotkeyPresetCards hotkeys={config.hotkeys} activeHotkey={config.activeHotkey ?? ''}
               registered={config.registered ?? []} forced={config.forced ?? []} disabled={saving} enabled={config.enabled}

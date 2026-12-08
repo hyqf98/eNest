@@ -1,5 +1,5 @@
 // 把调用方的候选项转换为统一的选择控件，控制值由页面传入，弹层行为由 Radix 接管。
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
 // 弹层定位规则（.ui-select-pop.ui-select-portal 的宽度与 right:auto）必须由本组件
 // 自己引入，不能依赖 ColorPickerField 顺带加载：插件设置页没有 color 字段时那份
@@ -62,12 +62,21 @@ export function Select<T extends string>({
   // fitOptions 下每个选项都渲染成一个不可见的占位，格子宽取其中最宽者。
   // 不在脚本里挑「最长的一项」：字符数不等于渲染宽度（四个汉字远宽于 HTTP），交给浏览器量才准。
   const ghosts = fitOptions ? [...new Set([...options.map((option) => option.label), current?.label ?? placeholder ?? value])] : []
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  /** 这次展开是不是鼠标点开的。关闭时据此决定要不要把焦点还给触发器。 */
+  const openedByPointer = useRef(false)
   return (
     <SelectPrimitive.Root value={value} onValueChange={(next) => onChange(next as T)} disabled={disabled}>
       <SelectPrimitive.Trigger
+        ref={triggerRef}
         className={`ui-select-trigger${fitOptions ? ' ui-select-fit' : ''}${className ? ` ${className}` : ''}`}
         aria-label={ariaLabel}
         style={minWidth ? { minWidth } : undefined}
+        onPointerDown={() => { openedByPointer.current = true }}
+        onKeyDown={event => {
+          // 只有这些键会展开下拉；用它们打开才算键盘操作，其余按键不改变上次的方式。
+          if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown' || event.key === 'ArrowUp') openedByPointer.current = false
+        }}
       >
         {/* 同一个网格单元格里放「当前文字」和不可见的「最长选项」：格子宽取两者较宽者，
             触发器于是始终放得下最长选项，而当前文字照常显示。 */}
@@ -101,6 +110,13 @@ export function Select<T extends string>({
           className="ui-select-pop ui-select-portal"
           sideOffset={6}
           collisionPadding={12}
+          // 鼠标点开的不让 Radix 把焦点程序化还给触发器：浏览器会按「键盘操作」
+          // 判成 :focus-visible，在圆角触发器外画一圈 3px 环，看着像残留的矩形高亮。
+          // 键盘打开的仍交还焦点，可见焦点环照常保留，键盘用户不会丢位置。
+          onCloseAutoFocus={event => {
+            if (openedByPointer.current) event.preventDefault()
+            else triggerRef.current?.focus()
+          }}
         >
           <SelectPrimitive.Viewport>
             {options.map((option) => (

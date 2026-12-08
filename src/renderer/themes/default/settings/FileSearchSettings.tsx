@@ -1,8 +1,8 @@
 // 展示文件名检索的开关、工作状态和重建操作；实际索引范围和启用状态由宿主负责。
 import { useEffect, useRef, useState } from 'react'
 import type { FileSearchPreferenceRequest, FileSearchPreferences } from '@shared/types/fileSearch'
-import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
+import { CheckIcon, PauseIcon, PlayIcon, Trash2Icon, UnplugIcon } from '@renderer/components/icons'
 import { FolderPlusIcon, XIcon } from '@renderer/components/icons'
 import { Switch } from '@renderer/components/ui/Switch'
 import { Input } from '@renderer/components/ui/Input'
@@ -43,8 +43,8 @@ export function FileSearchSettings() {
       <span className="settings-combo-prefix">127.0.0.1</span>
       <span className="settings-combo-sep" aria-hidden="true">:</span>
       <Input className="file-search-port" type="number" aria-label={english ? 'Local Everything port' : '本机 Everything 端口'} placeholder={english ? 'Port' : '端口'} min={1} max={65535} value={port} onChange={event => setPort(event.target.value)} />
-      <Button size="sm" variant="ghost" disabled={busy || !validPort || Number(port) === preferences.everythingPort} onClick={() => void update({ operation: 'everything', port: Number(port) })}>{preferences.everythingPort ? english ? 'Apply' : '应用' : english ? 'Enable' : '启用'}</Button>
-      {preferences.everythingPort && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'everything', port: null })}>{english ? 'Disable' : '停用'}</Button>}
+      <IconButton label={preferences.everythingPort ? (english ? 'Apply' : '应用') : (english ? 'Enable' : '启用')} icon={<CheckIcon />} disabled={busy || !validPort || Number(port) === preferences.everythingPort} onClick={() => void update({ operation: 'everything', port: Number(port) })} />
+      {preferences.everythingPort && <IconButton label={english ? 'Disable' : '停用'} icon={<UnplugIcon />} disabled={busy} onClick={() => void update({ operation: 'everything', port: null })} />}
     </div>
   </Field>}{preferences?.enabled && <Field label={english ? 'Fallback folders' : '备用检索目录'} desc={english ? 'Used only without a system index. A bounded, temporary name cache never reads file contents.' : '仅在系统索引不可用时按需读取所选目录。文件名只在内存限量缓存，不读取文件内容。'}>
     <div className="file-search-settings-roots">{preferences.roots.map((root, index) => (
@@ -55,7 +55,7 @@ export function FileSearchSettings() {
     ))}
       <div className="file-search-root-actions">
         <IconButton side="right" label={english ? 'Choose folder…' : '选择文件夹…'} icon={<FolderPlusIcon />} disabled={busy || preferences.roots.length >= 8} onClick={() => void update({ operation: 'add-root' })} />
-        {preferences.roots.length > 0 && <><Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'pause', value: !preferences.paused })}>{preferences.paused ? english ? 'Resume fallback' : '恢复备用检索' : english ? 'Pause fallback' : '暂停备用检索'}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => void update({ operation: 'clear' })}>{english ? 'Clear cache' : '清理缓存'}</Button></>}
+        {preferences.roots.length > 0 && <><IconButton label={preferences.paused ? (english ? 'Resume fallback' : '恢复备用检索') : (english ? 'Pause fallback' : '暂停备用检索')} icon={preferences.paused ? <PlayIcon /> : <PauseIcon />} disabled={busy} onClick={() => void update({ operation: 'pause', value: !preferences.paused })} /><IconButton label={english ? 'Clear cache' : '清理缓存'} icon={<Trash2Icon />} tone="danger" disabled={busy} onClick={() => void update({ operation: 'clear' })} /></>}
       </div>
     </div></Field>}{error && <p role="alert">{error}</p>}</>
 }

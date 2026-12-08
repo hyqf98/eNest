@@ -22,7 +22,7 @@
   font-size: calc(11px * var(--appearance-font-scale, 1));
   color: var(--text-2);
   background: color-mix(in srgb, var(--surface-2) 80%, transparent);
-  border: 1px solid var(--border);
+  border: var(--appearance-border-width, 1px) solid var(--border);
   border-radius: 6px;
   padding: 1px 6px;
 }

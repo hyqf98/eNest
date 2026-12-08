@@ -3,17 +3,18 @@
  * 可打开日志文件夹、清空、导出诊断包。数据来自主进程的内存缓冲（最近 500 条）。
  * 新日志经订阅推送；卡片卸载即退订，不在后台空跑。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { LOG_VISIBLE_LINES_MAX, LOG_VISIBLE_LINES_OPTIONS, type LogExportPreview, type LogKind, type LogLevel, type LogRecord } from '@shared/types/logging'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { notify } from '@renderer/features/notification/notifyService'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
-import { FolderOpenIcon, Trash2Icon, DownloadIcon } from '@renderer/components/icons'
+import { CopyIcon, FolderOpenIcon, Trash2Icon, DownloadIcon } from '@renderer/components/icons'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Select } from '@renderer/components/ui/Select'
 import { Input } from '@renderer/components/ui/Input'
-import { ExpandSearch } from '@renderer/components/ui/ExpandSearch'
+import { useAnchoredPopover } from '@renderer/components/useAnchoredPopover'
 import './runtimeLog.css'
 
 /** 行数还没读到时按默认档显示；真实值来自设置里的 logging.visibleLines。 */
@@ -29,6 +30,19 @@ function formatBytes(bytes: number): string {
 }
 function formatTime(time: number): string {
   return new Date(time).toLocaleTimeString(undefined, { hour12: false })
+}
+
+/**
+ * 复制到剪贴板的一行：带上完整日期和秒，和界面上只显示时间不同。
+ * 贴到问题里时没有日期就分不清是哪天的日志。
+ */
+function formatForClipboard(record: LogRecord): string {
+  const d = new Date(record.time)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  const owner = record.pluginId ? `${record.pluginId} · ${record.source}` : record.source
+  return `${day} ${clock} ${record.level.toUpperCase()} ${record.kind} ${owner} ${record.message}`
 }
 
 /** 当前筛选是否接受这条日志。 */
@@ -61,8 +75,16 @@ export function RuntimeLogCard() {
   /** 保留天数：logging 是整体替换而不是深合并，改行数时必须连它一起提交，否则会被重置。 */
   const retentionRef = useRef<number | null>(null)
   const [savingLines, setSavingLines] = useState(false)
+  /** 行数常用档位菜单是否展开；点箭头才出现，选完即关。 */
+  const [linesOpen, setLinesOpen] = useState(false)
+  const linesWrapRef = useRef<HTMLDivElement>(null)
+  const linesMenuRef = useRef<HTMLDivElement>(null)
+  const linesMenuStyle = useAnchoredPopover(linesOpen, linesWrapRef, linesMenuRef, 132, 220)
   const cardRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  /** 右键点中的那条日志，以及菜单在视口里的位置；为 null 表示菜单没打开。 */
+  const [menu, setMenu] = useState<{ record: LogRecord; x: number; y: number } | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const followRef = useRef(follow)
   followRef.current = follow
   const subscribe = shellApi.onLogRecord
@@ -110,6 +132,23 @@ export function RuntimeLogCard() {
     if (!visible) return
     void shellApi.readLogs?.({ limit: lines }).then(next => setRecords(next.slice(-lines))).catch(() => {})
   }, [lines, visible])
+
+  // 行数菜单：点菜单外部或按 Esc 关闭，避免浮层留在屏幕上。
+  useEffect(() => {
+    if (!linesOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (target && (linesWrapRef.current?.contains(target) || linesMenuRef.current?.contains(target))) return
+      setLinesOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setLinesOpen(false) }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [linesOpen])
 
   /** 改行数：保存到设置，主进程会同步裁掉多余记录，这里也立刻截断本地列表。 */
   const changeLines = async (next: number) => {
@@ -165,6 +204,59 @@ export function RuntimeLogCard() {
     return counts
   }, [records])
 
+  /** 写剪贴板。复制是用户显式点的动作，失败要说清是权限问题，不能静默。 */
+  const copyText = async (text: string): Promise<boolean> => {
+    try { await navigator.clipboard.writeText(text); return true }
+    catch { notify.error(t('devConsole.log.copyFailed')); return false }
+  }
+
+  /** 复制当前筛选后可见的全部日志，一条一行。 */
+  const copyAll = async () => {
+    if (!rows.length) { notify.info(t('devConsole.log.copyEmpty')); return }
+    if (await copyText(rows.map(formatForClipboard).join('\n'))) {
+      notify.success(t('devConsole.log.copiedAll', { count: String(rows.length) }))
+    }
+  }
+
+  /** 右键菜单里的「复制这条」：只复制点中的那一行。 */
+  const copyOne = async (record: LogRecord) => {
+    if (await copyText(formatForClipboard(record))) notify.success(t('devConsole.log.copiedOne'))
+  }
+
+  /** 右键落在日志行上才开菜单；点在行外（空白、滚动条）不弹，避免遮住列表。 */
+  const openRowMenu = (event: ReactMouseEvent, record: LogRecord) => {
+    event.preventDefault()
+    // 菜单按点击位置固定定位，靠近窗口右下角时向左上翻，不出可视区。
+    const width = 168, height = 52, margin = 8
+    setMenu({
+      record,
+      x: Math.max(margin, Math.min(event.clientX, window.innerWidth - width - margin)),
+      y: Math.max(margin, Math.min(event.clientY, window.innerHeight - height - margin)),
+    })
+  }
+
+  // 菜单打开期间：点别处、滚轮、Esc 都关掉；菜单自己在点击时不关，否则点不到菜单项。
+  useLayoutEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
+      close()
+    }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); close() } }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('resize', close)
+    // 滚动会让菜单与那一行错位，直接关掉比跟着飘更省事。
+    window.addEventListener('scroll', close, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', close, true)
+    }
+  }, [menu])
+
   /** 打开日志文件夹；宿主不支持打开时退而复制路径。 */
   const openFolder = async () => {
     if (!logsDir) return
@@ -201,7 +293,7 @@ export function RuntimeLogCard() {
       const result = await shellApi.exportLogs(preview.token)
       if (result.cancelled) { notify.info(t('devConsole.log.exportCancelled')); return }
       setPreview(null)
-      notify.success(t('devConsole.log.exported', { directory: result.directory ?? '' }))
+      notify.success(t('devConsole.log.exported', { path: result.archivePath ?? '' }))
     } catch (error) { notify.error(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(null) }
   }
@@ -214,6 +306,7 @@ export function RuntimeLogCard() {
       </div>
       <div className="dev-card-head-actions">
         {isMockShell && <span className="tag">预览</span>}
+        <IconButton label={t('devConsole.log.copyAll')} icon={<CopyIcon />} disabled={!rows.length} onClick={() => void copyAll()} />
         <IconButton label={t('devConsole.log.openFolder')} icon={<FolderOpenIcon />} disabled={!logsDir} onClick={() => void openFolder()} />
         <IconButton label={t('devConsole.log.export')} icon={<DownloadIcon />} disabled={busy !== null} aria-busy={busy === 'preview'} onClick={() => void startExport()} />
         <IconButton tone="danger" label={t('devConsole.log.clear')} icon={<Trash2Icon />} disabled={busy !== null} onClick={() => void clear()} />
@@ -231,19 +324,24 @@ export function RuntimeLogCard() {
         onChange={value => setMinLevel(value as LogLevel | '')}
         options={[{ value: '', label: t('devConsole.log.allLevels') },
           ...LEVELS.map(item => ({ value: item, label: `${t(`devConsole.log.level.${item}`)} +` }))]} />
-      <ExpandSearch value={search} onChange={setSearch} width={180} className="runtime-log-search"
-        label={t('devConsole.log.search')} clearLabel={t('common.clearSearch')} />
-      {/* 行数：常用档位可选，也能手填 1–5000 之间的任意值。改小会立即清理更早的记录。 */}
-      <div className="runtime-log-lines">
-        <Select className="runtime-log-lines-select" ariaLabel={t('devConsole.log.linesLabel')} value=""
-          placeholder={t('devConsole.log.linesPreset')}
-          options={LOG_VISIBLE_LINES_OPTIONS.map(option => ({ value: String(option), label: `${option} ${t('devConsole.log.linesUnit')}` }))}
-          onChange={value => { if (value) void changeLines(Number(value)) }} />
+      {/* 搜索：常驻输入框，不用图标展开。这一行横向空间够，图标反而多一次点击。 */}
+      <Input
+        type="search"
+        className="runtime-log-search-input"
+        aria-label={t('devConsole.log.search')}
+        placeholder={t('devConsole.log.search')}
+        value={search}
+        onChange={event => setSearch(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setSearch('') } }}
+      />
+      {/* 行数：一个控件既能打字也能选常用档位。输入框占主体，箭头点开常用值。
+          改小会立即清理更早的记录。 */}
+      <div className="runtime-log-lines" ref={linesWrapRef}>
         <Input
           type="text"
           inputMode="numeric"
           className="runtime-log-lines-input"
-          aria-label={t('devConsole.log.linesCustom')}
+          aria-label={t('devConsole.log.linesLabel')}
           title={t('devConsole.log.linesHint')}
           value={linesDraft}
           disabled={savingLines}
@@ -251,7 +349,36 @@ export function RuntimeLogCard() {
           onBlur={() => void commitLinesDraft()}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
         />
-        <span className="runtime-log-lines-unit">{t('devConsole.log.linesUnit')}</span>
+        <button
+          type="button"
+          className="runtime-log-lines-toggle"
+          aria-label={t('devConsole.log.linesPreset')}
+          aria-expanded={linesOpen}
+          disabled={savingLines}
+          onClick={() => setLinesOpen(open => !open)}
+        >
+          {/* 与其他下拉的箭头一致：V 形 chevron，不用带竖线的下箭头。
+              展开时翻转，和 Radix Select 触发器的表现对齐。 */}
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        {linesOpen && createPortal(
+          <div className="runtime-log-lines-menu" ref={linesMenuRef} role="listbox" aria-label={t('devConsole.log.linesPreset')} style={linesMenuStyle}>
+            {LOG_VISIBLE_LINES_OPTIONS.map(option => (
+              <button
+                type="button"
+                key={option}
+                role="option"
+                aria-selected={option === lines}
+                onClick={() => { setLinesOpen(false); void changeLines(option) }}
+              >
+                {option} {t('devConsole.log.linesUnit')}
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
       </div>
       {!follow && <button type="button" className="runtime-log-follow" onClick={() => setFollow(true)}>{t('devConsole.log.follow')}</button>}
     </div>
@@ -259,7 +386,8 @@ export function RuntimeLogCard() {
     <div className="runtime-log-view" ref={scrollRef} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions" tabIndex={0}>
       {rows.length === 0
         ? <p className="runtime-log-empty">{t('devConsole.log.empty')}</p>
-        : rows.map(record => <div key={record.seq} className="runtime-log-row" data-level={record.level} data-kind={record.kind}>
+        : rows.map(record => <div key={record.seq} className="runtime-log-row" data-level={record.level} data-kind={record.kind}
+            onContextMenu={event => openRowMenu(event, record)}>
             <span className="runtime-log-time">{formatTime(record.time)}</span>
             <span className="runtime-log-level">{record.level.toUpperCase()}</span>
             <span className="runtime-log-kind">{t(`devConsole.log.kind.${record.kind}`)}</span>
@@ -267,6 +395,24 @@ export function RuntimeLogCard() {
             <span className="runtime-log-message">{record.message}</span>
           </div>)}
     </div>
+
+    {menu && createPortal(
+      <div
+        ref={menuRef}
+        className="runtime-log-menu"
+        role="menu"
+        aria-label={t('devConsole.log.copyLine')}
+        style={{ top: menu.y, left: menu.x }}
+      >
+        <button type="button" role="menuitem" onClick={() => { setMenu(null); void copyOne(menu.record) }}>
+          <CopyIcon />{t('devConsole.log.copyLine')}
+        </button>
+        <button type="button" role="menuitem" onClick={() => { setMenu(null); void copyAll() }}>
+          <CopyIcon />{t('devConsole.log.copyAll')}
+        </button>
+      </div>,
+      document.body
+    )}
 
     {busy === 'preview' && <p className="desc" role="status">{t('devConsole.log.loading')}</p>}
     {previewError && <p className="plugin-memory-error" role="alert">{previewError}</p>}

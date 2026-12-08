@@ -1,6 +1,26 @@
 /* 默认主题设置页的控件尺寸、标签和切换层只作用于设置，不影响插件画布或目录卡片；过渡旧画面不可交互。 */
+/*
+ * 这组嵌套表面变量必须先在 :root 上给默认值，再由 .page-settings 覆盖。
+ * 顺序不能反：两条规则特异性相同（都是单个类/伪类），后面的赢。
+ * 如果默认值写在 .page-settings 之后，它会把透明曲线整组压回实色——
+ * 卡片调透明后控件仍是白块，而且看不出是哪条规则干的。
+ * 默认值本身是必要的：合并控件、路径框、快捷键分组、日志视图这些样式
+ * 在设置页之外也会被复用，那里没有 .page-settings 作用域。
+ */
+:root {
+  --settings-inset-surface: var(--surface-2);
+  --settings-inset-raised: var(--surface);
+  --settings-inset-edge: var(--border);
+}
 .page-settings {
-  --settings-control-h: 36px;
+  /*
+   * 控件尺寸与间距都跟随主题的布局参数：
+   * --appearance-density 来自 layout.density（0.8–1.2），--appearance-gap 来自 layout.gap（0–32px）。
+   * 两者本来就由主题契约注入，但此前只有首页目录在消费，设置页完全没接，
+   * 导致主题调了「内容密度 / 内容间距」后设置页毫无变化。兜底值保持原设计尺度。
+   */
+  --settings-density: var(--appearance-density, 1);
+  --settings-control-h: calc(36px * var(--settings-density));
   --settings-control-width: 280px;
   /* 复合行（如字体：下拉 + 两个按钮）需要更宽的右列，仍由变量统一表达，避免散落魔数。 */
   --settings-control-width-wide: 400px;
@@ -24,25 +44,30 @@
   /* 不支持 backdrop-filter 时退回实色，透明度再低也保证可读。 */
   --settings-glass-fallback: var(--surface);
   /*
-   * 卡内嵌套表面（标签栏、分段控件、滑杆簇等）同样跟随「卡片透明度」。
+   * 卡内嵌套表面（标签栏、分段控件、下拉、路径框等）与卡片用同一条透明度曲线。
    * 定义在这里而不是外观页的样式里：标签栏在任何页签下都要显示，
    * 而外观页的样式是懒加载的，先开「通用」时标签栏会取不到值。
-   * 只变淡不加模糊——每个小控件各开一层磨砂代价高，且会层层叠出雾面；
-   * 保留基线不透明度，卡片完全透明时控件仍有极淡的轮廓可辨。
+   * 只变淡不加模糊——每个小控件各开一层磨砂代价高，且会层层叠出雾面。
+   * 曲线必须与卡片一致（都是 cardOpacity × 100%），不能带更高的基线：
+   * 基线一高，控件就比卡片本身更实，在深色壁纸上看起来就是卡里嵌着白块。
+   * 控件与卡片的区分靠 surface / surface-2 本身的色差和描边，不靠更高浓度。
    */
-  --settings-inset-surface: color-mix(in srgb, var(--surface-2) calc(22% + var(--settings-card-opacity) * 62%), transparent);
-  --settings-inset-raised: color-mix(in srgb, var(--surface) calc(40% + var(--settings-card-opacity) * 60%), transparent);
-  --settings-inset-edge: color-mix(in srgb, var(--border) calc(30% + var(--settings-card-opacity) * 70%), transparent);
+  --settings-inset-surface: color-mix(in srgb, var(--surface-2) calc(var(--settings-card-opacity) * 100%), transparent);
+  --settings-inset-raised: color-mix(in srgb, var(--surface) calc(var(--settings-card-opacity) * 100%), transparent);
+  --settings-inset-edge: color-mix(in srgb, var(--border) calc(15% + var(--settings-card-opacity) * 85%), transparent);
   background: transparent;
 }
 /*
- * 氛围字段表面在设置页内换掉最底下的实色层（与卡片内嵌套表面同一处理）。
- * 全局的 --atmosphere-field 是「氛围渐变 + 氛围绘制 + 实色 --surface-2」三层，最后一层让它永远不透明，
- * 而且标签栏、分段控件的氛围规则直接引用它，逐个覆盖选择器比不过。
- * 在变量源头替换那一层，氛围色调保留，只有底随卡片透明度变淡，所有引用它的控件一次到位。
+ * 氛围字段表面在设置页内整组重写，让它与卡片用同一条透明度曲线。
+ * 全局的 --atmosphere-field 是三层：氛围蒙版 + 氛围绘制 + 实色 --surface-2。
+ * 只换最后一层不够——前面那层蒙版本身接近不透明，会盖住底下的透明层，
+ * 输入框、下拉在卡片调透明后仍然是实心白块。
+ * 所以三层都按卡片透明度重算：蒙版与底色都用 --settings-inset-surface 的同一条曲线。
+ * 只改设置页，其它表面的氛围字段不受影响。
  */
 :root.has-bg-atmosphere .page-settings {
-  --atmosphere-field: linear-gradient(var(--atmosphere-field-veil), var(--atmosphere-field-veil)), var(--atmosphere-paint), var(--settings-inset-surface);
+  --settings-field-veil: color-mix(in srgb, var(--surface-2) calc(var(--settings-card-opacity) * 100%), transparent);
+  --atmosphere-field: linear-gradient(var(--settings-field-veil), var(--settings-field-veil)), var(--atmosphere-paint), var(--settings-inset-surface);
 }
 :root[data-theme='dark'] .page-settings {
   --settings-glass-edge: color-mix(in srgb, var(--border-strong) calc(var(--settings-card-opacity) * 75%), transparent);
@@ -69,7 +94,7 @@
   mask-size: 214% 100%;
 }
 [data-settings-reveal='right'] { --settings-reveal-angle: 270deg; }
-.settings-release-notes { margin-top: 8px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface-2) 72%, transparent); }
+.settings-release-notes { margin-top: 8px; min-width: 0; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface-2) 72%, transparent); }
 .settings-release-notes-heading { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px 8px; }
 .settings-release-notes-heading h3 { margin: 0; font-size: .93rem; font-weight: 600; color: var(--text); }
 .settings-release-notes-heading span { color: var(--text-2); font: .83rem var(--mono); }
@@ -134,13 +159,67 @@
 }
 /* 当前标签比底板更实一档，保证「选中」在低透明度下仍可辨。 */
 .page-settings .settings-tabs button.active { background: var(--settings-inset-raised); border-color: var(--settings-inset-edge); box-shadow: none; }
+/* 设置页内所有会画底的控件都统一到这一组透明度变量。
+   为什么要一段收口规则：这些控件的底色分散在十几个文件里，各自被
+   媒体背景、氛围、主题卡、面板等规则以不同特异性覆盖过，
+   逐个核对很容易漏掉一处，而漏掉的那一处就是卡片调透明后唯一的白块。
+   这里用 !important 一次性压到同一组变量，新增控件只要落进选择器就自动跟随。
+   浮层（下拉弹层、右键菜单、建议列表）不在其中：它们压在半透明背景上必须不透明。 */
+.page-settings .settings-tabs,
+.page-settings .segmented,
+.page-settings .settings-combo,
+/* 独立下拉才铺底色。合并控件里的下拉必须排除：容器已经画了圆角框和底色，
+   内部再铺一层，两层半透明叠起来比容器更实，圆角框里就浮出一个直角矩形色块。
+   这条规则带 !important，光靠 settingsCombo.css 里的 transparent 压不住，
+   必须在这里从源头排除（与下面输入框的写法一致）。 */
+.page-settings .ui-select-trigger:not(.settings-combo *, .expand-search *),
+.page-settings .path-text,
+.page-settings .shortcut-plugin-group,
+.page-settings .shortcut-keys,
+.page-settings .shortcut-editor,
+.page-settings .shortcut-recorder-input input,
+.page-settings .dev-plugin-item,
+.page-settings .mcp-endpoint,
+.page-settings .runtime-log-view,
+.page-settings .runtime-log-lines,
+.page-settings .runtime-log-preview,
+.page-settings .appearance-slider-cluster,
+.page-settings .appearance-empty,
+.page-settings .appearance-recovery,
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn),
+.page-settings .hotkey-card,
+.page-settings .plugin-slider-value,
+/* 文本输入框单独列出：它是设置页里出现最多、也最容易被别的规则盖掉的一类
+   （提醒阈值、代理地址、插件设置项都用它），漏掉就会留下一个白块。
+   容器内部要排除：这些容器自己画了圆角边框和底色，内部再铺一层会变成「框里套框」，
+   而且两层半透明叠起来比容器更实，看起来就是框里浮出一个直角色块。
+   已排除：合并控件（下拉+输入+按钮）、图标展开搜索框、日志行数控件（输入+箭头）。
+   新增「容器 + 内部输入框」的复合控件时，把容器类加进这里。 */
+.page-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='color']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not(.settings-combo *, .expand-search *, .runtime-log-lines *),
+.page-settings textarea:not(.settings-combo *, .expand-search *, .runtime-log-lines *) {
+  background: var(--settings-inset-surface) !important;
+}
+/* 抬高一层的那几个（选中态、开关、卡片本身）用更实的变量。 */
+.page-settings .settings-tabs button.active,
+.page-settings .segmented button.active,
+.page-settings .switch,
+.page-settings input[type='checkbox'],
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn).active,
+.page-settings .hotkey-card.active,
+.page-settings .appearance-theme-card.btn,
+.page-settings .profile-id-input,
+.page-settings .hotkey-card-custom .shortcut-recorder-input input {
+  background: var(--settings-inset-raised) !important;
+}
+/* 开关开启态与强调色控件不参与上面两条：它们表达的是「已选中」，不是材质。 */
+.page-settings .switch.on { background: var(--accent) !important; }
 .page-settings .settings-tabs :is(.settings-tab, .tabs-more-toggle) { height: 32px; min-height: 32px; min-width: 0; padding-inline: 16px; font-size: calc(13px * var(--appearance-font-scale, 1)); }
 .page-settings .settings-tabs .tabs-more-toggle { gap: 5px; }
-.page-settings .s-card { padding: 24px; margin-bottom: 20px; box-shadow: none; }
-.page-settings .s-card h2 { font-size: calc(16px * var(--appearance-font-scale, 1)); font-weight: 600; line-height: 1.5; margin: 0 0 20px; }
-.page-settings .s-card > .hint { margin-top: -12px; margin-bottom: 20px; }
+.page-settings .s-card { padding: calc(24px * var(--settings-density)); margin-bottom: calc(20px * var(--settings-density)); box-shadow: none; }
+.page-settings .s-card h2 { font-size: calc(16px * var(--appearance-font-scale, 1)); font-weight: 600; line-height: 1.5; margin: 0 0 calc(20px * var(--settings-density)); }
+.page-settings .s-card > .hint { margin-top: calc(-12px * var(--settings-density)); margin-bottom: calc(20px * var(--settings-density)); }
 .page-settings :is(.hint, .desc) { color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; }
-.page-settings .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width)); align-items: center; gap: 24px; min-height: 68px; padding: 16px 0; }
+.page-settings .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width)); align-items: center; gap: calc(24px * var(--settings-density)); min-height: calc(68px * var(--settings-density)); padding: calc(16px * var(--settings-density)) 0; }
 /* 一行里并排多个控件（数据目录的路径 + 图标、代理的类型 + 地址 + 测试）
    用宽档右列；窄屏下收到 240px 时同样是这两行需要额外空间。 */
 .page-settings .field.field-wide { grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width-wide)); }
@@ -176,15 +255,15 @@
 .page-settings .field > :is(.plugin-setting-input, .plugin-slider-row, .appearance-slider-row, .font-size-slider-row, textarea) { justify-self: stretch; width: 100%; min-width: 0; max-width: 100%; }
 .page-settings .field > input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']):not([type='file']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']) { justify-self: stretch; width: 100%; min-width: 0; max-width: 100%; }
 .page-settings .btn,
-.page-settings :is(.account-provider, .account-secondary, .account-pending-actions button, .account-pending-actions a, .account-error button) { box-sizing: border-box; min-height: var(--settings-control-h); height: var(--settings-control-h); padding: 0 14px; border-radius: 9px; font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.page-settings :is(.account-provider, .account-secondary, .account-pending-actions button, .account-pending-actions a, .account-error button) { box-sizing: border-box; min-height: var(--settings-control-h); height: var(--settings-control-h); padding: 0 14px; border-radius: var(--radius-sm); font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .page-settings .btn { min-width: 72px; }
 .page-settings .btn-sm { font-size: calc(13px * var(--appearance-font-scale, 1)); }
 /* Text actions keep a visible surface at rest. Selection chips, segmented choices and icon controls retain their own states. */
 .page-settings :is(.btn-ghost, .account-secondary, .account-pending-actions button, .account-pending-actions a, .account-error button),
-.page-settings .plugin-settings-card .field > .btn:not(.btn-primary):not(.btn-danger) { border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text-2); box-shadow: none; text-decoration: none; }
+.page-settings .plugin-settings-card .field > .btn:not(.btn-primary):not(.btn-danger) { border: var(--appearance-border-width, 1px) solid var(--border-strong); background: var(--settings-inset-surface); color: var(--text-2); box-shadow: none; text-decoration: none; }
 .page-settings :is(.btn-ghost, .account-secondary, .account-pending-actions button, .account-pending-actions a, .account-error button):hover:not(:disabled),
-.page-settings .plugin-settings-card .field > .btn:not(.btn-primary):not(.btn-danger):hover:not(:disabled) { background: var(--surface-3); color: var(--text); border-color: color-mix(in srgb, var(--border-strong) 70%, var(--accent) 30%); }
-.page-settings :is(.btn-ghost, .account-secondary, .account-pending-actions button, .account-pending-actions a, .account-error button):active:not(:disabled) { background: var(--surface-3); border-color: var(--accent); }
+.page-settings .plugin-settings-card .field > .btn:not(.btn-primary):not(.btn-danger):hover:not(:disabled) { background: var(--settings-inset-raised); color: var(--text); border-color: color-mix(in srgb, var(--border-strong) 70%, var(--accent) 30%); }
+.page-settings :is(.btn-ghost, .account-secondary, .account-pending-actions button, .account-pending-actions a, .account-error button):active:not(:disabled) { background: var(--settings-inset-raised); border-color: var(--accent); }
 .page-settings :is(.account-secondary, .account-pending-actions button, .account-pending-actions a, .account-error button):focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings .account-error button { margin-left: 8px; }
 /* 定尺控件的聚焦环：box-shadow 沿各自圆角贴合。
@@ -193,12 +272,13 @@
 .page-settings :is(.chip, .ui-select-trigger, .color-swatch-btn, .switch, .font-slot-chip):not(.settings-combo *):focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings .btn:focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings :is(button, input):disabled { cursor: not-allowed; opacity: .5; }
-.page-settings .switch { width: 40px; height: 24px; min-width: 40px; padding: 0; }
-.page-settings .segmented { box-sizing: border-box; height: var(--settings-control-h); padding: 3px; margin: 0; gap: 3px; }
+.page-settings .switch { width: 40px; height: 24px; min-width: 40px; padding: 0; background: var(--settings-inset-raised); border-color: var(--settings-inset-edge); }
+.page-settings .switch.on { background: var(--accent); border-color: transparent; }
+.page-settings .segmented { box-sizing: border-box; height: var(--settings-control-h); padding: 3px; margin: 0; gap: 3px; background: var(--settings-inset-surface); border-color: var(--settings-inset-edge); }
 .page-settings .segmented button { box-sizing: border-box; height: 28px; min-height: 28px; padding: 0 12px; font-size: calc(13px * var(--appearance-font-scale, 1)); display: inline-flex; align-items: center; justify-content: center; }
-.page-settings :is(.chip, .font-slot-chip) { box-sizing: border-box; min-height: var(--settings-control-h); height: var(--settings-control-h); padding: 0 12px; border-radius: 9px; font-size: calc(13px * var(--appearance-font-scale, 1)); }
+.page-settings :is(.chip, .font-slot-chip) { box-sizing: border-box; min-height: var(--settings-control-h); height: var(--settings-control-h); padding: 0 12px; border-radius: var(--radius-sm); font-size: calc(13px * var(--appearance-font-scale, 1)); }
 .page-settings .ui-select-trigger,
-.page-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { box-sizing: border-box; height: var(--settings-control-h); min-height: var(--settings-control-h); min-width: 0; max-width: 100%; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--surface-2); color: var(--text); font: inherit; font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1.5; position: static; transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease; }
+.page-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { box-sizing: border-box; height: var(--settings-control-h); min-height: var(--settings-control-h); min-width: 0; max-width: 100%; padding: 0 12px; border: var(--appearance-border-width, 1px) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--settings-inset-surface); color: var(--text); font: inherit; font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1.5; position: static; transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease; }
 /* 合并控件内部：边框、底色、圆角、内高都归容器，内部控件只负责内容。
    用 .page-settings .settings-combo 双类选择器提高特异性，压过上面那条
    「设置页统一 input 外观」，否则合成控件会被重新拆成一个个带框的独立控件。 */
@@ -213,8 +293,10 @@
 }
 /* 图标展开搜索框（ExpandSearch）同理：外框由它自己的容器画，里面的输入框只负责文字与光标。
    不清掉的话，设置页的统一外观会给它套上 36px 高、1px 边框和聚焦光环，
-   从 28px 的容器里上下各凸出 4px，变成「框里套框」。内边距保持组件自己的，不借用合并控件的。 */
-.page-settings .expand-search input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { height: auto; min-height: 0; padding: 0 4px 0 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+   从 28px 的容器里上下各凸出 4px，变成「框里套框」。
+   本规则特异性高于组件自己的 .expand-search-input，所以内边距、字号都要在这里写回组件的值，
+   否则文字会贴边、字号也会大一号。 */
+.page-settings .expand-search input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { height: auto; min-height: 0; padding: 0 8px 0 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: calc(12.5px * var(--appearance-font-scale, 1)); }
 /* 下面两条是「独立控件」的聚焦表现。复合控件（合并控件、图标展开搜索框）的内部不参与：
    它们的边框与圆角已清掉，外框和聚焦环都由容器画。内部若再画环，会画成一个没有圆角的矩形
    叠在容器外框上——下拉选中一项后收起时尤其明显（Radix 会把焦点交还触发器并命中 :focus-visible）。
@@ -229,7 +311,7 @@
 .page-settings input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border-strong); }
 .page-settings input[type='range']:focus-visible { outline: 2px solid transparent; outline-offset: 0; }
 .page-settings input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--border-strong), var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
-.page-settings input[type='checkbox'] { appearance: none; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; margin: 0; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); }
+.page-settings input[type='checkbox'] { appearance: none; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; margin: 0; border: var(--appearance-border-width, 1px) solid var(--border-strong); border-radius: 4px; background: var(--settings-inset-raised); }
 .page-settings input[type='checkbox']:checked { background: var(--accent); border-color: var(--accent); }
 .page-settings input[type='checkbox']:checked::after { content: ''; width: 7px; height: 4px; border: solid var(--surface); border-width: 0 0 2px 2px; transform: rotate(-45deg) translateY(-1px); }
 .page-settings input[type='checkbox']:focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
@@ -248,12 +330,12 @@
 .page-settings .bg-effects-heading { align-items: flex-start; gap: 16px; }
 .page-settings .bg-effects-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; }
 .page-settings .bg-effects-actions > :is(.btn, .bg-effect-off) { flex: 0 0 auto; }
-.page-settings .bg-effect-off:not(.active) { border-color: var(--border-strong); background: var(--surface-2); color: var(--text-2); }
-.page-settings .bg-effect-off:not(.active):hover { background: var(--surface-3); color: var(--text); }
+.page-settings .bg-effect-off:not(.active) { border-color: var(--border-strong); background: var(--settings-inset-surface); color: var(--text-2); }
+.page-settings .bg-effect-off:not(.active):hover { background: var(--settings-inset-raised); color: var(--text); }
 .page-settings .token-grid { gap: 12px; }
 .page-settings .token-box { min-width: 0; padding: 12px; }
 .page-settings .token-label { font-size: calc(13px * var(--appearance-font-scale, 1)); }
-.page-settings .color-swatch-btn { box-sizing: border-box; width: 36px; height: 36px; padding: 4px; border-radius: 9px; }
+.page-settings .color-swatch-btn { box-sizing: border-box; width: 36px; height: 36px; padding: 4px; border-radius: var(--radius-sm); }
 .page-settings .token-right { gap: 8px; }
 .page-settings .token-hex { font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .page-settings .font-slot-row { gap: 8px; margin-bottom: 20px; }
@@ -383,9 +465,9 @@
   align-items: flex-start;
   gap: 8px;
   padding: 12px;
-  border: 1px solid var(--border);
+  border: var(--appearance-border-width, 1px) solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--settings-inset-surface);
 }
 .open-with-row.is-draft .open-with-row-body {
   flex-direction: column;
@@ -403,14 +485,14 @@
   flex: 0 0 auto;
   padding: 1px 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   font-family: inherit;
 }
-.open-with-chip--ok { color: var(--ok, #2e9e5b); background: color-mix(in srgb, var(--ok, #2e9e5b) 12%, transparent); }
-.open-with-chip--warn { color: var(--warn, #b8860b); background: color-mix(in srgb, var(--warn, #b8860b) 12%, transparent); }
+.open-with-chip--ok { color: var(--ok); background: var(--ok-soft); }
+.open-with-chip--warn { color: var(--warning); background: var(--warning-soft); }
 .open-with-chip--muted { color: var(--text-3); background: color-mix(in srgb, var(--text-3) 12%, transparent); }
 /* 移除按钮平时极淡，行内 hover 才显眼（键盘聚焦同样可见）；颜色与悬停底色由图标按钮自己负责 */
 .open-with-section .open-with-remove { opacity: 0.45; transition: opacity 0.15s; }
@@ -433,9 +515,9 @@
   gap: 6px;
   min-width: 0;
   padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
+  border: var(--appearance-border-width, 1px) solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--settings-inset-raised);
   flex: 0 0 auto;
 }
 .open-with-provider.is-default { border-color: color-mix(in srgb, var(--accent) 48%, var(--border-strong)); background: var(--accent-soft); }
@@ -451,7 +533,7 @@
 .open-with-provider.is-default .open-with-provider-name { color: var(--text); font-weight: 550; }
 .open-with-primary {
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--accent-contrast);
   font-size: 10.5px;
@@ -464,32 +546,26 @@
   min-height: 22px;
   min-width: 0;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border-color: var(--border-strong);
-  background: var(--surface-2);
+  background: var(--settings-inset-surface);
   font-size: calc(11px * var(--appearance-font-scale, 1));
 }
-/* 草稿行主控一行：类别徽标 + 类型输入（带建议浮层）+ 默认插件 + 保存 + 取消 */
+/* 草稿行主控一行：类型输入（带建议浮层）+ 默认插件 + 勾（保存）+ 叉（取消）。
+   类型不再有「文件 / 协议」徽标：类别由输入内容决定，省下的宽度留给输入框。 */
 .open-with-draft-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.open-with-draft-kind {
-  display: inline-flex; align-items: center; gap: 4px; flex: none;
-  color: var(--text-3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.open-with-kind-toggle {
-  height: 26px; padding: 0 8px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--surface-2);
-  color: var(--text-2); font-size: 11px; cursor: pointer;
-}
-.open-with-kind-toggle:disabled { opacity: .55; cursor: default; }
 .open-with-section .open-with-type-field { position: relative; flex: 1 1 180px; min-width: 0; display: inline-flex; align-items: center; gap: 2px; }
 .open-with-type-affix { color: var(--text-3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .open-with-type-input { flex: 1 1 auto; min-width: 0; }
+/* 保存用勾图标：未通过校验时不可点，悬停仍给出完整功能名（含「保存 N 项」）。 */
+.open-with-section .open-with-save-btn { flex: 0 0 auto; color: var(--accent); }
+.open-with-section .open-with-save-btn:disabled { color: var(--text-3); }
 /* 已声明类型建议浮层：Portal 到 body、fixed 定位由 useAnchoredPopover 给出；
    草稿行在滚动列表最底部，就地绝对定位会被列表容器裁掉。mousedown 选中避免失焦先关闭 */
 .open-with-suggestions {
   z-index: 60;
   display: flex; flex-direction: column; padding: 4px; overflow-y: auto;
-  border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface);
+  border: var(--appearance-border-width, 1px) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface);
   box-shadow: var(--shadow-float, 0 12px 32px rgb(0 0 0 / .14));
 }
 .open-with-suggestions button {
@@ -517,7 +593,7 @@
   display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 8px;
   border-radius: var(--radius-sm);
 }
-.open-with-entry:hover { background: var(--surface-2); }
+.open-with-entry:hover { background: var(--settings-inset-surface); }
 .open-with-entry.is-off { opacity: .55; }
 .open-with-entry-text { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
 .open-with-entry-label { color: var(--text); font-size: calc(13px * var(--appearance-font-scale, 1)); }

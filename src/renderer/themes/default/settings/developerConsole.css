@@ -48,8 +48,8 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  background: var(--settings-inset-surface);
+  border: var(--appearance-border-width, 1px) solid var(--border);
 }
 
 /* 登记还在但已无法加载的开发插件：图标与文字弱化、边框改虚线以示“断开”。
@@ -106,7 +106,7 @@
   height: 240px;
   overflow: auto;
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: var(--appearance-border-width, 1px) solid var(--border);
   background: color-mix(in srgb, var(--surface-3) 50%, var(--bg));
 }
 
@@ -148,28 +148,18 @@
 
 .dev-trace-table td code {
   font-family: var(--mono);
-  color: var(--text-1);
+  color: var(--text);
 }
 
 .dev-trace-table td.err-text {
-  color: #e11d48;
-}
-
-:root[data-theme="dark"] .dev-trace {
-  background: #0b0d12;
-}
-
-:root[data-theme="dark"] .dev-trace-table th {
-  background: #10131a;
-}
-
-:root[data-theme="dark"] .dev-trace-table td.err-text {
-  color: #ff6b81;
+  color: var(--danger);
 }
 
 /* ========== MCP Service Section（设置 → 开发者） ========== */
 
-/* 卡头：标题 + 说明在左，启用开关与运行状态在右（开关紧跟标题，启动后才展开端口/地址） */
+/* 卡头：标题 + 说明在左，启用开关与运行状态在右（开关紧跟标题，启动后才展开端口/地址）。
+   说明不设宽度上限：右侧只有开关和一个状态标签，宽度足够；限死 58ch 会让说明提前折行、
+   右边空出一大片。只在容器本身变窄时才折。 */
 .mcp-card-head {
   display: flex;
   align-items: flex-start;
@@ -183,7 +173,7 @@
 .page-settings .s-card .mcp-card-head h2,
 .page-settings .s-card .mcp-calls-title { margin: 0; }
 .mcp-card-head .hint,
-.page-settings .s-card .mcp-card-head .hint { margin: 6px 0 0; max-width: 58ch; }
+.page-settings .s-card .mcp-card-head .hint { margin: 6px 0 0; }
 
 .mcp-card-head-actions {
   display: flex;
@@ -199,9 +189,9 @@
   gap: 10px;
   margin: 4px 0 0;
   padding: 14px 16px;
-  border: 1px solid var(--border);
+  border: var(--appearance-border-width, 1px) solid var(--border);
   border-radius: var(--appearance-control-radius, 10px);
-  background: var(--surface-2);
+  background: var(--settings-inset-surface);
 }
 
 /* 端点行用 settingsCombo.css 的合并控件；这里只补它内部的标签与地址排版。 */
@@ -258,7 +248,7 @@
 
 .mcp-row-label {
   font-size: 13px;
-  color: var(--text-1);
+  color: var(--text-2);
   min-width: 52px;
 }
 
@@ -269,7 +259,7 @@
 .mcp-state {
   font-size: 12px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-family: var(--mono);
 }
 
@@ -279,24 +269,24 @@
 }
 
 .mcp-state-warn {
-  color: #b45309;
-  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 
 .mcp-state-on {
-  color: #15803d;
-  background: color-mix(in srgb, #22c55e 16%, transparent);
+  color: var(--ok);
+  background: var(--ok-soft);
 }
 
 .mcp-state-error {
-  color: #e11d48;
-  background: color-mix(in srgb, #ef4444 16%, transparent);
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .mcp-error {
   margin: 8px 0 0;
   font-size: 12px;
-  color: #e11d48;
+  color: var(--danger);
 }
 
 .mcp-actions {
@@ -325,7 +315,7 @@
 
 .mcp-tool-item {
   padding: 6px 8px;
-  border: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
+  border: var(--appearance-border-width, 1px) solid color-mix(in srgb, var(--border) 40%, transparent);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
@@ -343,7 +333,7 @@
 .mcp-tool-name code {
   font-family: var(--mono);
   font-size: 12px;
-  color: var(--text-1);
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
@@ -375,7 +365,7 @@
 
 .mcp-call-item code {
   font-family: var(--mono);
-  color: var(--text-1);
+  color: var(--text);
 }
 
 .mcp-call-status {
@@ -383,11 +373,6 @@
   font-size: 11px;
 }
 
-.mcp-call-status.ok { color: #15803d; }
-.mcp-call-status.warn { color: #b45309; }
-.mcp-call-status.bad { color: #e11d48; }
-
-:root[data-theme="dark"] .mcp-state-warn { color: #fbbf24; }
-:root[data-theme="dark"] .mcp-state-on { color: #4ade80; }
-:root[data-theme="dark"] .mcp-error,
-:root[data-theme="dark"] .mcp-call-status.bad { color: #ff6b81; }
+.mcp-call-status.ok { color: var(--ok); }
+.mcp-call-status.warn { color: var(--warning); }
+.mcp-call-status.bad { color: var(--danger); }

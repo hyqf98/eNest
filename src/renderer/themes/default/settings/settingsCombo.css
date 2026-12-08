@@ -17,9 +17,9 @@
   max-width: 100%;
   height: var(--settings-control-h, 36px);
   padding: 0 4px 0 0;
-  border: 1px solid var(--border);
+  border: var(--appearance-border-width, 1px) solid var(--border);
   border-radius: 9px;
-  background: var(--surface-2);
+  background: var(--settings-inset-surface);
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 

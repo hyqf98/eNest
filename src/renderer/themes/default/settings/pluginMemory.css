@@ -8,14 +8,14 @@
 .plugin-memory-section {
   --memory-surface: color-mix(in srgb, var(--surface-2) calc(24% + var(--settings-card-opacity, 0.2) * 58%), transparent);
 }
-.performance-capture { margin: 16px 0 22px; padding: 16px; border: 1px solid var(--settings-glass-edge, var(--border)); border-radius: var(--radius-sm); background: var(--memory-surface); }
+.performance-capture { margin: 16px 0 22px; padding: 16px; border: var(--appearance-border-width, 1px) solid var(--settings-glass-edge, var(--border)); border-radius: var(--radius-sm); background: var(--memory-surface); }
 .performance-capture-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.performance-capture-heading h3 { margin: 0; color: var(--text); font-size: 13px; font-weight: 600; }
+.performance-capture-heading h3 { margin: 0; color: var(--text); font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 600; }
 .performance-capture .desc { margin: 10px 0 12px; line-height: 1.7; }
 .performance-capture-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.performance-capture-status { margin: 12px 0 0; color: var(--text-2); font-size: 11px; line-height: 1.7; font-variant-numeric: tabular-nums; }
-.performance-capture-status code { display: block; overflow-wrap: anywhere; color: var(--text-2); font-size: 10px; }
-.plugin-memory-threshold { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; }
+.performance-capture-status { margin: 12px 0 0; color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); line-height: 1.7; font-variant-numeric: tabular-nums; }
+.performance-capture-status code { display: block; overflow-wrap: anywhere; color: var(--text-2); font-size: calc(10px * var(--appearance-font-scale, 1)); }
+.plugin-memory-threshold { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 /* 输入「1G」这类短文本只需五六个字符宽；88px 仍有余量，收到 76px 让右侧留白更少。 */
 .plugin-memory-threshold input { width: 76px; min-width: 0; padding-inline: 8px; text-align: right; font-variant-numeric: tabular-nums; }
 /* eNest 整体占用：区块里最需要一眼看到的数字，单独放大，嵌在性能诊断子块的上部。
@@ -29,7 +29,7 @@
   gap: 6px 12px;
   margin: 0 0 16px;
   padding: 12px 14px;
-  border: 1px solid var(--settings-inset-edge, var(--border));
+  border: var(--appearance-border-width, 1px) solid var(--settings-inset-edge, var(--border));
   border-radius: var(--radius-sm);
   background: var(--settings-inset-raised, var(--surface));
 }
@@ -42,40 +42,57 @@
 .plugin-memory-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--border); }
 .plugin-memory-summary { display: flex; flex-wrap: wrap; gap: 16px 32px; margin: 16px 0; }
 .plugin-memory-summary > div { min-width: 0; }
-.plugin-memory-summary dt { color: var(--text-2); font-size: 12px; line-height: 1.5; }
-.plugin-memory-summary dd { margin: 4px 0 0; color: var(--text); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.plugin-memory-message { margin: 16px 0; color: var(--text-2); font-size: 12px; line-height: 1.7; }
-.plugin-memory-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0; color: var(--danger); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.plugin-memory-summary dt { color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.5; }
+.plugin-memory-summary dd { margin: 4px 0 0; color: var(--text); font-size: calc(16px * var(--appearance-font-scale, 1)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.plugin-memory-message { margin: 16px 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.7; }
+.plugin-memory-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0; color: var(--danger); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.7; overflow-wrap: anywhere; }
 .plugin-memory-error > span { flex: 1; min-width: min(100%, 180px); }
-.plugin-memory-table-scroll { max-width: 100%; max-height: 360px; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.plugin-memory-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.5; text-align: left; }
+.plugin-memory-table-scroll { max-width: 100%; max-height: 360px; overflow: auto; scrollbar-gutter: stable; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: var(--radius-sm); }
+.plugin-memory-table { width: 100%; border-collapse: collapse; font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.5; text-align: left; }
 .plugin-memory-table thead { color: var(--text-2); }
 .plugin-memory-table th { font-weight: 500; }
 .plugin-memory-table th,
 .plugin-memory-table td { padding: 12px; vertical-align: middle; }
 /* 吸顶表头半透明时补一层磨砂，滚动行内容不从表头底下透出。 */
-.plugin-memory-table thead th { position: sticky; top: 0; z-index: 1; background: var(--memory-surface); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; font-size: 11px; }
+.plugin-memory-table thead th { position: sticky; top: 0; z-index: 1; background: var(--memory-surface); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; font-size: calc(11px * var(--appearance-font-scale, 1)); }
+/* 容器用 scrollbar-gutter: stable 预留了滚动条宽度，那段空间在表格盒子之外，
+   表头单元格的底色铺不到，滚动时右端会露出一条比表头浅的缺口。
+   在最后一列表头上向右补一块同色同磨砂的延伸，宽度取预留的滚动条槽。
+   必须给 th 一个定位上下文，否则绝对定位的 ::after 会挂到更外层的定位祖先上。 */
+.plugin-memory-table thead th:last-child { position: sticky; }
+.plugin-memory-table thead th:last-child::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 0;
+  bottom: 0;
+  width: 20px;
+  background: var(--memory-surface);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
+}
 .plugin-memory-table tbody tr + tr { border-top: 1px solid var(--border); }
 .plugin-memory-table tbody th { min-width: 156px; }
 .plugin-memory-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .plugin-memory-table td:not(.plugin-memory-action) { color: var(--text); }
 .plugin-memory-name { display: block; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .plugin-memory-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 5px; }
-.plugin-memory-status { color: var(--text-2); font-size: 11px; }
-.plugin-memory-badge { display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--memory-surface); color: var(--text-2); font-size: 10px; line-height: 1.6; }
+.plugin-memory-status { color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); }
+.plugin-memory-badge { display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--memory-surface); color: var(--text-2); font-size: calc(10px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 .plugin-memory-badge[data-alert='warning'] { background: var(--accent-soft); color: var(--accent); }
 .plugin-memory-badge[data-alert='critical'] { background: var(--danger-soft); color: var(--danger); }
-.plugin-memory-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 5px; color: var(--text-2); font-size: 11px; overflow-wrap: anywhere; }
-.plugin-memory-partial { display: block; margin-top: 4px; color: var(--text-2); font-size: 11px; font-weight: 400; }
+.plugin-memory-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 5px; color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); overflow-wrap: anywhere; }
+.plugin-memory-partial { display: block; margin-top: 4px; color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); font-weight: 400; }
 .plugin-memory-action { text-align: right; }
 .plugin-memory-action > span { display: inline-flex; }
 .plugin-memory-process-details { display: grid; gap: 4px; max-width: 360px; font-variant-numeric: tabular-nums; }
-.plugin-memory-note { margin: 14px 0 0; color: var(--text-2); font-size: 11px; line-height: 1.7; }
+.plugin-memory-note { margin: 14px 0 0; color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); line-height: 1.7; }
 .plugin-memory-section [tabindex='0']:focus-visible { outline: 2px solid transparent; outline-offset: 0; border-radius: 4px; box-shadow: var(--focus-ring-tight, 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent)); }
 .plugin-memory-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 580px) {
   .plugin-memory-summary { gap: 12px 24px; }
-  .plugin-memory-summary dd { font-size: 14px; }
+  .plugin-memory-summary dd { font-size: calc(14px * var(--appearance-font-scale, 1)); }
   .plugin-memory-table th,
   .plugin-memory-table td { padding: 10px; }
 }

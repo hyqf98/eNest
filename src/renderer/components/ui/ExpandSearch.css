@@ -61,6 +61,17 @@
 .expand-search .expand-search-clear { flex: 0 0 24px; width: 24px; height: 24px; margin-right: 2px; }
 .expand-search-toggle { position: relative; }
 
+/* 展开状态：图标按钮保持「开启」外观，与收起时的普通图标按钮区分开。
+   底色用强调色的淡色，悬停时同色系加深，避免开启态被悬停的灰色盖掉。 */
+.expand-search .expand-search-toggle[aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.expand-search .expand-search-toggle[aria-expanded='true']:hover:not(:disabled) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .expand-search-field { transition: none; }
 }

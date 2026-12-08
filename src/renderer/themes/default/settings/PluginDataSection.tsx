@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { RotateCwIcon } from '@renderer/components/icons'
+import { DownloadIcon, RotateCwIcon, Trash2Icon } from '@renderer/components/icons'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { notify } from '@renderer/features/notification/notifyService'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
@@ -81,6 +81,38 @@ export function PluginDataSection() {
     return [...keep.map(item => ({ key: item.pluginId, name: nameOf(item.pluginId), bytes: item.total, color: 'plugin' })),
       ...(rest.length ? [{ key: '__rest', name: t('settings.pluginData.categoryOther'), bytes: rest.reduce((s, i) => s + i.total, 0), color: 'rest' as const }] : [])]
   }, [ranked, summary.total, nameOf, t])
+
+  /**
+   * 导出插件数据成 zip：宿主弹保存对话框，用户选位置后写包。
+   * 有失败项时逐条说明原因，不把「部分失败」说成整体成功。
+   */
+  const exportData = async (pluginIds: string[], scope: 'one' | 'all') => {
+    if (!shellApi.exportPluginData || busyId) return
+    setBusyId(scope === 'one' ? pluginIds[0] : '*')
+    try {
+      const result = await shellApi.exportPluginData(pluginIds)
+      if (result.cancelled) return
+      const failedCount = Object.keys(result.failed).length
+      if (!result.exported.length) {
+        const first = Object.values(result.failed)[0] ?? ''
+        notify.error(t('settings.pluginData.exportFailed', { error: first }))
+        return
+      }
+      notify.success(t('settings.pluginData.exportDone', {
+        count: String(result.exported.length),
+        path: result.archivePath ?? '',
+      }))
+      // 部分失败时把第一条原因带上：只说个数，用户还得去翻日志才知道为什么。
+      if (failedCount) notify.warn(t('settings.pluginData.exportPartial', {
+        count: String(failedCount),
+        reason: Object.values(result.failed)[0] ?? '',
+      }))
+    } catch (err) {
+      notify.error(errorMessage(err))
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   const clearOne = async (item: PluginDataUsageItem) => {
     if (!shellApi.clearPluginData || busyId) return
@@ -203,7 +235,9 @@ export function PluginDataSection() {
             </span>
             <div className="plugin-data-toolbar-actions">
               <IconButton label={t('settings.pluginData.refresh')} icon={<RotateCwIcon />} disabled={disabled} onClick={() => { setLoading(true); void refresh() }} />
-              <Button variant="danger" size="sm" disabled={disabled || !hasAnyData} onClick={() => void clearAll()}>{t('settings.pluginData.clearAll')}</Button>
+              {/* 导出全部：只导出有数据的插件，空插件导出来也没有内容。 */}
+              <IconButton label={t('settings.pluginData.exportAll')} icon={<DownloadIcon />} disabled={disabled || !hasAnyData} onClick={() => void exportData(ranked.filter(item => item.total - item.packageBytes > 0).map(item => item.pluginId), 'all')} />
+              <IconButton label={t('settings.pluginData.clearAll')} icon={<Trash2Icon />} tone="danger" disabled={disabled || !hasAnyData} onClick={() => void clearAll()} />
             </div>
           </div>
 
@@ -220,9 +254,21 @@ export function PluginDataSection() {
                   <SettingsPluginRow key={item.pluginId} as="li" plugin={summaryOf ?? { id: item.pluginId, name: item.pluginId }} detail={item.pluginId}
                     running={item.running} badges={item.running && <span className="tag">{t('settings.pluginData.clearRunning')}</span>}>
                     <span className="plugin-data-row-total">{size(item.total)}</span>
-                    <Button variant="danger" size="sm" disabled={disabled || releasable <= 0} aria-busy={busyId === item.pluginId} onClick={() => void clearOne(item)}>
-                      {busyId === item.pluginId ? t('common.loading') : t('settings.pluginData.clearOne')}
-                    </Button>
+                    <IconButton
+                      label={t('settings.pluginData.exportOne')}
+                      icon={<DownloadIcon />}
+                      disabled={disabled || releasable <= 0}
+                      aria-busy={busyId === item.pluginId}
+                      onClick={() => void exportData([item.pluginId], 'one')}
+                    />
+                    <IconButton
+                      label={busyId === item.pluginId ? t('common.loading') : t('settings.pluginData.clearOne')}
+                      icon={<Trash2Icon />}
+                      tone="danger"
+                      disabled={disabled || releasable <= 0}
+                      aria-busy={busyId === item.pluginId}
+                      onClick={() => void clearOne(item)}
+                    />
                     <div className="plugin-data-row-details">
                       <div className="plugin-data-row-bar" aria-hidden="true">
                         {CATEGORIES.map(key => item[key].bytes > 0 && (
@@ -256,9 +302,7 @@ export function PluginDataSection() {
                   <h3>{t('settings.pluginData.orphans')} <span className="plugin-data-badge">{size(summary.orphanBytes)}</span></h3>
                   <p className="desc">{t('settings.pluginData.orphansHint')}</p>
                 </div>
-                <Button variant="danger" size="sm" disabled={disabled} onClick={() => void clearOrphans()}>
-                  {t('settings.pluginData.clearOrphans')}
-                </Button>
+                <IconButton label={t('settings.pluginData.clearOrphans')} icon={<Trash2Icon />} tone="danger" disabled={disabled} onClick={() => void clearOrphans()} />
               </div>
               <ul className="plugin-data-orphan-list" data-scrollbar="auto-hide">
                 {orphans.map(orphan => (

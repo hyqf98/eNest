@@ -1,17 +1,17 @@
 /* 快捷键分区共用计数、冲突和录制样式；按键组合与说明的排布在窄屏也可读。 */
 .shortcut-settings { display: grid; gap: 20px; }
 .shortcut-settings .s-card { margin: 0; min-width: 0; }
-.shortcut-count { margin-left: 6px; color: var(--text-3); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.shortcut-count { margin-left: 6px; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); font-weight: 500; font-variant-numeric: tabular-nums; }
 .shortcut-settings button:focus-visible, .shortcut-recorder input:focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .shortcut-settings button:disabled { opacity: .5; cursor: not-allowed; }
 .shortcut-settings .hotkey-card { text-align: left; font: inherit; }
 .shortcut-settings .hotkey-card:disabled:hover { transform: none; }
 .shortcut-recorder { min-width: 0; }
 .shortcut-recorder-input { display: flex; gap: 6px; }
-.shortcut-recorder-input input { width: 100%; min-width: 0; min-height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 8px 10px; font-family: var(--font-mono, monospace); font-size: 12px; }
-.shortcut-recorder .desc { margin: 6px 0 0; color: var(--text-3); font-size: 12px; }
+.shortcut-recorder-input input { width: 100%; min-width: 0; min-height: 36px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 8px; background: var(--settings-inset-raised); color: var(--text); padding: 8px 10px; font-family: var(--font-mono, monospace); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+.shortcut-recorder .desc { margin: 6px 0 0; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .shortcut-recorder .btn { flex-shrink: 0; }
-.shortcut-location { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.shortcut-location { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; font-size: calc(12px * var(--appearance-font-scale, 1)); color: var(--text-2); overflow-wrap: anywhere; }
 /*
  * 标题行右端是两个图标：＋ 弹出可新增的插件，搜索从图标左侧展开。
  * 两者并排靠右，搜索展开时整组向左让位，标题占剩下的宽度。
@@ -29,46 +29,48 @@
   display: grid; gap: 12px;
   max-height: 520px; overflow-y: auto; overscroll-behavior: contain;
 }
-.shortcut-plugin-group { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); scroll-margin-block: 16px; }
+.shortcut-plugin-group { min-width: 0; padding: 16px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 14px; background: var(--settings-inset-raised); scroll-margin-block: 16px; }
 .shortcut-plugin-group.is-located { border-color: var(--accent); }
 .shortcut-plugin-head { display: flex; align-items: center; gap: 12px; }
 .shortcut-plugin-head > .plugin-icon { flex-shrink: 0; }
 .shortcut-plugin { display: grid; gap: 5px; min-width: 0; flex: 1; }
-.shortcut-plugin strong { color: var(--text); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shortcut-plugin > span { color: var(--text-3); font-size: 11px; }
+.shortcut-plugin strong { color: var(--text); font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-plugin > span { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); }
 .shortcut-plugin-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.shortcut-plugin-actions .shortcut-add { border: 1px solid var(--border); background: var(--surface-2); }
-.shortcut-add > span { font-size: 14px; }
+.shortcut-plugin-actions .shortcut-add { border: var(--appearance-border-width, 1px) solid var(--border); background: var(--settings-inset-surface); }
+.shortcut-add > span { font-size: calc(14px * var(--appearance-font-scale, 1)); }
 .shortcut-bindings { list-style: none; padding: 0; margin: 14px 0 0; }
 .shortcut-binding { padding: 12px 0; border-top: 1px solid var(--border); }
 .shortcut-binding:last-child { padding-bottom: 0; }
 .shortcut-binding-main { display: grid; grid-template-columns: minmax(100px, 1fr) auto minmax(90px, 1fr) auto; gap: 14px; align-items: center; }
-.shortcut-binding-mode { color: var(--text-2); font-size: 12px; }
-.shortcut-keys { justify-self: start; padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); font-size: 12px; overflow-wrap: anywhere; }
-/* 强制接管 tag：与小窗口卡片的琥珀色徽标同一语义、同一颜色。 */
+.shortcut-binding-mode { color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+.shortcut-keys { justify-self: start; padding: 6px 9px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 6px; background: var(--settings-inset-surface); font-size: calc(12px * var(--appearance-font-scale, 1)); overflow-wrap: anywhere; }
+/* 强制接管 tag：与小窗口卡片的警告色徽标同一语义、同一颜色。
+   底色用 --warning、字色用 --bg：浅色主题下是深底浅字，深色主题下是浅底深字，
+   两个方向都靠主题自己的对比关系保证可读，不再写死 #d97706 / #fff。 */
 .shortcut-binding-keys { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; justify-self: start; }
-.shortcut-badge { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; background: #d97706; color: #fff; font-size: calc(10px * var(--appearance-font-scale, 1)); font-weight: 700; white-space: nowrap; }
-.shortcut-binding.is-forced .shortcut-keys { border-color: color-mix(in srgb, #f59e0b 55%, var(--border)); }
-.shortcut-binding-state[data-status='forced'] { color: #d97706; }
-.shortcut-binding-state { display: grid; gap: 4px; color: var(--text-3); font-size: 12px; }
+.shortcut-badge { flex-shrink: 0; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--warning); color: var(--bg); font-size: calc(10px * var(--appearance-font-scale, 1)); font-weight: 700; white-space: nowrap; }
+.shortcut-binding.is-forced .shortcut-keys { border-color: color-mix(in srgb, var(--warning) 55%, var(--border)); }
+.shortcut-binding-state[data-status='forced'] { color: var(--warning); }
+.shortcut-binding-state { display: grid; gap: 4px; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .shortcut-binding-state[data-status='registered'] { color: var(--accent); }
 .shortcut-binding-state[data-status='conflict'] { color: var(--danger); }
 /* 插件运行时注册的键：只读展示，不提供开关/编辑/删除（生命周期归插件）。 */
 .shortcut-binding-state[data-status='runtime'] { color: var(--text-2); }
 .shortcut-bindings-runtime { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
 .shortcut-binding-runtime .shortcut-binding-main { grid-template-columns: minmax(100px, 1fr) auto minmax(90px, 1.4fr); }
-.shortcut-binding-state small { color: var(--text-3); font-size: 11px; overflow-wrap: anywhere; }
+.shortcut-binding-state small { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); overflow-wrap: anywhere; }
 .shortcut-binding-actions { display: flex; gap: 4px; margin-top: 8px; justify-content: flex-end; }
-.shortcut-editor { margin: 14px 0 0; padding: 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+.shortcut-editor { margin: 14px 0 0; padding: 14px; background: var(--settings-inset-surface); border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 10px; }
 .shortcut-editor-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
-.shortcut-editor-fields > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 12px; color: var(--text-2); }
+.shortcut-editor-fields > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: calc(12px * var(--appearance-font-scale, 1)); color: var(--text-2); }
 .shortcut-mode { min-height: 36px; }
 .shortcut-mode button { min-width: 64px; }
 .shortcut-editor-actions { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
-.shortcut-enabled-label { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 12px; color: var(--text-2); }
+.shortcut-enabled-label { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: calc(12px * var(--appearance-font-scale, 1)); color: var(--text-2); }
 .shortcut-enabled-label input { accent-color: var(--accent); }
-.shortcut-error { color: var(--danger); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; margin: 10px 0 0; }
-.shortcut-empty { padding: 26px 0; color: var(--text-3); font-size: 13px; line-height: 1.6; }
+.shortcut-error { color: var(--danger); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; overflow-wrap: anywhere; margin: 10px 0 0; }
+.shortcut-empty { padding: 26px 0; color: var(--text-3); font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 .shortcut-empty strong { color: var(--text-2); font-weight: 550; }
 .shortcut-empty p { margin: 5px 0 0; }
 @media (max-width: 850px) {
@@ -85,11 +87,11 @@
 .shortcut-recorder-input { position: relative; }
 .shortcut-recorder-input input { padding-right: 38px; cursor: pointer; }
 .shortcut-recorder.is-recording input { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
-.shortcut-recorder-indicator { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text-3); font-size: 14px; }
-.shortcut-recorder.is-recording .shortcut-recorder-indicator { color: var(--accent); font-size: 9px; }
-.shortcut-probe { margin: 10px 0 0; font-size: 12px; color: var(--text-3); line-height: 1.6; overflow-wrap: anywhere; }
+.shortcut-recorder-indicator { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text-3); font-size: calc(14px * var(--appearance-font-scale, 1)); }
+.shortcut-recorder.is-recording .shortcut-recorder-indicator { color: var(--accent); font-size: calc(9px * var(--appearance-font-scale, 1)); }
+.shortcut-probe { margin: 10px 0 0; font-size: calc(12px * var(--appearance-font-scale, 1)); color: var(--text-3); line-height: 1.6; overflow-wrap: anywhere; }
 .shortcut-probe.is-free { color: var(--text-2); }
-.shortcut-probe.is-conflict { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-2); }
+.shortcut-probe.is-conflict { padding: 12px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 10px; background: var(--settings-inset-raised); color: var(--text-2); }
 .shortcut-probe strong { font-weight: 550; }
 .shortcut-probe p { margin: 5px 0 0; color: var(--text-3); }
 .shortcut-probe > .btn { margin-top: 10px; }

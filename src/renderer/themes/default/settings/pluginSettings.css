@@ -58,7 +58,7 @@
   min-width: 38px;
   padding: 4px 8px;
   border-radius: 7px;
-  background: var(--surface-2);
+  background: var(--settings-inset-surface);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
   text-align: center;

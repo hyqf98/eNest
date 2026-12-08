@@ -1,16 +1,27 @@
 /* Quick 呼出键的预设 A/B 与自定义项使用等宽卡片，分别展示选中态和自定义录入反馈。 */
+/* 标题行：标题在左，开关与恢复默认图标一起靠右。
+   两者同高同尺度，视觉上是一组「这张卡的操作」，不再让开关孤零零贴着标题。 */
 .quick-section-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 .quick-section-head h2 { margin: 0; }
+/* 标题行的开关收到与右侧重置图标按钮同一视觉尺度：这一行是标题区，
+   标准 40×24 的开关放在 16px 标题旁边显得过大，也和 28px 的图标按钮不齐。
+   选择器要带 .page-settings：设置页有一条 `.page-settings .switch` 固定 40×24，
+   单类选择器压不过它。滑块位置按新宽度重算：34 - 左 2 - 右 2 - 滑块 14 = 16px。 */
+.page-settings .quick-section-head .quick-section-switch { flex: 0 0 auto; width: 34px; min-width: 34px; height: 20px; }
+.page-settings .quick-section-head .quick-section-switch::after { width: 14px; height: 14px; }
+.page-settings .quick-section-head .quick-section-switch.on::after { transform: translateX(16px); }
+.quick-section-spacer { flex: 1 1 auto; }
 .quick-reset-btn { flex-shrink: 0; }
+/* 预设区与标题之间不再画分隔线：设置页其它卡片都是标题下直接接内容，
+   这一条横线只有这张卡有，看起来像把卡片切成两半。
+   间距改由标题行的下边距给出，与其它卡片的标题→内容节奏一致。 */
 .quick-hotkey-block {
-  padding: 16px 0 6px;
-  border-top: 1px solid var(--border);
+  padding: 0 0 6px;
 }
 .quick-hotkey-head {
   margin-bottom: 12px;
@@ -41,8 +52,8 @@
   min-height: 116px;
   padding: 14px 16px 12px;
   border-radius: 16px;
-  border: 1px solid var(--border);
-  background: linear-gradient(160deg, var(--surface-2), var(--surface));
+  border: var(--appearance-border-width, 1px) solid var(--border);
+  background: linear-gradient(160deg, var(--settings-inset-surface), var(--settings-inset-raised));
   cursor: pointer;
   user-select: none;
   overflow: hidden;
@@ -56,22 +67,23 @@
 }
 .hotkey-card.active {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--surface-2)), var(--surface));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--settings-inset-surface)), var(--settings-inset-raised));
   box-shadow:
     0 0 0 1.5px color-mix(in srgb, var(--accent) 28%, transparent),
     0 8px 20px color-mix(in srgb, var(--accent) 8%, transparent);
 }
-/* 强制接管：琥珀色标识，与普通「生效中」区分。 */
+/* 强制接管：警告色标识，与普通「生效中」区分。
+   所有色值都从 --warning 派生，深浅两套主题各自决定可读性。 */
 .hotkey-card.is-forced {
-  border-color: color-mix(in srgb, #f59e0b 55%, var(--border));
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
 }
 .hotkey-card.is-forced.active {
-  background: linear-gradient(160deg, color-mix(in srgb, #f59e0b 9%, var(--surface-2)), var(--surface));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--warning) 9%, var(--settings-inset-surface)), var(--settings-inset-raised));
   box-shadow:
-    0 0 0 1.5px color-mix(in srgb, #f59e0b 32%, transparent),
-    0 8px 20px color-mix(in srgb, #f59e0b 8%, transparent);
+    0 0 0 1.5px color-mix(in srgb, var(--warning) 32%, transparent),
+    0 8px 20px color-mix(in srgb, var(--warning) 8%, transparent);
 }
-.hotkey-card.is-forced .hotkey-card-badge { background: #d97706; color: #292c2e; }
+.hotkey-card.is-forced .hotkey-card-badge { background: var(--warning); color: var(--bg); }
 
 .hotkey-card-top {
   display: flex;
@@ -92,7 +104,7 @@
   font-size: calc(10px * var(--appearance-font-scale, 1));
   font-weight: 700;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--accent-contrast);
   background: var(--accent);
   white-space: nowrap;
@@ -127,9 +139,9 @@
   width: 100%;
   min-height: 34px;
   padding: 6px 34px 6px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border-radius: var(--radius-sm);
+  border: var(--appearance-border-width, 1px) solid var(--border);
+  background: var(--settings-inset-raised);
   color: var(--text);
   font-family: var(--font-mono, monospace);
   font-size: calc(12.5px * var(--appearance-font-scale, 1));

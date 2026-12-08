@@ -377,6 +377,26 @@ export function StopIcon(props: IconProps) {
   )
 }
 
+/** Lucide pause（暂停） */
+export function PauseIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <rect x="6" y="4" width="4" height="16" rx="1" />
+      <rect x="14" y="4" width="4" height="16" rx="1" />
+    </svg>
+  )
+}
+
+/** Lucide copy（复制） */
+export function CopyIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </svg>
+  )
+}
+
 /** Lucide external-link（打开插件） */
 export function ExternalLinkIcon(props: IconProps) {
   return (

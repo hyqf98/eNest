@@ -2,14 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { OpenWithKey, OpenWithRow } from '@shared/types/openWith'
-import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Input } from '@renderer/components/ui/Input'
 import { Select } from '@renderer/components/ui/Select'
-import { XIcon } from '@renderer/components/icons'
+import { CheckIcon, XIcon } from '@renderer/components/icons'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useAnchoredPopover } from '@renderer/components/useAnchoredPopover'
-import { copy, formatType, joinParts, normalizeTypeValue, pluginGlyph, shapeErrorOf, type OpenWithKind, type SaveOutcome } from './openWithModel'
+import { copy, formatType, joinParts, normalizeTypeValue, pluginGlyph, shapeErrorOf, COMMON_FILE_TYPES, type OpenWithKind, type SaveOutcome } from './openWithModel'
 import { ProviderList } from './OpenWithRows'
 
 /**
@@ -27,9 +26,13 @@ export function DraftRow({ rows, routedKeys, busy, onCancel, onSave }: {
 }) {
   const { t } = useI18n()
   const availableRows = useMemo(() => rows.filter(row => !routedKeys.has(row.key)), [routedKeys, rows])
-  const [kind, setKind] = useState<OpenWithKind>(() => availableRows[0]?.kind ?? 'ext')
   /** 输入框文本：选择已声明类型时为其 value；自定义时为用户原始输入（ext 可含分隔符） */
   const [value, setValue] = useState(() => availableRows[0]?.value ?? '')
+  /**
+   * 类型类别：有已声明行时跟随它；否则看用户输入——带 `://` 或含协议特征按协议处理，
+   * 其余按文件扩展名。不再提供「文件 / 协议」切换按钮，类型由输入内容自己决定。
+   */
+  const [kind, setKind] = useState<OpenWithKind>(() => availableRows[0]?.kind ?? 'ext')
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [defaultId, setDefaultId] = useState<string | null>(null)
@@ -125,17 +128,29 @@ export function DraftRow({ rows, routedKeys, busy, onCancel, onSave }: {
   const canSave = !!matched && !validationError && !!defaultId && !saving && !busy
   const message = submitError ?? validationError
 
-  /** 下拉建议：已声明未映射的类型，按当前输入前缀过滤 */
+  /**
+   * 下拉建议 = 已声明未映射的类型 + 常见文件类型（去重），按当前输入前缀过滤。
+   * 常见类型即使没有插件声明也列出来，用户能看到可填的值；选中后由校验提示缺插件。
+   */
   const suggestions = useMemo(() => {
     const prefix = normalizedParts[0] ?? ''
-    return availableRows
-      .filter(row => row.kind === kind && (!prefix || row.value.startsWith(prefix)))
-      .slice(0, 8)
+    const declared = availableRows.filter(row => row.kind === kind)
+    const declaredValues = new Set(declared.map(row => row.value))
+    const common = kind === 'ext'
+      ? COMMON_FILE_TYPES.filter(value => !declaredValues.has(value)).map(value => ({ value, declared: false }))
+      : []
+    const declaredHits = declared
+      .filter(row => !prefix || row.value.startsWith(prefix))
+      .map(row => ({ value: row.value, row, declared: true }))
+    const commonHits = common
+      .filter(item => !prefix || item.value.startsWith(prefix))
+      .map(item => ({ value: item.value, row: undefined, declared: false }))
+    // 已声明的排在前面：它们能直接保存，常见类型只是提示可以填什么
+    return [...declaredHits, ...commonHits].slice(0, 8)
   }, [availableRows, kind, normalizedParts])
 
-  const chooseSuggestion = (row: OpenWithRow): void => {
-    setKind(row.kind)
-    setValue(row.value)
+  const chooseSuggestion = (item: { value: string }): void => {
+    setValue(item.value)
     setOpen(false)
     setSubmitError(null)
   }
@@ -146,6 +161,17 @@ export function DraftRow({ rows, routedKeys, busy, onCancel, onSave }: {
     if (kind !== 'ext' || !parts.length || shapeError) return
     const next = joinParts(parts)
     if (next !== value) setValue(next)
+  }
+
+  /**
+   * 输入内容决定类别：写了 `://`、或者值本身是已声明的协议名，按协议处理；
+   * 其余按文件扩展名。切换只发生在用户真的改变输入时，不会因为建议列表而跳。
+   */
+  const syncKindFromInput = (raw: string): void => {
+    if (raw.includes('://')) { setKind('scheme'); return }
+    const normalized = normalizeTypeValue('scheme', raw)
+    if (availableRows.some(row => row.kind === 'scheme' && row.value === normalized)) { setKind('scheme'); return }
+    setKind('ext')
   }
 
   const save = async (): Promise<void> => {
@@ -177,18 +203,6 @@ export function DraftRow({ rows, routedKeys, busy, onCancel, onSave }: {
     <li className="open-with-row is-draft" ref={rowRef}>
       <div className="open-with-row-body" role="group" aria-label={t(copy + 'addNew')}>
         <div className="open-with-draft-line">
-          <span className="open-with-draft-kind" title={kind === 'ext' ? t(copy + 'fileType') : t(copy + 'schemeType')}>
-            {kind === 'ext' ? <span className="open-with-type-affix" aria-hidden="true">.</span> : null}
-            <button
-              type="button"
-              className="open-with-kind-toggle"
-              disabled={!!suggestions.length}
-              title={suggestions.length ? t(copy + 'followDeclared') : t(copy + 'kindToggle')}
-              onClick={() => { setKind(kind === 'ext' ? 'scheme' : 'ext'); setValue(''); setSubmitError(null) }}
-            >
-              {kind === 'ext' ? t(copy + 'fileKind') : t(copy + 'schemeKind')}
-            </button>
-          </span>
           <span className="open-with-type-field" ref={inputWrapRef}>
             <Input
               className="open-with-type-input"
@@ -201,7 +215,9 @@ export function DraftRow({ rows, routedKeys, busy, onCancel, onSave }: {
               aria-autocomplete="list"
               aria-controls="open-with-suggestions"
               onChange={event => {
-                setValue(event.target.value)
+                const next = event.target.value
+                setValue(next)
+                syncKindFromInput(next)
                 setOpen(true)
                 setSubmitError(null)
               }}
@@ -235,16 +251,20 @@ export function DraftRow({ rows, routedKeys, busy, onCancel, onSave }: {
               style={popover}
               onMouseDown={event => event.preventDefault()}
             >
-              {suggestions.map(row => (
+              {suggestions.map(item => (
                 <button
                   type="button"
-                  key={row.key}
+                  key={item.value}
                   role="option"
-                  aria-selected={row.value === normalizedParts[0]}
-                  onMouseDown={event => { event.preventDefault(); chooseSuggestion(row) }}
+                  aria-selected={item.value === normalizedParts[0]}
+                  onMouseDown={event => { event.preventDefault(); chooseSuggestion(item) }}
                 >
-                  <span className="mono">{formatType(row.kind, row.value)}</span>
-                  <span className="open-with-suggestion-note">{t(copy + 'pluginCount', { count: String(row.providers.length) })}</span>
+                  <span className="mono">{formatType(kind, item.value)}</span>
+                  <span className="open-with-suggestion-note">
+                    {item.row
+                      ? t(copy + 'pluginCount', { count: String(item.row.providers.length) })
+                      : t(copy + 'noDeclarationShort')}
+                  </span>
                 </button>
               ))}
             </span>,
@@ -259,15 +279,15 @@ export function DraftRow({ rows, routedKeys, busy, onCancel, onSave }: {
             disabled={!defaultOptions.length || saving}
             onChange={next => { setDefaultId(next); setSubmitError(null) }}
           />
-          <Button
-            size="sm"
-            variant="primary"
+          <IconButton
             className="open-with-save-btn"
-            onClick={() => void save()}
+            tone="default"
+            label={saving ? t(copy + 'savingShort') : batchKeys.length > 1 ? t(copy + 'saveN', { count: String(batchKeys.length) }) : t(copy + 'save')}
+            icon={<CheckIcon size={15} />}
             disabled={!canSave}
-          >
-            {saving ? t(copy + 'savingShort') : batchKeys.length > 1 ? t(copy + 'saveN', { count: String(batchKeys.length) }) : t(copy + 'save')}
-          </Button>
+            aria-busy={saving}
+            onClick={() => void save()}
+          />
           <IconButton
             className="open-with-remove"
             label={t(copy + 'cancelNew')}

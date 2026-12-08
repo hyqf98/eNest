@@ -11,5 +11,13 @@
 :root.has-bg-media.has-bg-atmosphere .s-card .settings-combo :is(input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='color']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']), textarea, .ui-select-trigger) {
   background: transparent;
 }
+/* 图标展开搜索框同理：外框与底色由 .expand-search-field 自己画，
+   内部 input 再吃一层氛围底就成了「框里套框」。 */
+:root.has-bg-media.has-bg-atmosphere .s-card .expand-search .expand-search-field {
+  background: var(--atmosphere-field);
+}
+:root.has-bg-media.has-bg-atmosphere .s-card .expand-search input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):not([type='color']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']) {
+  background: transparent;
+}
 :root.has-bg-media.has-bg-atmosphere .s-card .hint,
 :root.has-bg-media.has-bg-atmosphere .field .desc { color: var(--atmosphere-muted); }
