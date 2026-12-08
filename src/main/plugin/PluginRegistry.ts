@@ -681,7 +681,7 @@ private removeThemePackContributions(pluginId: string): void {
       onProgress?.(72, '解压安装')
       const result = await installFromZip(pkg.path, root, (p, step) => {
         onProgress?.(72 + Math.round(p * 0.28), step)
-      }, operation, (published) => this.publishInstalledBuild(published), { id, version: remote.version })
+      }, operation, (published) => this.publishInstalledBuild(published), { id, version: remote.version }, { kind: 'market' })
       // 安装成功后清理同 id 下更旧的版本目录（保留刚写入的）
       await withInstallLock(result.manifest.id, async () => {
         if (generation === getAppPathsGeneration() && this.installed.get(result.manifest.id)?.rootPath === result.dest) await this.cleanupOldVersions(result.manifest.id, result.dest)

@@ -115,7 +115,7 @@ async function runLocalJob(job: InstallJob): Promise<{ manifest: { id: string; v
   logInfo('install-queue', `start ${job.name} ← ${sourcePath}`)
   return installPluginFromPath(sourcePath, destRoot, (p, step) => {
     reportProgress(job, p, step)
-  }, job.operation, (result) => pluginRegistry.publishInstalledBuild(result))
+  }, job.operation, (result) => pluginRegistry.publishInstalledBuild(result), { kind: 'local' })
 }
 
 /**
@@ -160,7 +160,7 @@ async function runRemoteJob(job: InstallJob): Promise<{ manifest: { id: string; 
     reportProgress(job, 72, '解压安装')
     const result = await installFromZip(pkg.path, destRoot, (p, step) => {
       reportProgress(job, 72 + Math.round(p * 0.28), step)
-    }, job.operation, (published) => pluginRegistry.publishInstalledBuild(published), job.expectedIdentity)
+    }, job.operation, (published) => pluginRegistry.publishInstalledBuild(published), job.expectedIdentity, { kind: 'market' })
     return result
   } finally {
     await pkg.cleanup()

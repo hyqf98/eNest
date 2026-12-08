@@ -13,7 +13,8 @@ const auxiliaryChannels = new Set<string>([IpcChannels.AuxiliaryPost, IpcChannel
 const accountChannels = new Set<string>([IpcChannels.ShellAccountState, IpcChannels.ShellAccountLogin, IpcChannels.ShellAccountCancel, IpcChannels.ShellAccountLogout,
   IpcChannels.ShellGithubLogin, IpcChannels.ShellGithubCancelLogin, IpcChannels.ShellGetProfile, IpcChannels.ShellGithubLogout,
   IpcChannels.ShellGithubCopyCode, IpcChannels.ShellGithubSyncState, IpcChannels.ShellGithubSyncDiscover, IpcChannels.ShellGithubSyncConnect,
-  IpcChannels.ShellGithubSyncDisconnect, IpcChannels.ShellGithubSyncTransfer, IpcChannels.ShellGithubSyncCancel, IpcChannels.ShellGithubSyncAutomatic])
+  IpcChannels.ShellGithubSyncDisconnect, IpcChannels.ShellGithubSyncTransfer, IpcChannels.ShellGithubSyncCancel, IpcChannels.ShellGithubSyncAutomatic,
+  IpcChannels.ShellGithubSyncInstallPrompt])
 const appearanceWrites = new Set([
   IpcChannels.ShellUpdateThemeProfile,
   IpcChannels.ShellActivateTheme,

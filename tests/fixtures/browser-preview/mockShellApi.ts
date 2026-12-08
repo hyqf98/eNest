@@ -818,6 +818,7 @@ export function createMockApi(): ShellApi {
     async syncGithubPlugins() { throw new Error('Desktop sign-in required') },
     async cancelGithubSync() { throw new Error('Desktop sign-in required') },
     async setGithubAutoRestore() { throw new Error('Desktop sign-in required') },
+    async respondGithubInstallPrompt() { return false },
     async cancelAccountLogin() {},
     async logoutAccount() {},
     async githubLogin() {

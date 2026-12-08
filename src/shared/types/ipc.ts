@@ -142,6 +142,8 @@ export const ShellGetPluginReadme = 'shell:get-plugin-readme'
 /** 插件数据占用：按插件统计 / 清理（单插件或全部）/ 清理未归属目录 */
 export const ShellGetPluginDataUsage = 'shell:get-plugin-data-usage'
 export const ShellClearPluginData = 'shell:clear-plugin-data'
+/** 把选中插件的数据导出成 zip；主进程弹保存对话框，返回结果或取消。 */
+export const ShellExportPluginData = 'shell:export-plugin-data'
 export const ShellClearOrphanData = 'shell:clear-orphan-data'
 
 /** 硬件加速（写入设置后需重启） */
@@ -217,6 +219,8 @@ export const ShellGithubSyncDisconnect = 'shell:github-sync-disconnect'
 export const ShellGithubSyncTransfer = 'shell:github-sync-transfer'
 export const ShellGithubSyncCancel = 'shell:github-sync-cancel'
 export const ShellGithubSyncAutomatic = 'shell:github-sync-automatic'
+/** 界面回答「恢复时是否自动安装缺失插件」；主进程正挂起等待这个回复。 */
+export const ShellGithubSyncInstallPrompt = 'shell:github-sync-install-prompt'
 export const ShellGithubLogin = 'shell:github-login'
 export const ShellGithubCancelLogin = 'shell:github-cancel-login'
 export const ShellGetProfile = 'shell:get-profile'
@@ -429,6 +433,7 @@ export const IpcChannels = {
   ShellMigrateDataRoot,
   ShellGetPluginDataUsage,
   ShellClearPluginData,
+  ShellExportPluginData,
   ShellClearOrphanData,
   ShellGetPluginReadme,
   ShellGetHardwareAccel,
@@ -479,6 +484,7 @@ export const IpcChannels = {
   ShellGithubSyncTransfer,
   ShellGithubSyncCancel,
   ShellGithubSyncAutomatic,
+  ShellGithubSyncInstallPrompt,
   ShellGithubLogin,
   ShellGithubCancelLogin,
   ShellGetProfile,

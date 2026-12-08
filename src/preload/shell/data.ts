@@ -2,7 +2,7 @@ import { expectOk } from '@preload/bridges/result'
 import type { NativeShellApi } from '@shared/types/shellApi'
 import { ipcRenderer } from 'electron'
 import * as IpcChannels from '@shared/types/ipc'
-import type { AppPaths, DataRootMigrationResult, OrphanDataClearResult, PluginDataClearResult, PluginDataUsage } from '@shared/types/appData'
+import type { AppPaths, DataRootMigrationResult, OrphanDataClearResult, PluginDataClearResult, PluginDataExportResult, PluginDataUsage } from '@shared/types/appData'
 import type { PickFileOptions } from '@shared/types/shell'
 
 export const dataBridge = {
@@ -15,7 +15,9 @@ export const dataBridge = {
   migrateDataRoot: targetRoot => ipcRenderer.invoke(IpcChannels.ShellMigrateDataRoot, targetRoot) as Promise<DataRootMigrationResult>,
   getPluginDataUsage: () => ipcRenderer.invoke(IpcChannels.ShellGetPluginDataUsage) as Promise<PluginDataUsage>,
   clearPluginData: pluginId => ipcRenderer.invoke(IpcChannels.ShellClearPluginData, pluginId) as Promise<PluginDataClearResult>,
-  clearOrphanData: () => ipcRenderer.invoke(IpcChannels.ShellClearOrphanData) as Promise<OrphanDataClearResult>
+  clearOrphanData: () => ipcRenderer.invoke(IpcChannels.ShellClearOrphanData) as Promise<OrphanDataClearResult>,
+  // 导出结果同样透传：部分插件失败时界面要逐条展示原因。
+  exportPluginData: pluginIds => ipcRenderer.invoke(IpcChannels.ShellExportPluginData, pluginIds) as Promise<PluginDataExportResult>
 } satisfies Pick<NativeShellApi, 
   | 'getPaths'
   | 'openPath'
@@ -25,4 +27,5 @@ export const dataBridge = {
   | 'getPluginDataUsage'
   | 'clearPluginData'
   | 'clearOrphanData'
+  | 'exportPluginData'
 >

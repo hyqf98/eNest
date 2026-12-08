@@ -25,6 +25,7 @@ import { vaultClearPlugin } from '@main/vault/secretVault'
 import { sendShellEvent } from '@main/window/createShellWindow'
 import { clearPluginSession, deleteSessionSnapshot } from '@main/plugin/PluginSessionStore'
 import { clearPluginDisabled } from '@main/plugin/pluginEnabledStore'
+import { clearPluginSource } from '@main/plugin/pluginSourceStore'
 import { permissionService } from '@main/plugin/PermissionService'
 import { withInstallLock, cancelPluginInstalls } from '@main/plugin/PluginInstaller'
 import { isPackageId, isPackageVersion } from './packageIdentity'
@@ -270,6 +271,12 @@ async function uninstallLocked(id: string, tree: OwnedInstallTree | null): Promi
     logInfo('uninstall', `cleared disabled record ${id}`)
   } catch (err) {
     logWarn('uninstall', `${id} clear disabled record failed: ${(err as Error).message}`)
+  }
+  try {
+    // 来源记录随插件一起清掉：重装别的来源时不该沿用旧地址。
+    await clearPluginSource(id)
+  } catch (err) {
+    logWarn('uninstall', `${id} clear source record failed: ${(err as Error).message}`)
   }
 
   // 8b) GC 该插件注册的主题包（source === pluginId）；活动 pack 指向被删包时清 packId

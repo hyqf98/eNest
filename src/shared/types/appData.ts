@@ -76,3 +76,20 @@ export interface DataRootMigrationResult {
   files?: number
   bytes?: number
 }
+
+/**
+ * 插件数据导出结果。
+ * 导出成单个 zip：用户选保存位置，宿主把每个选中插件的数据写进包。
+ * 单个插件失败不影响其它插件，`failed` 里给出原因，界面逐条展示。
+ */
+export interface PluginDataExportResult {
+  cancelled: boolean
+  /** zip 的完整路径；取消或全部失败时没有。 */
+  archivePath?: string
+  /** 成功导出的插件 id。 */
+  exported: string[]
+  /** pluginId → 失败原因。 */
+  failed: Record<string, string>
+  /** 包内数据条目总数（KV 条数 + 文件数），用于结果说明。 */
+  entries: number
+}

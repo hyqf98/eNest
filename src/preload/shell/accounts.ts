@@ -14,6 +14,7 @@ export const accountsBridge = {
   syncGithubPlugins: input => ipcRenderer.invoke(IpcChannels.ShellGithubSyncTransfer, input),
   cancelGithubSync: (id, repo) => ipcRenderer.invoke(IpcChannels.ShellGithubSyncCancel, id, repo),
   setGithubAutoRestore: (id, repo, enabled) => ipcRenderer.invoke(IpcChannels.ShellGithubSyncAutomatic, id, repo, enabled),
+  respondGithubInstallPrompt: (pluginId, install) => ipcRenderer.invoke(IpcChannels.ShellGithubSyncInstallPrompt, pluginId, install),
   loginAccount: (providerId) => ipcRenderer.invoke(IpcChannels.ShellAccountLogin, providerId),
   cancelAccountLogin: (providerId) => ipcRenderer.invoke(IpcChannels.ShellAccountCancel, providerId),
   logoutAccount: (providerId) => ipcRenderer.invoke(IpcChannels.ShellAccountLogout, providerId),
@@ -38,6 +39,7 @@ export const accountsBridge = {
   | 'syncGithubPlugins'
   | 'cancelGithubSync'
   | 'setGithubAutoRestore'
+  | 'respondGithubInstallPrompt'
   | 'loginAccount'
   | 'cancelAccountLogin'
   | 'logoutAccount'

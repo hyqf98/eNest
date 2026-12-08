@@ -1,6 +1,6 @@
 /** 注册壳账号及插件快照同步操作；兼容旧 GitHub 登录入口，令牌不随账号状态返回。 */
 import { getAccountState, loginAccount, cancelAccountLogin, logoutAccount } from '@main/auth/accountAuthService'
-import { cancelGithubSync, connectGithubRepository, disconnectGithubRepository, discoverGithubRepositories, githubSyncState, setGithubAutoRestore, syncGithubPlugins } from '@main/auth/githubSyncService'
+import { cancelGithubSync, connectGithubRepository, disconnectGithubRepository, discoverGithubRepositories, githubSyncState, resolveGithubInstallPrompt, setGithubAutoRestore, syncGithubPlugins } from '@main/auth/githubSyncService'
 import { handleShellIpc } from '@main/ipc/ipcSecurity'
 import { IpcChannels } from '@shared/types/ipc'
 import { startGithubLogin, copyGithubDeviceCode, cancelGithubLogin, logoutGithub, getProfileUser, hasGithubToken, isLoginPolling } from '@main/auth/githubAuthService'
@@ -16,6 +16,8 @@ export function registerShellAccountHandlers(): void {
   handleShellIpc(IpcChannels.ShellGithubSyncTransfer, (_event, request) => syncGithubPlugins(request))
   handleShellIpc(IpcChannels.ShellGithubSyncCancel, (_event, id, repo) => cancelGithubSync(id, repo))
   handleShellIpc(IpcChannels.ShellGithubSyncAutomatic, (_event, id, repo, enabled) => setGithubAutoRestore(id, repo, enabled))
+  // 恢复过程中主进程挂起等这个回复；没有待答请求时返回 false，界面可据此忽略。
+  handleShellIpc(IpcChannels.ShellGithubSyncInstallPrompt, (_event, pluginId, install) => resolveGithubInstallPrompt(pluginId, install))
   handleShellIpc(IpcChannels.ShellAccountLogin, (_event, providerId: unknown) => loginAccount(providerId))
   handleShellIpc(IpcChannels.ShellAccountCancel, (_event, providerId: unknown) => cancelAccountLogin(providerId))
   handleShellIpc(IpcChannels.ShellAccountLogout, (_event, providerId: unknown) => logoutAccount(providerId))

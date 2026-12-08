@@ -166,6 +166,11 @@ export interface ShellApi {
   /** 全部重置：清掉插件的存储、图片、文件、密钥、设置与授权；pluginId 省略时清理全部插件。 */
   clearPluginData?(pluginId?: string): Promise<import('@shared/types/appData').PluginDataClearResult>
   clearOrphanData?(): Promise<import('@shared/types/appData').OrphanDataClearResult>
+  /**
+   * 把选中插件的数据导出成 zip。宿主弹保存对话框，用户选位置后写包。
+   * 单个插件失败不影响其它插件，结果里逐条给出成功与失败清单。
+   */
+  exportPluginData?(pluginIds: string[]): Promise<import('@shared/types/appData').PluginDataExportResult>
   getPluginReadme(pluginId: string): Promise<string>
   /** 返回持久化偏好及本次启动是否仍待重启，不探测显卡型号或驱动状态。 */
   getHardwareAcceleration(): Promise<HardwareAccelState>
@@ -217,6 +222,11 @@ export interface ShellApi {
   syncGithubPlugins(input: SyncTransfer): Promise<SyncReport>
   cancelGithubSync(accountId: number, repositoryId: number): Promise<void>
   setGithubAutoRestore(accountId: number, repositoryId: number, enabled: boolean): Promise<void>
+  /**
+   * 回答主进程的「是否自动安装缺失插件」询问。同步恢复期间主进程会挂起等待，
+   * 没有待答请求时返回 false，界面可静默忽略。
+   */
+  respondGithubInstallPrompt(pluginId: string, install: boolean): Promise<boolean>
   githubLogin?(): Promise<{ ok: true; data: GithubLoginSessionPayload } | { ok: false; error: string }>
   /** 兼容接口：取消浏览器授权或设备码登录 */
   githubCancelLogin?(): Promise<{ ok: boolean }>

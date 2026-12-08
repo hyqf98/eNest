@@ -13,6 +13,8 @@ import { openLocalPath } from '@main/paths/openLocalPath'
 import { migrateDataRoot } from '@main/paths/dataRootMigration'
 import { collectPluginDataUsage } from '@main/plugin/pluginDataUsage'
 import { clearPluginDataFor, clearOrphanData } from '@main/plugin/pluginDataClear'
+import { defaultPluginDataArchiveName, exportPluginData } from '@main/plugin/pluginDataExport'
+import type { PluginDataExportResult } from '@shared/types/appData'
 import { isPackageId } from '@main/plugin/packageIdentity'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { setResidentSettingFromUser } from '@main/launcher/pluginActivation'
@@ -22,7 +24,7 @@ import type { OpenWithKey, OpenWithSetRequest } from '@shared/types/openWith'
 import { validOpenWithValue } from '@shared/types/openWith'
 import { refreshPluginBackgrounds } from '@main/plugin/pluginBackgroundRuntime'
 import { broadcastPluginLocale } from '@main/ipc/pluginHandlers'
-import { openDialogWithMemory } from '@main/settings/dialogMemory'
+import { openDialogWithMemory, saveDialogWithMemory } from '@main/settings/dialogMemory'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { getLoginItemState, setLoginItemEnabled } from '@main/settings/loginItemService'
 import { pluginSettingsBridge } from '@main/settings/PluginSettingsBridge'
@@ -222,6 +224,29 @@ export function registerShellSettingsHandlers(): void {
   })
 
   handleShellIpc(IpcChannels.ShellClearOrphanData, () => clearOrphanData())
+
+  /**
+   * 导出选中插件的数据成 zip：宿主弹保存对话框，用户选位置后写包。
+   * 只接受已安装插件的 id，且一次最多 200 个（远超正常批量备份的量）。
+   */
+  handleShellIpc(IpcChannels.ShellExportPluginData, async (event, pluginIds: unknown): Promise<PluginDataExportResult> => {
+    if (!Array.isArray(pluginIds) || !pluginIds.length || pluginIds.length > 200 || !pluginIds.every(isPackageId)) {
+      throw new Error('无效的插件选择')
+    }
+    const owner = getMainWindow(), frame = event.senderFrame, rootGeneration = getAppPathsGeneration()
+    const current = () => !!owner && !owner.isDestroyed() && !event.sender.isDestroyed()
+      && event.sender === getShellWebContents() && event.sender.mainFrame === frame && rootGeneration === getAppPathsGeneration()
+    if (!current() || !owner) return { cancelled: true, exported: [], failed: {}, entries: 0 }
+    // 与日志导出共用同一个目录记忆，连续备份默认落在上次选的目录。
+    const target = await saveDialogWithMemory({
+      title: '导出插件数据 / Export plugin data',
+      defaultPath: defaultPluginDataArchiveName(),
+      filters: [{ name: 'ZIP', extensions: ['zip'] }],
+    }, owner)
+    // 对话框期间窗口可能被关闭，写盘前再确认一次。
+    if (!target || !current()) return { cancelled: true, exported: [], failed: {}, entries: 0 }
+    return exportPluginData(pluginIds as string[], target)
+  })
 
   // —— 开机自启 ——
 

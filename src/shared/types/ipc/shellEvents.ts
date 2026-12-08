@@ -1,5 +1,6 @@
 import type { UserProfile } from '@shared/types/accountProfile'
 import type { ResolvedAppearance } from '@shared/types/appearance'
+import type { PluginInstallPrompt } from '@shared/types/githubSync'
 import type { InstallJobInfo } from '@shared/types/ipc/install'
 import type { UpdateStatePayload } from '@shared/types/ipc/update'
 import type { NotificationOptions } from '@shared/types/notification'
@@ -54,6 +55,11 @@ export type ShellEventPayload =
   | { type: 'profile-changed'; profile: UserProfile | null }
   | { type: 'github-sync-progress'; accountId: number; repositoryId: number; done: number; total: number; pluginId: string }
   | { type: 'github-sync-finished'; accountId: number; repositoryId: number }
+  /**
+   * 恢复时遇到未安装的插件，请求界面确认是否自动安装。
+   * 主进程等界面回复（githubSync.respondInstallPrompt），超时或没回按「不安装」处理。
+   */
+  | { type: 'github-sync-install-prompt'; request: PluginInstallPrompt }
   /** Provider-neutral account progress; retained GitHub event below supports older clients. */
   | { type: 'account-login-status'; providerId: string; phase: 'pending' | 'authorized' | 'error' | 'cancelled'; message?: string }
   /** 兼容 GitHub 登录进度 */

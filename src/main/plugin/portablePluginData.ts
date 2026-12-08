@@ -2,14 +2,24 @@
 import { kvStore, runInDurableTransaction } from '@main/db/sqliteService'
 import { readPortableStorage, restorePortableStorage, validatePortableStorage, type PortableStorage } from '@main/db/pluginStorage'
 import { logWarn } from '@main/logs/logService'
-import { SYNC_SNAPSHOT_LIMIT } from '@shared/types/githubSync'
+import { SYNC_SNAPSHOT_LIMIT, type SyncPluginSource } from '@shared/types/githubSync'
 import { isPackageId } from './packageIdentity'
 import { pluginHost } from './PluginHost'
 import { pluginRegistry } from './PluginRegistry'
 import { applyPortableFiles, readPortableFiles, validatePortableFiles, type PortableFile } from './portablePluginFiles'
 import { resetPrivateDocumentInventory } from './pluginPrivateDocuments'
 
-export interface PluginSnapshot { format: 'enest.plugin-data/v1'; pluginId: string; storage: PortableStorage; files: PortableFile[] }
+/**
+ * 同步快照。`source` 记录上传方是从哪里装的这个插件，供恢复方在本机缺插件时判断能否装回。
+ * 它是可选字段：旧版本上传的快照没有这一项，读出来是 undefined，按来源未知处理。
+ */
+export interface PluginSnapshot {
+  format: 'enest.plugin-data/v1'
+  pluginId: string
+  storage: PortableStorage
+  files: PortableFile[]
+  source?: SyncPluginSource
+}
 
 export function encodeSnapshot(snapshot: PluginSnapshot): Buffer {
   const bytes = Buffer.from(JSON.stringify(snapshot))
@@ -20,16 +30,60 @@ export function decodeSnapshot(bytes: Buffer, pluginId: string): PluginSnapshot 
   if (bytes.length > SYNC_SNAPSHOT_LIMIT) throw new Error('云端快照过大')
   const parsed = JSON.parse(bytes.toString('utf8'))
   if (parsed?.format !== 'enest.plugin-data/v1' || parsed.pluginId !== pluginId) throw new Error('快照的格式或插件归属不匹配')
-  const snapshot: PluginSnapshot = { format: parsed.format, pluginId, storage: validatePortableStorage(parsed.storage), files: validatePortableFiles(parsed.files) }
+  const source = readSnapshotSource(parsed.source)
+  const snapshot: PluginSnapshot = {
+    format: parsed.format,
+    pluginId,
+    storage: validatePortableStorage(parsed.storage),
+    files: validatePortableFiles(parsed.files),
+    ...(source ? { source } : {}),
+  }
+  // 重新编码必须与原文逐字节相同：多出来的字段、类型不对的值都在这里被拒。
   if (!encodeSnapshot(snapshot).equals(bytes)) throw new Error('快照包含不支持的字段或格式')
   return snapshot
 }
-export async function readSnapshot(pluginId: string, check: () => void): Promise<PluginSnapshot> {
+
+/**
+ * 校验快照里的来源。云端快照来自其他机器，不能直接信任：
+ * 只接受已知的三种 kind；仓库地址必须是 https 的 GitHub 地址。
+ * 不合法时返回 undefined，恢复方按来源未知处理，不会因此拒绝整份快照。
+ */
+function readSnapshotSource(value: unknown): SyncPluginSource | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const record = value as Record<string, unknown>
+  if (record.kind === 'market') return { kind: 'market' }
+  if (record.kind === 'local') return { kind: 'local' }
+  if (record.kind !== 'repository') return undefined
+  if (typeof record.url !== 'string' || record.url.length > 2048) return undefined
+  try {
+    const url = new URL(record.url)
+    if (url.protocol !== 'https:' || url.host !== 'github.com') return undefined
+  } catch {
+    return undefined
+  }
+  const ref = typeof record.ref === 'string' && record.ref.length <= 256 ? record.ref : undefined
+  const subdirectory = typeof record.subdirectory === 'string' && record.subdirectory.length <= 512 ? record.subdirectory : undefined
+  return { kind: 'repository', url: record.url, ...(ref ? { ref } : {}), ...(subdirectory ? { subdirectory } : {}) }
+}
+
+/**
+ * 读出一个插件的完整数据。
+ * `limit` 是数据量上限：同步用 SYNC_SNAPSHOT_LIMIT（单个 GitHub 提交的大小），
+ * 本地导出备份用更大的额度。超过上限直接抛错，不静默截断。
+ */
+export async function readSnapshot(pluginId: string, check: () => void, source?: SyncPluginSource | null, limit = SYNC_SNAPSHOT_LIMIT): Promise<PluginSnapshot> {
   check()
-  const storage = readPortableStorage(pluginId, SYNC_SNAPSHOT_LIMIT)
-  const files = await readPortableFiles(pluginId, check, SYNC_SNAPSHOT_LIMIT - Buffer.byteLength(JSON.stringify(storage)))
+  const storage = readPortableStorage(pluginId, limit)
+  const files = await readPortableFiles(pluginId, check, limit - Buffer.byteLength(JSON.stringify(storage)))
   check()
-  return { format: 'enest.plugin-data/v1', pluginId, storage, files }
+  return {
+    format: 'enest.plugin-data/v1',
+    pluginId,
+    storage,
+    files,
+    // 本地来源不写路径：快照会被传到云端，路径属于本机信息。
+    ...(source && source.kind !== 'local' ? { source } : {}),
+  }
 }
 
 function journal() {

@@ -26,6 +26,8 @@ import { isPackageId, isPackageVersion } from './packageIdentity'
 import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
 import { getAppPathsGeneration } from '@main/paths/pathsService'
 import { logInfo, logWarn } from '@main/logs/logService'
+import { recordPluginSource } from './pluginSourceStore'
+import type { PluginSourceInput } from '@shared/types/githubSync'
 import Ajv2020 from 'ajv/dist/2020.js'
 import manifestSchema from '@shared/plugin/schemas/plugin-manifest.schema.json'
 
@@ -328,7 +330,9 @@ export async function installPluginFromPath(
   destRoot: string,
   onProgress?: InstallProgress,
   operation = beginPluginInstall(),
-  onPublished?: InstallPublished
+  onPublished?: InstallPublished,
+  /** 安装来源；本地安装传 { kind: 'local' }，市场下载传 { kind: 'market' }。 */
+  source?: PluginSourceInput
 ): Promise<InstallResult> {
   onProgress?.(2, '检查源路径')
   if (!sourcePath || !existsSync(sourcePath)) {
@@ -337,12 +341,12 @@ export async function installPluginFromPath(
   const st = await stat(sourcePath)
   if (st.isDirectory()) {
     logInfo('install', `folder install ← ${sourcePath}`)
-    return installFromFolder(sourcePath, destRoot, onProgress, operation, onPublished)
+    return installFromFolder(sourcePath, destRoot, onProgress, operation, onPublished, undefined, source)
   }
   const ext = extname(sourcePath).toLowerCase()
   if (ext === '.enestplugin' || ext === '.zip') {
     logInfo('install', `zip install ← ${sourcePath}`)
-    return installFromZip(sourcePath, destRoot, onProgress, operation, onPublished)
+    return installFromZip(sourcePath, destRoot, onProgress, operation, onPublished, undefined, source)
   }
   throw new Error(`不支持的安装包类型: ${basename(sourcePath)}（需要 .zip、.enestplugin 或发布目录）`)
 }
@@ -354,7 +358,9 @@ export async function installFromFolder(
   onProgress?: InstallProgress,
   operation = beginPluginInstall(),
   onPublished?: InstallPublished,
-  expectedIdentity?: { id: string; version?: string }
+  expectedIdentity?: { id: string; version?: string },
+  /** 安装来源；传入时安装成功后记到 sources.json，供同步恢复时判断能否装回来。 */
+  source?: PluginSourceInput
 ): Promise<InstallResult> {
   onProgress?.(8, '读取 plugin.json')
   const manifest = await installFromDirectory(srcDir)
@@ -403,6 +409,13 @@ export async function installFromFolder(
         onPublished?.(result)
         committed = true
         onProgress?.(90, '写入完成')
+        // 记录来源：同步恢复时据此判断本机缺插件能不能装回来。
+        // 写失败不影响安装本身，只留一条日志。
+        if (source) {
+          await recordPluginSource(manifest.id, source).catch(error => {
+            logWarn('install', `record source for ${manifest.id} failed: ${error instanceof Error ? error.message : String(error)}`)
+          })
+        }
         logInfo('install', `installed ${manifest.id}@${version} → ${dest}`)
         return result
       } catch (error) {
@@ -439,7 +452,9 @@ export async function installFromZip(
   onProgress?: InstallProgress,
   operation = beginPluginInstall(),
   onPublished?: InstallPublished,
-  expected?: { id: string; version: string }
+  expected?: { id: string; version: string },
+  /** 安装来源；市场下载的包传 { kind: 'market' }，本地选的包传 { kind: 'local' }。 */
+  source?: PluginSourceInput
 ): Promise<InstallResult> {
   onProgress?.(5, '解压安装包')
   const tmp = await mkdtemp(join(tmpdir(), 'enest-plugin-'))
@@ -453,7 +468,7 @@ export async function installFromZip(
     }
     return await installFromFolder(pluginRoot, destRoot, (percent, step) => {
       onProgress?.(40 + Math.round(percent * 0.55), step)
-    }, operation, onPublished, expected)
+    }, operation, onPublished, expected, source)
   } finally {
     await rm(tmp, { recursive: true, force: true }).catch(() => {
       logWarn('install', `cleanup temp failed: ${tmp}`)

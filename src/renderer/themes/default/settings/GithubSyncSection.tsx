@@ -51,6 +51,23 @@ export function GithubSyncSection({ accountId, login }: { accountId?: number; lo
     const off = shellApi.onEvent(payload => {
       if (payload.type === 'github-sync-progress' && payload.accountId === accountId) setProgress(payload)
       if (payload.type === 'github-sync-finished' && payload.accountId === accountId) { setProgress(null); if (!working.current) void refresh() }
+      // 恢复时遇到本机没装的插件：主进程挂起等这个回复，不回答会让同步卡到超时。
+      // 用 confirmAction 走与设置页其它确认一致的弹窗，取消即告诉主进程「不装」。
+      if (payload.type === 'github-sync-install-prompt') {
+        const { request } = payload
+        if (request.accountId !== accountId) return
+        void (async () => {
+          const source = request.source
+          const origin = source?.kind === 'repository' ? source.url : source?.kind === 'market' ? label('installFromMarket') : ''
+          const ok = await confirmAction({
+            title: label('installMissingTitle'),
+            message: label('installMissingBody', { name: request.pluginName || request.pluginId, origin }),
+            confirmLabel: label('installMissingConfirm'),
+            danger: false,
+          })
+          await shellApi.respondGithubInstallPrompt(request.pluginId, ok).catch(() => false)
+        })()
+      }
     })
     return () => { live.current = false; revision.current++; off() }
   }, [accountId, installedKey, refresh])
@@ -71,7 +88,9 @@ export function GithubSyncSection({ accountId, login }: { accountId?: number; lo
   const cloud = new Map(sync?.cloud.map(item => [item.pluginId, item]))
   const rows = [...new Set([...catalog.keys(), ...localRows.keys(), ...cloud.keys()])].sort((left, right) => (catalog.get(left)?.name || left).localeCompare(catalog.get(right)?.name || right, locale))
   const local = rows.filter(id => localRows.has(id) || catalog.has(id)), selected = local.filter(id => chosen.has(id))
-  const restorable = selected.filter(id => cloud.has(id)), disabled = busy || loading || !!progress
+  // 恢复可以不依赖本机已装：云端有快照、本机没装的插件也能选，
+  // 主进程会按快照记的来源先问要不要装，装完再恢复数据。
+  const restorable = rows.filter(id => cloud.has(id) && chosen.has(id)), disabled = busy || loading || !!progress
   const transfer = (direction: SyncDirection, ids: string[], resolve?: SyncConflict) => void run(async () => {
     if (!accountId || !repository || !ids.length) return
     const confirmLabel = label(resolve ? direction === 'upload' ? 'keepLocal' : 'keepCloud' : direction)
@@ -81,7 +100,7 @@ export function GithubSyncSection({ accountId, login }: { accountId?: number; lo
     catch (reason) { if (live.current) setFailedTransfer({ direction, ids }); throw reason }
   })
   const report = sync?.report, issues = report?.items.filter(item => !['done', 'unchanged'].includes(item.status)) ?? []
-  const failedIds = issues.filter(item => item.status === 'error' && local.includes(item.pluginId)).map(item => item.pluginId)
+  const failedIds = issues.filter(item => item.status === 'error' && rows.includes(item.pluginId)).map(item => item.pluginId)
   const retryAllRestore = report?.direction === 'restore' && issues.some(item => item.status === 'error' && !item.pluginId)
   const refreshList = () => { if (!failedTransfer) setError(''); void refresh() }
 
@@ -118,16 +137,17 @@ export function GithubSyncSection({ accountId, login }: { accountId?: number; lo
       {failedTransfer && !cloudError ? <Button size="sm" variant="ghost" disabled={disabled} onClick={() => transfer(failedTransfer.direction, failedTransfer.ids)}>{label('retryTransfer')}</Button>
         : (cloudError || localError) && <Button size="sm" variant="ghost" disabled={disabled} onClick={refreshList}>{label('retryRead')}</Button>}
     </div>}
-    <div className="sync-list-header"><div><h3>{label('plugins')}</h3><p>{label('sizeHint')}</p></div><label className="sync-select-all"><Checkbox disabled={disabled || !local.length} checked={selected.length === 0 ? false : selected.length === local.length ? true : 'indeterminate'} onCheckedChange={value => choose(value === true ? new Set(local) : new Set())} />{label('all')}</label></div>
+    <div className="sync-list-header"><div><h3>{label('plugins')}</h3><p>{label('sizeHint')}</p></div><label className="sync-select-all"><Checkbox disabled={disabled || !rows.length} checked={selected.length === 0 ? false : selected.length === rows.length ? true : 'indeterminate'} onCheckedChange={value => choose(value === true ? new Set(rows) : new Set())} />{label('all')}</label></div>
     {rows.length ? <ul className="dev-plugin-list sync-plugins" data-scrollbar="auto-hide" aria-busy={loading}>{rows.map(id => {
       const plugin = catalog.get(id), item = localRows.get(id), entry = cloud.get(id), installedHere = !!plugin || !!item
-      return <li key={id}><SettingsPluginRow as="label" plugin={plugin ?? { id, name: id }} detail={id} running={item?.running} unavailable={!installedHere}
+      // 本机没装但云端有快照：恢复时可以顺手装回来，不算不可用，只标未安装。
+      return <li key={id}><SettingsPluginRow as="label" plugin={plugin ?? { id, name: id }} detail={id} running={item?.running} unavailable={!installedHere && !entry}
         badges={!installedHere || item?.running ? <span className="tag">{label(installedHere ? 'running' : 'notInstalled')}</span> : undefined}
-        leading={<Checkbox aria-label={plugin?.name ?? id} disabled={disabled || !installedHere} checked={installedHere && chosen.has(id)} onCheckedChange={value => choose(previous => { const next = new Set(previous); if (value === true) next.add(id); else next.delete(id); return next })} />}>
+        leading={<Checkbox aria-label={plugin?.name ?? id} disabled={disabled} checked={chosen.has(id)} onCheckedChange={value => choose(previous => { const next = new Set(previous); if (value === true) next.add(id); else next.delete(id); return next })} />}>
         <span className="sync-sizes"><span>{label('local')} {item ? formatBytes(Math.max(0, item.total - item.packageBytes), locale) : '—'}</span><small>{label('cloud')} {entry ? formatBytes(entry.bytes, locale) : '—'}</small></span>
       </SettingsPluginRow></li>
     })}</ul> : <p role="status" className="sync-note">{loading ? t('common.loading') : label('empty')}</p>}
-    {repository && <div className="sync-actions"><span role="status">{progress ? label('progress', { current: progress.done + 1, total: progress.total, name: catalog.get(progress.pluginId)?.name || progress.pluginId }) : label('selected', { count: selected.length })}</span>
+    {repository && <div className="sync-actions"><span role="status">{progress ? label('progress', { current: progress.done + 1, total: progress.total, name: catalog.get(progress.pluginId)?.name || progress.pluginId }) : label('selected', { count: chosen.size })}</span>
       {progress && accountId && <Button variant="ghost" size="sm" onClick={() => void shellApi.cancelGithubSync(accountId, repository.id).catch(reason => setError(message(reason)))}>{label('cancelRemaining')}</Button>}
       <Button variant="ghost" disabled={disabled || !restorable.length || !!cloudError} onClick={() => transfer('restore', restorable)}>{label('restore')}</Button>
       <Button variant="primary" disabled={disabled || !selected.length || !!cloudError} onClick={() => transfer('upload', selected)}>{label('upload')}</Button></div>}
@@ -136,7 +156,7 @@ export function GithubSyncSection({ accountId, login }: { accountId?: number; lo
       <p>{label('summary', { done: report.items.filter(item => item.status === 'done').length, same: report.items.filter(item => item.status === 'unchanged').length, issues: issues.length })}</p>
       {report.cancelled && <p>{label('cancelled')}</p>}
       {failedIds.length > 0 && <Button size="sm" variant="ghost" disabled={disabled || !!cloudError} onClick={() => transfer(report.direction, failedIds)}>{label('retryFailed', { count: failedIds.length })}</Button>}
-      {retryAllRestore && <Button size="sm" variant="ghost" disabled={disabled || !!cloudError || !local.some(id => cloud.has(id))} onClick={() => transfer('restore', local.filter(id => cloud.has(id)))}>{label('retryTransfer')}</Button>}
+      {retryAllRestore && <Button size="sm" variant="ghost" disabled={disabled || !!cloudError || !rows.some(id => cloud.has(id))} onClick={() => transfer('restore', rows.filter(id => cloud.has(id)))}>{label('retryTransfer')}</Button>}
       {issues.map(item => <div key={item.pluginId} className="sync-issue"><strong>{catalog.get(item.pluginId)?.name || item.pluginId}</strong><span>{item.message}</span>{item.status === 'conflict' && item.conflict && <div>
         <Button size="sm" variant="ghost" disabled={disabled || !!cloudError} onClick={() => transfer('upload', [item.pluginId], item.conflict)}>{label('keepLocal')}</Button>
         {item.conflict.remote && <Button size="sm" variant="ghost" disabled={disabled || !!cloudError} onClick={() => transfer('restore', [item.pluginId], item.conflict)}>{label('keepCloud')}</Button>}

@@ -253,7 +253,9 @@ export async function runRepositoryInstall(
     report.progress(85, '安装插件')
     return await installFromFolder(output, destRoot, (percent, step) => {
       report.progress(85 + Math.round(percent * 0.15), step)
-    }, report.operation, report.onPublished)
+    }, report.operation, report.onPublished, undefined,
+    // 记住仓库地址（含 ref 与子目录）：同步恢复时本机若没装这个插件，可以照这个地址重装。
+    { kind: 'repository', url: source.url, ...(source.ref ? { ref: source.ref } : {}), ...(source.subdirectory ? { subdirectory: source.subdirectory } : {}) })
   } finally {
     // 克隆目录含依赖与产物，可能很大；清理失败只记录，不影响已完成的安装。
     for (const directory of [workdir, staticCopy]) {
