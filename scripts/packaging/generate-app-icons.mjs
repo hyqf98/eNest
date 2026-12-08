@@ -59,6 +59,25 @@ function exportComposerIcon(staging, variants) {
   writeFileSync(join(composer, 'icon.json'), JSON.stringify(manifest, null, 2) + '\n')
 }
 
+/**
+ * macOS 菜单栏图标：透明底 + 品牌彩色图形（去底板），22/44 两个尺寸（1x / 2x）。
+ * 不用模板图：模板图会把图形压成单色，缩到菜单栏尺寸后几乎看不见；
+ * 彩色图形在深浅菜单栏上都清楚，也和 Dock/窗口图标是同一套视觉。
+ */
+function exportTrayIcon(staging, svg) {
+  const glyph = svg
+    .replace(/<path id="tile"[^>]+\/>/, '')
+    .replace(/stroke-width="17"/g, 'stroke-width="26"')
+  if (glyph.includes('id="tile"')) throw new Error('Invalid tray icon geometry')
+  const vector = join(staging, 'tray-icon.svg')
+  const master = join(staging, 'tray-icon-master.png')
+  writeFileSync(vector, glyph)
+  execFileSync('/usr/bin/sips', ['-s', 'format', 'png', vector, '--out', master])
+  for (const [size, name] of [[22, 'tray-icon.png'], [44, 'tray-icon@2x.png']]) {
+    execFileSync('/usr/bin/sips', ['-z', String(size), String(size), master, '--out', join(icons, name)])
+  }
+}
+
 const staging = mkdtempSync(join(tmpdir(), 'enest-icons-'))
 try {
   const variants = { dark: source, light: source.replace(/#[\da-f]{6}\b/gi, color => lightColors[color] ?? color) }
@@ -70,6 +89,7 @@ try {
   }
   copyFileSync(join(icons, 'dock-runtime.png'), join(root, 'build', 'icon.png'))
   exportComposerIcon(staging, variants)
+  exportTrayIcon(staging, source)
 } finally {
   rmSync(staging, { recursive: true, force: true })
 }

@@ -29,7 +29,11 @@ import { createDesktopWindow, setDesktopWindowBackground } from './desktopWindow
 
 let mainWindow: BaseWindow | null = null
 let shellView: WebContentsView | null = null
-let pendingDockShow: Promise<void> | null = null
+/** 等首帧信号再显示的窗口；渲染层 reportFirstPaint 或超时后清空。 */
+let pendingShellShow: BaseWindow | null = null
+let shellShowTimer: ReturnType<typeof setTimeout> | null = null
+/** 首帧信号迟迟不到时的兜底等待；渲染异常不能把窗口永远藏着。 */
+const FIRST_PAINT_FALLBACK_MS = 1500
 
 /**
  * 原生窗口持有外轮廓，子视图加载、切换或重绘时露出的底色仍须跟随主题。
@@ -52,29 +56,6 @@ export function syncShellWindowBackground(): void {
 /** All isolated worlds load independently bundled CommonJS preloads. */
 export function resolvePreload(name: string): string {
   return join(app.getAppPath(), 'out', 'preload', name.replace(/\.(js|mjs|cjs)$/, '.cjs'))
-}
-
-/**
- * 主窗隐藏后保住 macOS 的 Dock 项；返回 Dock 是否作为可用入口。
- *
- * 「关闭到托盘」把主窗 hide 掉，app 随即没有可见窗口；macOS 会顺手把 Dock 项
- * 也收走，用户从 Dock 找不到 eNest，只能记着热键。关闭到托盘的本意是"后台常驻"，
- * 所以这里显式把图标要回来——`dock.show()` 在没有窗口时也能让 app 留在 Dock 上。
- * 呼出 Quick / 重新显示主窗时系统会自然恢复，不需要反向调用 `dock.hide()`。
- *
- * 非 darwin 平台没有 Dock，返回 false 让调用方改用托盘。
- */
-export function keepDockIconVisible(): boolean {
-  if (process.platform !== 'darwin') return false
-  const dock = app.dock
-  if (!dock) return false
-  try {
-    if (dock.isVisible() || pendingDockShow) return true
-    pendingDockShow = dock.show()
-      .catch(error => logWarn('main', `cannot show Dock icon: ${String(error)}`))
-      .finally(() => { pendingDockShow = null })
-    return true
-  } catch { return false }
 }
 
 function loadRenderer(view: WebContentsView): void {
@@ -167,11 +148,21 @@ export function createShellWindow(): BaseWindow {
     if (win.isDestroyed()) return
     markStartupPhase('shell-did-finish-load')
     if (restored?.maximized) win.maximize()
-    win.show()
     trackMainWindowState(win)
+    // 先以完全透明显示窗口，等渲染层开屏画好再亮出来。
+    // 只 show 不透明会露出 React 挂载前的底色（浅色主题下就是白屏）；
+    // 完全不 show 又会让隐藏页面被 Chromium 节流，开屏动画迟迟不动。
+    // 透明显示两者都避开：页面按前台节奏绘制，用户看到的却是上一帧桌面。
+    try { win.setOpacity(0) } catch { /* 个别平台不支持透明度，退回直接显示 */ }
+    win.show()
+    pendingShellShow = win
+    shellShowTimer = setTimeout(showShellAfterPaint, FIRST_PAINT_FALLBACK_MS)
+    shellShowTimer.unref?.()
   })
 
   win.on('closed', () => {
+    if (pendingShellShow === win) pendingShellShow = null
+    if (shellShowTimer) { clearTimeout(shellShowTimer); shellShowTimer = null }
     // BaseWindow 不负责销毁子 WebContents；摘引用前显式结束 renderer。
     if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false })
     setPluginTopInset(0)
@@ -186,6 +177,24 @@ export function createShellWindow(): BaseWindow {
 
 export function getMainWindow(): BaseWindow | null {
   return mainWindow
+}
+
+/**
+ * 壳渲染层把开屏画好：把窗口从透明亮到不透明。
+ * 重复调用无副作用；窗口已销毁或已不透明时直接清状态。
+ */
+export function showShellAfterPaint(): void {
+  if (shellShowTimer) { clearTimeout(shellShowTimer); shellShowTimer = null }
+  const win = pendingShellShow
+  pendingShellShow = null
+  if (!win || win.isDestroyed()) return
+  try {
+    win.setOpacity(1)
+    if (!win.isVisible()) win.show()
+  } catch {
+    // 不支持透明度的平台：此时窗口已可见，只需要保证它真的显示出来。
+    if (!win.isVisible()) win.show()
+  }
 }
 
 export function getShellWebContents(): WebContents | null {

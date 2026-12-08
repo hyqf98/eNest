@@ -22,7 +22,7 @@ import { ensureShellSessionProtocol } from '@main/plugin/pluginProtocol'
 import { registerQuickThemeWebContentsPolicy } from '@main/theme/quickThemeProtocol'
 import { logError, logInfo } from '@main/logs/logService'
 import { trackWindowShape } from './windowShape'
-import { getMainWindow, keepDockIconVisible, resolvePreload, setQuickEventSink } from './createShellWindow'
+import { getMainWindow, resolvePreload, setQuickEventSink } from './createShellWindow'
 import { resolveWindowIcon } from './applicationIcon'
 
 /** Explicit shell view lets one native surface clip shell and plugin together. */
@@ -374,7 +374,7 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
 
   const maskFirstFrame = process.platform === 'win32' && !options.refocusOnly
   if (!options.refocusOnly) {
-    keepDockIconVisible()
+    // Quick 是临时浮层：不改变 Dock 状态（关闭到托盘后 Dock 保持隐藏，Quick 仍能前置）。
     step('position', () => positionOnCursorScreen(win))
     // Windows：透明窗口复用时的首帧合成可能露出旧帧/空白帧——先以 opacity=0
     // 无激活显示，等渲染层完成布局（实测 6~10ms）后再亮起并聚焦。

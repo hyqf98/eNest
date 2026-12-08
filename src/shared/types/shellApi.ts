@@ -122,6 +122,8 @@ export interface ShellApi {
   setAppearanceMode(mode: ThemeMode): Promise<AppearanceSnapshot>
   setHomeVisible?(visible: boolean): Promise<void>
   getHomeTransitionFrame?(): Promise<string | null>
+  /** 主壳画完第一帧后调用一次；主进程据此显示窗口，避免先显示后绘制的空白。 */
+  reportFirstPaint?(): void
   navigateWorkspace?(route: WorkspaceRoute): Promise<void>
   retryHome?(): Promise<void>
   getHomeState?(): Promise<import('@shared/types/homeSurface').HomeSurfaceState>

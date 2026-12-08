@@ -93,6 +93,8 @@ export const ShellActivateTheme = 'shell:activate-theme'
 export const ShellSetAppearanceMode = 'shell:set-appearance-mode'
 export const ShellSetHomeVisible = 'shell:set-home-visible'
 export const ShellGetHomeTransitionFrame = 'shell:get-home-transition-frame'
+/** 壳渲染层画完第一帧后回报，主进程据此显示窗口，避免露出空白底色。 */
+export const ShellFirstPaint = 'shell:first-paint'
 export const ShellNavigateWorkspace = 'shell:navigate-workspace'
 export const ShellRetryHome = 'shell:retry-home'
 export const ShellGetHomeState = 'shell:get-home-state'
@@ -397,6 +399,7 @@ export const IpcChannels = {
   ShellSetAppearanceMode,
   ShellSetHomeVisible,
   ShellGetHomeTransitionFrame,
+  ShellFirstPaint,
   ShellNavigateWorkspace,
   ShellRetryHome,
   ShellGetHomeState,

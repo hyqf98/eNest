@@ -31,7 +31,7 @@ const ASYNC_METHODS = [
   'readLogs', 'clearLogs', 'previewLogExport', 'exportLogs',
 ] as const satisfies ReadonlyArray<keyof ShellApi>
 const SUBSCRIPTION_METHODS = ['onEvent', 'onInstallProgress', 'onOrbEvent', 'onQuickThemeKey', 'onQuickShown', 'onLogRecord'] as const satisfies ReadonlyArray<keyof ShellApi>
-const SYNC_METHODS = ['getPathForFile', 'minimizeWindow', 'maximizeWindow', 'closeWindow', 'quickHide', 'quickResize', 'writeShellLog'] as const satisfies ReadonlyArray<keyof ShellApi>
+const SYNC_METHODS = ['getPathForFile', 'minimizeWindow', 'maximizeWindow', 'closeWindow', 'quickHide', 'quickResize', 'writeShellLog', 'reportFirstPaint'] as const satisfies ReadonlyArray<keyof ShellApi>
 export const SHELL_API_METHODS = [...ASYNC_METHODS, ...SUBSCRIPTION_METHODS, ...SYNC_METHODS] as const
 type Method = typeof SHELL_API_METHODS[number]
 type SubscriptionMethod = typeof SUBSCRIPTION_METHODS[number]

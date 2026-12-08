@@ -1,14 +1,14 @@
 /**
- * 托盘常驻（Windows / Linux 的「最小化到托盘」实质入口）。
+ * 托盘常驻（三平台一致的「最小化到托盘」实质入口）。
  *
- * macOS 上 `closeBehavior = 'minimize-tray'` 用的是 `app.dock`——Dock 图标本身就是
- * 恢复入口，点它就能把窗口要回来。Windows / Linux 没有等价物：窗口 hide 之后
- * 任务栏项也一起消失，用户只能记着热键，否则应用等于"消失"。
- * 这个模块补上那条入口：关窗到后台时挂一个托盘图标，点它/菜单项就能回到主窗。
+ * `closeBehavior = 'minimize-tray'` 时关窗只隐藏窗口，恢复入口是菜单栏/托盘图标：
+ * macOS 在状态栏、Windows 在任务栏通知区、Linux 在 AppIndicator。三平台走同一套，
+ * 关掉窗口后 Dock/任务栏不再保留常驻图标，避免「窗口已关但图标还挂着」的错觉。
+ * 没有可用图标时降级成最小化，至少系统里还留一项能回到窗口。
  */
 import { Menu, Tray, nativeImage } from 'electron'
 import { logWarn } from '@main/logs/logService'
-import { resolveWindowIcon } from './applicationIcon'
+import { resolveWindowIcon, resolveTrayIcon } from './applicationIcon'
 
 let tray: Tray | null = null
 /** 由宿主注入：点托盘时把主窗显示出来（不直接 import，避免模块环）。 */
@@ -40,9 +40,8 @@ function buildMenu(): Menu {
  * （Windows 反复 new Tray 会留残影图标，Linux 会让 AppIndicator 重排）。
  */
 export function ensureTray(): boolean {
-  if (process.platform === 'darwin') return true   // macOS 用 Dock，本身就是入口
   if (tray && !tray.isDestroyed()) return true
-  const path = resolveWindowIcon()
+  const path = resolveTrayIcon()
   if (!path) {
     logWarn('main', 'tray icon unavailable; skip tray registration')
     return false
@@ -54,6 +53,7 @@ export function ensureTray(): boolean {
     tray.setToolTip('eNest')
     tray.setContextMenu(buildMenu())
     // Windows：双击托盘图标回到窗口；Linux 很多桌面只响应菜单，所以菜单里也放一份。
+    // macOS 状态栏点一下就回主窗（菜单项仍可右键打开）。
     tray.on('double-click', () => restoreWindow?.())
     tray.on('click', () => {
       if (process.platform !== 'win32') restoreWindow?.()

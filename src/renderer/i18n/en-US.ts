@@ -144,6 +144,7 @@ const enUS: EnDict = {
       launchAtLoginOn: 'Launch at login enabled',
       launchAtLoginOff: 'Launch at login disabled',
       launchAtLoginFailed: 'Launch-at-login change failed; previous state restored',
+      closeBehaviorFailed: 'Could not save the close behavior; previous value restored',
       dataRoot: 'Data folder',
       dataRootDesc: 'Where plugins and local data are stored',
       openFolder: 'Open folder',
@@ -160,7 +161,7 @@ const enUS: EnDict = {
       migrateFailed: 'Migration failed; the previous state was restored: {error}',
       closeBehavior: 'On close',
       closeBehaviorDesc:
-        'Minimize: keep running so global hotkeys still work. Quit: release hotkeys and exit.',
+        'Minimize: hide the window and keep only the menu bar icon, so global hotkeys still work. Quit: release hotkeys and exit.',
       minimizeToTray: 'Minimize to background',
       quitApp: 'Quit app',
       notifyPosition: 'Notifications',

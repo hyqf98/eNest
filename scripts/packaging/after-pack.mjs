@@ -92,7 +92,11 @@ export async function verifyElectronResources({ platform, appOutDir, resourcesDi
     await verifyLocales(join(appOutDir, 'locales'), '.pak', ['en-US', 'zh-CN', 'zh-TW'])
   }
   const icons = (await readdir(join(resourcesDir, 'icons'))).sort()
-  if (JSON.stringify(icons) !== JSON.stringify(['dock-runtime.png', 'enest-icon-256.png'])) throw new Error(`Unexpected runtime icon resources: ${icons.join(', ')}`)
+  // macOS 额外带菜单栏图标（tray-icon / @2x）；其它平台只有前两项。
+  const expectedIcons = platform === 'darwin'
+    ? ['dock-runtime.png', 'enest-icon-256.png', 'tray-icon.png', 'tray-icon@2x.png']
+    : ['dock-runtime.png', 'enest-icon-256.png']
+  if (JSON.stringify(icons) !== JSON.stringify(expectedIcons)) throw new Error(`Unexpected runtime icon resources: ${icons.join(', ')}`)
 }
 
 async function preserveMacElectronLicenses(appOutDir, resourcesDir) {

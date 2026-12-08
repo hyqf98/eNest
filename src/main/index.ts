@@ -19,7 +19,8 @@ import { markStartupPhase } from '@main/logs/startupTiming'
 import { kvStore } from '@main/db/sqliteService'
 import { flushAll } from '@main/db/pluginStorage'
 import { themePackRegistry } from '@main/theme/themePacks'
-import { createShellWindow, getMainWindow, getShellWebContents, keepDockIconVisible, syncShellThrottling } from '@main/window/createShellWindow'
+import { createShellWindow, getMainWindow, getShellWebContents, syncShellThrottling } from '@main/window/createShellWindow'
+import { hideDockForTray, restoreDock } from '@main/window/dockVisibility'
 import { flushMainWindowState } from '@main/window/mainWindowState'
 import {
   destroyOrbRailViews,
@@ -29,6 +30,7 @@ import { destroyQuickWindow } from '@main/window/createQuickWindow'
 import { destroyTray, ensureTray, setTrayHandlers, updateTrayIcon } from '@main/window/trayService'
 import { watchSystemIcons } from '@main/window/applicationIcon'
 import { showMainWindowFromTray, showMainWindowOnActivate } from '@main/window/mainWindowActivation'
+import { decideCloseAction, shouldQuitAfterAllWindowsClosed } from '@main/window/windowClosePolicy'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { applyPluginMemoryMonitorSetting, startPluginMemoryMonitor, stopPluginMemoryMonitor } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import { broadcastNotice } from '@main/plugin/shellNotices'
@@ -356,6 +358,8 @@ void app.whenReady().then(async () => {
     win.on('restore', syncShellVisibility)
     const syncHomeVisibility = () => {
       const visible = win.isVisible() && !win.isMinimized()
+      // 主窗重新显示时把 Dock 项放回来；关闭到托盘隐藏的 Dock 不会一直缺席。
+      if (visible) restoreDock()
       homeSurfaceManager.setWindowVisible(visible)
     }
     win.on('hide', syncHomeVisibility)
@@ -372,45 +376,49 @@ void app.whenReady().then(async () => {
      * 关闭行为（settings.general.closeBehavior）：
      * - minimize-tray（默认）：仅「用户点关闭」时隐藏窗口，进程保留、热键可用
      * - quit / 退出中（Ctrl+C、SIGTERM、before-quit）：放行 close 并真正退出
+     *
+     * 决策本身在 windowClosePolicy 里（纯函数，可测）；这里只负责执行。
      */
     win.on('close', (e) => {
-      if (quitPhase === 'draining') { e.preventDefault(); return }
-      // 退出路径（控制台 Ctrl+C / 信号 / quit）绝不允许 hide 拦截
-      if (shuttingDown) {
+      const behavior = settingsStore.getAll().general?.closeBehavior ?? 'minimize-tray'
+      // 「关闭到托盘」三平台语义一致：窗口隐藏，恢复入口统一是菜单栏/托盘图标。
+      // macOS 关窗后连 Dock 项一起收走，避免「窗口已关、图标还挂着」；托盘图标就是唯一入口。
+      // Win/Linux 任务栏项会随窗口消失，必须挂托盘图标才谈得上后台常驻。
+      const hasRestoreEntry = behavior === 'minimize-tray' ? ensureTray() : false
+      const action = decideCloseAction({ quitPhase, shuttingDown, behavior, hasRestoreEntry })
+
+      if (action.kind === 'block') {
+        e.preventDefault()
+        return
+      }
+      if (action.kind === 'allow') {
         logInfo('main', 'close → allow (shutting down)')
         return
       }
-      const behavior = settingsStore.getAll().general?.closeBehavior ?? 'minimize-tray'
-      if (behavior === 'minimize-tray') {
+      if (action.kind === 'quit') {
+        logInfo('main', 'close → quit (closeBehavior=quit)')
         e.preventDefault()
-        // 「关闭到托盘」在两个平台需要两种恢复入口，语义一致：
-        //   macOS   → Dock 图标。主窗 hide 后 app 没有可见窗口，系统会把 Dock 项
-        //             也收掉，用户从 Dock 里找不到 eNest；显式要回来。
-        //   Win/Linux → 托盘图标。没有 Dock 这种系统入口，窗口任务栏项一消失
-        //             应用就等于"没了"，必须挂一个托盘图标才谈得上后台常驻。
-        const hasEntry = process.platform === 'darwin' ? keepDockIconVisible() : ensureTray()
-        try {
-          // 恢复入口拿不到时降级成最小化：hide 会让用户彻底失去回到窗口的办法，
-          // 最小化至少还在任务栏里留着一项（Linux 缺 AppIndicator 的桌面就是这种情况）。
-          if (hasEntry) win.hide()
-          else win.minimize()
-        } catch {
-          /* already gone */
-        }
-        logInfo('main', `close → ${hasEntry ? 'hide' : 'minimize'} (closeBehavior=minimize-tray)，热键仍可用`)
+        app.quit()
         return
       }
-      logInfo('main', 'close → quit (closeBehavior=quit)')
+      // hide / minimize：两种都拦下 close，由我们自己决定窗口去哪。
       e.preventDefault()
-      app.quit()
+      try {
+        if (action.kind === 'hide') {
+          win.hide()
+          hideDockForTray()
+        } else win.minimize()
+      } catch {
+        /* already gone */
+      }
+      logInfo('main', `close → ${action.kind} (closeBehavior=minimize-tray)，热键与托盘仍可用`)
     })
     win.on('closed', () => {
       destroyOrbRailViews()
-      if (shuttingDown) return
-      const behavior = settingsStore.getAll().general?.closeBehavior ?? 'minimize-tray'
-      if (behavior === 'quit') {
-        app.quit()
-      }
+      // 退出统一交给 before-quit / window-all-closed 处理，这里不重复调 app.quit()：
+      // 同一个退出流程被三处触发（close、closed、window-all-closed），
+      // 而 before-quit 里已经有 quitPhase 闸门和 12 秒强退兜底，
+      // 多调一次只会在日志里留下互相打断的痕迹。
     })
 
     // 圆轨/设置钮视图：不在冷启动/ Splash 阶段显示；
@@ -472,17 +480,13 @@ app.on('window-all-closed', () => {
   // 「最小化到托盘」必须三平台一致：Windows/Linux 原本在这里无条件 app.quit()，
   // 于是关窗=退出，托盘的常驻语义根本无从谈起。
   const behavior = settingsStore.getAll().general?.closeBehavior ?? 'minimize-tray'
-  if (behavior === 'minimize-tray') {
-    // 托盘挂不上（Linux 无 AppIndicator 等）就别把进程留在后台——
-    // 那样既没有窗口也没有入口，任务管理器里多一个看不见的进程。
-    if (process.platform !== 'darwin' && !ensureTray()) {
-      logWarn('main', 'no tray entry available; quit instead of lingering in background')
-      app.quit()
-    }
-    return
+  // 恢复入口统一是菜单栏/托盘图标；macOS 不再依赖 Dock。
+  const hasRestoreEntry = ensureTray()
+  if (shouldQuitAfterAllWindowsClosed({ behavior, hasRestoreEntry })) {
+    // 最小化到后台却没有恢复入口：留在后台会变成看不见的僵尸进程，不如退出。
+    if (behavior !== 'quit') logWarn('main', 'no tray entry available; quit instead of lingering in background')
+    app.quit()
   }
-  // 退出模式：关掉最后一个窗口就退出
-  app.quit()
 })
 
 // Electron 文档推荐：退出前注销全部全局快捷键；同时回收壳子拉起的插件 dev server

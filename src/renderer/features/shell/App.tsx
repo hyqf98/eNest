@@ -55,6 +55,16 @@ export default function App() {
     if (startupSplashVisible) markStartupPhase('splash-mounted')
   }, [quick, hydrated, startupSplashVisible])
 
+  // 开屏真正挂上之后才回报宿主显示窗口。
+  // 必须等 hydrated：未水合时 Splash 渲染的是 splash--pending 占位（纯底色），
+  // 那时显示窗口就是一块白屏。startupSplashVisible 为 true 才代表开屏已按主题画好。
+  const firstPaintReported = useRef(false)
+  useEffect(() => {
+    if (quick || !startupSplashVisible || firstPaintReported.current) return
+    firstPaintReported.current = true
+    shellApi.reportFirstPaint?.()
+  }, [quick, startupSplashVisible])
+
   useEffect(() => {
     const openLink = (event: MouseEvent): void => {
       if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || !(event.target instanceof Element)) return

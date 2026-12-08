@@ -1,5 +1,5 @@
 /** 处理壳外观、Workspace 恢复、字体及媒体选择；异步取帧完成后复核原调用表面。 */
-import { assertSurfaceSender, handleShellIpc } from '@main/ipc/ipcSecurity'
+import { assertSurfaceSender, handleShellIpc, onShellIpc } from '@main/ipc/ipcSecurity'
 import { copyFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
@@ -15,7 +15,7 @@ import { themePackRegistry } from '@main/theme/themePacks'
 import { appearanceService } from '@main/theme/appearanceService'
 import { importAppearanceFont, pickAppearanceMedia, removeAppearanceFont, resolveAppearanceResource } from '@main/theme/appearanceResources'
 import { homeSurfaceManager, retryHomeSurface, setHomeSurfaceVisible } from '@main/home/HomeSurfaceManager'
-import { getShellWebContents, sendShellEvent } from '@main/window/createShellWindow'
+import { getShellWebContents, sendShellEvent, showShellAfterPaint } from '@main/window/createShellWindow'
 import { setOrbTheme } from '@main/window/orbRailViews'
 
 /** 自定义字体允许的扩展名 */
@@ -100,6 +100,11 @@ export function registerShellAppearanceHandlers(): void {
     const frame = await homeSurfaceManager.getTransitionFrame()
     assertSurfaceSender(event, IpcChannels.ShellGetHomeTransitionFrame)
     return frame
+  })
+  // 渲染层画完首帧：显示主窗。只认当前壳表面，避免其它表面误触发。
+  onShellIpc(IpcChannels.ShellFirstPaint, event => {
+    if (getShellWebContents()?.id !== event.sender.id) return
+    showShellAfterPaint()
   })
 
   handleShellIpc(IpcChannels.ShellRetryHome, () => retryHomeSurface(true))
