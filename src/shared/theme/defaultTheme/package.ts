@@ -29,7 +29,7 @@ const splash = { type: 'brand' as const, media: null, opacity: 0.55 }
 const tokenLabels = {
   '--bg': ['页面背景色', 'Page background'], '--surface': ['卡片颜色', 'Card color'], '--surface-2': ['次级表面', 'Secondary surface'], '--surface-3': ['浮层表面', 'Overlay surface'],
   '--text': ['文字颜色', 'Text color'], '--text-2': ['次要文字', 'Secondary text'], '--text-3': ['弱化文字', 'Muted text'], '--accent': ['主按钮 / 强调色', 'Primary / accent'],
-  '--ok': ['成功色', 'Success'], '--danger': ['危险色', 'Danger'], '--border': ['边框', 'Border'], '--border-strong': ['强边框', 'Strong border'], '--link': ['链接颜色', 'Link color'],
+  '--ok': ['成功色', 'Success'], '--warning': ['警告色', 'Warning'], '--danger': ['危险色', 'Danger'], '--border': ['边框', 'Border'], '--border-strong': ['强边框', 'Strong border'], '--link': ['链接颜色', 'Link color'],
 } as const satisfies Record<string, readonly [string, string]>
 
 function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {

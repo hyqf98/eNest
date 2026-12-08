@@ -5,7 +5,7 @@ import type { SplashBackgroundConfig } from '@shared/types/splashAppearance'
 export interface ThemeIdentity { source: string; id: string }
 export type AppearanceColorMode = 'light' | 'dark'
 export type ThemeSettingValue = string | number | boolean | BackgroundConfig | null
-export type ThemeColorToken = '--bg' | '--surface' | '--surface-2' | '--surface-3' | '--text' | '--text-2' | '--text-3' | '--accent' | '--ok' | '--danger' | '--border' | '--border-strong' | '--link'
+export type ThemeColorToken = '--bg' | '--surface' | '--surface-2' | '--surface-3' | '--text' | '--text-2' | '--text-3' | '--accent' | '--ok' | '--warning' | '--danger' | '--border' | '--border-strong' | '--link'
 /** Options a theme can expose for the classic top tab strip. */
 export type ThemeTabStripKey = 'tabOpacity' | 'tabAutoHide'
 /** Which window edge the orb rail docks to. The native view bounds mirror this value. */

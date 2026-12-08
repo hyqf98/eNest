@@ -1,5 +1,6 @@
-/* 媒体与颜色氛围叠加时仅调整分段控件底板，不覆盖活动项自身的选择状态。 */
-:root.has-bg-media.has-bg-atmosphere .segmented,
+/* 媒体与颜色氛围叠加时仅调整分段控件底板，不覆盖活动项自身的选择状态。
+   设置页内的分段控件交给 --settings-inset-* 跟卡片透明度，这里跳过。 */
+:root.has-bg-media.has-bg-atmosphere .segmented:not(.page-settings .segmented),
 :root.has-bg-media.has-bg-atmosphere .chip:not(.active) {
   background: var(--atmosphere-field);
 }

@@ -25,6 +25,8 @@
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --ok: #318469;
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
+  --warning: #a86a12;
+  --warning-soft: color-mix(in srgb, var(--warning) 12%, transparent);
   --danger: #c54f46;
   --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
   --link: var(--accent);
@@ -86,6 +88,8 @@
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --ok: #77bfa4;
   --ok-soft: color-mix(in srgb, var(--ok) 16%, transparent);
+  --warning: #e0b25f;
+  --warning-soft: color-mix(in srgb, var(--warning) 16%, transparent);
   --danger: #e79589;
   --danger-soft: color-mix(in srgb, var(--danger) 16%, transparent);
   --link: var(--accent);

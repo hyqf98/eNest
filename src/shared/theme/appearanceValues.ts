@@ -22,7 +22,7 @@ export const ANIMATION_LEVELS: AnimationLevel[] = ['low', 'medium', 'high']
 
 export const TOKEN_KEYS = new Set<string>([
   '--bg', '--surface', '--surface-2', '--surface-3', '--text', '--text-2',
-  '--text-3', '--accent', '--ok', '--danger', '--border', '--border-strong', '--link',
+  '--text-3', '--accent', '--ok', '--warning', '--danger', '--border', '--border-strong', '--link',
 ])
 
 export const SPLASH_TYPES = new Set(['brand', 'none', 'image', 'paper'])

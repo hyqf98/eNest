@@ -1,4 +1,6 @@
-/* 背景媒体下补足未选控件和表面的对比度；分类、背景类型与分段控件的选中色仍由各自控件定义。 */
+/* 背景媒体下补足未选控件和表面的对比度；分类、背景类型与分段控件的选中色仍由各自控件定义。
+   设置页内的分段控件不在这里定底色：那里的底色要跟卡片透明度一起变，
+   写死 90% 会让它在卡片调透明后成为唯一的实色块。 */
 :root.has-bg-media .chip:not(.active) {
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   color: var(--text-2);
@@ -10,7 +12,7 @@
   border-color: var(--border-strong);
 }
 
-:root.has-bg-media .segmented {
+:root.has-bg-media .segmented:not(.page-settings .segmented) {
   background: color-mix(in srgb, var(--surface-2) 90%, transparent);
 }
 

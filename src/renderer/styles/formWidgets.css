@@ -72,11 +72,21 @@
   text-overflow: ellipsis;
   max-width: 45%;
 }
+/* 箭头：与前面的文字垂直居中。
+   SVG 默认是 inline 元素，按文字基线排进 caret 的行盒；行盒比图标高时图标就偏上。
+   固定成和图标同尺寸的 inline-flex，行盒高度等于图标高度，基线偏移消失。 */
 .ui-select-caret {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  line-height: 0;
   color: var(--text-3);
   transition: transform 0.15s;
 }
+.ui-select-caret > svg { display: block; }
 .ui-select.open .ui-select-caret,
 .ui-select-trigger[data-state='open'] .ui-select-caret {
   transform: rotate(180deg);

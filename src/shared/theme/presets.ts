@@ -19,6 +19,7 @@ export const THEME_TOKEN_PRESETS: Record<'light' | 'dark', Record<string, string
     '--text-3': '#82888b',
     '--accent': '#bd542b',
     '--ok': '#318469',
+    '--warning': '#a86a12',
     '--danger': '#c54f46',
     '--link': '#bd542b'
   },
@@ -34,6 +35,7 @@ export const THEME_TOKEN_PRESETS: Record<'light' | 'dark', Record<string, string
     '--text-3': '#7e878f',
     '--accent': '#e98654',
     '--ok': '#77bfa4',
+    '--warning': '#e0b25f',
     '--danger': '#e79589',
     '--link': '#e98654'
   }
@@ -73,6 +75,7 @@ export function resolveThemePalette(
     '--accent-contrast': accentContrast(tokens, mode),
     '--accent-soft': `color-mix(in srgb, ${tokens['--accent']} ${soft}%, transparent)`,
     '--ok-soft': `color-mix(in srgb, ${tokens['--ok']} ${soft}%, transparent)`,
+    '--warning-soft': `color-mix(in srgb, ${tokens['--warning']} ${soft}%, transparent)`,
     '--danger-soft': `color-mix(in srgb, ${tokens['--danger']} ${soft}%, transparent)`,
     '--link': tokens['--accent'],
     '--glow-color': tokens['--accent'],

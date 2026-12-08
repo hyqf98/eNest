@@ -38,7 +38,7 @@ const HEADERS = {
   'Cache-Control': 'no-store',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), display-capture=(), clipboard-read=(), clipboard-write=(), usb=(), serial=(), hid=(), payment=(), fullscreen=()'
 }
-const COLOR_TOKENS = new Set(['--bg', '--surface', '--surface-2', '--surface-3', '--text', '--text-2', '--text-3', '--accent', '--ok', '--danger', '--border', '--border-strong', '--link'])
+const COLOR_TOKENS = new Set(['--bg', '--surface', '--surface-2', '--surface-3', '--text', '--text-2', '--text-3', '--accent', '--ok', '--warning', '--danger', '--border', '--border-strong', '--link'])
 const FONT_STACK = /^[\p{L}\p{N}_ '".,\-]{0,512}$/u
 interface Selection { signature: string; rootInput: string; entry: string; appearance: ResolvedAppearance }
 interface ResourceGrant { source: string; signature: string; rootInput: string; root: string; entry: string; key: string; url: string }

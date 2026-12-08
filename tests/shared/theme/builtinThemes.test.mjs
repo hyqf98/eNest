@@ -90,8 +90,8 @@ test('built-in packs resolve through the shared semantic appearance pipeline', (
 test('the Saturn default preserves Daymist, the other palettes, font stacks, radii and appearance controls', () => {
   const required = ['backgroundType', 'backgroundPalette', 'backgroundColor', 'backgroundOpacity', 'backgroundFit', 'backgroundEffect', 'media', 'fontFamily', 'fontFamilyEn', 'monoFont', 'fontScale', 'splashType', 'splashMedia', 'splashOpacity', 'contentWidth', 'density', 'radius', 'cardRadius', 'panelRadius', 'borderWidth', 'motion', 'tabStyle', 'gap', 'columns', 'notificationLayout', 'notificationAccent', 'notificationRadius', 'notificationBorderWidth', 'notificationDensity', 'notificationShadow']
   const expected = {
-    light: { '--bg': '#fbfafc', '--surface': '#ffffff', '--surface-2': '#f2f0f6', '--surface-3': '#e9e6ef', '--border': 'rgba(41,32,58,0.10)', '--border-strong': 'rgba(41,32,58,0.21)', '--text': '#211e2b', '--text-2': '#544e61', '--text-3': '#696273', '--accent': '#122420', '--accent-contrast': '#ffffff', '--ok': '#318469', '--danger': '#c54f46', '--link': '#122420' },
-    dark: { '--bg': '#191721', '--surface': '#24212d', '--surface-2': '#2e2a39', '--surface-3': '#393444', '--border': 'rgba(239,232,249,0.11)', '--border-strong': 'rgba(239,232,249,0.22)', '--text': '#f6f3fa', '--text-2': '#ccc4d8', '--text-3': '#b1a7c0', '--accent': '#e8f3ed', '--accent-contrast': '#292c2e', '--ok': '#77bfa4', '--danger': '#e79589', '--link': '#e8f3ed' },
+    light: { '--bg': '#fbfafc', '--surface': '#ffffff', '--surface-2': '#f2f0f6', '--surface-3': '#e9e6ef', '--border': 'rgba(41,32,58,0.10)', '--border-strong': 'rgba(41,32,58,0.21)', '--text': '#211e2b', '--text-2': '#544e61', '--text-3': '#696273', '--accent': '#122420', '--accent-contrast': '#ffffff', '--ok': '#318469', '--warning': '#a86a12', '--danger': '#c54f46', '--link': '#122420' },
+    dark: { '--bg': '#191721', '--surface': '#24212d', '--surface-2': '#2e2a39', '--surface-3': '#393444', '--border': 'rgba(239,232,249,0.11)', '--border-strong': 'rgba(239,232,249,0.22)', '--text': '#f6f3fa', '--text-2': '#ccc4d8', '--text-3': '#b1a7c0', '--accent': '#e8f3ed', '--accent-contrast': '#292c2e', '--ok': '#77bfa4', '--warning': '#e0b25f', '--danger': '#e79589', '--link': '#e8f3ed' },
   }
   for (const pack of BUILTIN_THEME_PACKS) {
     const fields = pack.settings.groups.flatMap(group => group.fields)
@@ -99,7 +99,7 @@ test('the Saturn default preserves Daymist, the other palettes, font stacks, rad
     for (const key of required) {
       assert.ok(fields.some(field => field.key === key), `${pack.id} missing ${key}`)
     }
-    assert.equal(fields.filter(field => field.binding.target === 'token').length, 13)
+    assert.equal(fields.filter(field => field.binding.target === 'token').length, 14)
     for (const mode of ['light', 'dark']) {
       const settings = migrateAppearanceSettings({ version: 2, active: { source: pack.source, id: pack.id }, mode }, legacy)
       const appearance = resolveAppearance({ settings, pack, systemDark: mode === 'dark' })
