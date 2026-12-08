@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { LoginItemSetResult, LoginItemState } from '@shared/types/shell'
 import { logInfo, logWarn } from '@main/logs/logService'
+import { desktopExecValue, parseLinuxDesktopRegistered, resolveNativeEnabled } from './loginItemRules'
 
 const LINUX_DESKTOP_FILE = 'eNest.desktop'
 
@@ -26,12 +27,12 @@ function linuxDesktopPath(): string {
   return join(linuxAutostartDir(), LINUX_DESKTOP_FILE)
 }
 
-/** Linux：桌面文件存在且含有效 Exec 行即视为已注册。 */
+/** Linux：文件存在且内容没被禁用才算已注册（判断在 loginItemRules 里）。 */
 function readLinuxRegistered(): boolean {
   try {
     const file = linuxDesktopPath()
     if (!existsSync(file)) return false
-    return /^\s*Exec\s*=/m.test(readFileSync(file, 'utf-8'))
+    return parseLinuxDesktopRegistered(readFileSync(file, 'utf-8'))
   } catch {
     return false
   }
@@ -40,12 +41,11 @@ function readLinuxRegistered(): boolean {
 function writeLinuxDesktopFile(): void {
   const dir = linuxAutostartDir()
   mkdirSync(dir, { recursive: true })
-  const execPath = process.execPath.replace(/(["\\$`])/g, '\\$1')
   const content = [
     '[Desktop Entry]',
     'Type=Application',
     `Name=${app.getName() || 'eNest'}`,
-    `Exec=${execPath}`,
+    `Exec=${desktopExecValue(process.execPath)}`,
     'Terminal=false',
     'X-GNOME-Autostart-enabled=true',
     ''
@@ -66,7 +66,7 @@ export function getLoginItemState(): LoginItemState {
   // macOS/Windows：dev 未打包时注册会指向 node/electron 二进制，静默失败或行为错误。
   if (!app.isPackaged) return { supported: false, enabled: false }
   try {
-    return { supported: true, enabled: app.getLoginItemSettings().openAtLogin === true }
+    return { supported: true, enabled: resolveNativeEnabled(process.platform, app.getLoginItemSettings()) }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     logWarn('login-item', `read state failed: ${message}`)
@@ -87,6 +87,10 @@ export async function setLoginItemEnabled(enabled: boolean): Promise<LoginItemSe
     if (process.platform === 'linux') {
       if (enabled) writeLinuxDesktopFile()
       else if (existsSync(linuxDesktopPath())) rmSync(linuxDesktopPath())
+    } else if (process.platform === 'win32') {
+      // enabled 控制「启动审批」那一位：用户曾在任务管理器里禁用过，
+      // 只写 openAtLogin 不会把它重新批准，开机仍然不会启动。
+      app.setLoginItemSettings({ openAtLogin: enabled, enabled })
     } else {
       app.setLoginItemSettings({ openAtLogin: enabled })
     }

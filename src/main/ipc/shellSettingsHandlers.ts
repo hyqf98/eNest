@@ -27,6 +27,7 @@ import { broadcastPluginLocale } from '@main/ipc/pluginHandlers'
 import { openDialogWithMemory, saveDialogWithMemory } from '@main/settings/dialogMemory'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { getLoginItemState, setLoginItemEnabled } from '@main/settings/loginItemService'
+import { destroyTray } from '@main/window/trayService'
 import { pluginSettingsBridge } from '@main/settings/PluginSettingsBridge'
 import { applyProxy, getActiveProxy, normalizeProxy, testProxyConnectivity } from '@main/proxy/proxyService'
 import { appearanceService } from '@main/theme/appearanceService'
@@ -117,6 +118,10 @@ export function registerShellSettingsHandlers(): void {
     }
     // 插件内存监控开关：立即按新值启停采样循环，避免关闭后仍在后台空跑。
     if (generalPatch && 'pluginMemoryMonitor' in generalPatch) applyPluginMemoryMonitorSetting()
+    // 关闭行为改成「关闭即退出」时把托盘撤掉：托盘是「最小化到后台」的恢复入口，
+    // 留在那里会出现「设置说关闭即退出，点托盘却还能唤回窗口」的矛盾。
+    // 反过来（改成最小化到托盘）不预建托盘：真正关窗时才按需挂，避免常驻一个多余图标。
+    if (generalPatch && 'closeBehavior' in generalPatch && result.general.closeBehavior === 'quit') destroyTray()
     // 日志保留天数与显示行数：立即生效；保留天数顺带清一次过期，行数调小时顺带裁现有文件。
     if (generalPatch && 'logging' in generalPatch) {
       const logging = normalizeLoggingSettings(result.general.logging)

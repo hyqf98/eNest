@@ -165,13 +165,19 @@ export function useGeneralSettings() {
 
   const handleCloseBehavior = useCallback(
     (value: CloseBehavior) => {
+      const previous = closeBehavior
       setCloseBehavior(value)
       // 契约路径：settings.general.closeBehavior（主进程 SettingsStore 只持久化 general）
+      // 写失败要回滚：否则界面停在新选项上，用户以为已经生效，
+      // 实际下次启动还是旧行为（这个开关决定点关闭到底退不退出，不能显示错的）。
       void shellApi.setSettings({
         general: { closeBehavior: value },
+      }).catch(() => {
+        setCloseBehavior(previous)
+        toastStore.getState().push(t('settings.general.closeBehaviorFailed'))
       })
     },
-    [],
+    [closeBehavior, t],
   )
 
   /** 消息通知位置：UI 乐观更新，主进程显示通知时实时读取，新消息即时生效 */
