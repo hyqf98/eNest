@@ -220,14 +220,23 @@ jobs:
           }
           console.log(`Publishing ${ref} from ${head}`)
           NODE
+      # 发布页正文取自 CHANGELOG.md 里对应版本的小节。
+      # 不用 GitHub 自动生成的说明：它只列合并的合并请求，本仓库直接推 main，没有可列的内容。
+      # 该版本小节缺失或为空时脚本直接失败，不让发布页带着空正文发出去。
+      - name: Extract release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: node scripts/packaging/release-notes.mjs "${RELEASE_VERSION#v}" release-notes.md
       - name: Create / update published release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           draft: false
           prerelease: false
+          body_path: release-notes.md
           files: release-assets/*
-          generate_release_notes: true
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
