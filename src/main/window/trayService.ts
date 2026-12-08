@@ -49,6 +49,9 @@ export function ensureTray(): boolean {
   try {
     const image = nativeImage.createFromPath(path)
     if (image.isEmpty()) throw new Error('empty tray icon')
+    // macOS 菜单栏用模板图：系统按菜单栏深浅自动上色（深色栏渲染成白色），
+    // 与系统其它状态图标一致。图形本身是实心六边形环，尺寸由 22pt 图片决定。
+    if (process.platform === 'darwin') image.setTemplateImage(true)
     tray = new Tray(image)
     tray.setToolTip('eNest')
     tray.setContextMenu(buildMenu())

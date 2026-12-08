@@ -60,19 +60,33 @@ function exportComposerIcon(staging, variants) {
 }
 
 /**
- * macOS 菜单栏图标：透明底 + 品牌彩色图形（去底板），22/44 两个尺寸（1x / 2x）。
- * 不用模板图：模板图会把图形压成单色，缩到菜单栏尺寸后几乎看不见；
- * 彩色图形在深浅菜单栏上都清楚，也和 Dock/窗口图标是同一套视觉。
+ * macOS 菜单栏图标：纯黑实心六边形环 + 中心点，作模板图交给系统上色。
+ *
+ * 为什么不用品牌彩色图形：菜单栏里其他应用都是单色模板图，彩色会显得格格不入，
+ * 尺寸也要跟着系统节奏走。为什么不用原图标的细描边：原描边 17/1024，
+ * 缩到 18px 只剩 0.3px，被抗锯齿抹成几乎全透明（实测平均 alpha 只有 40），
+ * 所以这里改成实心环（外六边形填黑、内六边形 evenodd 挖空），16–22px 下墨量足够。
  */
-function exportTrayIcon(staging, svg) {
-  const glyph = svg
-    .replace(/<path id="tile"[^>]+\/>/, '')
-    .replace(/stroke-width="17"/g, 'stroke-width="26"')
-  if (glyph.includes('id="tile"')) throw new Error('Invalid tray icon geometry')
+function exportTrayIcon(staging) {
+  const cx = 512, cy = 512
+  const hexPath = (r) => {
+    const pts = []
+    for (let i = 0; i < 6; i++) {
+      const a = (-90 + i * 60) * Math.PI / 180
+      pts.push(`${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a) * 1.08).toFixed(1)}`)
+    }
+    return `M${pts.join('L')}Z`
+  }
+  const rOuter = 360, rInner = 210
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <path fill="#000" fill-rule="evenodd" d="${hexPath(rOuter)}${hexPath(rInner)}"/>
+  <circle cx="${cx}" cy="${cy}" r="90" fill="#000"/>
+</svg>`
   const vector = join(staging, 'tray-icon.svg')
   const master = join(staging, 'tray-icon-master.png')
-  writeFileSync(vector, glyph)
+  writeFileSync(vector, svg)
   execFileSync('/usr/bin/sips', ['-s', 'format', 'png', vector, '--out', master])
+  // 22pt 是菜单栏图标的标准高度；@2x 供 Retina。
   for (const [size, name] of [[22, 'tray-icon.png'], [44, 'tray-icon@2x.png']]) {
     execFileSync('/usr/bin/sips', ['-z', String(size), String(size), master, '--out', join(icons, name)])
   }
@@ -89,7 +103,7 @@ try {
   }
   copyFileSync(join(icons, 'dock-runtime.png'), join(root, 'build', 'icon.png'))
   exportComposerIcon(staging, variants)
-  exportTrayIcon(staging, source)
+  exportTrayIcon(staging)
 } finally {
   rmSync(staging, { recursive: true, force: true })
 }
