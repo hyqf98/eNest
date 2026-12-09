@@ -185,6 +185,8 @@ export function createMockApi(): ShellApi {
     async configureMcp() { throw new Error('MCP configuration requires the native eNest application') },
     async copyMcpConnectionConfig() { throw new Error('MCP credentials are unavailable in browser preview') },
     async listMcpTools() { return { tools: [] } },
+    async listMcpToolStates() { return { tools: [], switches: {} } },
+    async setMcpToolSwitch() { throw new Error('MCP tool switches require the native eNest application') },
     async getPlugins() {
       return mockRegistry.getPlugins()
     },

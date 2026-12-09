@@ -84,12 +84,15 @@ export default function App() {
   }, [quick, workspaceReady, previewSplash])
 
   useEffect(() => {
-    // 内置首页停留到设置页完成绘制；第三方首页没有静帧交接路径，需按视图直接隐藏。
-    if (quick || (workspaceReady && !previewSplash && view === 'settings' && builtinHome)) return
-    void shellApi.setHomeVisible?.(workspaceReady && !previewSplash && view === 'home')
+    // 首页是盖在主壳之上的原生视图。交接必须「首页先显示、开屏后撤」：
+    // 若等开屏淡出结束（splashDone）才让首页显示，淡出那 0.24s 背后没有任何内容，
+    // 露出的就是窗口底色——实测表现为从开屏切到首页时闪一下白。
+    // 因此只要首页准备完成（路由已 ACK、页面已画）就让它显示，由它直接盖住开屏。
+    if (quick || (workspacePrepared && !previewSplash && view === 'settings' && builtinHome)) return
+    void shellApi.setHomeVisible?.(workspacePrepared && !previewSplash && view === 'home')
       .catch(() => undefined)
     if (!workspaceReady) void shellApi.hidePlugins?.().catch(() => undefined)
-  }, [quick, workspaceReady, previewSplash, view, builtinHome])
+  }, [quick, workspacePrepared, workspaceReady, previewSplash, view, builtinHome])
 
   const revealSettings = useCallback(async () => {
     if (useShellStore.getState().view === 'settings') await shellApi.setHomeVisible?.(false).catch(() => undefined)

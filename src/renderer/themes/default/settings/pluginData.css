@@ -5,7 +5,12 @@
  */
 .plugin-data-section { min-width: 0; --data-surface: color-mix(in srgb, var(--surface-2) calc(28% + var(--settings-card-opacity, 0.2) * 52%), transparent); }
 
-/* 四类固定色：数据=主题强调色，图片=偏青，文件=偏紫，其他=中性 */
+/*
+ * 四类色：数据=主题强调色，图片=偏青，文件=偏紫，其他=中性。
+ * 青(#2aa7c9) 与紫(#8a6cd9) 只作为「类别参考色」参与 color-mix，主体仍是 var(--accent)，
+ * 所以换主题时三类的色相会一起偏过去、类别之间仍能区分。
+ * 直接换成 token 会让两类变成同一个颜色，失去「一眼看出图片和文件」的作用。
+ */
 .plugin-data-swatch,
 .plugin-data-bar-seg { --data-color: var(--accent); }
 .plugin-data-swatch.is-images,

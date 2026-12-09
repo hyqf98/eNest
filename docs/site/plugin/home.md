@@ -96,7 +96,7 @@ const installed = await installedPlugins(workspace)
 
 插件的 `contributes.homeCards` 通过目录项的 `homeCards` 发布，不要求先打开插件。只有当前已安装、已启用的来源可发布卡片；宿主检查当前 manifest 的前 16 条声明，忽略无效版本、非法文案及其中 ID 重复的卡片。公开 DTO 仅包含 `id/title/glyph?/color?/explain?`，不包含 `openCode`、任意 manifest 字段或资源路径：ID、标题和宿主持有的启动 code 最长 128 字符，说明最长 512 字符，均拒绝控制字符；glyph 最多两个 Unicode 码点，颜色只接受六位十六进制色值。非法可选展示字段不会发布。
 
-默认主题在插件市场「全部」分类、无搜索词时沿用「插件扩展」卡片区；第三方工作区可以自行安排这些安全描述符。点击卡片只发送来源插件和卡片 ID：
+默认主题在插件市场「浏览」分段、「全部」分类且无搜索词时显示「插件扩展」卡片区（最多 12 条），位置在精选推荐之后；第三方工作区可以自行安排这些安全描述符。点击卡片只发送来源插件和卡片 ID：
 
 ```js
 await workspace.action({

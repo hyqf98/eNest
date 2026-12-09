@@ -48,6 +48,8 @@ export interface ShellSettingsData {
   plugins?: Record<string, Record<string, unknown>>
   /** 每插件快捷启动配置表（键 = pluginId）；读取用，写入走 setPluginLaunch */
   pluginLaunch?: Record<string, import('@shared/types/plugin/presentation').PluginLaunchConfig>
+  /** 每插件 MCP 工具开关表（键 = pluginId）；读取用，写入走 setMcpToolSwitch */
+  mcpToolSwitches?: import('@shared/types/mcpToolSwitch').McpToolSwitchSettings
   pluginShortcuts?: import('@shared/types/shortcuts').PluginShortcutBinding[]
   quick?: { enabled?: boolean; hotkeys?: string[]; activeHotkey?: string }
   /** 个人资料段（GitHub OAuth 配置 + 已连接账号；与主进程 SettingsData.profile 对齐） */

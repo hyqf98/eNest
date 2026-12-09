@@ -12,7 +12,8 @@ import { useI18n } from '@renderer/hooks/useI18n'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
 import { notify } from '@renderer/features/notification/notifyService'
 import { useShellStore } from '@renderer/stores/shellStore'
-import type { McpCatalogTool, McpStatus } from '@shared/types/mcpSettings'
+import type { McpCatalogToolState, McpStatus } from '@shared/types/mcpSettings'
+import type { McpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import { SettingsPluginRow } from './SettingsPluginRow'
 
@@ -27,9 +28,21 @@ function formatTime(ts: number): string {
   try { return new Date(ts).toLocaleTimeString() } catch { return '—' }
 }
 
-function McpPluginTools({ pluginId, plugin, tools }: { pluginId: string; plugin?: PluginSummary; tools: McpCatalogTool[] }) {
+function McpPluginTools({ pluginId, plugin, tools, switches, busy, onTogglePlugin, onToggleTool }: {
+  pluginId: string
+  plugin?: PluginSummary
+  tools: McpCatalogToolState[]
+  switches: McpToolSwitchSettings
+  busy: boolean
+  onTogglePlugin(pluginId: string, enabled: boolean): void
+  onToggleTool(pluginId: string, toolId: string, enabled: boolean): void
+}) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
+  const switchState = switches[pluginId]
+  // 插件级关闭优先：整组关掉时子项开关跟着变灰，避免「明明关了单个却还亮着」的错觉。
+  const pluginEnabled = !switchState?.disabled
+  const enabledCount = tools.filter(tool => tool.enabled).length
   return (
     <details className="mcp-tool-group" onToggle={event => setExpanded(event.currentTarget.open)}>
       <SettingsPluginRow
@@ -38,18 +51,35 @@ function McpPluginTools({ pluginId, plugin, tools }: { pluginId: string; plugin?
         detail={pluginId}
         badges={<>
           {plugin?.dev && <span className="tag">{t('devConsole.developing')}</span>}
-          <span className="tag">{t('mcp.toolCount', { count: tools.length })}</span>
+          <span className={`tag${enabledCount === 0 ? ' mcp-tag-off' : ''}`}>
+            {t('mcp.toolCountEnabled', { enabled: enabledCount, count: tools.length })}
+          </span>
         </>}
       >
+        <Switch
+          checked={pluginEnabled}
+          disabled={busy}
+          onCheckedChange={checked => onTogglePlugin(pluginId, checked)}
+          aria-label={t('mcp.pluginSwitchLabel', { name: plugin?.name ?? pluginId })}
+          title={t('mcp.pluginSwitchLabel', { name: plugin?.name ?? pluginId })}
+        />
         <ChevronRightIcon className="mcp-tool-group-caret" size={16} />
       </SettingsPluginRow>
       {expanded && (
         <div className="mcp-tool-group-body">
           {tools.map(tool => (
-            <div className="mcp-tool-item" key={tool.id}>
+            <div className={`mcp-tool-item${pluginEnabled && tool.enabled ? '' : ' mcp-tool-off'}`} key={tool.id}>
               <div className="mcp-tool-name">
                 <code>{tool.id}</code>
                 {tool.title && <span className="desc">{tool.title}</span>}
+                <Switch
+                  className="switch mcp-tool-switch"
+                  checked={tool.enabled}
+                  disabled={busy || !pluginEnabled}
+                  onCheckedChange={checked => onToggleTool(pluginId, tool.id, checked)}
+                  aria-label={t('mcp.toolSwitchLabel', { id: tool.id })}
+                  title={pluginEnabled ? t('mcp.toolSwitchLabel', { id: tool.id }) : t('mcp.pluginSwitchOffHint')}
+                />
               </div>
               {tool.description && <p className="mcp-tool-desc">{tool.description}</p>}
             </div>
@@ -67,7 +97,9 @@ export function McpServiceSection() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [portDraft, setPortDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [tools, setTools] = useState<McpCatalogTool[] | null>(null)
+  const [tools, setTools] = useState<McpCatalogToolState[] | null>(null)
+  const [toolSwitches, setToolSwitches] = useState<McpToolSwitchSettings>({})
+  const [switchBusy, setSwitchBusy] = useState(false)
   const [toolsLoading, setToolsLoading] = useState(false)
   const [toolsError, setToolsError] = useState<string | null>(null)
   const [catalogRefresh, setCatalogRefresh] = useState(0)
@@ -104,25 +136,25 @@ export function McpServiceSection() {
 
   useEffect(() => {
     setToolsError(null)
-    if (!running) {
-      setTools(null)
-      setToolsLoading(false)
-      return
-    }
+    // 开关是本地配置，服务没开也要能配置：否则用户得先启动服务才能决定开放哪些工具。
     if (!visible) return
     let current = true
     setToolsLoading(true)
     void (async () => {
       try {
-        const all: McpCatalogTool[] = []
+        const all: McpCatalogToolState[] = []
+        let mergedSwitches: McpToolSwitchSettings = {}
         let cursor: string | undefined
         do {
-          const page = await shellApi.listMcpTools({ cursor, limit: 100 })
+          const page = await shellApi.listMcpToolStates({ cursor, limit: 100 })
           if (!current) return
           all.push(...page.tools)
+          // 开关表每页都回同一份，取最后一页的即可（分页期间以最新为准）。
+          mergedSwitches = page.switches ?? mergedSwitches
           cursor = page.nextCursor
         } while (cursor)
         setTools(all)
+        setToolSwitches(mergedSwitches)
       } catch (error) {
         if (current) {
           setTools(null)
@@ -216,11 +248,56 @@ export function McpServiceSection() {
     }
   }
 
+  /**
+   * 写开关：先乐观更新本地状态，失败再回滚并提示。
+   * 开关是纯本地裁决，不需要重启 MCP 服务；目录下一次读取就会生效。
+   */
+  const applySwitch = async (pluginId: string, next: { disabled?: boolean; disabledTools?: string[] }) => {
+    if (switchBusy) return
+    const previous = toolSwitches
+    const previousTools = tools
+    setSwitchBusy(true)
+    // 乐观投影：合并而不是覆盖。只改单工具时不能把插件级 disabled 冲掉，
+    // 否则界面会短暂显示成「整组可用」。
+    const merged = { ...(previous[pluginId] ?? {}), ...next }
+    setToolSwitches(prev => ({ ...prev, [pluginId]: merged }))
+    setTools(prev => prev?.map(tool => tool.pluginId !== pluginId ? tool : {
+      ...tool,
+      enabled: !merged.disabled && !merged.disabledTools?.includes(tool.id)
+    }) ?? prev)
+    try {
+      const saved = await shellApi.setMcpToolSwitch({ pluginId, ...next })
+      setToolSwitches(prev => {
+        const copy = { ...prev }
+        if (saved.disabled || saved.disabledTools?.length) copy[pluginId] = saved
+        else delete copy[pluginId]
+        return copy
+      })
+    } catch (error) {
+      setToolSwitches(previous)
+      setTools(previousTools)
+      notify.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSwitchBusy(false)
+    }
+  }
+
+  const handleTogglePluginTools = (pluginId: string, enabled: boolean) => {
+    void applySwitch(pluginId, { disabled: !enabled })
+  }
+
+  const handleToggleSingleTool = (pluginId: string, toolId: string, enabled: boolean) => {
+    const current = new Set(toolSwitches[pluginId]?.disabledTools ?? [])
+    if (enabled) current.delete(toolId)
+    else current.add(toolId)
+    void applySwitch(pluginId, { disabledTools: Array.from(current) })
+  }
+
   const stateMeta = status ? STATE_KEYS[status.state] : null
 
   const groupedTools = useMemo(() => {
     const summaries = new Map(plugins.map(plugin => [plugin.id, plugin]))
-    const groups = new Map<string, McpCatalogTool[]>()
+    const groups = new Map<string, McpCatalogToolState[]>()
     for (const tool of tools ?? []) {
       const group = groups.get(tool.pluginId)
       if (group) group.push(tool)
@@ -287,17 +364,28 @@ export function McpServiceSection() {
         ) : null}
         {!status && loadError ? <p className="mcp-error">{loadError}</p> : null}
 
-        {running && <div className="mcp-tools-block" aria-busy={toolsLoading}>
+        <div className="mcp-tools-block" aria-busy={toolsLoading}>
           <div className="dev-card-head">
             <h3 className="mcp-tools-title">{t('mcp.toolsTitle')}</h3>
             {toolsLoading ? <span className="desc">{t('common.loading')}</span> : null}
           </div>
+          {/* 服务未启动也能配置：开关只决定「开放哪些」，与 HTTP 服务是否在监听无关。 */}
+          {!running && <p className="desc mcp-tools-hint">{t('mcp.toolsHintServiceOff')}</p>}
           {toolsError ? <p className="mcp-error" role="alert">{toolsError}</p> : groupedTools.length > 0 ? (
             <div className="dev-plugin-list" data-scrollbar="auto-hide">
-              {groupedTools.map(group => <McpPluginTools key={group.pluginId} {...group} />)}
+              {groupedTools.map(group => (
+                <McpPluginTools
+                  key={group.pluginId}
+                  {...group}
+                  switches={toolSwitches}
+                  busy={switchBusy}
+                  onTogglePlugin={handleTogglePluginTools}
+                  onToggleTool={handleToggleSingleTool}
+                />
+              ))}
             </div>
           ) : tools !== null && !toolsLoading && <p className="desc" role="status">{t('mcp.toolsEmpty')}</p>}
-        </div>}
+        </div>
       </div>
 
       {status && status.recentCalls.length > 0 ? (

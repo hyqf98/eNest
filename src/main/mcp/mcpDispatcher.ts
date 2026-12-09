@@ -10,7 +10,7 @@ import type { PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { IpcChannels } from '@shared/types/ipc'
 import type { McpErrorCode, McpRegistrationAck, McpResultMessage, McpToolResult } from '@shared/types/mcp'
 import type { McpCallRecord } from '@shared/types/mcpSettings'
-import { getMcpCatalog, type CatalogEntry } from './mcpCatalog'
+import { getMcpCatalog, isPluginMcpEligible, type CatalogEntry } from './mcpCatalog'
 import { failureCode, failureResult, MCP_MAX_BYTES, McpFailure } from './mcpErrors'
 import { validateMcpSchema } from './mcpSchemaValidator'
 import { logWarn, writeLog } from '@main/logs/logService'
@@ -177,8 +177,9 @@ export function registerMcpPluginBridge(): void {
     // 与参数校验分离：catalog 收录已启用且未被打开展障的插件（含 dev 源），
     // schema 校验未通过的插件在这里查不到。这是"当前形态不提供 MCP"，不是错误；
     // 但静默丢弃会让排查失去线索，落一条 warn 供诊断。
-    const inCatalog = (await getMcpCatalog()).some(entry => entry.tool.pluginId === pluginId)
-    if (!inCatalog) {
+    // 用 eligible 而不是过滤后的目录：插件级开关关掉时注册仍然成立，
+    // 用户重新打开后不用重载插件就能调用。
+    if (!await isPluginMcpEligible(pluginId)) {
       logWarn('mcp', `MCP registration dropped: ${pluginId} is not in the tool catalog (disabled, blocked for open, or manifest schema invalid)`)
       return { registrationId: '', retired: true }
     }

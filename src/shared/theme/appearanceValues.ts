@@ -27,6 +27,17 @@ export const TOKEN_KEYS = new Set<string>([
 
 export const SPLASH_TYPES = new Set(['brand', 'none', 'image', 'paper'])
 
+/** 开屏标识组装方式：inherit 表示沿用背景效果声明；其余与内置 preset 同名。 */
+export const SPLASH_MARK_STYLES = new Set(['inherit', 'fold', 'aurora', 'orbit', 'ripple', 'tunnel', 'none'])
+
+export const SPLASH_EXIT_STYLES = new Set(['fade', 'wipe', 'scale'])
+
+/** 编排时长倍率区间；低于 0.6 看不清组装，高于 1.6 会让启动等待明显变长。 */
+export const SPLASH_TEMPO_RANGE: readonly [number, number] = [0.6, 1.6]
+
+/** 副标题长度上限，超过会挤坏开屏版式。 */
+export const SPLASH_SUBTITLE_MAX = 40
+
 export const DEFAULT_APPEARANCE_SPLASH: Readonly<AppearanceSplash> = Object.freeze({ type: 'brand', media: null, opacity: 0.55 })
 
 export const DEFAULT_NOTIFICATION_STYLE: Readonly<ThemeNotificationStyle> = Object.freeze({

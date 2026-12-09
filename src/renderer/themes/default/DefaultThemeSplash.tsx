@@ -17,7 +17,18 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
   const photo = !effect && splash?.type === 'image' && splash.media?.value ? resolveMediaSrc(splash.media.value) : null
   const atmosphere = backgroundAtmosphereStyle(appearance.background.media)
   const hasUnifiedBackground = Boolean(effect || (atmosphere && !photo?.playable))
-  const logoStyle = effect?.logoStyle ?? (effect?.renderer === 'preset' ? effect.preset : 'fold')
+  /*
+   * 标识样式优先级：主题编排显式指定 > 背景效果声明 > 预设名 > fold。
+   * `inherit` 与缺省都表示「不覆盖」，交由背景效果决定。
+   */
+  const choreography = splash?.choreography
+  const declaredMark = choreography?.markStyle && choreography.markStyle !== 'inherit' && choreography.markStyle !== 'none'
+    ? choreography.markStyle : null
+  const logoStyle = declaredMark ?? effect?.logoStyle ?? (effect?.renderer === 'preset' ? effect.preset : 'fold')
+  // 主题可以把副标题换成自己的；未声明时保留内置文案。
+  const subtitle = choreography?.subtitle ?? '可组合的桌面工作台'
+  // markStyle: 'none' 表示主题不想要标识组装，整块标记留空。
+  const hideMark = choreography?.markStyle === 'none'
   const startPlayback = useCallback((complete: () => void, initialReady: boolean) => {
     const root = rootRef.current
     if (!root) return
@@ -30,8 +41,9 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
       wordChars: Array.from(root.querySelectorAll('.splash-word-char')),
       sub: root.querySelector('.splash-sub'),
     }
-    return playSplash(handles, complete, level, logoStyle, initialReady)
-  }, [level, preview, logoStyle])
+    return playSplash(handles, complete, level, logoStyle, initialReady,
+      { exitStyle: choreography?.exitStyle, tempo: choreography?.tempo })
+  }, [level, logoStyle, choreography?.exitStyle, choreography?.tempo])
   useSplashLifecycle(startPlayback, { hydrated, onDone, preview, ready })
 
   return (
@@ -43,7 +55,7 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
       {hasUnifiedBackground && <DefaultThemeBackground appearance={appearance} className="splash-field" launch />}
       {preview && <Button className="splash-close" autoFocus onClick={onDone} aria-label="关闭预览">关闭预览</Button>}
       <div className="splash-stage">
-        <svg className="splash-mark" viewBox="0 0 200 200" width="132" height="132">
+        {!hideMark && <svg className="splash-mark" viewBox="0 0 200 200" width="132" height="132">
           {/* 开口六边形巢 */}
           <path
             className="splash-hex"
@@ -67,7 +79,7 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
           </g>
           {/* 中心智能节点 */}
           <circle className="splash-node" cx="100" cy="100" r="7" fill="currentColor" />
-        </svg>
+        </svg>}
         <div className="splash-word">
           {'eNest'.split('').map((c, i) => (
             <span className="splash-word-char" key={i}>
@@ -75,7 +87,7 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
             </span>
           ))}
         </div>
-        <div className="splash-sub">可组合的桌面工作台</div>
+        <div className="splash-sub">{subtitle}</div>
       </div>
     </div>
   )

@@ -28,6 +28,10 @@ export const ShellMcpStatus = 'shell:mcp-status'
 export const ShellMcpConfigure = 'shell:mcp-configure'
 export const ShellMcpCopyConnection = 'shell:mcp-copy-connection'
 export const ShellMcpCatalog = 'shell:mcp-catalog'
+/** 设置页投影：含被关掉的工具及其 enabled 状态 */
+export const ShellMcpToolStates = 'shell:mcp-tool-states'
+/** 写入单插件 MCP 工具开关（插件级 / 单工具） */
+export const ShellMcpSetToolSwitch = 'shell:mcp-set-tool-switch'
 export const ShellOpenPlugin = 'shell:open-plugin'
 export const ShellClosePlugin = 'shell:close-plugin'
 export const ShellStopPluginResources = 'shell:stop-plugin-resources'
@@ -352,6 +356,8 @@ export const IpcChannels = {
   ShellMcpConfigure,
   ShellMcpCopyConnection,
   ShellMcpCatalog,
+  ShellMcpToolStates,
+  ShellMcpSetToolSwitch,
   ShellOpenPlugin,
   ShellClosePlugin,
   ShellStopPluginResources,

@@ -4,10 +4,10 @@ import { realpath } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
-import type { ThemePackV2 } from '@shared/types/appearance'
+import type { ThemePackV2, ThemeSettingsField } from '@shared/types/appearance'
 import type { ThemeSettingsAction, ThemeSettingsActionResult, ThemeSettingsConfig, ThemeSettingsFieldDescriptor, ThemeSettingsSnapshot, ThemeSettingsValue } from '@shared/types/themeSettings'
 import { themeProfileKey } from '@shared/theme/appearance'
-import { themeFieldLabel, themeGroupTitle, themeOptionLabel } from '@shared/theme/themeLabels'
+import { themeFieldHelp, themeFieldLabel, themeGroupTitle, themeOptionDescription, themeOptionLabel } from '@shared/theme/themeLabels'
 import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import { parseThemeColor } from '@shared/theme/colors'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
@@ -123,6 +123,24 @@ export async function getThemeSettingsConfig(): Promise<ThemeSettingsConfig | nu
 function safeValue(value: unknown): value is ThemeSettingsValue {
   return value === null || typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value) || typeof value === 'string' && value.length <= 512
 }
+
+/**
+ * 复算 `disabledWhen` 是否成立，与原生默认页保持同一判定。
+ *
+ * 主进程不持有渲染层的 appearance store，所以这里按「字段默认值 + 已存值」自行求值。
+ * 只用于给隔离页一个 disabled 提示；真正的写入仍会在 action 阶段按同一规则复核，
+ * 主题即使忽略这个提示也改不了被锁定的字段。
+ */
+function fieldLocked(field: ThemeSettingsField, allFields: ThemeSettingsField[], values: Record<string, unknown>): boolean {
+  const conditions = !field.disabledWhen ? [] : Array.isArray(field.disabledWhen) ? field.disabledWhen : [field.disabledWhen]
+  return conditions.some(condition => {
+    const source = allFields.find(item => item.key === condition.field)
+    if (!source) return false
+    const current = Object.hasOwn(values, source.key) ? values[source.key] : source.default
+    const holds = current === condition.equals
+    return 'not' in condition && condition.not ? !holds : holds
+  })
+}
 function widget(type: string): ThemeSettingsFieldDescriptor['type'] | null {
   return ['switch', 'boolean', 'bool'].includes(type) ? 'switch' : type === 'select' ? 'select'
     : type === 'slider' || type === 'number' ? 'number' : type === 'color' || type === 'token' ? 'color' : null
@@ -147,6 +165,8 @@ function snapshot(key: string): ThemeSettingsSnapshot {
   const pack = themePackRegistry.list().find(pack => pack.source === appearance.theme.source && pack.id === appearance.theme.id) as ThemePackV2 | undefined
   if (pack?.schemaVersion === 2) {
     const stored = settingsStore.getAppearanceSettings().profiles[themeProfileKey({ source: pack.source, id: pack.id })]
+    const storedValues = stored?.values ?? {}
+    const allFields = pack.settings.groups.flatMap(group => group.fields)
     for (const group of pack.settings.groups) {
       const rows: ThemeSettingsFieldDescriptor[] = []
       for (const field of group.fields) {
@@ -156,7 +176,22 @@ function snapshot(key: string): ThemeSettingsSnapshot {
         if (field.visibleWhen && (stored?.values[field.visibleWhen.field] ?? pack.settings.groups.flatMap(row => row.fields).find(row => row.key === field.visibleWhen!.field)?.default) !== field.visibleWhen.equals) continue
         const value = field.binding.target === 'token' ? appearance.tokens[field.binding.key] : stored?.values[field.key] ?? field.default
         if (!safeValue(value)) continue
-        rows.push(add(`a:${field.key}`, { label: themeFieldLabel(field, locale), type, value, options: field.options?.map(option => ({ label: themeOptionLabel(option, locale), value: option.value })), min: field.min, max: field.max, step: field.step }, { type: 'appearance', source: pack.source, themeId: pack.id, key: field.key }))
+        /*
+         * 隔离页拿到与原生默认页同一份呈现信息：说明文案、选项说明、锁定状态与控件形态。
+         * 少了这些，主题自绘的设置页只能显示一个光秃秃的标签，用户不知道这个开关影响什么。
+         * 选项里也带 description：部分主题把它当选项副标题显示。
+         */
+        rows.push(add(`a:${field.key}`, {
+          label: themeFieldLabel(field, locale), type, value,
+          options: field.options?.map(option => ({
+            label: themeOptionLabel(option, locale), value: option.value,
+            ...(themeOptionDescription(option, locale) ? { description: themeOptionDescription(option, locale) } : {})
+          })),
+          min: field.min, max: field.max, step: field.step,
+          ...(themeFieldHelp(field, locale) ? { help: themeFieldHelp(field, locale) } : {}),
+          ...(field.presentation ? { presentation: field.presentation } : {}),
+          ...(fieldLocked(field, allFields, storedValues) ? { disabled: true } : {}),
+        }, { type: 'appearance', source: pack.source, themeId: pack.id, key: field.key }))
       }
       if (rows.length) groups.push({ id: `appearance:${group.id}`, title: themeGroupTitle(group, locale), fields: rows })
     }
@@ -180,7 +215,23 @@ function snapshot(key: string): ThemeSettingsSnapshot {
   const published = groups.slice(0, 256)
   const publishedIds = new Set(published.flatMap(group => group.fields.map(field => field.id)))
   current.fields = new Map([...fields].filter(([id]) => publishedIds.has(id)))
-  return { version: 1, revision: ++revision, locale: all.general.locale, appearance: publicAppearance(appearance), groups: published,
+  /*
+   * 外观只读投影：只给语义值，供主题自绘预览（例如按当前列数画网格示意）。
+   * 不含任何路径、账号或凭据；也不含未在类型里声明的字段。
+   */
+  const presentation: NonNullable<ThemeSettingsSnapshot['presentation']> = {
+    layout: {
+      tabStyle: appearance.layout.tabStyle ?? 'classic',
+      density: appearance.layout.density,
+      gap: appearance.layout.gap,
+      contentWidth: appearance.layout.contentWidth,
+      columns: appearance.layout.columns,
+      settingsTransition: appearance.layout.settingsTransition ?? 'slide',
+      detailTransition: appearance.layout.detailTransition ?? 'card',
+    },
+    splash: { type: appearance.splash?.type ?? 'brand', opacity: appearance.splash?.opacity ?? 0.55 },
+  }
+  return { version: 1, revision: ++revision, locale: all.general.locale, appearance: publicAppearance(appearance), presentation, groups: published,
     nativeSections: [{ id: 'general', title: en ? 'System, account, performance and security' : '系统、账号、性能与安全' }, { id: 'theme', title: en ? 'Theme selection and local media' : '主题切换与本地媒体' }, { id: 'dev', title: en ? 'Developer tools' : '开发者工具' },
       ...plugins.slice(0, 128).map(plugin => ({ id: `p:${plugin.id}` as const, title: plugin.manifest.name }))] }
 }

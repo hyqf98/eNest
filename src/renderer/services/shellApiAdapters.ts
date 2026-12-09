@@ -3,7 +3,7 @@ import type { ShellApi } from './shellApi'
 
 const ASYNC_METHODS = [
   'fileSearchPreferences', 'searchFiles',
-  'getMcpStatus', 'configureMcp', 'copyMcpConnectionConfig', 'listMcpTools',
+  'getMcpStatus', 'configureMcp', 'copyMcpConnectionConfig', 'listMcpTools', 'listMcpToolStates', 'setMcpToolSwitch',
   'getPlugins', 'getMarketStatus', 'getPluginDiagnostics', 'getPluginMemorySnapshot',
   'startPerformanceCapture', 'getPerformanceCaptureState', 'stopPerformanceCapture', 'exportPerformanceCapture',
   'restoreTabs', 'openPlugin', 'closePlugin', 'stopPluginResources', 'activatePlugin', 'hidePlugins',

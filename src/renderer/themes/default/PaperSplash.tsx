@@ -6,7 +6,7 @@ import { useSplashLifecycle } from '@renderer/themes/default/useSplashLifecycle'
 import { Button } from '@renderer/components/ui/Button'
 
 interface Props {
-  appearance: Pick<HomeResolvedAppearance, 'animation' | 'tokens' | 'fonts'>
+  appearance: Pick<HomeResolvedAppearance, 'animation' | 'tokens' | 'fonts'> & Partial<Pick<HomeResolvedAppearance, 'splash'>>
   hydrated: boolean
   onDone: () => void
   preview?: boolean
@@ -16,6 +16,8 @@ interface Props {
 /** Host-rendered paper choreography; a theme supplies only semantic appearance data. */
 export function PaperSplash({ appearance, hydrated, onDone, preview = false, ready = true }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
+  // 纸张顺序编排的节奏与退场同样接受主题编排参数；未声明时走内置默认。
+  const choreography = appearance.splash?.choreography
   const startPlayback = useCallback((complete: () => void, initialReady: boolean) => {
     const root = rootRef.current
     const sheet = root?.querySelector<HTMLElement>('.paper-splash-sheet')
@@ -26,8 +28,8 @@ export function PaperSplash({ appearance, hydrated, onDone, preview = false, rea
       tabs: Array.from(root.querySelectorAll('.paper-splash-tab')),
       strokes: Array.from(root.querySelectorAll('[data-paper-stroke]')),
       labels: Array.from(root.querySelectorAll('[data-paper-label]')),
-    }, complete, initialReady)
-  }, [appearance.animation.effective])
+    }, complete, initialReady, { exitStyle: choreography?.exitStyle, tempo: choreography?.tempo })
+  }, [appearance.animation.effective, choreography?.exitStyle, choreography?.tempo])
   useSplashLifecycle(startPlayback, { hydrated, onDone, preview, ready })
 
   const style = {

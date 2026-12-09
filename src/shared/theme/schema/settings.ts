@@ -29,7 +29,8 @@ function binding(value: unknown, path: string): ThemeSettingBinding {
     return { target, key: bag.key as ThemeFontKey }
   }
   if (target === 'animation' && bag.key === 'level') return { target, key: 'level' }
-  if (target === 'splash' && SPLASH_KEYS.has(String(bag.key))) return { target, key: bag.key as ThemeSplashKey }
+  // 设置绑定只接受标量键：choreography 是整块对象，不能当成一个可调字段暴露。
+  if (target === 'splash' && bag.key !== 'choreography' && SPLASH_KEYS.has(String(bag.key))) return { target, key: bag.key as ThemeSplashKey }
   if (target === 'notification' && NOTIFICATION_KEYS.has(String(bag.key))) return { target, key: bag.key as ThemeNotificationKey }
   fail(`${path} is invalid`)
 }

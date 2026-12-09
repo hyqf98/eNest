@@ -12,9 +12,10 @@ import { PluginCardView } from '@renderer/themes/default/workspace/PluginCardVie
 import { PluginDetailView } from '@renderer/themes/default/workspace/PluginDetailView'
 import { usePluginDetailMotion } from '@renderer/themes/default/workspace/usePluginDetailMotion'
 import { RotateCwIcon, PackagePlusIcon } from '@renderer/components/icons'
-import { animateCards, playHeroIn } from '@renderer/themes/default/motion/workspaceMotion'
+import { playSearchResultsIn, playWorkspaceEntrance, prepareWorkspaceEntrance, whenVisibleFrame } from '@renderer/themes/default/motion/workspaceMotion'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
 import { InstallSourceDialog } from '@renderer/themes/default/workspace/InstallSourceDialog'
+import { HomeCardsSection, type HomeCardEntry } from '@renderer/themes/default/workspace/HomeCardsSection'
 import { DefaultWorkspaceSearch } from './DefaultWorkspaceSearch'
 import { HomeTabStrip } from '@renderer/themes/default/workspace/HomeTabStrip'
 import type { DefaultWorkspaceController, DefaultWorkspaceState } from './WorkspaceController'
@@ -38,6 +39,8 @@ export function workspacePluginPresentation(item: HomeCatalogItem | HomeDetail):
     permissions: 'permissions' in item ? item.permissions ?? [] : [],
     readmeUrl: 'readmeUrl' in item ? item.readmeUrl : undefined,
     readmeImages: 'readmeImages' in item ? item.readmeImages : undefined,
+    // 目录项带插件声明的首页卡片；详情没有这个字段，保持 undefined。
+    homeCards: 'homeCards' in item ? item.homeCards : undefined,
   }
 }
 
@@ -87,11 +90,12 @@ function DefaultWorkspaceDetail({ state, controller, origin }: {
     </section>} />
 }
 
-const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins, categoryKeys, category, seg, loading, visible, detailOpen, continuous, gridRef, controller, onOpen, onDetail }: {
+const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins, categoryKeys, category, seg, loading, visible, detailOpen, continuous, gridRef, controller, onOpen, onDetail, homeCardEntries }: {
   plugins: PluginPresentation[]; categoryKeys: string[]; category: string; seg: 'browse' | 'installed'
   loading: boolean; visible: boolean; detailOpen: boolean; continuous: boolean
   gridRef: RefObject<HTMLDivElement>; controller: DefaultWorkspaceController
   onOpen: (id: string) => void; onDetail: (id: string, origin?: HTMLElement | null) => void
+  homeCardEntries: HomeCardEntry[]
 }) {
   const { t, locale } = useI18n()
   const english = locale === 'en-US'
@@ -109,6 +113,9 @@ const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins,
   return <>
     {seg === 'browse' && category === '全部' && carouselItems.length > 0 && <section className="market-featured" aria-label={english ? 'Recommended by the plugin repository' : '插件仓库推荐'}><div className="market-featured-heading"><h2>{english ? 'Featured plugins' : '精选推荐'}</h2><span>{english ? 'From the plugin repository' : '来自插件仓库'}</span></div><FeaturedCarousel items={carouselItems} onOpen={onOpen} onDetail={onDetail} onUpdate={onUpdate}
       paused={detailOpen || !visible} continuous={continuous} mediaVisible={visible} /></section>}
+    {/* 插件扩展：只提交 pluginId + cardId，启动 code 仍由宿主按声明解析。 */}
+    {seg === 'browse' && category === '全部' && <HomeCardsSection entries={homeCardEntries} english={english}
+      onOpen={(pluginId, cardId) => void controller.action({ type: 'openHomeCard', pluginId, cardId }).catch(controller.reportError)} />}
     <div className="home-toolbar"><SegmentTabs value={seg} onChange={value => controller.setBasePage(value === 'installed' ? 'installed' : 'catalog')} /><CategoryChips categories={categoryKeys.map(label)} value={label(category)} onChange={value => controller.setCategory(categoryKeys.find(key => label(key) === value) ?? '全部')} /></div>
     <section className="market-catalog" aria-label={seg === 'installed' ? t('market.installedPlugins') : t('market.browse')}>
       <div className="sr-only" aria-live="polite">{t('market.pluginsCount', { n: list.length })}</div>
@@ -153,6 +160,14 @@ export function DefaultWorkspace({ controller }: { controller: DefaultWorkspaceC
     return ['全部', ...Object.keys(CATEGORY_I18N).filter(key => keys.has(key)), ...Array.from(keys).filter(key => !CATEGORY_I18N[key])]
   }, [plugins])
   const installedCount = plugins.filter(plugin => plugin.installed).length
+  /*
+   * 插件扩展卡片：目录项里的 `homeCards` 是插件的声明式入口。
+   * 只在「浏览 + 全部分类」时出现，与精选区同一层语义；搜索态下列表被结果替代，这里不再插入。
+   * 上限 12 条：再多会把插件目录挤出首屏，而这一区只是快捷入口。
+   */
+  const homeCardEntries = useMemo<HomeCardEntry[]>(() => plugins
+    .flatMap(plugin => (plugin.homeCards ?? []).map(card => ({ pluginId: plugin.id, pluginName: plugin.name, card })))
+    .slice(0, 12), [plugins])
   const detailOpen = state.route.page === 'detail'
   const detail = detailOpen ? state.detail : undefined
   const handleOpen = useCallback((pluginId: string) => { void controller.action({ type: 'openPlugin', pluginId }).catch(controller.reportError) }, [controller])
@@ -177,15 +192,70 @@ export function DefaultWorkspace({ controller }: { controller: DefaultWorkspaceC
     scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
   }, [seg])
   const catalogReady = !state.loading && Boolean(state.appearance)
+  /*
+   * 入场编排只动一个对象：`.home-scroll` 内容列整块从右侧滑入。
+   *
+   * 首页是原生 WebContentsView：切到插件/设置时只是 setVisible(false)，DOM 一直挂着，
+   * 所以「重新显示」不会重挂组件，入场编排只能由 visible 的假→真这一跳驱动。
+   *
+   * **启动后的第一次显示不播入场动画。** 那一次前面是开屏：开屏淡出与首页动画会同时进行，
+   * 等开屏消失动画已跑掉一截，观感就是「闪一下、动画不完整」。启动时用户刚看完开屏编排，
+   * 再多一段整页滑动也是冗余。只有真正「从插件/设置切回首页」才播。
+   *
+   * 两个时序约束：
+   * 1. 主进程先 setVisible(true) 再发 IPC。只在收到消息后才设起点会先露一帧完整画面，
+   *    所以隐藏期间就用 prepareWorkspaceEntrance 把内容压到右侧。
+   * 2. 补间要等视图真正出帧后才创建（whenVisibleFrame）。隐藏期间 Chromium 节流 rAF，
+   *    而 GSAP 按墙上时钟算进度，补间若在隐藏时创建会在恢复时一次性跳过大半。
+   *
+   * 预置起点**不能**放进 gsap.context：React 在依赖变化时会先跑上一个 effect 的清理，
+   * context.revert() 会把起点一起撤销，紧接着的补间就成了原地不动。预置用裸 gsap.set 保留。
+   */
+  const mounted = Boolean(state.appearance)
+  /** 已经显示过一次；用于区分「启动首屏」与「从别处切回首页」。 */
+  const everShown = useRef(false)
   useLayoutEffect(() => {
-    if (!catalogReady) return
-    const context = gsap.context(() => {
-      playHeroIn(scrollRef.current)
-      const nodes = gridRef.current?.querySelectorAll('[data-plugin-card]')
-      if (nodes?.length) animateCards(Array.from(nodes))
-    }, scrollRef)
-    return () => context.revert()
+    if (!mounted) return
+    if (!state.visible) { prepareWorkspaceEntrance(scrollRef.current); return }
+    if (!everShown.current) {
+      // 启动首屏：去掉预置的位移，直接停在原位，不做动画。
+      everShown.current = true
+      gsap.set(scrollRef.current, { clearProps: 'transform' })
+      return
+    }
+    let context: gsap.Context | undefined
+    const cancel = whenVisibleFrame(() => {
+      if (!scrollRef.current) return
+      context = gsap.context(() => { playWorkspaceEntrance(scrollRef.current) }, scrollRef)
+    })
+    return () => { cancel(); context?.revert() }
+  }, [mounted, state.visible])
+
+  /*
+   * 目录加载完（加载态占位换成真卡片）时再补一次：卡片在加载中并不存在，
+   * 隐藏期间预置不到它们。此时整块内容已在原位，只让卡片淡入，不再滑一次。
+   *
+   * 启动首屏不补：那一次的数据通常在首屏出现前就已到位，再淡入一次只会让
+   * 刚露出的首页再闪一遍。`everShown` 在启动首屏那条 effect 里已置位，
+   * 这里据此判断「是否已经过了启动阶段」。
+   */
+  useLayoutEffect(() => {
+    if (!catalogReady || !state.visible || !everShown.current) return
+    let context: gsap.Context | undefined
+    const cancel = whenVisibleFrame(() => {
+      if (!scrollRef.current) return
+      context = gsap.context(() => { playWorkspaceEntrance(scrollRef.current, { cardsOnly: true }) }, scrollRef)
+    })
+    return () => { cancel(); context?.revert() }
   }, [catalogReady])
+
+  // 搜索态与目录态是同一块原生视图里的两种内容。从目录切进结果时若不做编排，
+  // 结果列表会整块硬切出来；这里让范围条先落、结果行再按序跟上。
+  useLayoutEffect(() => {
+    if (!state.visible || !searching) return
+    const context = gsap.context(() => { playSearchResultsIn(scrollRef.current) }, scrollRef)
+    return () => context.revert()
+  }, [searching, state.visible])
 
   if (!state.appearance) return state.loading ? null : <div className="default-workspace-boot"><strong>{english ? 'Workspace is unavailable' : '工作区暂时无法启动'}</strong><p role="alert">{state.message}</p></div>
   return <div className={`default-workspace${state.appearance.appearance.layout.tabStyle === 'orb' ? ' tab-orb' : ''}`} data-workspace-route={state.route.page}>
@@ -217,7 +287,7 @@ export function DefaultWorkspace({ controller }: { controller: DefaultWorkspaceC
         {state.message && <div className="market-source-notice default-workspace-notice" role="status"><span>{state.message}</span><button type="button" className="btn btn-ghost btn-sm" onClick={controller.dismissMessage}>{english ? 'Dismiss' : '关闭提示'}</button></div>}
         {!searching && <DefaultWorkspaceCatalog plugins={plugins} categoryKeys={categoryKeys} category={state.category} seg={seg}
           loading={state.loading} visible={state.visible} detailOpen={detailOpen} continuous={state.appearance.appearance.animation.continuous}
-          gridRef={gridRef} controller={controller} onOpen={handleOpen} onDetail={handleDetail} />}
+          gridRef={gridRef} controller={controller} onOpen={handleOpen} onDetail={handleDetail} homeCardEntries={homeCardEntries} />}
       </div>
       {detail && <DefaultWorkspaceDetail key={detail.pluginId} state={state} controller={controller} origin={originRef.current?.pluginId === detail.pluginId ? originRef.current.element : null} />}
     </section>

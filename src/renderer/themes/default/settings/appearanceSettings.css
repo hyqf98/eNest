@@ -183,6 +183,12 @@
 .page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):disabled:hover { border-color: var(--border); background: var(--settings-inset-surface); }
 .appearance-field-lock-note { color: var(--text-3); }
 .bg-effect-thumbnail, .theme-gradient-preview { display: block; position: relative; overflow: hidden; width: 100%; height: 60px; flex: 0 0 60px; border-radius: 7px; }
+/*
+ * 画景效果缩略图的底色是「该效果自带的天空/地面色」，不是主题表面色。
+ * 这里保留固定色值：换成主题 token 会让四种效果的缩略图看起来一样，
+ * 而缩略图的意义正是让用户看出效果之间的差别。这些值只用于缩略图衬底，
+ * 不承载可读文本，因此不参与主题换色。
+ */
 .bg-effect-thumbnail { background: #091017; }
 .bg-effect-thumbnail svg { display: block; width: 100%; height: 100%; }
 /* 主题自带的缩略图素材（assets 包内相对路径）与内置效果图占同一格 */

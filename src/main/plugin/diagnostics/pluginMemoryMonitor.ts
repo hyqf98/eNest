@@ -5,6 +5,7 @@ import { settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { homeSurfaceManager } from '@main/home/HomeSurfaceManager'
+import { BUILT_IN_HOME_SOURCE } from '@main/home/homeContract'
 import { getPluginOwnedProcesses } from '@main/plugin/pluginOwnedProcesses'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { sampleProcessMemory } from '@main/plugin/diagnostics/pluginProcessMemory'
@@ -49,6 +50,16 @@ function emptySnapshot(): PluginMemorySnapshot {
 }
 function sumKnown(processes: PluginMemoryProcess[]): number | null {
   return processes.some(item => item.memoryBytes === null) ? null : processes.reduce((sum, item) => sum + item.memoryBytes!, 0)
+}
+
+/**
+ * 内存条目显示名。内置首页的归属标识是 `enest.builtin`，它不是已安装插件，
+ * `pluginRegistry.get()` 查不到，直接回退成 id 会让界面出现一串西文标识。
+ */
+function displayName(pluginId: string): string {
+  const registered = pluginRegistry.get(pluginId)?.name
+  if (registered) return registered
+  return pluginId === BUILT_IN_HOME_SOURCE ? '首页（内置主题）' : pluginId
 }
 
 function rendererOwners(workspaces = homeSurfaceManager.getMemoryOwners()) {
@@ -231,7 +242,7 @@ async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<numb
     record.peak = Math.max(record.peak, measured)
     record.firstHighAt = alertLevel === 'warning' || alertLevel === 'critical' ? record.firstHighAt || now : 0
     if (alertLevel === 'normal') record.level = 'normal'
-    const entry: PluginMemoryEntry = { pluginId, name: pluginRegistry.get(pluginId)?.name ?? pluginId, status,
+    const entry: PluginMemoryEntry = { pluginId, name: displayName(pluginId), status,
       canClose: !workspaces.some(owner => owner.pluginId === pluginId), memoryBytes, sharedMemoryBytes,
       peakMemoryBytes: record.peak, processCount: owned.length, unmeasuredProcessCount: owned.filter(item => item.memoryBytes === null).length,
       alert: alertLevel, processes: owned }

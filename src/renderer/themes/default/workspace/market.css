@@ -1,6 +1,11 @@
 /* 目录卡片、分组和搜索共用内容列；顶部留白由 Workspace 布局统一分配，壳标题栏和设置入口不在此定义。 */
 
-.page-home { background: transparent; }
+/*
+ * 首页入场是整块内容横向位移（见 motion/workspaceMotion），位移期间内容会短暂超出
+ * 滚动容器。这里裁掉横向溢出，避免位移期间冒出横向滚动条、位移后还留着可滚动区域。
+ * 纵向照常滚动；背景画景层是 `.default-workspace` 的子元素，不在这个裁切容器里。
+ */
+.page-home { background: transparent; overflow-x: hidden; }
 .page-home .home-scroll {
   position: relative;
   z-index: 1;
@@ -49,6 +54,52 @@
 .market-featured-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
 .market-featured-heading h2 { margin: 0; font-size: calc(16px * var(--appearance-font-scale, 1)); font-weight: 600; }
 .market-featured-heading > span { color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+
+/* 插件扩展：已安装插件声明的快捷入口。标题行与精选推荐同一套节奏，卡片更紧凑。 */
+.home-cards { margin-bottom: 16px; }
+.home-cards-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.home-cards-heading h2 { margin: 0; font-size: calc(16px * var(--appearance-font-scale, 1)); font-weight: 600; }
+.home-cards-heading > span { color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+.home-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr));
+  gap: var(--appearance-gap, 16px);
+}
+.home-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: var(--appearance-border-width, 1px) solid var(--border);
+  /* 插件声明的颜色只做左侧色条；不用它铺满卡片，避免压过主题背景。 */
+  border-left: 3px solid var(--home-card-tint, var(--accent));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.home-card:hover { background: color-mix(in srgb, var(--surface) 94%, var(--accent-soft)); box-shadow: 0 4px 14px color-mix(in srgb, var(--text) 7%, transparent); }
+.home-card:focus-visible { outline: 2px solid var(--link, var(--accent)); outline-offset: 2px; }
+.home-card-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--home-card-tint, var(--accent)) 16%, var(--surface));
+  color: var(--home-card-tint, var(--accent));
+  font-size: calc(13px * var(--appearance-font-scale, 1));
+  font-weight: 650;
+}
+.home-card-copy { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.home-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 550; }
+.home-card-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: calc(11.5px * var(--appearance-font-scale, 1)); }
+:root[data-anim='low'] .home-card { transition: none; }
+@media (prefers-reduced-motion: reduce) { .home-card { transition: none; } }
 
 .market-search-header {
   display: flex;

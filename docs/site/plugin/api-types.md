@@ -1730,6 +1730,25 @@ export interface ThemeSettingsSnapshot {
     revision: number;
     locale: 'zh-CN' | 'en-US';
     appearance: QuickThemeAppearance;
+    /**
+     * 布局与外观的只读投影，供主题自绘预览。
+     * 只给语义值（不透明字段 ID 之外没有路径、账号或凭据）。
+     */
+    presentation?: {
+        layout: {
+            tabStyle: string;
+            density: number;
+            gap: number;
+            contentWidth: number;
+            columns: number;
+            settingsTransition: string;
+            detailTransition: string;
+        };
+        splash: {
+            type: string;
+            opacity: number;
+        };
+    };
     groups: Array<{
         id: string;
         title: string;
@@ -1971,6 +1990,11 @@ export interface AppearanceComponents {
 }
 
 export interface AppearanceLayout {
+    /**
+     * 主题自定义的布局标识，透传给首页面快照（`data-appearance-layout` 与
+     * `homeAppearanceSnapshot.layout`）。壳不解释它的含义，只负责搬运：
+     * 内置默认 Workspace 不读它，第三方 `home` 提供者可以用它切换自己的版式。
+     */
     variant: string;
     tabStyle?: TabStyle;
     settingsTransition?: SettingsPageTransition;
@@ -1985,6 +2009,10 @@ export interface AppearanceLayout {
     orbDock?: 'left' | 'right';
     density: number;
     gap: number;
+    /**
+     * 侧栏宽度（px），以 `--appearance-sidebar-width` 下发并进入首页面快照。
+     * 内置默认 Workspace 没有侧栏，不读它；第三方 `home` 提供者可以用。
+     */
     sidebarWidth: number;
     contentWidth: number;
     columns: number;
@@ -2014,6 +2042,8 @@ export interface AppearanceSplash {
     type: 'brand' | 'none' | 'image' | 'paper';
     media: BackgroundConfig | null;
     opacity: number;
+    /** 主题声明的编排参数；缺省全部走宿主默认。 */
+    choreography?: SplashChoreography;
 }
 
 export interface AppearanceDiagnostic {
@@ -2561,10 +2591,19 @@ export interface ThemeSettingsFieldDescriptor {
     options?: Array<{
         label: string;
         value: ThemeSettingsValue;
+        description?: string;
     }>;
     min?: number;
     max?: number;
     step?: number;
+    /** 说明文本；与原生默认页展示的同一份文案。 */
+    help?: string;
+    /** 字段级说明（比 help 更短，用于标题旁的补充）。 */
+    description?: string;
+    /** 当前值被其它字段锁定时为 true；隔离页应把它渲染成不可编辑。 */
+    disabled?: boolean;
+    /** 主题声明的呈现偏好；隔离页可自行选择是否采纳。 */
+    presentation?: ThemeSettingPresentation;
     /** Editing another plugin's preferences always requires a native confirmation. */
     confirmation?: boolean;
 }
@@ -2626,6 +2665,24 @@ export type PluginDetailTransition = 'pop' | 'card' | 'fade' | 'none';
 export type ThemeBackgroundKind = 'none' | 'gradient' | 'color' | 'image' | 'video';
 
 export type ThemeBackgroundPalette = 'theme' | 'dawn' | 'mint' | 'linen' | 'peach' | 'ocean' | 'forest' | 'ink';
+
+/**
+ * 开屏编排参数：只描述「怎么播」，不携带可执行代码或外部页面。
+ *
+ * 开屏是启动第一屏，若允许主题加载自己的 HTML，启动就要多一层原生表面和握手，
+ * 首屏变慢的风险直接转成白屏风险。所以这里做成纯参数：主题决定标识怎么组装、
+ * 副标题写什么、退场怎么走，渲染仍由壳完成，启动路径不增加任何加载。
+ */
+export interface SplashChoreography {
+    /** 标识组装方式；缺省 inherit。 */
+    markStyle?: SplashMarkStyle;
+    /** 退场方式；缺省 fade。 */
+    exitStyle?: SplashExitStyle;
+    /** 标题下方一行说明，最长 40 字；缺省不显示。 */
+    subtitle?: string;
+    /** 整段编排时长倍率（0.6–1.6）；缺省 1。 */
+    tempo?: number;
+}
 
 /** 所有者只将指定的已完成私有文件或后台图片委派给这一个窗口。 */
 export interface AuxiliaryResource {
@@ -2811,6 +2868,11 @@ export interface HomeCatalogItem {
 /** 宿主能力标识；基础能力直接可用，敏感能力需在 manifest 声明并取得用户授权。 */
 export type PluginPermission = 'backend.node' | 'service.listen' | 'clipboard.read' | 'clipboard.write' | 'clipboard.readImage' | 'clipboard.writeImage' | 'clipboard.history' | 'clipboard.paste' | 'timer.background' | 'screen.capture' | 'screen.record' | 'pin.create' | 'net.fetch' | 'shell.openExternal' | 'launcher.access' | 'web.login' | 'storage.local' | 'notify' | 'ui.setTitle' | 'ui.setIcon' | 'ui.setBadge' | 'ui.resize' | 'ui.toast' | 'log.write' | 'settings.register' | 'settings.page' | 'hotkey' | 'contribute' | 'vault.write' | 'net.database' | 'net.database.query' | 'net.database.schema' | 'net.messaging' | 'net.messaging.read' | 'net.messaging.admin' | 'net.socket' | 'fs.rename' | 'fs.read' | 'fs.write' | 'sys.control' | 'sys.sshAgent' | 'sys.inspect' | 'theme';
 
+/**
+ * 主题包只声明控件呈现偏好；具体交互与样式由宿主负责，不支持时回退到标准控件。
+ */
+export type ThemeSettingPresentation = 'segmented' | 'cards' | 'slider-cluster';
+
 export interface ThemeSettingsField {
     key: string;
     label: string;
@@ -2838,6 +2900,12 @@ export interface ThemeSettingsField {
      */
     disabledWhen?: ThemeFieldCondition | ThemeFieldCondition[];
 }
+
+/** 开屏标识的组装方式；`inherit` 表示沿用背景效果声明的 logoStyle 或宿主默认。 */
+export type SplashMarkStyle = 'inherit' | 'fold' | 'aurora' | 'orbit' | 'ripple' | 'tunnel' | 'none';
+
+/** 开屏退场方式：整屏淡出、横向擦除、轻微缩小后淡出。 */
+export type SplashExitStyle = 'fade' | 'wipe' | 'scale';
 
 export type McpContentBlock = ({
     type: 'text';
@@ -2940,11 +3008,6 @@ export type ThemeSettingBinding = {
     key: 'level';
 };
 
-/**
- * 主题包只声明控件呈现偏好；具体交互与样式由宿主负责，不支持时回退到标准控件。
- */
-export type ThemeSettingPresentation = 'segmented' | 'cards' | 'slider-cluster';
-
 export interface ThemeSettingOption {
     label: string;
     /** English label; the host falls back to `label` when absent. */
@@ -2977,6 +3040,10 @@ export type ThemeComponentKey = 'controlRadius' | 'cardRadius' | 'panelRadius' |
 
 export type ThemeFontKey = 'body' | 'heading' | 'mono' | 'scale' | 'cjk' | 'latin';
 
+/**
+ * 可作为主题设置绑定目标的 splash 键。
+ * `choreography` 是整块编排对象，不是标量，因此不参与逐字段绑定。
+ */
 export type ThemeSplashKey = 'type' | 'media' | 'opacity';
 
 export type ThemeNotificationKey = keyof ThemeNotificationStyle;

@@ -12,7 +12,8 @@ import type { ProxyConfig } from '@shared/types/proxy'
 import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
 import type { HardwareAccelSetResult, HardwareAccelState, LoginItemSetResult, LoginItemState, PickFileOptions, PluginLaunchSetResult, ProxySetResult, ShellSettingsSection, ShellThemeResult } from '@shared/types/shell'
 import type { ShellSettingsData } from '@shared/types/shellSettings'
-import type { McpCatalogPage, McpCatalogQuery, McpConfiguration, McpStatus } from '@shared/types/mcpSettings'
+import type { McpCatalogPage, McpCatalogQuery, McpCatalogStatePage, McpConfiguration, McpStatus } from '@shared/types/mcpSettings'
+import type { McpToolSwitch, McpToolSwitchPatch } from '@shared/types/mcpToolSwitch'
 import type { AppearanceSnapshot, ThemeProfilePatch } from '@shared/types/appearance'
 import type { ThemeSettingsConfig, ThemeSettingsSnapshot, ThemeSettingsAction, ThemeSettingsActionResult } from '@shared/types/themeSettings'
 import type { WorkspaceRoute } from '@shared/types/workspace'
@@ -36,6 +37,10 @@ export interface ShellApi {
   configureMcp(input: McpConfiguration): Promise<McpStatus>
   copyMcpConnectionConfig(): Promise<void>
   listMcpTools(query?: McpCatalogQuery): Promise<McpCatalogPage>
+  /** 设置页用：含被关掉的工具与 enabled 状态，供开关渲染。 */
+  listMcpToolStates(query?: McpCatalogQuery): Promise<McpCatalogStatePage>
+  /** 写单插件 MCP 工具开关；返回写入后的该插件记录（空对象 = 全部暴露）。 */
+  setMcpToolSwitch(patch: McpToolSwitchPatch): Promise<McpToolSwitch>
   getPlugins(): Promise<PluginSummary[]>
   getMarketStatus(refresh?: boolean): Promise<PluginMarketStatus>
   /** 只读性能采样，浏览器 mock 不提供原生进程数据。 */

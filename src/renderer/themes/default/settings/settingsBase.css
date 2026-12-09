@@ -110,7 +110,8 @@
 }
 
 .s-card {
-  padding: 18px 20px;
+  /* 卡片内边距跟随密度：主题把 density 调低时卡片应一起收紧，而不是固定值。 */
+  padding: calc(18px * var(--settings-density, 1)) calc(20px * var(--settings-density, 1));
   border-radius: var(--radius-lg);
   background: var(--surface);
   border: var(--appearance-border-width, 1px) solid var(--border);

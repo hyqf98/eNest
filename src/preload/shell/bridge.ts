@@ -32,6 +32,8 @@ export const shellBridge: NativeShellApi = {
   configureMcp: input => ipcRenderer.invoke(IpcChannels.ShellMcpConfigure, input),
   copyMcpConnectionConfig: () => ipcRenderer.invoke(IpcChannels.ShellMcpCopyConnection),
   listMcpTools: query => ipcRenderer.invoke(IpcChannels.ShellMcpCatalog, query),
+  listMcpToolStates: query => ipcRenderer.invoke(IpcChannels.ShellMcpToolStates, query),
+  setMcpToolSwitch: patch => ipcRenderer.invoke(IpcChannels.ShellMcpSetToolSwitch, patch),
   openExternal: url => ipcRenderer.invoke(IpcChannels.ShellOpenExternal, url),
   setPluginInset: (left: number) =>
     expectOk(ipcRenderer.invoke(IpcChannels.ShellSetPluginInset, left)),

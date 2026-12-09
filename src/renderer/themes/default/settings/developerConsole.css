@@ -330,6 +330,25 @@
   flex-wrap: wrap;
 }
 
+/* 单工具开关靠右：名字可以很长，开关必须固定在行尾，否则每行位置都不一样。 */
+.mcp-tool-switch {
+  margin-inline-start: auto;
+  flex: none;
+}
+
+/* 服务未启动时的提示：跟在标题后，比正文弱一档 */
+.mcp-tools-hint { margin: 4px 0 0; }
+
+/* 被关掉的工具：整条降透明度，仍可点回来 */
+.mcp-tool-off { opacity: 0.55; }
+.mcp-tool-off .mcp-tool-name code { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-3) 70%, transparent); }
+
+/* 插件级关闭时计数标签也降一档，避免和「全部可用」看起来一样 */
+.mcp-tag-off { color: var(--text-3); }
+
+/* 分组行上的插件级开关：summary 里不能触发折叠，故放在 caret 之前并单独收窄 */
+.mcp-tool-group > summary .switch { flex: none; }
+
 .mcp-tool-name code {
   font-family: var(--mono);
   font-size: 12px;

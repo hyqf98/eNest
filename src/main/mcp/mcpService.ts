@@ -12,6 +12,7 @@ import { resolveQuickOpenCommand } from '@main/launcher/commandIndex'
 import { executePluginCommand } from '@main/launcher/pluginLauncher'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { settingsStore } from '@main/settings/SettingsStore'
+import { isMcpToolExposed } from '@shared/types/mcpToolSwitch'
 import { failureCode, failureResult, MCP_MAX_BYTES, McpFailure } from './mcpErrors'
 import { DEFAULT_MCP_CONFIGURATION, readMcpConfiguration, validateMcpConfiguration, writeMcpConfiguration } from './mcpCredentialStore'
 import { disposeMcpSchemaValidator } from './mcpSchemaValidator'
@@ -142,7 +143,11 @@ async function buildSession(serviceRevision: number): Promise<Session> {
       const launchEntries = launchIndexEntries().filter(item => item.pluginId === pluginId)
         .map(({ entry, buildRevision, indexRevision }) => ({ entryId: entry.id, code: entry.code, title: entry.title,
           subtitle: entry.subtitle ?? '', aliases: entry.aliases ?? [], buildRevision, indexRevision }))
-      const mcpTools = (descriptor.manifest.contributes?.mcpTools ?? []).map(tool => ({ toolId: tool.id, title: tool.title ?? '' }))
+      // 只列真正可调用的工具：用户在设置页关掉的工具在这里不出现，否则会给出「列了却调不通」的错觉。
+      const switches = settingsStore.getMcpToolSwitches()
+      const mcpTools = (descriptor.manifest.contributes?.mcpTools ?? [])
+        .filter(tool => isMcpToolExposed(switches, pluginId, tool.id))
+        .map(tool => ({ toolId: tool.id, title: tool.title ?? '' }))
       const page = { pluginId, features, launchEntries, mcpTools }
       return protocolResult({ content: [{ type: 'text', text: JSON.stringify(page) }], structuredContent: page })
     } catch (cause) { return protocolResult(failureResult(failureCode(cause))) }

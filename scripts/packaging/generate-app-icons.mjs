@@ -60,27 +60,35 @@ function exportComposerIcon(staging, variants) {
 }
 
 /**
- * macOS 菜单栏图标：纯黑实心六边形环 + 中心点，作模板图交给系统上色。
+ * macOS 菜单栏图标：平顶开口六边形巢 + 中心点，作模板图交给系统按菜单栏深浅上色。
  *
- * 为什么不用品牌彩色图形：菜单栏里其他应用都是单色模板图，彩色会显得格格不入，
- * 尺寸也要跟着系统节奏走。为什么不用原图标的细描边：原描边 17/1024，
- * 缩到 18px 只剩 0.3px，被抗锯齿抹成几乎全透明（实测平均 alpha 只有 40），
- * 所以这里改成实心环（外六边形填黑、内六边形 evenodd 挖空），16–22px 下墨量足够。
+ * 三件事必须同时对，缺一个在 22px 下就看不出来：
+ * 1. 形状照抄应用图标——平顶六边形（顶部是水平边，不是尖顶），开口在右侧。
+ *    原图标 rail 的路径就是这个朝向，别用「尖顶顶点」算法重画。
+ * 2. 描边要粗。原图 17/1024 缩到 22px 只剩 0.37px，被抗锯齿抹成几乎全透明
+ *    （实测平均 alpha 仅 40，肉眼看不见且不报错）。
+ * 3. 中心点要小、四周留白。描边一粗、点一大，两者就糊成一个实心块
+ *    （实测菜单栏里变成一块白斑，看不出是巢）。
  */
 function exportTrayIcon(staging) {
   const cx = 512, cy = 512
-  const hexPath = (r) => {
-    const pts = []
-    for (let i = 0; i < 6; i++) {
-      const a = (-90 + i * 60) * Math.PI / 180
-      pts.push(`${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a) * 1.08).toFixed(1)}`)
-    }
-    return `M${pts.join('L')}Z`
+  const rTop = 330, wall = 76, dot = 62
+  // 平顶六边形的半宽 = r * 2/√3
+  const w = rTop * 1.1547
+  const pts = [
+    [cx - w / 2, cy - rTop], [cx + w / 2, cy - rTop], [cx + w, cy],
+    [cx + w / 2, cy + rTop], [cx - w / 2, cy + rTop], [cx - w, cy]
+  ]
+  // 六条边去掉右侧那条，形成与原图标一致的开口。
+  const segs = []
+  for (let i = 0; i < 6; i++) {
+    if (i === 2) continue
+    const a = pts[i], b = pts[(i + 1) % 6]
+    segs.push(`M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`)
   }
-  const rOuter = 360, rInner = 210
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <path fill="#000" fill-rule="evenodd" d="${hexPath(rOuter)}${hexPath(rInner)}"/>
-  <circle cx="${cx}" cy="${cy}" r="90" fill="#000"/>
+  <path d="${segs.join('')}" fill="none" stroke="#000" stroke-width="${wall}" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="${cx}" cy="${cy}" r="${dot}" fill="#000"/>
 </svg>`
   const vector = join(staging, 'tray-icon.svg')
   const master = join(staging, 'tray-icon-master.png')

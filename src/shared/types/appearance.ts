@@ -27,6 +27,10 @@ export interface ThemeBackgroundPaletteDeclaration {
 export type ThemeBackgroundKey = 'texture' | 'intensity' | 'speed' | 'direction' | 'effect' | 'media' | 'warmth' | 'grain' | 'scale' | 'wash' | 'kind' | 'palette' | 'color' | 'opacity' | 'fit'
 export type ThemeComponentKey = 'controlRadius' | 'cardRadius' | 'panelRadius' | 'borderWidth'
 export type ThemeFontKey = 'body' | 'heading' | 'mono' | 'scale' | 'cjk' | 'latin'
+/**
+ * 可作为主题设置绑定目标的 splash 键。
+ * `choreography` 是整块编排对象，不是标量，因此不参与逐字段绑定。
+ */
 export type ThemeSplashKey = 'type' | 'media' | 'opacity'
 export interface ThemeNotificationStyle {
   layout: 'card' | 'compact' | 'banner'
@@ -139,6 +143,11 @@ export interface AppearanceFonts {
 }
 export interface AppearanceComponents { controlRadius: number; cardRadius: number; panelRadius: number; borderWidth: number }
 export interface AppearanceLayout {
+  /**
+   * 主题自定义的布局标识，透传给首页面快照（`data-appearance-layout` 与
+   * `homeAppearanceSnapshot.layout`）。壳不解释它的含义，只负责搬运：
+   * 内置默认 Workspace 不读它，第三方 `home` 提供者可以用它切换自己的版式。
+   */
   variant: string
   tabStyle?: TabStyle
   settingsTransition?: SettingsPageTransition
@@ -153,6 +162,10 @@ export interface AppearanceLayout {
   orbDock?: 'left' | 'right'
   density: number
   gap: number
+  /**
+   * 侧栏宽度（px），以 `--appearance-sidebar-width` 下发并进入首页面快照。
+   * 内置默认 Workspace 没有侧栏，不读它；第三方 `home` 提供者可以用。
+   */
   sidebarWidth: number
   contentWidth: number
   columns: number
@@ -176,10 +189,35 @@ export interface AppearanceBackground {
   opacity?: number
   fit?: 'cover' | 'contain'
 }
+/** 开屏标识的组装方式；`inherit` 表示沿用背景效果声明的 logoStyle 或宿主默认。 */
+export type SplashMarkStyle = 'inherit' | 'fold' | 'aurora' | 'orbit' | 'ripple' | 'tunnel' | 'none'
+/** 开屏退场方式：整屏淡出、横向擦除、轻微缩小后淡出。 */
+export type SplashExitStyle = 'fade' | 'wipe' | 'scale'
+
+/**
+ * 开屏编排参数：只描述「怎么播」，不携带可执行代码或外部页面。
+ *
+ * 开屏是启动第一屏，若允许主题加载自己的 HTML，启动就要多一层原生表面和握手，
+ * 首屏变慢的风险直接转成白屏风险。所以这里做成纯参数：主题决定标识怎么组装、
+ * 副标题写什么、退场怎么走，渲染仍由壳完成，启动路径不增加任何加载。
+ */
+export interface SplashChoreography {
+  /** 标识组装方式；缺省 inherit。 */
+  markStyle?: SplashMarkStyle
+  /** 退场方式；缺省 fade。 */
+  exitStyle?: SplashExitStyle
+  /** 标题下方一行说明，最长 40 字；缺省不显示。 */
+  subtitle?: string
+  /** 整段编排时长倍率（0.6–1.6）；缺省 1。 */
+  tempo?: number
+}
+
 export interface AppearanceSplash {
   type: 'brand' | 'none' | 'image' | 'paper'
   media: BackgroundConfig | null
   opacity: number
+  /** 主题声明的编排参数；缺省全部走宿主默认。 */
+  choreography?: SplashChoreography
 }
 export interface ThemeVariant {
   tokens: Partial<Record<ThemeColorToken, string>>

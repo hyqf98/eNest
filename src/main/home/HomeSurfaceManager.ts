@@ -129,9 +129,17 @@ export class HomeSurfaceManager {
 
   constructor(private readonly loadTimeout = LOAD_TIMEOUT) {}
 
+  /**
+   * 首页视图的内存归属。内置默认主题和第三方主题首页都要算进来：
+   * 只收第三方会让内置首页的内存落进 hostMemoryBytes 兜底，用户在设置里看不到
+   * 「首页占了多少」，也就无从判断是不是首页吃掉了内存。
+   *
+   * 内置首页用 `BUILT_IN_HOME_SOURCE`（即 `enest.builtin`）当归属标识，与主题 source 同构，
+   * 内存监控会把它当成一个不能单独关闭、只能靠切主题释放的宿主表面。
+   */
   getMemoryOwners(): Array<{ pluginId: string; generation: number; wcId: number }> {
-    return [this.current, this.preparing].flatMap(runtime => runtime && runtime.reference.source !== BUILT_IN_HOME_SOURCE
-      && !runtime.view.webContents.isDestroyed() ? [{ pluginId: runtime.reference.source, generation: runtime.generation, wcId: runtime.view.webContents.id }] : [])
+    return [this.current, this.preparing].flatMap(runtime => runtime && !runtime.view.webContents.isDestroyed()
+      ? [{ pluginId: runtime.reference.source, generation: runtime.generation, wcId: runtime.view.webContents.id }] : [])
   }
 
   async prepare(candidate: ResolvedAppearance, mayStart: () => boolean = () => true): Promise<HomeTransaction> {
@@ -177,6 +185,14 @@ export class HomeSurfaceManager {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        /*
+         * 显式声明而不是吃默认值：首页切走后只是一块隐藏视图，必须让 Chromium 把它的
+         * 计时器和动画帧节流掉，否则后台会白烧 CPU 和内存。
+         * 代价是隐藏期间的 requestAnimationFrame 几乎不跑，所以入场编排不能用「墙上时钟」
+         * 的补间——渲染层在真正出帧后才创建补间（见 themes/default/motion/workspaceMotion.ts
+         * 的 whenVisibleFrame）。两处必须一起改，单改一边会退化成「动画被吞」或「后台空转」。
+         */
+        backgroundThrottling: true,
         session: createHomeSession(page, generation)
       }
     })

@@ -1,6 +1,6 @@
-import type { AppearanceBackground, AppearanceComponents, AppearanceFonts, AppearanceLayout, AppearanceSplash, PluginDetailTransition, SettingsPageTransition, ThemeColorToken, ThemeNotificationKey, ThemeNotificationStyle, ThemeVariant } from '@shared/types/appearance'
+import type { AppearanceBackground, AppearanceComponents, AppearanceFonts, AppearanceLayout, AppearanceSplash, PluginDetailTransition, SettingsPageTransition, SplashChoreography, ThemeColorToken, ThemeNotificationKey, ThemeNotificationStyle, ThemeVariant } from '@shared/types/appearance'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
-import { ANIMATION_LEVELS, color, exactObject, fail, fontStack, HOST_BASE, MEDIA_EFFECT, numberInRange, object, optionalBackground, safeVariantId, SPLASH_TYPES, text, TOKEN_KEYS, validTabStyle } from '@shared/theme/appearanceValues'
+import { ANIMATION_LEVELS, color, exactObject, fail, fontStack, HOST_BASE, MEDIA_EFFECT, numberInRange, object, optionalBackground, safeVariantId, SPLASH_EXIT_STYLES, SPLASH_MARK_STYLES, SPLASH_SUBTITLE_MAX, SPLASH_TEMPO_RANGE, SPLASH_TYPES, text, TOKEN_KEYS, validTabStyle } from '@shared/theme/appearanceValues'
 
 export const BACKGROUND_KEYS = new Set<string>(['texture', 'intensity', 'speed', 'direction', 'effect', 'media', 'warmth', 'grain', 'scale', 'wash', 'kind', 'palette', 'color', 'opacity', 'fit'])
 export const FONT_KEYS = new Set<string>(['body', 'heading', 'mono', 'scale', 'cjk', 'latin'])
@@ -14,7 +14,10 @@ export function validDetailTransition(value: unknown): value is PluginDetailTran
   return value === 'pop' || value === 'card' || value === 'fade' || value === 'none'
 }
 
-export const SPLASH_KEYS = new Set<string>(['type', 'media', 'opacity'])
+export const SPLASH_KEYS = new Set<string>(['type', 'media', 'opacity', 'choreography'])
+
+/** 编排参数只接受四个已定义键；未知键直接拒绝，避免主题塞进未实现的设定。 */
+export const SPLASH_CHOREOGRAPHY_KEYS = new Set<string>(['markStyle', 'exitStyle', 'subtitle', 'tempo'])
 
 export const BACKGROUND_KINDS = new Set(['none', 'gradient', 'color', 'image', 'video'])
 
@@ -127,7 +130,32 @@ function splashStyle(value: unknown, path: string, source: string): AppearanceSp
   if (!SPLASH_TYPES.has(String(bag.type))) fail(`${path}.type is invalid`)
   const media = optionalBackground(bag.media, `${path}.media`, source)
   if (media && media.type !== 'image') fail(`${path}.media must be an image`)
-  return { type: bag.type as AppearanceSplash['type'], media, opacity: numberInRange(bag.opacity, `${path}.opacity`, 0, 1) }
+  const choreography = bag.choreography === undefined ? undefined : splashChoreography(bag.choreography, `${path}.choreography`)
+  return {
+    type: bag.type as AppearanceSplash['type'], media, opacity: numberInRange(bag.opacity, `${path}.opacity`, 0, 1),
+    ...(choreography ? { choreography } : {})
+  }
+}
+
+/** 编排参数校验：枚举值必须在白名单内，tempo 限区间，subtitle 限长度且不含控制字符。 */
+function splashChoreography(value: unknown, path: string): SplashChoreography {
+  const bag = exactObject(value, path, SPLASH_CHOREOGRAPHY_KEYS)
+  const out: SplashChoreography = {}
+  if (bag.markStyle !== undefined) {
+    if (!SPLASH_MARK_STYLES.has(String(bag.markStyle))) fail(`${path}.markStyle is invalid`)
+    out.markStyle = bag.markStyle as SplashChoreography['markStyle']
+  }
+  if (bag.exitStyle !== undefined) {
+    if (!SPLASH_EXIT_STYLES.has(String(bag.exitStyle))) fail(`${path}.exitStyle is invalid`)
+    out.exitStyle = bag.exitStyle as SplashChoreography['exitStyle']
+  }
+  if (bag.subtitle !== undefined) {
+    if (typeof bag.subtitle !== 'string' || !bag.subtitle.trim() || bag.subtitle.length > SPLASH_SUBTITLE_MAX
+      || /[\u0000-\u001f\u007f]/.test(bag.subtitle)) fail(`${path}.subtitle is invalid`)
+    out.subtitle = bag.subtitle.trim()
+  }
+  if (bag.tempo !== undefined) out.tempo = numberInRange(bag.tempo, `${path}.tempo`, ...SPLASH_TEMPO_RANGE)
+  return out
 }
 
 export function notificationValueAllowed(key: ThemeNotificationKey, value: unknown): boolean {

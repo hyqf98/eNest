@@ -13,6 +13,8 @@ import { nativeTheme } from 'electron'
 import type { GeneralSettings as SharedGeneralSettings } from '@shared/types/generalSettings'
 import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
 import type { PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
+import { normalizeMcpToolSwitch, normalizeMcpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
+import type { McpToolSwitch, McpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
 import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
 import type { ProfileSettings, UserProfile } from '@shared/types/accountProfile'
 import type { QuickLauncherSettings } from '@shared/types/quickPreferences'
@@ -57,6 +59,8 @@ export interface SettingsData {
   plugins: Record<string, Record<string, unknown>>
   /** 每插件 Quick 搜索偏好（启动方式/触发词）；键 = pluginId */
   pluginLaunch: PluginLaunchSettings
+  /** 每插件 MCP 工具开关；键 = pluginId。存「被关掉」的，缺省即暴露。 */
+  mcpToolSwitches: McpToolSwitchSettings
   pluginShortcuts: PluginShortcutBinding[]
   /** 个人资料段（GitHub OAuth 配置 + 已连接账号；token 不在此处） */
   profile: ProfileSettings
@@ -89,6 +93,7 @@ const DEFAULTS: SettingsData = {
   },
   plugins: {},
   pluginLaunch: {},
+  mcpToolSwitches: {},
   pluginShortcuts: [],
   profile: {},
   openWith: emptyOpenWithRoutes()
@@ -203,6 +208,7 @@ export class SettingsStore {
       general,
       plugins: { ...raw.plugins },
       pluginLaunch: migrated.pluginLaunch,
+      mcpToolSwitches: normalizeMcpToolSwitchSettings(raw.mcpToolSwitches),
       pluginShortcuts: migrated.pluginShortcuts,
       profile: { ...DEFAULTS.profile, ...raw.profile },
       ...(Array.isArray(raw.panels) ? { panels: raw.panels } : {}),
@@ -695,6 +701,27 @@ export class SettingsStore {
     else {
       const { hotkey: _legacyHotkey, ...preferences } = config
       this.data.pluginLaunch[pluginId] = preferences
+    }
+    this.schedulePersist()
+  }
+
+  getMcpToolSwitches(): McpToolSwitchSettings {
+    this.ensureLoaded()
+    return structuredClone(this.data.mcpToolSwitches ?? {})
+  }
+
+  /**
+   * 写入单插件 MCP 工具开关；null = 删除该插件条目（恢复全部暴露）。
+   * 空对象也一并删掉，避免设置里攒一堆 `{}`。
+   */
+  async setMcpToolSwitch(pluginId: string, config: McpToolSwitch | null): Promise<void> {
+    this.ensureLoaded()
+    if (!this.data.mcpToolSwitches) this.data.mcpToolSwitches = {}
+    const normalized = config ? normalizeMcpToolSwitch(config) : null
+    if (!normalized || (!normalized.disabled && !normalized.disabledTools?.length)) {
+      delete this.data.mcpToolSwitches[pluginId]
+    } else {
+      this.data.mcpToolSwitches[pluginId] = normalized
     }
     this.schedulePersist()
   }

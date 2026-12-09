@@ -45,8 +45,12 @@ const pack: ThemePackV2 = {
   description: '默认以水墨行舟为背景。控件配色不随画景改变。',
   descriptionEn: 'An ink-wash river scene is the default backdrop; switching scenes leaves control colors unchanged.',
   schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE],
-  quick: { version: 1, entry: 'index.html' },
-  settingsPage: { version: 1, entry: 'index.html' },
+  /*
+   * 内置主题不声明 quick / settingsPage / chrome.classic：
+   * 这三条路径的选择器都会对 `enest.builtin` 直接返回 null（来源被保留给壳内实现），
+   * 声明了也不会被加载，只会让读包的人以为存在一个 `index.html`——而它并不存在。
+   * chrome 只保留 rail / dock，它们指向真实存在的 orb-overlay.html。
+   */
   variants: {
     light: { tokens: lightTokens, fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: 'medium' },
     dark: { tokens: defaultTokens('dark'), fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: 'medium' },
@@ -153,7 +157,8 @@ const pack: ThemePackV2 = {
   home: { source: DEFAULT_THEME_IDENTITY.source, id: 'home', variant: 'default' },
   // The classic entry is embedded in the shell document to avoid an extra renderer.
   // Both implementations consume ThemeChromeApi; only native geometry stays in main.
-  chrome: { version: 1, classic: { entry: 'index.html' }, rail: { entry: 'orb-overlay.html' }, dock: { entry: 'orb-overlay.html' } },
+  // 只声明真实存在的入口；`classic` 由壳内 TabStrip 实现，没有可加载的 HTML。
+  chrome: { version: 1, rail: { entry: 'orb-overlay.html' }, dock: { entry: 'orb-overlay.html' } },
 }
 
 function deepFreeze<T>(value: T): T {

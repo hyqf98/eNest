@@ -35,6 +35,7 @@
 - `background.kind` 可选无、渐变、纯色、图片、视频。默认主题通过 `palettes` 声明「晴雾」，其它主题也可声明自己的配色；所有主题均可使用宿主的 `theme / dawn / mint / linen / peach / ocean / forest / ink` 八种色板。图片或视频生效时不叠加动效，不必清除已选动效；`opacity` 为 0–1，`fit` 为 `cover / contain`。见下文「自定义氛围配色」。
 - `fonts.latin / cjk` 使用中英双槽，单独修改一槽时保留另一槽的主题默认字体；英文预设不夹带中文兜底。支持字体导入、删除和 0.9–1.3 字号比例；宿主固定字号通过 `--appearance-font-scale` 跟随比例，Quick 使用根字号对应的 rem，均不缩放窗口几何；普通插件仍使用 13px 基准。
 - `splash.type` 支持 `brand`（品牌）、`none`（主题底色）、`image`（自定义图片）及 `paper`（纸页描线）。`paper` 是宿主提供的声明式预设，使用当前主题的颜色和标题字体，播放纸页、索引彩条和铅笔描线动画；无需也不允许主题脚本接管启动门禁。其它预设继续沿用统一背景动效编排；关闭动效后，显式启动图片优先于静态氛围色。所有预设都在首页 ready 与路由 ACK 完成后才交接，尊重系统减少动态效果；设置页可重播预览，预览期间隐藏原生 Workspace 和全局导航浮层。
+- `splash.choreography` 让主题调整开屏的编排，不改渲染器、也不加载外部页面：`markStyle`（`inherit / fold / aurora / orbit / ripple / tunnel / none`，`inherit` 表示沿用背景效果声明的 logoStyle）、`exitStyle`（`fade` 退场淡出、`wipe` 向下擦出、`scale` 轻微缩小后淡出）、`subtitle`（标题下一行说明，≤40 字，缺省显示内置文案）、`tempo`（整段编排时长倍率，0.6–1.6，缺省 1）。开屏是启动第一屏，因此不允许声明 HTML 入口：额外加载会让首屏变慢，风险直接转成白屏。`choreography` 是整块对象，不能作为主题设置的 `binding` 目标。
 
 Quick 小窗使用同一 `appearance-changed` 权威快照，隐藏时仍接收更新，首次懒加载先订阅再水合；不能在显示/复开时把旧 `general.animationLevel` 再写入 DOM。配色、字体、背景和内部圆角跟随主题，Quick 外框与输入条几何以及主窗专属 Tab 样式不互相套用。
 
@@ -150,6 +151,8 @@ const chooseResults = state => api.action({
 入口使用与 Quick 相同的安全相对 HTML 路径规则，必须随构建包发布。它只在用户当前选择的主题中生效；省略声明时使用源码内置默认设置页，页面失败或 8 秒内未 ready 时保留重试与可信原生设置入口，不改变用户主题选择。默认页的布局、专用组件、CSS 在 `src/renderer/themes/default/settings/`，壳设置控制器只负责提供者选择、容器、原生层切换与安全边界。
 
 页面运行在无同源权限的 `sandbox="allow-scripts"` iframe，包内资源经独立 `enest-settings` 协议读取；没有普通插件 `enest`、完整 `shellApi`、Node、网络、文件、弹窗或子框架。唯一公开桥 **`window.enestSettings`** 提供 `ready/getState/onState/action`。快照包含安全外观、locale、分组与 `switch/select/number/color` 字段描述符，以及可请求进入的 `nativeSections`；没有原始设置键、账户、授权表、开发配置、敏感路径或其它插件的私有值。
+
+字段描述符与原生默认页共用同一份呈现信息：`label`、`help`（说明文本）、`options[].description`（选项副标题）、`presentation`（控件形态偏好）、`disabled`（当前被其它字段锁定，应渲染成不可编辑，写入仍会被宿主拒绝）。快照另带 `presentation.layout`（`tabStyle/density/gap/contentWidth/columns/settingsTransition/detailTransition`）与 `presentation.splash`（`type/opacity`），供自绘页面按当前外观画预览；这些只是语义值，不含路径或凭据。`media`/`font` 类型字段不在快照中发布，媒体与字体导入始终走原生选择器。
 
 写入使用 `{type:'set',fieldId,value}`，只能提交当前快照给出的不透明字段句柄；进入原生页面使用 `{type:'native',section}`，section 必须来自快照。两种动作都要求当前活动、聚焦页面中的真实原生一次性操作，合成事件或加载时自动写回不能获取许可。宿主重校 schema、值、当前主题、字段可见性与页面代次；主题必须等待结果处理失败，不维护第二份持久化真值。
 
@@ -270,6 +273,8 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 | `splash` | `type`、`media`、`opacity` |
 | `animation` | `level` |
 | `notification` | `layout`、`accent`、`radius`、`borderWidth`、`density`、`shadow` |
+
+`sidebarWidth` 以 `--appearance-sidebar-width` 下发并进入首页面快照，默认主题的目录页没有侧栏、不读它；第三方 `home` 提供者可以用它决定自己的侧栏宽度。`layout.variant` 是主题自定义的版式标识，宿主只负责透传（`data-appearance-layout` 与首页快照 `layout`），不解释含义。
 
 字段最终落到哪些 CSS 变量、影响哪些表面，下表是完整对应关系。主题改这些字段就等于改宿主各处的外观，不需要也不允许通过注入 CSS 选择器来覆盖。
 

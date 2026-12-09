@@ -104,10 +104,24 @@ await enest.mcp.registerHandlers({
 - 执行时复用现有实例或静默冷启动，不把窗口拉到前台。禁用、卸载、升级、崩溃、导航、休眠会使对应运行身份失效；旧页面的迟到结果不能结束新实例的请求。
 - 关闭服务与退出应用都会取消现有调用并退休会话。端口占用时保持错误状态，不偷偷换端口。
 
-启用服务意味着本机进程可以调用所有合格插件的声明工具。当前没有逐客户端或逐工具 ACL；仅在可信本机环境启用。
+启用服务意味着本机进程可以调用所有合格插件的声明工具。没有逐客户端 ACL；逐工具的控制走下面的工具开关。
 
-## 5. 标准错误
+## 5. 工具开关
 
+宿主设置页可以按插件、按单个工具决定哪些声明对外暴露。开关只影响 MCP 目录与调用入口，不改变插件自身运行，也不需要重启 MCP 服务。
+
+| 粒度 | 关掉后 | 恢复方式 |
+|---|---|---|
+| 插件级 | 该插件声明的所有工具都不出现在 `enest_list_tools`、`enest_list_plugin_apis`，`enest_call_tool` 返回 `not-found` | 打开该插件的总开关 |
+| 单工具级 | 只有这一条从目录里消失 | 打开该工具自己的开关 |
+
+- **声明即授权**：插件新声明的工具默认对外可用，用户不需要先去列表里逐个开启。开关存的是「被关掉」的记录，缺省即暴露。
+- 插件级关闭时单工具开关保持原值，重新打开插件级后恢复原来的单工具选择，不会被重置。
+- 关掉的工具在插件自己调用 `enest.mcp.register` 时仍然注册成功：注册看的是「这个插件是否声明了工具」，不看用户开关。这样用户重新打开后不需要重载插件。
+- 工具开关是宿主本地设置，普通插件、主题和 MCP 客户端都没有写入入口。改动会让已发出的分页游标失效，客户端需要从第一页重新枚举。
+- 这不是安全边界：开关拦的是「是否出现在目录里」，不替代插件的权限检查。被关掉工具的插件仍按原权限运行。
+
+## 6. 标准错误
 宿主失败结果含 `isError: true`、文本错误码和 `structuredContent.errorCode`。插件业务错误可以返回自己的有界内容；不要把原始堆栈或密钥放进错误内容。
 
 | 错误码 | 含义与处理 |
@@ -124,17 +138,19 @@ await enest.mcp.registerHandlers({
 | `result-too-large` | 请求或响应超过资源边界 |
 | `not-ready` | 契约保留错误码；当前注册等待超时返回 `timeout` |
 
-## 6. 可信宿主管理边界
+## 7. 可信宿主管理边界
 
-以下是可信壳的管理接口，**不属于 `window.enest` 插件 API**：`getMcpStatus()`、`configureMcp({ enabled, port })`、`copyMcpConnectionConfig()`、`resetMcpToken()`、`listMcpTools(query)`。它们只接受已登记的原生 shell 主 frame；Quick、Workspace、第三方主题设置、面板和普通插件均无权调用。
+以下是可信壳的管理接口，**不属于 `window.enest` 插件 API**：`getMcpStatus()`、`configureMcp({ enabled, port })`、`copyMcpConnectionConfig()`、`resetMcpToken()`、`listMcpTools(query)`、`listMcpToolStates(query)`、`setMcpToolSwitch(patch)`。它们只接受已登记的原生 shell 主 frame；Quick、Workspace、第三方主题设置、面板和普通插件均无权调用。
+
+`listMcpTools` 是外部客户端视角（已按开关过滤）；`listMcpToolStates` 是设置页视角，包含被关掉的工具、逐条 `enabled` 和当前 `switches` 表，设置页靠它把关闭项渲染出来再点回来。`setMcpToolSwitch` 只写宿主本地开关，`{ pluginId, disabled?, disabledTools? }` 一次提交插件级与单工具两层，返回写入后的该插件记录（空对象表示全部暴露）。
 
 服务管理的串行队列最多接受 **8 个普通任务**，包含正在执行与等待的初始化、配置与复制连接配置操作。队列满时管理 Promise 拒绝，界面应避免重复点击，待当前操作完成后再重试。退出和内部停止清理保留独立准入，不因普通任务队列已满而被拒绝。
 
-上述 8 个管理任务不是 HTTP 会话数或插件工具并发数，`getMcpStatus()` 等只读查询也不占该管理队列。外部 MCP 客户端不能直接调用这些管理接口；管理接口的“繁忙”拒绝不等同于第 5 节工具结果中的 `busy` 错误码。工具调用仍遵循第 3 节的会话与执行预算。
+上述 8 个管理任务不是 HTTP 会话数或插件工具并发数，`getMcpStatus()` 等只读查询也不占该管理队列。外部 MCP 客户端不能直接调用这些管理接口；管理接口的“繁忙”拒绝不等同于第 6 节工具结果中的 `busy` 错误码。工具调用仍遵循第 3 节的会话与执行预算。
 
-启动时读取独立配置，退出时关闭 HTTP/Worker；安装、启停、更新与卸载影响工具目录及运行资格。「设置 → 通用 → MCP 服务」中的工具目录和最近调用由可信壳视图读取；第三方主题快照不发布可用的 MCP 原生分组，不能靠拼接 section ID 进入。字段细节以自动生成的 [TypeScript 类型](api-types.md) 中 `McpToolDeclaration`、`McpToolResult`、`McpHandlerContext` 为准；宿主扩展管理入口还须遵守[宿主开发标准](host-development.md)的来源、生命周期和原生确认规则。
+启动时读取独立配置，退出时关闭 HTTP/Worker；安装、启停、更新与卸载影响工具目录及运行资格。「设置 → 通用 → MCP 服务」中的工具目录、逐插件与逐工具开关、最近调用都由可信壳视图读写；第三方主题快照不发布可用的 MCP 原生分组，不能靠拼接 section ID 进入。字段细节以自动生成的 [TypeScript 类型](api-types.md) 中 `McpToolDeclaration`、`McpToolResult`、`McpHandlerContext` 为准；宿主扩展管理入口还须遵守[宿主开发标准](host-development.md)的来源、生命周期和原生确认规则。
 
-## 7. 图像返回实践
+## 8. 图像返回实践
 
 需要把画布、预览或任何位图回传给 AI 客户端时，用 `image` 内容块：`{ type: 'image', data: <base64，不含 data URL 前缀>, mimeType: 'image/png' }`，同时附一条 `text` 摘要（尺寸、来源草稿等），让不支持图像的客户端也能理解结果。整条结果受 1 MiB 上限约束（含 JSON 封装），生成端应主动控制体积：
 
