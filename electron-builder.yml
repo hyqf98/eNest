@@ -30,6 +30,8 @@ asar: true
 # 壳支持中英文；保留 Chromium 必需运行文件及许可证。
 electronLanguages: [en-US, zh-CN, zh-TW]
 afterPack: scripts/packaging/after-pack.mjs
+# 签名之后、打成 dmg/zip 之前校验签名完整性；坏包直接让打包失败，不发出去。
+afterSign: scripts/packaging/after-sign.mjs
 extraResources:
   - from: assets/icons
     to: icons
@@ -127,6 +129,17 @@ mac:
       filter: [tray-icon.png, tray-icon@2x.png]
   hardenedRuntime: false
   gatekeeperAssess: false
+  # 没有 Apple 开发者证书，必须显式要求 ad-hoc 签名。
+  #
+  # 不配这一项时 electron-builder 会走自动发现：找不到证书就整个 app 包不签。可 Electron
+  # 预编译的二进制自带链接器临时签名（codesign 显示 flags=linker-signed、Sealed Resources=none），
+  # 它声明「我有签名」而 bundle 级 _CodeSignature/CodeResources 并不存在，macOS 校验时
+  # 判成签名破损，安装后启动报「已损坏，无法打开」。
+  #
+  # "-" 是 electron-builder 约定的 ad-hoc 标识：不查钥匙串，直接用 codesign --sign - 把
+  # bundle 连同资源封印一起签上。代价是没证书，用户首次打开仍要在「隐私与安全性」里放行，
+  # 但不会再有「已损坏」这种硬拒绝。
+  identity: "-"
   target:
     - target: dmg
       arch: [x64, arm64]

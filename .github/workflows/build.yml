@@ -132,6 +132,9 @@ jobs:
         # Explicit targets prevent configured target.arch lists from adding another architecture.
         run: npx --no-install electron-builder --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }} --config.electronDownload.cache=.cache/electron --publish never
         env:
+          # mac 的签名不靠自动发现：electron-builder.yml 的 mac.identity 显式写成 "-"，
+          # 直接打 ad-hoc 签名（bundle 级资源封印完整，安装后不会报「已损坏」）。
+          # 这里关掉自动发现只影响 Windows/Linux：没有证书可找，少打一堆无用警告。
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
