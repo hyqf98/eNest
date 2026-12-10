@@ -132,7 +132,7 @@ export interface EnestPluginApi {
         register(contribution: OpenWithContribution): Promise<void>;
         unregister(id: string): Promise<boolean>;
     };
-    /** 全局热键命名空间：enest.hotkey.register/unregister；需 'hotkey' 权限 */
+    /** 全局热键命名空间：enest.hotkey.register/unregister */
     hotkey: {
         /**
          * 注册全局热键。成功 resolve { ok: true }；冲突（含壳子 Quick 热键 /
@@ -164,7 +164,7 @@ export interface EnestPluginApi {
     };
     /**
      * 贡献点命名空间（插槽化架构）：Quick 搜索 provider 运行时注册与查询回传。
-     * 需声明 contribute 并取得授权：注册后会接收 Quick 全局搜索文本。
+     * 注册后会接收 Quick 全局搜索文本。
      */
     contribute: {
         /** Atomically replace this plugin's durable search directory; no global query access. */
@@ -259,6 +259,8 @@ export interface EnestPluginApi {
             bounds?: ScreenBounds;
         }): Promise<ScreenCaptureResult>;
         displays(): Promise<CaptureDisplay[]>;
+        /** 截图选区的吸附候选（目标屏上各窗口的可见矩形）。不支持枚举的平台返回空数组。 */
+        windows(displayId?: number): Promise<ScreenWindowCandidate[]>;
     };
     net: {
         /**
@@ -309,7 +311,7 @@ export interface EnestPluginApi {
         socket: {
             /**
              * 建立出站 TCP / TLS 连接（仅 outgoing）。host 可为 127.0.0.1 衔接
-             * 插件私有后端打开的本地隧道口。需 net.socket 权限。
+             * 插件私有后端打开的本地隧道口。
              */
             connect(input: {
                 sessionId?: string;
@@ -341,8 +343,8 @@ export interface EnestPluginApi {
         onChunk(cb: (event: NetChunkEvent) => void): Unsubscribe;
     };
     /**
-     * 本地文件改名（fs.rename 权限）：仅对 localFiles 句柄白名单内文件做
-     * 同目录改名；newName 必须是纯文件名（禁路径分隔符 / .. / 盘符）。
+     * 本地文件改名：仅对 localFiles 句柄白名单内文件做同目录改名；
+     * newName 必须是纯文件名（禁路径分隔符 / .. / 盘符）。
      */
     fs: {
         /** 单文件改名；返回 { oldName, newName } */
@@ -379,7 +381,7 @@ export interface EnestPluginApi {
         ports(): Promise<SysPortInfo[]>;
         cpuUsage(): Promise<number | null>;
         /**
-         * 结束进程：需 sys.control 权限与宿主原生确认（保护壳子进程、父进程与 PID 1）。
+         * 结束进程：执行前有宿主原生确认（保护壳子进程、父进程与 PID 1）。
          * signal：TERM（缺省）/ KILL / INT。
          */
         kill(pid: number, opts?: {
@@ -387,6 +389,11 @@ export interface EnestPluginApi {
             confirmed?: boolean;
         }): Promise<boolean>;
     };
+    /**
+     * 系统权限（屏幕录制、辅助功能、麦克风、摄像头、通知）。
+     * 系统授权由 macOS/Windows 直接管，插件只能查询状态和发起引导，不能代替用户点「允许」。
+     */
+    permission: SystemPermissionApi;
     shell: {
         saveFile(input: {
             defaultName: string;
@@ -394,7 +401,7 @@ export interface EnestPluginApi {
         }): Promise<PluginFileSaveResult | null>;
         openExternal(url: string): Promise<boolean>;
         /**
-         * 在应用内窗口登录外部站点（需 `web.login` 权限，且站点在 manifest `net.loginOrigins` 里声明）。
+         * 在应用内窗口登录外部站点（站点必须先在清单 `net.loginOrigins` 里声明）。
          * 窗口里加载 `url`，用户登录；主框架到达 `successUrlPrefix` 开头的地址即成功，
          * 这次会话的全部 cookie 交回本页面。用户中途关窗时 `ok` 为 false。
          */
@@ -530,6 +537,8 @@ export interface EnestHomeApi extends WorkspaceCatalogReader {
     search(request: HomeSearchRequest): Promise<HomeSearchResult>;
     openFileSearch?(): Promise<boolean>;
     action(request: HomeAction): Promise<HomeActionResponse>;
+    /** 请求宿主展开安装管理面板；面板内容由宿主持有，首页不读安装记录。 */
+    openInstallPanel?(): void;
     /** classic 模式首页自绘 Tab 条：启动/重载时主动拉一次当前投影。 */
     getTabs(): Promise<HomeTabsSnapshot>;
     onTabs(listener: (payload: HomeTabsSnapshot) => void): () => void;
@@ -601,7 +610,7 @@ export interface McpToolDeclaration {
 }
 
 /** 工具声明、调用和回执共用的 MCP 协议，不依赖 Electron 或 MCP SDK 的运行时。 */
-export type McpErrorCode = 'busy' | 'needs-consent' | 'permission-denied' | 'interaction-required' | 'not-found' | 'invalid-arguments' | 'not-ready' | 'timeout' | 'cancelled' | 'unavailable' | 'internal-error' | 'result-too-large';
+export type McpErrorCode = 'busy' | 'permission-denied' | 'interaction-required' | 'not-found' | 'invalid-arguments' | 'not-ready' | 'timeout' | 'cancelled' | 'unavailable' | 'internal-error' | 'result-too-large';
 
 /**
  * 「打开方式」贡献（contributes.openWith 或 enest.openWith.register）。
@@ -898,7 +907,11 @@ export interface PluginToastOptions extends NotificationOptions {
     type?: PluginToastType;
 }
 
-export type QuickInputAction = 'next' | 'previous' | 'submit' | 'clear';
+/**
+ * `tab-next` / `tab-previous`：Quick 里按 Tab 把焦点交给插件，由插件决定含义
+ * （如剪贴板在分类之间循环）。它不再表示「把插件分离成独立窗口」。
+ */
+export type QuickInputAction = 'next' | 'previous' | 'submit' | 'clear' | 'tab-next' | 'tab-previous';
 
 export interface QuickInputConfig {
     placeholder: string;
@@ -969,6 +982,21 @@ export interface CaptureDisplay {
     workArea: DesktopDipBounds;
     scaleFactor: number;
     primary: boolean;
+}
+
+/**
+ * 截图选区的吸附候选：目标屏上某个窗口落在屏内的可见矩形。
+ * 坐标相对目标屏左上角，单位是桌面逻辑像素（DIP），可直接除以 scaleFactor 换成选区页的 CSS 像素。
+ */
+export interface ScreenWindowCandidate {
+    /** 系统窗口号，只用于同一屏内区分候选，不能当长期标识保存。 */
+    id: number;
+    /** 窗口标题；系统未授予屏幕录制时退回进程名。 */
+    name: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 }
 
 /**
@@ -1201,6 +1229,20 @@ export interface LauncherTarget {
     title: string;
     kind: 'app' | 'plugin';
     icon?: string;
+}
+
+/**
+ * 系统权限入口（`enest.permission`）。
+ * 系统授权由 macOS/Windows 直接管，插件只能查询状态和发起引导，不能代替用户点「允许」。
+ */
+export interface SystemPermissionApi {
+    /** 只读查询：不弹说明框、不打开系统设置；后台与 MCP 调用也可用。 */
+    status(kind: SystemPermissionKind): Promise<SystemPermissionSnapshot>;
+    /**
+     * 主动请求：缺权限时由宿主弹说明框并引导打开系统设置，用户完成授权后返回最新状态。
+     * 会弹窗，只能在用户亲手点击时调用；后台与 MCP 调用直接拒绝。
+     */
+    request(kind: SystemPermissionKind): Promise<SystemPermissionSnapshot>;
 }
 
 /** Public searchable text and a private, small business reference; never credentials. */
@@ -2093,6 +2135,12 @@ export interface AuxiliaryOpen {
     capture?: {
         displayId?: number;
         withAudio?: boolean;
+        /**
+         * 由调用方声明「打开后立刻取流」。只对紧随用户手势打开的 capture 窗口有效，
+         * 且只放宽到「不需要窗口内的第二次点击」：宿主仍校验打开动作本身是亲手操作。
+         * 用于选区页确认后直接开录，不再让用户点第二个「开始」。
+         */
+        autoStart?: boolean;
     };
 }
 
@@ -2198,6 +2246,10 @@ export interface NotificationOptions {
     level?: NotificationLevel;
     /** 0 keeps the card until dismissed; otherwise 1500–60000 ms. */
     duration?: number;
+    /** 默认 in-app：宿主覆盖窗卡片。system 走操作系统通知，不进覆盖窗队列。 */
+    channel?: NotificationChannel;
+    /** @deprecated Use channel: 'system'. 等价于 channel:'system'。 */
+    system?: boolean;
 }
 
 /** 插件布局模式兼容 SDK；真正挂载到哪个原生容器只由宿主决定。 */
@@ -2298,6 +2350,20 @@ export interface PluginEnterPayload {
 
 /** 关闭原因：用户关 Tab / 卸载插件 / 应用退出 */
 export type PluginCloseReason = 'tab-close' | 'update' | 'uninstall' | 'app-quit';
+
+/**
+ * 系统权限的跨端类型：主进程、preload 与插件页面共用同一套名称。
+ * 系统授权由 macOS/Windows 直接管，宿主只解释缺什么、去哪开，不能代替用户点「允许」。
+ */
+/** 系统权限类型；新增类型时同步主进程的说明文案表、设置页地址表和本文件。 */
+export type SystemPermissionKind = 'screen' | 'accessibility' | 'microphone' | 'camera' | 'notification';
+
+export interface SystemPermissionSnapshot {
+    kind: SystemPermissionKind;
+    status: SystemPermissionStatus;
+    /** 面向用户的一句说明：缺什么、去哪开、为什么现在不能用。放行状态为空。 */
+    reason?: string;
+}
 
 export type PluginActivationContext = 'view' | 'command' | 'index-sync' | 'resident';
 
@@ -2463,7 +2529,6 @@ export interface HomeDetail {
     color?: string;
     glyph?: string;
     tags?: string[];
-    permissions?: PluginPermission[];
     packageSize?: number;
     readmeUrl?: string;
     /** Authored README image references mapped only to declared screenshot resource slots. */
@@ -2727,6 +2792,9 @@ export type NotificationFormat = 'text' | 'html' | 'markdown';
 
 export type NotificationPosition = 'top' | 'center' | 'bottom-right';
 
+/** 通知投递渠道：应用内覆盖窗卡片，或操作系统通知。 */
+export type NotificationChannel = 'in-app' | 'system';
+
 /** 背景类型：无 / 纯色 / 静态图 / 动效视频（mp4/webm，类 Wallpaper Engine） */
 export type BackgroundType = 'none' | 'color' | 'image' | 'video';
 
@@ -2741,6 +2809,17 @@ export interface BackgroundEffectBase {
     /** 启动 Logo 的编排；未指定时由宿主按背景选择。 */
     logoStyle?: BackgroundEffectPreset;
 }
+
+/**
+ * 系统权限状态：
+ *  - granted 已授权
+ *  - not-determined 尚未询问过（首次实际使用时系统会弹授权窗）
+ *  - denied 已被用户在系统设置里拒绝
+ *  - restricted 被管理策略锁定，用户自己改不了
+ *  - unknown 本平台查不到状态（不拦截）
+ *  - not-applicable 本平台或本场景不需要该授权
+ */
+export type SystemPermissionStatus = 'granted' | 'not-determined' | 'denied' | 'restricted' | 'unknown' | 'not-applicable';
 
 export interface PluginActivationRequest extends PluginEnterPayload {
     requestId: string;
@@ -2864,9 +2943,6 @@ export interface HomeCatalogItem {
     /** At most 16 validated cards from this installed, enabled plugin. */
     homeCards?: HomeCatalogCard[];
 }
-
-/** 宿主能力标识；基础能力直接可用，敏感能力需在 manifest 声明并取得用户授权。 */
-export type PluginPermission = 'backend.node' | 'service.listen' | 'clipboard.read' | 'clipboard.write' | 'clipboard.readImage' | 'clipboard.writeImage' | 'clipboard.history' | 'clipboard.paste' | 'timer.background' | 'screen.capture' | 'screen.record' | 'pin.create' | 'net.fetch' | 'shell.openExternal' | 'launcher.access' | 'web.login' | 'storage.local' | 'notify' | 'ui.setTitle' | 'ui.setIcon' | 'ui.setBadge' | 'ui.resize' | 'ui.toast' | 'log.write' | 'settings.register' | 'settings.page' | 'hotkey' | 'contribute' | 'vault.write' | 'net.database' | 'net.database.query' | 'net.database.schema' | 'net.messaging' | 'net.messaging.read' | 'net.messaging.admin' | 'net.socket' | 'fs.rename' | 'fs.read' | 'fs.write' | 'sys.control' | 'sys.sshAgent' | 'sys.inspect' | 'theme';
 
 /**
  * 主题包只声明控件呈现偏好；具体交互与样式由宿主负责，不支持时回退到标准控件。

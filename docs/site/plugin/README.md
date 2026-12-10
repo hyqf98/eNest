@@ -4,19 +4,19 @@ eNest 是插件化桌面壳，采用 **清单 + Web 入口 + 受控 API**。业�
 
 ## 插件是什么
 
-一个插件包含本地目录里的 **Web 应用** 与 **plugin.json 清单**，还可携带声明并授权的 **Node 后端**。
+一个插件包含本地目录里的 **Web 应用** 与 **plugin.json 清单**，还可携带自带的 **Node 后端**。
 壳子负责安装、隔离运行、Tab 管理与 API 白名单；插件只关心自己的 UI 与业务。
 
 ## 运行时模型
 
 | 层 | 说明 |
 |----|------|
-| Shell | 可信标题栏、Tab、权限确认、直接启动与原生设置/故障恢复；没有首启主题向导 |
+| Shell | 可信标题栏、Tab、原生确认、直接启动与原生设置/故障恢复；没有首启主题向导 |
 | Theme Workspace | 隔离 WebContentsView：插件目录、已安装和详情；默认包随壳源码编译，其它布局可由主题插件实现 |
-| Node Backend（可选） | 插件包内 backend 入口；获得 backend.node 完整本机信任后，在 utilityProcess 中运行 |
+| Node Backend（可选） | 插件包内 backend 入口；声明后即以完整本机信任在 utilityProcess 中运行 |
 | Plugin View | 独立 `WebContentsView`，partition = `persist:plugin-{id}` |
 | 协议 | `enest://plugin/{id}/...`，仅映射许可的页面与公开资源，不暴露 backend |
-| API | `window.enest`（zapi 为 deprecated 别名），IPC 权限门禁 |
+| API | `window.enest`（zapi 为 deprecated 别名），IPC 亲手操作检查 |
 
 ## 与 uTools 的差异
 
@@ -35,16 +35,15 @@ eNest 是插件化桌面壳，采用 **清单 + Web 入口 + 受控 API**。业�
 | [enest API](api.md) | 完整方法参考：UI / 主题 / 设置 / 存储 / 剪贴板 / 通知 / 生命周期 |
 | [数据存储与私有资源](storage.md) | KV 提交回执、统一图片资源、完成文件生命周期、旧数据兼容与安全边界 |
 | [插件本机后端](backend.md) | 通用 backend.call、utility 协议、依赖打包与完整 Node 信任边界 |
-| [MCP 工具贡献](mcp.md) | 声明与处理器、协议调用、权限、取消和当前交付边界 |
+| [MCP 工具贡献](mcp.md) | 声明与处理器、协议调用、亲手操作限制、取消和当前交付边界 |
 | [自绘设置与窗口边界](settings-and-windows.md) | 私有设置、page 入口、Quick / 桌面适配与宿主保留能力 |
 | [TypeScript 类型](api-types.md) | `window.enest` 接口声明与使用建议 |
 | [UI 集成标准](ui-standard.md) | chrome / 主题变量 / 透明底 / Canvas |
 | [主题 Chrome](chrome.md) | classic / rail / dock 自绘入口、隔离快照与宿主动作边界 |
 | [主题工作区](home.md) | 目录与详情路由、ACK、隔离桥接及公开资源协议 |
-| [权限说明](permissions.md) | 权限键与 API 对照表 |
+| [系统能力与系统权限](permissions.md) | 亲手操作与后台可用对照表、系统权限与「去授权」指引 |
 | [调试与热更新](debug.md) | 开发者控制台、Vite HMR、DevTools |
 | [生命周期](lifecycle.md) | 页面代次、关闭保存、窗口迁移与后台资源责任 |
-| [旧布局迁移](panels.md) | 导出旧区域到可选插件；不迁移其他插件的私有数据 |
 | [后台步骤计划](deadline-tasks.md) | 无需页面保活的插件私有步骤调度 |
 | [错误码](errors.md) | 常见错误字符串、失败语义与排查 |
 | [示例插件](examples.md) | 可复制的完整示例 + 仓库样例 |
@@ -54,7 +53,7 @@ eNest 是插件化桌面壳，采用 **清单 + Web 入口 + 受控 API**。业�
 
 ## 契约与兼容
 
-本目录对应 eNest 0.0.1 的插件契约；版本号不代表安装包已公开发行。手写指南解释能力边界和用法，[TypeScript 类型](api-types.md)从真实 preload/shared 契约生成；生成类型中存在某个接口，不代表普通插件、主题、后台和辅助页都获得同一桥。manifest、权限分类与生成类型应随宿主版本配套使用。
+本目录对应 eNest 0.0.1 的插件契约；版本号不代表安装包已公开发行。手写指南解释能力边界和用法，[TypeScript 类型](api-types.md)从真实 preload/shared 契约生成；生成类型中存在某个接口，不代表普通插件、主题、后台和辅助页都获得同一桥。manifest 与生成类型应随宿主版本配套使用。
 
 新 API 应在调用前检查能力，并对不支持的宿主给出明确升级提示；不能通过任意文件路径、放宽沙箱或假成功回退。版本范围只表示包声明的兼容要求，不替代实际能力检测与目标平台验证。文档中的平台限制和未提供的管理入口也属于接口边界，尤其见[MCP 工具贡献](mcp.md)。
 

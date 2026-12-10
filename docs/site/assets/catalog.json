@@ -128,17 +128,9 @@
     "icon": "assets/plugins/env-vars.svg"
   },
   {
-    "id": "com.github.eNest.free-canvas",
-    "name": "自由画布",
-    "description": "在屏幕上框出工作区，摆放自己的时钟、便签、待办、番茄钟、计算器和进程概览。",
-    "category": "效率",
-    "slug": "free-canvas",
-    "icon": "assets/plugins/free-canvas.svg"
-  },
-  {
     "id": "com.github.eNest.free-desktop",
     "name": "自由桌面",
-    "description": "用可退出的桌面工作区整理文件、便签和常用程序。",
+    "description": "可退出的桌面工作区，整理文件、便签和常用程序；并在屏幕上框出区域，摆放时钟、便签、待办、番茄钟、计算器和进程概览。",
     "category": "效率",
     "slug": "free-desktop",
     "icon": "assets/plugins/free-desktop.svg"

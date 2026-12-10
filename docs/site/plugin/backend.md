@@ -2,7 +2,7 @@
 
 eNest **0.0.1** 的插件可以在自己的发布包中携带 Node.js 后端。前端继续运行于受隔离的 `WebContentsView`；协议驱动、数据库客户端、计算任务等代码放在插件 `backend/` 中，由宿主按当前插件实例启动 Electron `utilityProcess`。`protocolVersion: 1` 的通用后端控制协议提供实例上下文、活动租约、子进程归属、回环页面端点、代理解析和协作关闭；使用这些能力的插件须声明 `engines.enest: ">=0.0.1"`。
 
-纯浏览器插件无需后端。需要后端的插件必须声明并取得 **`backend.node`** 授权。此权限表示信任插件执行完整 Node.js 代码：后端具有当前用户可用的本机文件、网络和进程能力。utility process 用于隔离生命周期和故障，**不是操作系统沙箱**；Chromium 页面沙箱及细分的前端 API 权限不能限制已授权后端的直接 Node 调用。
+纯浏览器插件无需后端。需要后端的插件在清单里声明 `backend.entry` 即可运行完整 Node.js 代码：后端具有当前用户可用的本机文件、网络和进程能力。utility process 用于隔离生命周期和故障，**不是操作系统沙箱**；Chromium 页面沙箱与前端 API 的亲手操作限制都不会限制后端对 Node 的直接调用。这意味着安装一个带后端的插件就等于允许它执行本机代码，请只安装你信任的来源。
 
 ## 后端与后台页是两种机制
 
@@ -12,7 +12,7 @@ eNest **0.0.1** 的插件可以在自己的发布包中携带 Node.js 后端。�
 | --- | --- | --- |
 | 运行在 | Electron `utilityProcess`（Node.js） | 宿主托管的隐藏页面（浏览器环境） |
 | 清单字段 | `backend.entry` → `backend/index.cjs` | `background.entry` → `assets/*.html` |
-| 权限 | `backend.node`（完整本机信任） | 无需额外声明；受页面沙箱与前端 API 权限约束 |
+| 本机信任 | 完整本机信任：可读写文件、访问网络、启动进程 | 受页面沙箱与前端 API 约束，不能直接访问文件系统或启动进程 |
 | 源码目录约定 | `backend/` | 插件自定，构建为 `assets/` 下的静态页面 |
 | 适合 | 协议驱动、数据库客户端、本地命令、重计算 | 按事件触发的轻量任务：剪贴板历史、后台索引等 |
 
@@ -24,7 +24,6 @@ eNest **0.0.1** 的插件可以在自己的发布包中携带 Node.js 后端。�
 
 ```json
 {
-  "permissions": ["backend.node", "service.listen"],
   "backend": {
     "entry": "backend/index.cjs",
     "service": { "name": "upload", "setting": "serviceEnabled", "defaultPort": 36677, "loopbackOnly": true }
@@ -39,18 +38,18 @@ eNest **0.0.1** 的插件可以在自己的发布包中携带 Node.js 后端。�
 | `defaultPort` | 可选，1–65535；缺省由服务自行决定端口并在就绪时上报 |
 | `loopbackOnly` | 可选，缺省 `true`；为 `true` 时服务只允许登记回环地址的端点 |
 
-声明了 `backend.service` 的插件必须同时声明 `backend.node` 与 `service.listen`，安装时按 schema 校验。
+声明 `backend.service` 时必须同时给出 `backend.entry`，安装时按 schema 校验。
 
 ### 启停与归属
 
 | 场景 | 行为 |
 | --- | --- |
 | 开启 | 插件写自己声明的开关键：`enest.settings.set('serviceEnabled', true)`；该键即使没有声明式设置分区也可写，且只接受布尔值 |
-| 运行条件 | 已安装、已启用、清单与权限声明完整、开关为 `true`、**两项权限都是持久的「授权并记住」**；任一不满足则不启动 |
-| 授权 | 没有页面实例可以弹窗，「本次运行允许」随实例失效，不能作为常驻依据。用户需在宿主设置的权限管理里授权并记住 |
+| 运行条件 | 已安装、已启用、清单声明完整、开关为 `true`；任一不满足则不启动 |
+| 开关 | 由用户在自己插件的设置页打开。宿主不弹审批框；声明了 `backend.service` 就获得运行资格，是否运行只看开关 |
 | 页面关闭、实例回收 | 服务照常运行；它不持有活动租约，渲染实例仍按常规回收 |
-| 应用重启 | 启动后恢复满足条件的已开启服务，不弹授权、不聚焦窗口 |
-| 停用、卸载、撤权、关闭开关、退出应用 | 停止服务进程（约 900ms 协作关闭，随后 TERM/KILL） |
+| 应用重启 | 启动后恢复已开启的服务，不弹任何窗口、不聚焦 |
+| 停用、卸载、关闭开关、退出应用 | 停止服务进程（约 900ms 协作关闭，随后 TERM/KILL） |
 | 异常退出 | 按退避自动重启，最多 5 次；用尽后停在失败状态，等用户重新开启或应用重启。构建修订变化后不再重启旧进程 |
 
 服务进程与页面实例后端是**两个进程**，同一插件 ID 下并存；插件页面照常经 `enest.backend.call` 访问自己的实例后端，用 `enest.service.status()` 与 `service.changed` 事件了解常驻服务的运行状态。
@@ -81,7 +80,6 @@ eNest **0.0.1** 的插件可以在自己的发布包中携带 Node.js 后端。�
 ```json
 {
   "engines": { "enest": ">=0.0.1" },
-  "permissions": ["backend.node"],
   "backend": { "entry": "backend/index.cjs" }
 }
 ```
@@ -126,7 +124,7 @@ try {
 }
 ```
 
-`enest.backend.call<T>(method, args?, { timeoutMs }?)` 返回 `Promise<T>`，`args` 默认为 `[]`。方法名由插件定义，必须以英文字母开头，后续可用字母、数字、下划线、点、连字符，总长不超过 80 个字符。该接口只调用当前插件自己的入口，不会查找另一个插件或宿主内置驱动。超时默认 30 秒，可设 250ms–24h；包含后端请求原生授权/选择器的等待时间，插件应将慢交互与短执行分开。`enest.backend.stop()` 终止本实例的后端及在途请求，确认回收后才能重建；可用于取消阻塞的原生操作，不能停止其他插件。
+`enest.backend.call<T>(method, args?, { timeoutMs }?)` 返回 `Promise<T>`，`args` 默认为 `[]`。方法名由插件定义，必须以英文字母开头，后续可用字母、数字、下划线、点、连字符，总长不超过 80 个字符。该接口只调用当前插件自己的入口，不会查找另一个插件或宿主内置驱动。超时默认 30 秒，可设 250ms–24h；包含后端请求原生确认或选择器的等待时间，插件应将慢交互与短执行分开。`enest.backend.stop()` 终止本实例的后端及在途请求，确认回收后才能重建；可用于取消阻塞的原生操作，不能停止其他插件。
 
 后端可以主动发送命名事件。前端统一从 `backend.event` 接收 `{ event, data }`；事件名可用字母、数字、下划线、点、连字符，长度为 1–80。宿主绑定事件来源，后端不能用这条通用事件通道冒充 `ssh.data`、壳事件或其它插件。
 
@@ -161,7 +159,7 @@ interface BackendContext {
 }
 ```
 
-`extensionRoot` 是宿主为当前插件分配的持久化扩展目录，随数据根迁移，计入该插件的占用；不是插件的安装目录，也不是新的权限沙箱。旧宿主没有此字段时不要猜测路径。工作台如何使用它见[驱动扩展与市场](workbench-extensions.md)。
+`extensionRoot` 是宿主为当前插件分配的持久化扩展目录，随数据根迁移，计入该插件的占用；不是插件的安装目录，也不是新的沙箱边界。旧宿主没有此字段时不要猜测路径。工作台如何使用它见[驱动扩展与市场](workbench-extensions.md)。
 
 只有 `allowLegacyHomeMigration === true` 时，插件才能自动导入原本归自己所有的用户主目录旧数据。源码启动或显式隔离的配置中该值为 `false`；旧宿主未提供该字段时也跳过，不探测用户目录。日常存储始终使用当前上下文或宿主存储 API。
 
@@ -235,15 +233,16 @@ port.on('message', ({ data: request }) => {
 | `endpoint.revoke` | `{ token }`；幂等撤销，关闭期间仍可调用 |
 | `network.resolveProxy` | `{ url }` → `{ proxy }`；仅无凭据 HTTP(S) URL，最长 8192 字符；返回当前宿主 session 的代理解析结果，不代发网络请求 |
 | `secret.resolve` | `{ ref }` → `string \| null`；只解析本插件保险库引用，明文不能转发页面 |
-| `permission.authorize` | `{ permission, summary }` → `true`；未知、未声明、拒绝或过期时抛错；业务 action 由插件解释 |
-| `dialog.confirm` | `{ title, message, detail? }` → `boolean`；宿主标明真实来源，只允许当前可见插件，新鲜原生确认；`confirmed: true` 无效 |
+| `dialog.confirm` | `{ title, message, detail? }` → `boolean`；宿主标明真实来源，不要求插件在屏，但必须来自当前实例代次，新鲜原生确认；`confirmed: true` 无效 |
 | `files.open/read/close` | 打开 `{ handleId }` → `{ token, name, size }`；读取 `{ token, offset, length }` → `{ bytes: Uint8Array, bytesRead }`；关闭 `{ token }`，幂等 |
-| `files.resolve` | `{ handleId, access?: 'read' \| 'write' }` → 已授权路径；仅可信 Node 后端可用，不返回页面 |
+| `files.resolve` | `{ handleId, access?: 'read' \| 'write' }` → 已授权路径；仅本机后端可用，不返回页面 |
 | `files.directoryTarget` | `{ handleId, name }` → 已授权目录内的单个目标路径 |
 | `files.pick/save` | `{ options }` → 文件句柄列表 / 保存句柄或 null；复用原生选择器与归属校验；`save` 的可选 `defaultName` 由插件指定，省略时不预设文件类型 |
 | `files.exportDirectory/export` | `{}` → 私有临时目录；`{ paths }` → `{ exportId }`，最多 1000 个、必须位于当前后端签发目录内 |
 | `storage.get/set` | `{ key }` / `{ key, value }`；仅本插件 KV，沿用 512KiB 单值与写入/缓存配额 |
 | `log.write` | `{ level: 'debug' \| 'info' \| 'warn' \| 'error', source, message }`；宿主绑定插件来源，分类名最长 64 字符、正文最长 16KiB（超出截断），不应记录凭证或文件内容 |
+
+原来的 `permission.authorize` 已移除：插件调用宿主能力不再需要申请或持有任何授权，清单里也没有 `permissions` 字段。旧后端里的这段调用可以直接删掉，行为不受影响；如果保留，会收到 `Unsupported backend capability` 错误。需要引导用户去操作系统授权时用页面侧的 `enest.permission.status/request`，后端本身不弹任何窗口。
 
 **日志怎么写**：后端进程里 `console.log` / `console.warn` / `console.error` 的输出会被宿主接住并写进统一日志（每个进程每秒最多 10 行，超出丢弃），所以临时调试直接用 `console.*` 就能在「设置 → 开发者 → 运行日志」里看到。但带结构、需要分类、或要控制级别的记录请用 `log.write`：它不受行数限制影响，能指定 `source`，且每秒可写 30 条。
 
@@ -258,9 +257,9 @@ await hostCall(owner, 'log.write', { level: 'info', source: 'sync', message: `�
 
 文件流最多 64 个打开 token、8 个在途读取、单块 256KiB；使用普通文件 FD、拒绝最终符号链接，读前/读后比较 dev/ino/size/mtime/ctime。关闭或代次失效时拒绝新读取并等待在途读取后关闭 FD。大文件不能通过整文件缓冲规避限制。导出临时目录最多 32 个，1 小时过期或后端回收时删除；活动目录不能跨后端代次共享。`files.close` 在协作关闭期间仍可用。
 
-控制资源绑定当前 `pluginId + generation + wcId`，调用方不能在参数里替换归属。子进程登记结合 PID、启动时间与真实父子链，避免 PID 复用误归属，并用于占用统计及关闭回收。进程退出时须解除登记；关联端点也会撤销。`endpoint.allow` 的子页面模式放行对应回环源及其资源，WebSocket 模式仅放行对应 origin 与 path；均不是任意外网导航授权。插件负责确保 URL 确实指向自身服务，并校验一次性 token 与 `context.pageOrigin`；该能力不构成端口所有权的操作系统级隔离。
+控制资源绑定当前 `pluginId + generation + wcId`，调用方不能在参数里替换归属。子进程登记结合 PID、启动时间与真实父子链，避免 PID 复用误归属，并用于占用统计及关闭回收。进程退出时须解除登记；关联端点也会撤销。`endpoint.allow` 的子页面模式放行对应回环源及其资源，WebSocket 模式仅放行对应 origin 与 path；均不放行任意外网导航。插件负责确保 URL 确实指向自身服务，并校验一次性 token 与 `context.pageOrigin`；该能力不构成端口所有权的操作系统级隔离。
 
-长任务先取得 `activity.acquire`，请求在 30 秒内返回任务编号，完成或取消后在 `finally` 中释放租约，使用事件报告进度。活动租约防止正常空闲休眠，并不阻止用户主动关闭、撤权、重载或退出应用；任务仍应保存可恢复状态。
+长任务先取得 `activity.acquire`，请求在 30 秒内返回任务编号，完成或取消后在 `finally` 中释放租约，使用事件报告进度。活动租约防止正常空闲休眠，并不阻止用户主动关闭、重载或退出应用；任务仍应保存可恢复状态。
 
 ## 通用调用预算与生命周期
 
@@ -273,7 +272,7 @@ await hostCall(owner, 'log.write', { level: 'info', source: 'sync', message: `�
 | 请求超时 | 默认 30 秒，可按请求设置 250ms–24h；超时终止该后端，并拒绝该进程的其它在途请求 |
 | JavaScript 堆 | 进程以 `--max-old-space-size=256` 启动；不是原生内存或总 RSS 的硬上限 |
 | 正在执行的请求 | 持有当前实例的活动租约；回复或进程退出后释放 |
-| 关闭、重载、撤权 | 撤销端点、拒绝新工作和在途请求，协作关闭后确认后端及其后代退出；旧进程的迟到业务消息被丢弃 |
+| 关闭、重载 | 撤销端点、拒绝新工作和在途请求，协作关闭后确认后端及其后代退出；旧进程的迟到业务消息被丢弃 |
 
 同一实例按需复用通用后端进程；旧代次尚未退出时不会把请求交给旧进程，也不会无限叠加替代进程。后端异常退出（含 fatal error、协议错误和请求超时引发的退出）会向仍有效的来源实例发送 `backend.event`，其中 `event: 'backend.exit'`、`data: { code, unexpected: true }`；正常 `backend.stop` 和关闭不发送该异常事件。前端应停止展示旧任务仍在运行，在实例仍有效时由后续调用启动新进程。
 
@@ -331,7 +330,7 @@ npm ci
 node scripts/build-plugin.mjs ssh remote-desktop
 ```
 
-构建与打包入口都接受源码目录短名或精确的完整 manifest ID，例如 `ssh` 与 `com.github.eNest.ssh`；完整 ID 不做前缀剥离、大小写折叠或末段猜测，未知或歧义标识直接报错。两种写法解析到同一源码和产物，归档仍使用 `<短名>@<version>.enestplugin`，不会修改安装、权限或存储身份。
+构建与打包入口都接受源码目录短名或精确的完整 manifest ID，例如 `ssh` 与 `com.github.eNest.ssh`；完整 ID 不做前缀剥离、大小写折叠或末段猜测，未知或歧义标识直接报错。两种写法解析到同一源码和产物，归档仍使用 `<短名>@<version>.enestplugin`，不会修改安装或存储身份。
 
 连接 Vite 开发服务器时，前端可以 HMR，后端仍从源码根产物目录（`enest.output`，缺省 `dist`）的 **`backend/index.cjs`** 加载，因此需要构建产物。**Electron 的 `utilityProcess` 没有模块重载能力**（实例上只有 `postMessage` 与 `kill`），改后端源码不可能靠 HMR 生效，只能重新编译后再换一个进程。
 
@@ -382,8 +381,8 @@ node scripts/build-registry.mjs --target=darwin-arm64
 
 远程桌面也自行承担 RDCleanPath、X.224 与 RDP TLS 协商；壳的 `net.socket.serveWs` 只有字节流桥接，不再嗅探应用协议。远程桌面将私有 RDP 服务与 SSH 能力组合在同一按需后端，不为 RDP 再起一份常驻进程。
 
-数据库、中间件的细分授权由插件解释 action 并请求通用 `permission.authorize`；SSH 只额外请求系统 agent 权限。AI 应用适配/白名单/最小侵入合并/快照/资产 staging、LAN HTTP/Range/分享码/过期/日志均归插件。通用控制接口不提供任意宿主服务透传；获得 `backend.node` 的代码具有完整 Node 信任，不是文件沙箱。新权限不会由旧的 `config.agent.*`、`lan.share` 或旧 SSH 限权授权自动升级。
+数据库和中间件的 action 解释由插件自己做。AI 应用适配/白名单/最小侵入合并/快照/资产 staging、LAN HTTP/Range/分享码/过期/日志均归插件。通用控制接口不提供任意宿主服务透传；本机后端代码具有完整 Node 信任，不是文件沙箱。
 
 番茄钟使用[后台步骤计划](deadline-tasks.md)，不启动 Node 进程；其周期、历史编辑、统计以及旧数据解释由插件负责。上述旧插件应同步更新，缺失后端或旧宿主 API 不会回退到壳业务实现。
 
-DSH 的配置/profile、运行时版本管理、下载升级、工作台与子进程业务位于插件仓 `plugins/dsh/backend/`，前端通过通用 `enest.backend.call` 和 `backend.event` 调用，宿主只保留上述可复用控制能力。原有 `runtime/` 路径作为插件的私有附件保留，不再有宿主按 DSH ID 放行或加载的分支。旧开发包须更新到与 eNest 0.0.1 配套的新包；旧 `dsh.*` 专属权限/API 已移除，不会静默映射为 `backend.node` 授权。新版首次启动 Node 后端仍需用户明确同意，兼容门面由各插件自身提供。
+DSH 的配置/profile、运行时版本管理、下载升级、工作台与子进程业务位于插件仓 `plugins/dsh/backend/`，前端通过通用 `enest.backend.call` 和 `backend.event` 调用，宿主只保留上述可复用控制能力。原有 `runtime/` 路径作为插件的私有附件保留，不再有宿主按 DSH ID 放行或加载的分支。旧开发包须更新到与 eNest 0.0.1 配套的新包；旧 `dsh.*` 专属 API 已移除。

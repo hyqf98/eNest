@@ -1,6 +1,6 @@
 # Theme Chrome V1
 
-eNest supports optional theme-owned renderers for classic tabs, the floating rail and the settings dock. A renderer supplies HTML/CSS/JavaScript; the host owns native windows, content bounds, focus, modal/startup gates, process lifetime and permission checks.
+eNest supports optional theme-owned renderers for classic tabs, the floating rail and the settings dock. A renderer supplies HTML/CSS/JavaScript; the host owns native windows, content bounds, focus, modal/startup gates, process lifetime and interaction checks.
 
 Declare entries in a V2 theme pack:
 
@@ -19,7 +19,7 @@ Each entry is optional. Missing or failed entries use the bundled default theme 
 
 ## Renderer API
 
-These documents receive only `window.enestChrome: ThemeChromeApi`, not `enest`, `enestShell`, `enestWindows`, Node.js or Electron. Use external JavaScript files; inline scripts, eval, remote scripts, frames and workers are blocked. A dedicated nonpersistent session denies permissions, downloads, popups and external HTTP requests. This is not a claim that Chromium's WebRTC IP policy is a complete network isolation boundary.
+These documents receive only `window.enestChrome: ThemeChromeApi`, not `enest`, `enestShell`, `enestWindows`, Node.js or Electron. Use external JavaScript files; inline scripts, eval, remote scripts, frames and workers are blocked. A dedicated nonpersistent session denies device access, downloads, popups and external HTTP requests. This is not a claim that Chromium's WebRTC IP policy is a complete network isolation boundary.
 
 ```js
 const api = window.enestChrome;

@@ -1040,7 +1040,7 @@ article.markdown-section {
   font-weight: 400;
 }
 
-/* ——— 权限 chip：描边 + 色点，不做填充底 ——— */
+/* ——— 属性 chip（亲手操作）：描边 + 色点，不做填充底 ——— */
 .markdown-section h3[data-ns] .chip {
   display: inline-flex;
   align-items: center;
@@ -1138,7 +1138,7 @@ article.markdown-section {
   }
 }
 
-/* ——— 权限行隐藏（chip 已呈现信息，DOM 保留渐进增强） ——— */
+/* ——— 属性行隐藏（chip 已呈现信息，DOM 保留渐进增强） ——— */
 .markdown-section table.api-meta tr.api-row-perm {
   display: none;
 }
@@ -1171,6 +1171,7 @@ article.markdown-section {
 .markdown-section table.api-index td[data-ns="storage"] .ns-dot    { background: var(--ns-storage); }
 .markdown-section table.api-index td[data-ns="clipboard"] .ns-dot  { background: var(--ns-clipboard); }
 .markdown-section table.api-index td[data-ns="screen"] .ns-dot     { background: var(--ns-screen); }
+.markdown-section table.api-index td[data-ns="permission"] .ns-dot { background: var(--ns-screen); }
 .markdown-section table.api-index td[data-ns="pin"] .ns-dot        { background: var(--ns-pin); }
 .markdown-section table.api-index td[data-ns="net"] .ns-dot        { background: var(--ns-net); }
 .markdown-section table.api-index td[data-ns="shell"] .ns-dot      { background: var(--ns-shell); }

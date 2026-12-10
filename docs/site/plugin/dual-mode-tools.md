@@ -71,10 +71,10 @@ enest.onEnter(async ({ code, type, payload, input }) => {
 
 - 该插件的私有 `history.query` 返回 `{items,total,nextCursor}`；`history.get` 按需读取图片，变更通过 `background.event` 中的 `history.changed` 通知。宿主不再发送 `clipboard-history-changed`。
 - 后台用 `enestBackground.host.private` 的文档/blob 保存数据，接收 `clipboard.changed` 原生快照；文件记录保存引用，不复制原件。历史查询、排序和修剪不是宿主工作。
-- 原生 `clipboard.readText/readImage/writeText/writeImage/writeFiles` 保留；写入各自校验剪贴板权限，宿主自己的写入不回送原生观察器。`clipboard.capabilities()` 返回平台能力；`requestPermission()` 另需 `clipboard.paste`，只请求平台支持的系统授权，不开启持续观察。
-- `clipboard.history` 仍是敏感权限名，但不是 CRUD。只有持久 `allow`、插件启用且声明的事件开关为真时才订阅原生变化；临时授权只供当前前台调用后台，不能开启持续采集或 Quick 后台搜索。撤权、禁用或手动停止后台会释放订阅；停用期间的内容不会补采。
+- 原生 `clipboard.readText/readImage/writeText/writeImage/writeFiles` 保留；宿主自己的写入不回送原生观察器。`clipboard.capabilities()` 返回平台能力；`requestPermission()` 请求辅助功能的系统权限，走统一系统权限流程，不开启持续观察。
+- 持续观察由插件在清单里声明 `background.events: ["clipboard.changed"]`、并由用户打开绑定的事件开关。插件启用且开关为真时才订阅原生变化；禁用或手动停止后台会释放订阅；停用期间的内容不会补采。
 
-回贴分为插件复制与原生 `enest.clipboard.paste()` 两步；后者无需参数，不接收历史 ID、窗口 ID、进程 ID 或键盘脚本。目标只由宿主在 Quick 呼出前捕获。复制失败不要继续回贴；复制成功后，目标失效或平台不能恢复原窗口时返回 `{pasted:false,reason}`，提示手动粘贴。Wayland 不承诺原窗口恢复。
+回贴分为插件复制与原生 `enest.clipboard.paste()` 两步；后者需要用户亲手点击，后台与 MCP 调用会被拒绝，且不接收历史 ID、窗口 ID、进程 ID 或键盘脚本。目标只由宿主在 Quick 呼出前捕获。复制失败不要继续回贴；复制成功后，目标失效或平台不能恢复原窗口时返回 `{pasted:false,reason}`，提示手动粘贴。Wayland 不承诺原窗口恢复。
 
 纯复制完成后收起使用 `ui.dismissQuick()`，没有 `quick.hide()`。回贴流程由宿主验证目标并隐藏 Quick，失败时可恢复；不要收到失败结果后无条件隐藏错误提示。
 
@@ -82,13 +82,13 @@ enest.onEnter(async ({ code, type, payload, input }) => {
 
 宿主只提供 `screen.capture/displays`。选区几何、贴图缩放/交互、MediaRecorder 和录制会话由插件仓 `@enest/native-surfaces` 实现。插件调用 `createNativeSurfaces(window.enest)` 得到本地 facade，才有 `surfaces.screen.selectRegion/record` 与 `surfaces.pin`；这些不是原生 `enest.screen` / `enest.pin` 方法。
 
-插件 Vite 配置用 `nativeSurfacesAssets()`（`@enest/native-surfaces/vite`）将辅助页随自身分发到 `assets/vendor/native-surfaces/`。宿主的 `auxiliary` 管理有界原生容器，辅助页只持有 `enestAux`；主页面通过 `files.stream` 顺序写入自己的私有输出，不接受任意保存路径。非捕获置顶页使用兼容权限名 `pin.create`；捕获页使用 `screen.record`、系统许可和真实原生点击启动一次指定显示器的捕获。选区截图本身仍需 `screen.capture`，当前置顶选区页也需 `pin.create`。
+插件 Vite 配置用 `nativeSurfacesAssets()`（`@enest/native-surfaces/vite`）将辅助页随自身分发到 `assets/vendor/native-surfaces/`。宿主的 `auxiliary` 管理有界原生容器，辅助页只持有 `enestAux`；主页面通过 `files.stream` 顺序写入自己的私有输出，不接受任意保存路径。非捕获置顶页和捕获页都需要用户亲手点击；捕获页还需要系统屏幕录制授权，只启动一次指定显示器的捕获。选区截图本身在后台也可调用，缺系统授权时宿主给出说明。
 
-录制必须等待文件流 ACK，停止后提交成功才展示保存完成；取消、撤权或强制销毁会终止捕获并丢弃未完成输出。正常关闭只在有界收尾期内尝试排空，不能把超时或磁盘失败报告为成功。具体签名、配额与能力边界见 [API 参考](api.md) 和[设置与窗口边界](settings-and-windows.md)。
+录制必须等待文件流 ACK，停止后提交成功才展示保存完成；取消或强制销毁会终止捕获并丢弃未完成输出。正常关闭只在有界收尾期内尝试排空，不能把超时或磁盘失败报告为成功。具体签名、配额与能力边界见 [API 参考](api.md) 和[设置与窗口边界](settings-and-windows.md)。
 
 ## 后台番茄钟
 
-`timer.background` 是基础能力，提供 `deadlineTasks.start/get/pause/resume/skip/cancel/onChange`。宿主只保存有界步骤计划和不可变执行回执，不理解专注/休息，不接受任意脚本。关闭标签不取消、退出暂停、禁用取消、卸载清理；周期/统计/历史编辑属于插件。通知另需 `notify`，见[后台步骤计划](deadline-tasks.md)。
+`deadlineTasks` 提供 `start/get/pause/resume/skip/cancel/onChange`，不需要声明或授权。宿主只保存有界步骤计划和不可变执行回执，不理解专注/休息，不接受任意脚本。关闭标签不取消、退出暂停、禁用取消、卸载清理；周期/统计/历史编辑属于插件。通知不需要额外声明，见[后台步骤计划](deadline-tasks.md)。
 
 自然到期只结算一次，跳过不计完成；系统睡眠跨过截止时间只结算当前阶段，下一阶段暂停。退出应用保存剩余进度，重启恢复暂停；退出期间不承诺通知。
 
@@ -96,11 +96,11 @@ enest.onEnter(async ({ code, type, payload, input }) => {
 
 图片统一使用 `storage.assets.put/list/get/remove`；`put` 支持互斥的 `{bytes,mime}` 或 `{dataUrl}`，支持 PNG/JPEG/WebP/GIF，单文件32MiB、每插件合计1GiB/10,000项。旧 `storage.blobs.put/get/remove` 是同服务兼容适配，旧附件UUID仍可读删并出现在assets列表，不在启动时全量搬迁。稳定ID必须原样保存，不手拼扩展名；ID不能跨插件读取，关闭实例取消在途操作，卸载清理资源。完整选择与提交语义见[存储标准](storage.md)。
 
-`shell.saveTextFile({defaultName,content})` 和 `shell.saveFile({defaultName,dataUrl})` 使用系统保存对话框，是无需额外声明 `fs.write` 的基础能力，仍需用户选定目标；取消返回 null，成功返回 `{ok:true,path}`。关闭插件后对话框即使晚返回，也不会继续写文件。界面仅在 `result?.ok` 时显示保存成功。
+`shell.saveTextFile({defaultName,content})` 和 `shell.saveFile({defaultName,dataUrl})` 使用系统保存对话框，需要用户亲手点击，仍需用户选定目标；取消返回 null，成功返回 `{ok:true,path}`。关闭插件后对话框即使晚返回，也不会继续写文件。界面仅在 `result?.ok` 时显示保存成功。
 
 ## 出站 TCP 与本地桥（net.socket）
 
-远程桌面（noVNC / RDP）与 TCP 调试类插件的底层通道，需声明 `net.socket` 权限。典型路径是先经本插件私有 SSH adapter 的 `workbench({action:'tunnel.open'})` 把远端端口转发到本地，再 `net.socket.connect({host:'127.0.0.1', port})` 衔接隧道口。
+远程桌面（noVNC / RDP）与 TCP 调试类插件的底层通道。典型路径是先经本插件私有 SSH adapter 的 `workbench({action:'tunnel.open'})` 把远端端口转发到本地，再 `net.socket.connect({host:'127.0.0.1', port})` 衔接隧道口。
 
 - 每插件并发 socket 上限 8；连接超时缺省 10s；发送方向 1MB/s 令牌桶限速（突发 2MB）。
 - 数据经 `net.data`（base64，64KB/20ms 节流合并）与 `net.close` 事件推送；`enest.net.onNetData / onNetClose` 订阅。
@@ -109,6 +109,6 @@ enest.onEnter(async ({ code, type, payload, input }) => {
 
 ## 插件业务与系统巡检
 
-AI CLI 十个应用的适配、白名单、最小侵入合并、快照、资产 staging 和会话读取位于插件仓 `@enest/agent-config-backend`，由 CCSwitch 和 Codex Pets 自己打包。宿主不提供 `agent.*`，插件通过通用 `backend.call` 与 `dialog.confirm` 执行；首次使用需要明确的完整 Node 信任，不继承旧 config.agent 权限。
+AI CLI 十个应用的适配、白名单、最小侵入合并、快照、资产 staging 和会话读取位于插件仓 `@enest/agent-config-backend`，由 CCSwitch 和 Codex Pets 自己打包。宿主不提供 `agent.*`，插件通过通用 `backend.call` 与 `dialog.confirm` 执行；声明了 `backend.entry` 就有完整本机信任。
 
-`sys.processes()` / `sys.ports()` 提供 1s 采样缓存的进程与监听端口视图；`sys.kill` 使用 sys.control 并由宿主确认 PID，插件的 confirmed 参数不构成授权，宿主拒绝结束自身与 PID 1。详见 [enest API](api.md)。
+`sys.processes()` / `sys.ports()` 提供 1s 采样缓存的进程与监听端口视图；`sys.kill` 由宿主原生对话框确认 PID，需要用户亲手点击；插件的 confirmed 参数不能代替确认，宿主拒绝结束自身与 PID 1。详见 [enest API](api.md)。

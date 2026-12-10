@@ -1,6 +1,6 @@
 # 主题工作区：目录、已安装与详情
 
-完整首页是独立的 `WebContentsView`，承载插件目录、已安装列表和详情的主题布局，不是普通业务 Tab，也不能迁入 Quick 或独立插件窗口。插件会话、设置入口、窗口控制与故障恢复的管理权始终属于宿主；主题可通过独立的 [chrome](chrome.md) 与 [settingsPage](settings-and-windows.md) 标准替换允许的导航和设置呈现，但不能隐藏可信安全/恢复入口或取得完整宿主权限。默认经典模式使用顶部标签和左下角头像设置入口；默认圆轨模式依次显示首页、插件、末尾设置图标，不另显示左下角入口。两种导航互斥，切换不丢失会话。仅内置默认主题与工作区随安装包提供；其它外观通过插件扩展；启动目录读取本地安装与已缓存条目，不等待联网市场请求。贡献名称仍为 `homePages`，不新增一套重复的视图管理器。
+完整首页是独立的 `WebContentsView`，承载插件目录、已安装列表和详情的主题布局，不是普通业务 Tab，也不能迁入 Quick 或独立插件窗口。插件会话、设置入口、窗口控制与故障恢复的管理权始终属于宿主；主题可通过独立的 [chrome](chrome.md) 与 [settingsPage](settings-and-windows.md) 标准替换允许的导航和设置呈现，但不能隐藏可信安全/恢复入口，也不能取得宿主原生控制能力。默认经典模式使用顶部标签和左下角头像设置入口；默认圆轨模式依次显示首页、插件、末尾设置图标，不另显示左下角入口。两种导航互斥，切换不丢失会话。仅内置默认主题与工作区随安装包提供；其它外观通过插件扩展；启动目录读取本地安装与已缓存条目，不等待联网市场请求。贡献名称仍为 `homePages`，不新增一套重复的视图管理器。
 
 ## 声明、构建与运行时登记
 
@@ -23,7 +23,7 @@
 
 这是 manifest 片段，仍需遵守名称、版本、图标、README 与截图等完整包约定。`source` 必须精确等于当前插件 ID，包括 `com.github.eNest` 的大小写。`id` 在插件内唯一，`version` 为正整数；`entry` 是包内 HTML 路径，不能包含 URL、绝对路径、点段、反斜杠或编码遍历。避免使用 `src`、`tests`、`backend`、`runtime`、`node_modules` 作为发布入口目录，推荐 `homes/`。
 
-构建工具把 `index.html` 与全部声明入口加入同一次 Vite 多页面构建；发布校验要求每个首页 HTML 实际存在，且引用的脚本、样式与资源都可在包内解析。不声明的额外首页文件不会因为放进 ZIP 就获得加载权限。
+构建工具把 `index.html` 与全部声明入口加入同一次 Vite 多页面构建；发布校验要求每个首页 HTML 实际存在，且引用的脚本、样式与资源都可在包内解析。不声明的额外首页文件不会因为放进 ZIP 就获得加载资格。
 
 安装、启用后首页声明即可被宿主发现，不要求先运行普通插件。普通插件可在自己的 `enest` 环境调用：
 
@@ -35,7 +35,7 @@ const result = await enest.home.register({
 if (!result.ok) console.error(result.error)
 ```
 
-**运行时接口的固定边界**：这是来源绑定、幂等的声明确认，不是绕过 manifest 的任意入口注册。宿主忽略请求中的 `source` 并绑定真实调用者；`id/version/entry/variants` 必须与已安装、已启用插件的当前 manifest 精确相同。调用前后均校验主 frame、精确页面、实例归属与运行代次。登记不能切换主题或首页，也不授予其它权限。
+**运行时接口的固定边界**：这是来源绑定、幂等的声明确认，不是绕过 manifest 的任意入口注册。宿主忽略请求中的 `source` 并绑定真实调用者；`id/version/entry/variants` 必须与已安装、已启用插件的当前 manifest 精确相同。调用前后均校验主 frame、精确页面、实例归属与运行代次。登记不能切换主题或首页，也不扩大其它能力。
 
 ## 首页 API
 
@@ -50,7 +50,7 @@ if (!result.ok) console.error(result.error)
 | `getAppearance()` / `onAppearance(cb)` | 读取或订阅脱敏渲染快照，包含 `generation` 与外观 `revision` |
 | `getConfig()` | 语言、目录排序及缓存状态；不包含完整设置 |
 | `getCatalog()` | 立即读取本地与缓存市场目录，不发起网络请求 |
-| `getDetail(pluginId)` | 公开详情、权限名称、包大小及受限 README/截图引用 |
+| `getDetail(pluginId)` | 公开详情、包大小及受限 README/截图引用；不返回权限列表 |
 | `search({ query, phase: 'catalog', knownRevision? })` | 读取安全启动目录与市场描述符；同 revision 返回 `unchanged: true`，不重复传目录。静态声明、用户别名与持久插件索引读取不唤醒业务 UI |
 | `search({ query, phase: 'providers', queryRevision })` | 请求当前搜索会话的动态来源；只允许活动首页，结果与取消按表面隔离，不取消 Quick 的查询 |
 | `refresh({ reason })` | `boot` 仅缓存读取；显式 `manual` 才等待宿主市场刷新 |
@@ -140,7 +140,7 @@ await workspace.action({ type: 'navigate', route: { page: 'detail', pluginId: 'c
 
 ## 设置归属
 
-设置由宿主 `SettingsSurfaceController` 统一管理：当前主题可声明隔离 `settingsPage`，仅经 `enestSettings` 读取白名单描述符和提交受限动作；未声明或故障时使用源码内置默认主题设置。账号、权限、开发者、路径/媒体选择及系统安全入口仍由可信界面负责。Workspace 桥没有 `getSettings` / `updateSetting` / `runSettingsAction`；它不能借用独立设置表面的权限。主题字段提交以宿主持久化的外观 revision 为准。进入设置用 `action({ type: 'openSettings' })` 请求宿主切换视图，具体边界见[设置与窗口](settings-and-windows.md)。
+设置由宿主 `SettingsSurfaceController` 统一管理：当前主题可声明隔离 `settingsPage`，仅经 `enestSettings` 读取白名单描述符和提交受限动作；未声明或故障时使用源码内置默认主题设置。账号、开发者、路径/媒体选择及系统权限提示仍由可信界面负责。Workspace 桥没有 `getSettings` / `updateSetting` / `runSettingsAction`；它不能借用独立设置表面的能力。主题字段提交以宿主持久化的外观 revision 为准。进入设置用 `action({ type: 'openSettings' })` 请求宿主切换视图，具体边界见[设置与窗口](settings-and-windows.md)。
 
 管理动作由宿主原生弹层确认并调用已有安装、卸载与启停服务，页面传入 `confirmed` 等额外字段不能替代确认。确认等待期间首页隐藏、被替换或销毁时，旧请求不能再开始新的宿主操作。
 
@@ -191,13 +191,13 @@ addEventListener('pagehide', () => { offAppearance(); offCommand() }, { once: tr
 
 安装命令中的 `pluginId` 可能缺省，`jobId/name` 仅供任务状态展示；`name` 不是插件 ID。不要据此覆盖另一插件的状态，安装完成后读取缓存目录核实结果。
 
-## 资源和权限隔离
+## 资源与页面隔离
 
 生产首页使用 `enest-home://surface/<entry>`。会话仅提供自身入口、脚本、样式与静态资源；拒绝其它 HTML 导航、iframe、后端源码、任意 `file:`、完整 `enest:` 协议与外网连接。内置首页仅允许同源静态搜索 Worker，不允许 blob Worker 或动态代码执行；第三方首页保留禁止 Worker 的 CSP。入口与资产在读取时重新做 canonical 路径校验，不能用符号链接逃逸资源根。内置首页开发模式仅额外允许宿主指定的精确 loopback 开发 origin 与同源 HMR WebSocket，插件首页不继承这项开发例外。
 
 跨插件公开资源使用宿主给出的 `enest-home://catalog/<pluginId>/icon`、`readme`、`screenshot/<index>`，只能命中当前目录条目对应槽位，不能拼接任意路径读取该插件目录。资源来源按开发实例、已安装包、远程市场选择，同一条目的缺失槽位不借用另一版本素材。源码预览将 `assets/` 映射到 `public/assets/`；远程官方市场素材由宿主限时限量读取、校验类型并缓存后供应，不把外部 URL 交给页面，也不放宽页面 CSP。README 相对图片仅可映射到同插件已声明的截图槽位。市场卡片的 `packageSize` 是最终插件包的字节数，缺失不伪造。本地源码插件不进入市场目录，也不从本地 checkout 安装；调试插件一律走开发者控制台加载。
 
-用户明确导入的背景与当前使用字体通过 `enest-home://appearance/media/<opaque-id>`、`font/<opaque-id>` 提供。`snapshot.resources.fonts` 只包含 family 与受控 URL，不返回文件名、本地路径或整个自定义字体列表。主题/profile 全量数据、诊断、凭据和任意宿主设置都不跨首页桥接。
+用户明确导入的背景与当前使用字体通过 `enest-home://appearance/media/<opaque-id>`、`font/<opaque-id>` 提供。`snapshot.resources.fonts` 只包含 family 与受控 URL，不返回文件名、本地路径或整个自定义字体列表。主题/profile 全量数据、诊断、凭据和任意宿主原生入口都不跨首页桥接。
 
 资源白名单及 IPC fixture 测试不是原生验收替代品。发布前仍须在真实 Electron 中验证首页隔离、弹层遮挡/焦点恢复、离线首启、崩溃/超时成对回退，以及隐藏停帧和资源释放。
 

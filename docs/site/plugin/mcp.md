@@ -1,6 +1,6 @@
 # MCP 工具贡献
 
-eNest 作为本机 MCP 服务，聚合已安装、已启用的插件工具。插件负责业务处理，壳负责协议传输、参数校验、实例生命周期和权限边界；插件不需要自行监听端口。
+eNest 作为本机 MCP 服务，聚合已安装、已启用的插件工具。插件负责业务处理，壳负责协议传输、参数校验、实例生命周期和亲手操作边界；插件不需要自行监听端口。
 
 > 服务默认关闭。「设置 → 通用 → MCP 服务」可启用服务、设置端口、查看运行状态和复制连接配置。服务运行时，「已注册工具」按插件显示图标、名称、ID 和工具数；展开一行即可查看工具说明。插件不能自行启用服务，也不能通过普通主题或插件设置绕过这个入口。本文说明现有协议与限制，不代表所有 MCP 客户端或退出重启场景已经完成目标平台验收。
 
@@ -39,7 +39,7 @@ eNest 作为本机 MCP 服务，聚合已安装、已启用的插件工具。插
 - `description` 必填，最多 4096 字符；`title` 可选，最多 128 字符。
 - `inputSchema` 必须是 `type: "object"` 的 JSON Schema 2020-12；`outputSchema` 可选。引用只能使用本地 `#` 片段，不支持外部 `$ref`、`$id`、`$async`。
 - 每份 schema 最多 64 KiB、20 层深度、10000 个节点，正则最长 256 字符。宿主在受限 Worker 中编译和校验，超时拒绝，不在 Electron 主线程执行不可信正则。
-- `annotations` 仅是语义提示，不授予权限。支持 `title`、`readOnlyHint`、`destructiveHint`、`idempotentHint`、`openWorldHint`。
+- `annotations` 仅是语义提示。支持 `title`、`readOnlyHint`、`destructiveHint`、`idempotentHint`、`openWorldHint`。
 - 目录包含本机安装包和在开发者控制台登记的源码/HMR 插件。两者都必须已启用、声明有效且不在替换或卸载中；枚举不会启动开发服务或安装插件。HMR 换代后，旧注册不再可调用。
 
 ## 2. 注册处理器
@@ -61,11 +61,11 @@ await enest.mcp.registerHandlers({
 })
 ```
 
-注册是页面/运行代次绑定的握手，不是切换主题、安装工具或获取权限。页面重新加载后需要重新注册；同一页面重复注册会拒绝。后台桥 `enestBackground`、主题桥和辅助页不提供此 API。可复用普通插件已授权的 `backend.call`，但 MCP 不会自动授予 `backend.node`。
+注册是页面/运行代次绑定的握手，不是切换主题或安装工具。页面重新加载后需要重新注册；同一页面重复注册会拒绝。后台桥 `enestBackground`、主题桥和辅助页不提供此 API。可复用普通插件的 `backend.call`。
 
 处理器签名为 `(argumentsValue, context) => McpToolResult | Promise<McpToolResult>`。`context` 包含 `requestId`、Unix 毫秒时间 `deadlineAt` 和 `onCancel(callback)`。取消监听返回取消订阅函数；若请求已取消，回调立即调用。长任务应把取消传播给自己的网络请求/Worker/后端，并在实际停止后结束 Promise。
 
-结果必须包含 `content` 数组，可使用 `text`、`image`、`audio`、`resource`、`resource_link`。图片/音频使用 base64 `data` 与 `mimeType`，不是磁盘路径；资源返回引用不代表获得了文件读取权限。`structuredContent` 必须可 JSON 序列化，`false`、`0`、`null` 是有意义的值；为兼容不同客户端，优先返回对象并同时提供文本摘要。若声明 `outputSchema`，成功结果必须包含符合该 schema 的 `structuredContent`。业务失败返回 `isError: true`；失败时不校验成功输出 schema。
+结果必须包含 `content` 数组，可使用 `text`、`image`、`audio`、`resource`、`resource_link`。图片/音频使用 base64 `data` 与 `mimeType`，不是磁盘路径；资源返回引用不代表可以读取对应文件。`structuredContent` 必须可 JSON 序列化，`false`、`0`、`null` 是有意义的值；为兼容不同客户端，优先返回对象并同时提供文本摘要。若声明 `outputSchema`，成功结果必须包含符合该 schema 的 `structuredContent`。业务失败返回 `isError: true`；失败时不校验成功输出 schema。
 
 ## 3. 外部客户端调用模型
 
@@ -88,7 +88,7 @@ await enest.mcp.registerHandlers({
 | `enest_list_plugin_apis` | 必填 `pluginId` | 三段 API 面：`features`（启动 `code`、声明的 `title`（可选）、说明与指令）、`launchEntries`（持久启动索引条目，带 `entryId/buildRevision/indexRevision`）、`mcpTools`（工具 id 列表） |
 | `enest_execute` | 必填 `pluginId`、`code`；可选 `entryId`（配 `buildRevision`/`indexRevision`）、`query`、`target`（`quick`/`shell`） | 以 `reason: 'mcp'` 调度已启用插件的功能；返回 `dispatched` 与展示位置，不授予用户手势 |
 
-`enest_execute` 可以展示视图入口。命令返回 `done` 时不改变窗口；命令返回 `view` 时，只有调用方显式指定了相同的 `target` 才展示。命令、`prepareView` 和由 MCP 发起的展示不等同于用户点击，不能弹授权或选文件。`enest_call_tool` 始终不展示界面，返回插件的结构化业务结果。
+`enest_execute` 可以展示视图入口。命令返回 `done` 时不改变窗口；命令返回 `view` 时，只有调用方显式指定了相同的 `target` 才展示。命令、`prepareView` 和由 MCP 发起的展示不等同于用户点击，不能弹系统窗口或选文件。`enest_call_tool` 始终不展示界面，返回插件的结构化业务结果。
 
 `limit` 默认 20，范围 1–100。目录改变后旧 cursor 会失效，需重新从第一页枚举。调用前宿主重新检查安装、启用、构建版本、禁用/卸载屏障和处理器身份；未知插件或工具不会被自动安装。
 
@@ -96,11 +96,11 @@ await enest.mcp.registerHandlers({
 
 取消或超时只表示调用方不再等待，**不代表副作用已撤销**。宿主不会自动重试；处理器/宿主 RPC 未实际结束前，不释放该插件的执行槽和非交互保护。超过宽限期仍未停止时，当前实例会被标记为不可再执行，避免重复写入。
 
-## 4. 安全与权限
+## 4. 安全与亲手操作
 
 - 只监听 IPv4 loopback；严格检查 Host、请求路径和 Origin，拒绝非本机来源。本地回环免令牌：不再校验 `Authorization` 头，也不创建或保存任何凭据。
 - 原生配置的 `{ enabled, port }` 保存在默认宿主数据根下的私有 `host-mcp/configuration.json`，不随用户配置的插件数据根切换。`setSettings` 不能写入 `mcp`。导出连接配置通过可信原生动作直接写系统剪贴板，只包含服务地址，不带任何凭据。
-- 不新增 `mcp` 权限。MCP 执行期间沿用插件已获得的敏感权限，`ask` 返回 `needs-consent`，`deny` 返回 `permission-denied`；禁止自动显示权限框、文件选择器、录屏选择器或其它需要交互的表面。
+- MCP 调用不能弹系统窗口。文件选择与保存、拖入确认、外部浏览器、网页登录、回贴、置顶与悬浮、辅助窗口、呼出小窗、启动栏等操作返回 `interaction-required`；截图、剪贴板读写、联网、通知、存储、设置、系统权限查询等不弹窗口的能力照常可用。宿主不会因 MCP 调用弹出任何对话框。
 - 执行时复用现有实例或静默冷启动，不把窗口拉到前台。禁用、卸载、升级、崩溃、导航、休眠会使对应运行身份失效；旧页面的迟到结果不能结束新实例的请求。
 - 关闭服务与退出应用都会取消现有调用并退休会话。端口占用时保持错误状态，不偷偷换端口。
 
@@ -115,21 +115,20 @@ await enest.mcp.registerHandlers({
 | 插件级 | 该插件声明的所有工具都不出现在 `enest_list_tools`、`enest_list_plugin_apis`，`enest_call_tool` 返回 `not-found` | 打开该插件的总开关 |
 | 单工具级 | 只有这一条从目录里消失 | 打开该工具自己的开关 |
 
-- **声明即授权**：插件新声明的工具默认对外可用，用户不需要先去列表里逐个开启。开关存的是「被关掉」的记录，缺省即暴露。
+- **声明即可用**：插件新声明的工具默认对外可用，用户不需要先去列表里逐个开启。开关存的是「被关掉」的记录，缺省即暴露。
 - 插件级关闭时单工具开关保持原值，重新打开插件级后恢复原来的单工具选择，不会被重置。
 - 关掉的工具在插件自己调用 `enest.mcp.register` 时仍然注册成功：注册看的是「这个插件是否声明了工具」，不看用户开关。这样用户重新打开后不需要重载插件。
 - 工具开关是宿主本地设置，普通插件、主题和 MCP 客户端都没有写入入口。改动会让已发出的分页游标失效，客户端需要从第一页重新枚举。
-- 这不是安全边界：开关拦的是「是否出现在目录里」，不替代插件的权限检查。被关掉工具的插件仍按原权限运行。
+- 这不是安全边界：开关拦的是「是否出现在目录里」，不替代对工具本身的实现审查。被关掉工具的插件仍按原样运行。
 
 ## 6. 标准错误
 宿主失败结果含 `isError: true`、文本错误码和 `structuredContent.errorCode`。插件业务错误可以返回自己的有界内容；不要把原始堆栈或密钥放进错误内容。
 
 | 错误码 | 含义与处理 |
 |---|---|
-| `busy` | 已有本机交互、并发槽已满或插件正在处理请求；不要盲目重放有副作用的调用 |
-| `needs-consent` | 需要用户先在可信原生界面授权 |
-| `permission-denied` | 权限被拒绝或身份不合法 |
-| `interaction-required` | 此操作需要新的真实用户交互，MCP 不可代办 |
+| `busy` | 已有原生交互在进行、并发槽已满或插件正在处理请求；不要盲目重放有副作用的调用 |
+| `permission-denied` | 宿主或系统拒绝了操作，消息正文写明缺少哪项系统权限；也可能是调用身份已经失效 |
+| `interaction-required` | 此操作会弹系统窗口、抢焦点，必须由用户在插件里亲手点击，MCP 不能代办 |
 | `not-found` | 当前目录没有该插件/工具 |
 | `invalid-arguments` | 参数或分页 cursor 无效 |
 | `timeout` / `cancelled` | 等待超时或已取消；业务结果可能未知，不自动重试 |
@@ -155,7 +154,7 @@ await enest.mcp.registerHandlers({
 需要把画布、预览或任何位图回传给 AI 客户端时，用 `image` 内容块：`{ type: 'image', data: <base64，不含 data URL 前缀>, mimeType: 'image/png' }`，同时附一条 `text` 摘要（尺寸、来源草稿等），让不支持图像的客户端也能理解结果。整条结果受 1 MiB 上限约束（含 JSON 封装），生成端应主动控制体积：
 
 - 按内容包围盒而非固定大画幅合成；提供 `format`（JPEG 远小于 PNG）与最大边长参数，超限时自动降采样重试。
-- base64 前先在离屏 canvas 合成（如 `canvas.toDataURL` 去前缀），不读磁盘路径，也不依赖窗口可见——MCP 冷启动页面是隐藏的，`screen.capture` 一类依赖可见性的能力不可用。
+- base64 前先在离屏 canvas 合成（如 `canvas.toDataURL` 去前缀），不读磁盘路径，也不依赖窗口可见。`enest.screen.capture` 在后台与 MCP 调用中同样可用，前提是系统屏幕录制权限已经打开；缺权限时返回 `permission-denied`，MCP 调用不会弹说明框。
 - 超限不是可重试错误：返回业务失败并说明缩小范围（更少元素、更小尺寸、JPEG）的方法。
 
 官方画板插件 `com.github.eNest.drawboard` 的 `capture` 工具是按上述约束实现的可参考样例：隐藏页离屏合成、按包围盒导出、png/jpeg 与最大边长降采样、超限给出可操作提示。

@@ -12,7 +12,7 @@
 - 在数据库的「设置 → 数据库驱动 → 驱动市场」或中间件的「设置 → 驱动 → 驱动市场」中管理驱动。在线目录在后台刷新；下载某个驱动时，仍可以导入其他驱动的 ZIP 或打开其他已安装驱动的设置。安装前核对**来源、版本和 SHA-256**，在原生窗口确认。安装后无需联网即可复用；连接远程数据库或消息服务仍需网络。
 - 浏览驱动列表只读清单，不加载协议代码。后台保留有会话、视图或补全请求正在使用的模块，另缓存最近使用的两个空闲模块；被移出缓存的驱动下次使用前会重新校验安装文件，不需要重新下载。
 - 「驱动目录」按驱动 ID 合并本机清单、有效在线来源的已发布版本和已读取的本地 ZIP，不用预置名称补行。「已安装」只显示本机清单；同一驱动的其他版本按需展开。单个在线来源更新失败，不显示该来源的旧版本；本机驱动和其他可用来源不受影响。
-- 未获本机后端授权或无法读取本机清单时，市场不显示驱动名、数量或安装操作，只显示当前状态、可展开的错误详情和「重试」。这不等于未安装驱动，也不会删除已有连接或工作草稿。
+- 无法读取本机清单时，市场不显示驱动名、数量或安装操作，只显示当前状态、可展开的错误详情和「重试」。这不等于未安装驱动，也不会删除已有连接或工作草稿。
 - 「来源」可添加 GitHub `owner/repo`，也可用「本地包目录 → 选择目录」选择一个只读目录（开发时可选 `dist/extensions/`）。本地目录只列顶层符合 `<target>-<id>-<version>.zip` 命名的文件；浏览不解压、不执行或自动安装。重开市场时只复用当前实例的目录句柄，重新读取成功才显示目录名和包；重载插件后需重选。「刷新目录」重新读取当前来源。点击安装时，工作台核对 ZIP 内清单与所选驱动、版本及平台，并显示原生信任确认；单个 ZIP 仍可手动导入。内置驱动显示随包大小，在线包或本地 ZIP 显示压缩大小，已安装扩展显示磁盘占用，均不代表内存。
 - 标有「内置」的 MySQL 与单独 ZIP 同源，随数据库插件提供，不向宿主添加驱动或默认连接。内置版不可单独卸载；显式信任的 ZIP 或在线版本可覆盖它。停用覆盖版不会自动切换到内置版；「恢复内置版」移除覆盖版，不删除连接或驱动设置。停用、替换、卸载或回退前，先关闭占用驱动的会话和独立视图。
 - 卸载驱动不会删除工作台保存的连接，也不会删除外部数据库文件。旧 DuckDB 连接保留，但不再提供驱动；eNest 自己保存设置的数据库不受影响。SQLite 文件关联仍由数据库工作台接收，若缺少驱动须手动安装 SQLite。
@@ -45,9 +45,9 @@ ZIP **根目录直接**包含 `extension.json`、`backend/index.cjs`；可选项
 
 `backend/index.cjs` **默认导出**对应目标的 provider。数据库契约见 `plugins/database/backend/drivers.ts`，中间件见 `packages/middleware-driver/types.ts`。在 provider 中实现连接、关闭及已声明的操作。提交设置后，在新连接的配置中消费它；普通设置仅保存非敏感值，密码走工作台密钥引用。不要在初始化阶段创建连接池、订阅或启动线程。协议实际使用时才加载，并在取消、断开或退出时回收。
 
-数据库编辑器按 `descriptor.editor.mode` 选择 `sql`、`json` 或 `text`；协议语义 `language` 与通用编辑模式分开，SQL 方言由 `descriptor.editor` 声明。中间件以 `descriptor.completionRules` 声明目标名、Header 等建议。需要可执行的自定义提示时在清单**顶层**声明 `"completion": true`：数据库提供 `driver.complete(input, catalog)`，SQL 可补充通用 Worker 候选；中间件导出 `completion(input)`，按用户显式请求补充名称和 Header。候选呈现与快捷键在工作台，协议词表、模板与对象查询在驱动。不要为收集候选向用户申请权限、传递凭据或执行写入。
+数据库编辑器按 `descriptor.editor.mode` 选择 `sql`、`json` 或 `text`；协议语义 `language` 与通用编辑模式分开，SQL 方言由 `descriptor.editor` 声明。中间件以 `descriptor.completionRules` 声明目标名、Header 等建议。需要可执行的自定义提示时在清单**顶层**声明 `"completion": true`：数据库提供 `driver.complete(input, catalog)`，SQL 可补充通用 Worker 候选；中间件导出 `completion(input)`，按用户显式请求补充名称和 Header。候选呈现与快捷键在工作台，协议词表、模板与对象查询在驱动。不要为收集候选向用户索取凭据或执行写入。
 
-`descriptor.settings` 可声明 `text`、`number`、`boolean`、`select` 字段。特殊交互可在清单顶层的 `views` 声明 `{ "id":"brokers", "title":"Broker 拓扑", "type":"view", "entry":"views/brokers/index.html", "actions":["overview"] }`；专属设置页使用 `type: "settings"`。页面用外部脚本和样式文件。工作台通过受限 iframe 传入 `enest.extension.view.v1` 和一个 `MessagePort`；页面发送 `{id,action,input}`，接收 `{id,value}` 或 `{id,error}`，并可接收 `theme` 消息。页面不能直接获取 eNest preload、连接凭据、任意文件或网络地址。业务操作仍由父工作台验证清单、会话、权限和写入确认，页面退出即撤销授权。
+`descriptor.settings` 可声明 `text`、`number`、`boolean`、`select` 字段。特殊交互可在清单顶层的 `views` 声明 `{ "id":"brokers", "title":"Broker 拓扑", "type":"view", "entry":"views/brokers/index.html", "actions":["overview"] }`；专属设置页使用 `type: "settings"`。页面用外部脚本和样式文件。工作台通过受限 iframe 传入 `enest.extension.view.v1` 和一个 `MessagePort`；页面发送 `{id,action,input}`，接收 `{id,value}` 或 `{id,error}`，并可接收 `theme` 消息。页面不能直接获取 eNest preload、连接凭据、任意文件或网络地址。业务操作仍由父工作台验证清单、会话和写入确认，页面退出即撤销委托。
 
 初次握手及后续的 `theme` 消息均携带 `theme.dark` 和 `theme.tokens`。自绘页面使用 `--surface`、`--surface-2`、`--text`、`--text-2`、`--border` 与所在工作台对齐。输入框可使用 `--border-strong`（旧工作台回退到 `--border`），危险操作可使用 `--danger`。主按钮背景与文字用配对的 `--accent`、`--accent-contrast`；不要写死深色模式的文字颜色。
 
@@ -76,7 +76,7 @@ npm run extensions:registry -- --repository owner/repo --tag extensions-database
 
 官方仓使用 `extensions-<target>-<id>-v<version>` 标签只发布一个驱动；首次批量发布可用 `extensions-all-YYYY.MM.DD`。该工作流不抢占一级插件的 GitHub `latest`，也不回写一级 `registry.json`。驱动只保存在父插件私有扩展目录，与宿主设置数据库及连接记录分开。
 
-**安全边界：页面隔离不等于 Node 沙箱。** 已批准的 provider 以工作台 `backend.node` 的完整本机权限运行；摘要证明内容一致，不证明作者可信。第三方 ZIP、在线更新和手动导入都适用同一信任边界。
+**安全边界：页面隔离不等于 Node 沙箱。** 已批准的 provider 以工作台本机后端的完整权限运行；摘要证明内容一致，不证明作者可信。第三方 ZIP、在线更新和手动导入都适用同一信任边界。
 
 ## 本地验收
 

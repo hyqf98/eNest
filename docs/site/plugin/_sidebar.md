@@ -5,7 +5,7 @@
   * [快速开始](getting-started.md)
   * [目录结构](structure.md)
   * [plugin.json](manifest.md)
-  * [权限说明](permissions.md)
+  * [系统能力与系统权限](permissions.md)
 
 * **能力**
   * [enest API](api.md)
@@ -16,7 +16,6 @@
   * [自绘设置与窗口边界](settings-and-windows.md)
   * [TypeScript 类型](api-types.md)
   * [生命周期](lifecycle.md)
-  * [旧布局迁移](panels.md)
   * [后台步骤计划](deadline-tasks.md)
   * [UI 集成标准](ui-standard.md)
   * [双模式工具接口](dual-mode-tools.md)

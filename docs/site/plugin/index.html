@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>插件开发文档 — eNest</title>
-  <meta name="description" content="eNest 官方插件开发文档：plugin.json、enest API、私有存储、权限、生命周期、主题、动态设置、窗口与 MCP 工具贡献。" />
+  <meta name="description" content="eNest 官方插件开发文档：plugin.json、enest API、私有存储、系统权限、生命周期、主题、动态设置、窗口与 MCP 工具贡献。" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="../assets/icons/enest-icon-256.png" />
   <!-- 自建主题，不依赖 Docsify 官方 vue.css -->
@@ -148,7 +148,7 @@
         /* ══════════════════════════════════════════════════════════════
          * API 参考增强（仅 api.md，markdown 源零侵入）
          * afterEach：h2「xx — 标题」切段打 data-ns → h3 签名拆解
-         *   （ns./name/(args)）→ 空表头两列表打 .api-meta、权限行升为
+         *   （ns./name/(args)）→ 空表头两列表打 .api-meta、亲手操作行升为
          *   h3 尾部 chip、参数行 `name: type` 类型着色 → 方法索引大表
          *   打 .api-index + 首列命名空间色点。
          * doneEach：按 h3[data-ns] 顺序构建右侧方法 TOC + scroll-spy，
@@ -156,7 +156,7 @@
          * ══════════════════════════════════════════════════════════════ */
         function (hook) {
           var NS_SET = ['ui', 'theme', 'hotkey', 'i18n', 'contribute', 'settings',
-            'storage', 'clipboard', 'screen', 'pin', 'net', 'shell', 'vault', 'ssh', 'db', 'quickinput'];
+            'storage', 'clipboard', 'screen', 'permission', 'pin', 'net', 'shell', 'vault', 'ssh', 'db', 'quickinput'];
           var NS_ALIAS = { notify: 'core' }; // notify 无独立命名空间，归 core
           var API_MARK = 'ui — 界面集成';     // api.md 独有特征串
 
@@ -179,18 +179,14 @@
                 '<span class="api-args">' + esc(m[2]) + '</span>';
           }
 
-          /* —— 权限 chip：表行信息升到 h3 尾部，原行仅隐藏不删 —— */
-          function attachPermChip(h, cell) {
+          /* —— 属性 chip：亲手操作信息升到 h3 尾部，原行仅隐藏不删 —— */
+          function attachChip(h, text, ok, title) {
             if (h.querySelector('.chip')) return;
-            var text = cell.textContent.replace(/\s+/g, ' ').trim();
-            var isNone = text.indexOf('无') === 0;
-            /* 混排单元格（如 `ui.resize`（复用）/ 无（…；`source` …））一律按整格文本判断 */
-            var perm = isNone ? '' : text.replace(/[（(][^）)]*[）)]/g, '').trim() || text;
             var a = document.createElement('a');
-            a.className = 'chip' + (isNone ? ' chip-ok' : '');
+            a.className = 'chip' + (ok ? ' chip-ok' : '');
             a.href = '#/permissions';
-            a.title = isNone ? '无需在 plugin.json 声明权限' : '需要权限：' + perm;
-            a.textContent = isNone ? '无需权限' : perm;
+            a.title = title;
+            a.textContent = text;
             var last = h.lastElementChild; // anchor 在尾则插其前，否则追加
             if (last && last.tagName === 'A' && last.classList.contains('anchor')) h.insertBefore(a, last);
             else h.appendChild(a);
@@ -212,9 +208,15 @@
               var label = tr.cells[0] ? tr.cells[0].textContent : '';
               var cell = tr.cells[1];
               if (!cell) return;
-              if (label.indexOf('权限') !== -1) {
+              var bare = label.replace(/\*/g, '').trim();
+              if (bare === '亲手操作') {
+                /* 单元格以「不需要」开头表示后台同样可用，其余都要求当次手势。 */
+                var text = cell.textContent.replace(/\s+/g, ' ').trim();
+                var needs = text.indexOf('不需要') !== 0;
                 tr.classList.add('api-row-perm');
-                attachPermChip(h, cell);
+                attachChip(h, needs ? '需亲手操作' : '无需亲手操作', !needs,
+                  needs ? '只认用户亲手点击；后台运行与 MCP 调用返回 interaction-required'
+                        : '后台运行与 MCP 调用同样可用');
               } else if (label.indexOf('参数') !== -1 || label.indexOf('返回') !== -1) {
                 cell.querySelectorAll('code').forEach(function (c) {
                   var m = c.textContent.match(/^([A-Za-z_$][\w$]*\??)\s*:\s*([\s\S]+)$/);
@@ -250,13 +252,13 @@
               h.querySelectorAll('code').forEach(splitSig);
             });
 
-            /* 3. 属性表打标 + 权限 chip + 类型着色 */
+            /* 3. 属性表打标 + 亲手操作 chip + 类型着色 */
             h3s.forEach(processMetaTable);
 
             /* 4. 方法索引大表（真表头）首列色点 */
             body.querySelectorAll('table').forEach(function (tb) {
               var th = tb.querySelectorAll('thead th');
-              if (th.length < 4 || th[0].textContent.trim() !== '命名空间') return;
+              if (th.length < 3 || th[0].textContent.trim() !== '命名空间') return;
               tb.classList.add('api-index');
               tb.querySelectorAll('tbody tr').forEach(function (tr) {
                 var td = tr.cells[0];

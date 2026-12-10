@@ -146,7 +146,6 @@ Kit 默认增强 `<select>`。短弹窗、可滚动表单等无法容纳下拉�
     "minWidth": 480,
     "minHeight": 240
   },
-  "permissions": []
 }
 ```
 
@@ -154,7 +153,7 @@ Quick 默认呼出显示两行常用项，总高 248px；输入搜索后也先�
 
 - `await enest.ui.resize({ width, height })`：保留兼容调用及参数校验，支持只传高度；不改变 Quick、主窗或独立窗尺寸。
 - `await enest.ui.setHeight(height)`：与 `resize({ height })` 等价，调用成功不改变固定视口。
-- 两个接口都是无需声明或授权的基础能力，单位均为 CSS px，参数必须是正有限数。
+- 两个接口都不需要声明或授权，单位均为 CSS px，参数必须是正有限数。
 - 显示器空间不足时，插件应响应实际 viewport 大小并自行滚动。不要假定 Quick 永远是 720px 宽，也不要假定同一入口只能在小窗运行。
 - 壳子不根据 `body.scrollHeight` 撑大窗口。内容很长时使用内部滚动；需要更大空间时，提供固定到主窗入口。
 
@@ -273,7 +272,7 @@ const off = enest.ui.onThemeChange(({ mode, tokens }) => {
 
 设置的层次是目录、当前分类、功能组。正文用 `.wb-prefs-canvas`（内距、画布颜色）与 `.wb-prefs-stack`（靠左、最多 816px）；一组使用一张 `.wb-prefs-card`，不要为每一行再画框。`.wb-prefs-cardhead` 将组标题和操作对齐，`.wb-prefs-row` 为标签和值提供相同的起始轴，`.wb-prefs-field` 组合字段和校验反馈。控件、普通行和标准字段宽度分别用 `--wb-prefs-control`（至少 32px）、`--wb-prefs-row`（至少 42px）、`--wb-prefs-field`（252px 上限）；代码输入、规则正文和表格可以用满可用宽度。窄窗可堆叠字段、横向滚动分类或使用分区选择；滚动归正文，不裁剪表单操作。颜色读当前主题；在白纸模式下用中性灰区分画布和白卡，石板蓝只用于主操作、选中和焦点。
 
-`@enest/plugin-kit/paper-settings` 的 `createPaperChoices({ value, onChange, options? })` 用一个预览区展示当前选择的字体、侧栏、工具条和强调色，旁边的选项共享一条选择轴。预览直接读取工作台色板，不使用截图；自动模式同时展示明暗，窄窗自动重排。默认使用导出的 `PAPER_OPTIONS`（`{ id, label, desc? }`），回调仍把所选 ID 交给插件持久化。`createSettingsNotice({ title, detail, icon, action })` 用于空目录、权限不足等状态，可传 `info`（默认）或 `lock` 图标，以及确实能重试的按钮节点。两者均返回 DOM 节点。`title` 写明当前状态，可选的 `detail` 默认收在「处理方法」里；浏览页面不自动申请权限。
+`@enest/plugin-kit/paper-settings` 的 `createPaperChoices({ value, onChange, options? })` 用一个预览区展示当前选择的字体、侧栏、工具条和强调色，旁边的选项共享一条选择轴。预览直接读取工作台色板，不使用截图；自动模式同时展示明暗，窄窗自动重排。默认使用导出的 `PAPER_OPTIONS`（`{ id, label, desc? }`），回调仍把所选 ID 交给插件持久化。`createSettingsNotice({ title, detail, icon, action })` 用于空目录、缺少系统权限等状态，可传 `info`（默认）或 `lock` 图标，以及确实能重试的按钮节点。两者均返回 DOM 节点。`title` 写明当前状态，可选的 `detail` 默认收在「处理方法」里；浏览页面不自动请求任何授权。
 
 ### 滚动区域与提示留白
 
@@ -368,7 +367,7 @@ document.documentElement 上的 CSS 变量
 
 主题选择卡片只显示合法 V2 包。用户确认后由宿主事务激活，外观通过统一快照同步；`theme-packs-changed` 只是注册表列表通知，不是主题已应用的信号。旧 V1 注册/读取 API 仅保留兼容，不作为新主题模板。
 
-注册属于基础能力，无需单项授权，仍校验真实来源、字段与配额。完整示例、动态设置 Schema 和迁移边界统一维护在[主题包规范](themes.md)，四路由布局与受限桥接见[主题工作区](home.md)，这里不重复维护另一份主题实现。
+注册不需要声明或授权，仍校验真实来源、字段与配额。完整示例、动态设置 Schema 和迁移边界统一维护在[主题包规范](themes.md)，四路由布局与受限桥接见[主题工作区](home.md)，这里不重复维护另一份主题实现。
 
 ---
 
@@ -470,7 +469,6 @@ gl.clear(gl.COLOR_BUFFER_BIT)
   "name": "可视化",
   "version": "1.0.0",
   "main": "index.html",
-  "permissions": [],
   "ui": {
     "chrome": "none",
     "themeAware": true,

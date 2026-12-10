@@ -4,7 +4,7 @@ eNest 在普通插件主页面注入 **`window.enest`**，同时通过 **`window
 
 > **`zapi` 为 deprecated 历史别名**：当前保留兼容，新代码统一使用 `enest.*`。普通插件页面使用 `window.enest`；不要将别名当作旧宿主缺失新能力的兜底，也不承诺尚未发布的移除版本。
 
-跨进程能力调用进入主进程，完成 **窗口 / 主 frame / 精确 origin / 运行代次校验 → pluginId 匹配 → 基础能力放行 / 敏感能力授权 → 方法分发**。同步读取当前模式、注册本地事件监听等 preload 操作不因此获得新的原生权限。
+跨进程能力调用进入主进程，完成 **窗口 / 主 frame / 精确 origin / 运行代次校验 → pluginId 匹配 → 亲手操作资格检查 → 方法分发**。会弹系统窗口、抢用户焦点的操作只认亲手的点击；其余能力后台同样可用。同步读取当前模式、注册本地事件监听等 preload 操作不因此获得新的原生能力。
 
 ```js
 const api = window.enest
@@ -14,12 +14,12 @@ const api = window.enest
 
 ## 公开方法的契约说明
 
-新增或修改公开方法时，用下面的字段写方法说明。调用者应当能仅凭这份说明判断：能不能调、调用成功做成了什么、失败后能否重试。不要从 TypeScript 声明推导授权或目标平台可用性。
+新增或修改公开方法时，用下面的字段写方法说明。调用者应当能仅凭这份说明判断：能不能调、调用成功做成了什么、失败后能否重试。不要从 TypeScript 声明推导是否需要亲手操作，也不要据此推断目标平台可用性。
 
 | 字段 | 必须交代的内容 |
 | --- | --- |
-| 调用入口与授权 | 完整方法名、在哪种页面或后端可用、是否需要 manifest 声明、已获授权或可信用户操作。MCP 不代替用户确认。 |
-| 输入与预算 | 必填/可选、默认值、单位、合法范围，以及适用的字节数、条数、并发或分页上限。路径、短期句柄和权限不能互换。 |
+| 调用入口与亲手操作 | 完整方法名、在哪种页面或后端可用、是否需要用户亲手点击，以及是否受系统权限限制。MCP 不代替用户点击。 |
+| 输入与预算 | 必填/可选、默认值、单位、合法范围，以及适用的字节数、条数、并发或分页上限。路径和短期句柄不能互换。 |
 | 成功语义 | 返回值和事件各代表什么：已接收、当前实例可见、持久化提交或任务完成。回执与真正的完成点不同时，两者分别写。 |
 | 失败、取消与清理 | 拒绝、无数据、不支持平台如何区分；说明能否安全重试，以及任务、句柄、监听或流由谁释放。不能把超时或回执丢失当作没有副作用。 |
 | 平台与兼容 | 指明 OS、架构、桌面会话或系统授权的限制；说明能力不存在时的处理、兼容别名及迁移方式。没有原生验证时，不写“全平台通过”。 |
@@ -38,7 +38,7 @@ const api = window.enest
 
 ## MCP 工具处理器
 
-普通插件通过 `contributes.mcpTools` 声明工具，在业务初始化后调用一次 `enest.mcp.registerHandlers(handlers)`；处理器键集合须与 manifest 完全一致，不得依赖前台 `onEnter` 才注册。MCP 不授予额外权限，也不替用户触发原生交互。服务默认关闭，管理入口位于可信宿主设置页「通用 → MCP 服务」；普通插件与隔离主题页不获得管理接口，第三方主题快照不发布 MCP 原生分组。完整声明、结果、取消、限额与目标平台验收边界见 [MCP 工具贡献](mcp.md)。
+普通插件通过 `contributes.mcpTools` 声明工具，在业务初始化后调用一次 `enest.mcp.registerHandlers(handlers)`；处理器键集合须与 manifest 完全一致，不得依赖前台 `onEnter` 才注册。MCP 调用不弹系统窗口，也不能代替用户点击。服务默认关闭，管理入口位于可信宿主设置页「通用 → MCP 服务」；普通插件与隔离主题页不获得管理接口，第三方主题快照不发布 MCP 原生分组。完整声明、结果、取消、限额与目标平台验收边界见 [MCP 工具贡献](mcp.md)。
 
 ## 调用模型
 
@@ -54,8 +54,8 @@ preload call('ui.setTitle', ['x'])
                               sender ∈ PluginHost? ──否──► unauthorized sender
                               request.pluginId 匹配? ──否──► plugin id mismatch
                               method 已知?          ──否──► unknown method
-                              敏感能力声明并授权?   ──否──► permission denied
-                              （基础能力跳过此步）
+                              需要亲手操作且无手势? ──是──► interaction-required
+                              缺系统权限?           ──是──► permission-denied
                               dispatch(method, args)
         │
         ▼
@@ -64,7 +64,7 @@ resolve({ ok: true, data })
 
 失败时 Promise **reject**，`Error.message` 为上图中的错误字符串（见 [错误码](errors.md)）。
 
-**能力与授权分开**：私有存储、插件 UI、设置、声明式入口、主题和私有密钥保存是基础能力，无需声明或单项授权。其它敏感能力需要在 manifest 声明，并使用按插件保存的 `allow / ask / deny`（默认 `ask`）；`ask` 时由主进程原生对话框询问，超时拒绝。设置页可随时调整敏感授权，撤权会关闭当前实例并回收资源。插件可以自行实现任意前端业务，权限清单只约束敏感资源访问，见 [权限说明](permissions.md)。
+**能力按是否打断用户分类**：会弹系统窗口、抢焦点的操作（文件选择与保存、拖入确认、外部浏览器、网页登录、回贴、置顶与悬浮、辅助窗口、呼出小窗、启动栏、打开宿主设置、结束进程）只在用户亲手点击时执行；后台运行和 MCP 调用返回 `interaction-required`。不弹窗口的能力（截图、录屏、剪贴板读写、联网、通知、存储、设置、热键、贡献点、密钥库）在任何运行方式下都可用。宿主不会弹插件的权限询问框，设置页也没有插件权限页；插件清单不声明权限。操作系统层的授权由宿主统一处理，见 [系统能力与系统权限](permissions.md)。
 
 ?> **开发态差异**：开发者控制台只有开发模式，壳按 `package.json` 自动识别源码形态（框架 HMR / 静态源码 / 离线产物预览），没有 dev/prod 切换。连接开发服务时放宽 script CSP 并放行该 origin 的 HMR WebSocket；静态源码或按产物目录预览时使用与正式安装一致的生产 CSP 与标准产物路径。开发服务下可用的内联脚本等宽松行为，只有在按产物目录预览（或解包 `.enestplugin`）时才会被生产 CSP 拒绝，从而暴露问题。声明 `backend` 或 `background` 的插件，首次打开或重载时若产物入口缺失，壳会按 `package.json` 的构建命令自动构建一次；构建失败不阻止页面打开，`backend.call` / `background.call` 返回缺失产物与构建命令。启动命令解析与自动识别见[开发加载](debug.md)。
 
@@ -76,98 +76,106 @@ resolve({ ok: true, data })
 
 AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的适配器及 `enest.backend.call`；壳不提供 `agent`、`net.share`、`db`、`mw`、`ssh` 专用 API。番茄钟周期/统计位于插件，通用后台计划用 `deadlineTasks`。旧开发包须更新到配套版本，见[本机后端与迁移](backend.md)。
 
-剪贴板历史属于 clipboard 插件的沙箱后台；选区、录制和贴图属于插件仓的 `@enest/native-surfaces`。原生 `window.enest` 不提供 `clipboard.history.*`、`screen.selectRegion`、`screen.record.*` 或 `pin.*`。宿主保留剪贴板原生读写/观察、`screen.capture/displays`、通用 `background`、`auxiliary` 与私有 `files.stream`；兼容权限名仍然有效，但不是同名业务 API。
+剪贴板历史属于 clipboard 插件的沙箱后台；选区、录制和贴图属于插件仓的 `@enest/native-surfaces`。原生 `window.enest` 不提供 `clipboard.history.*`、`screen.selectRegion`、`screen.record.*` 或 `pin.*`。宿主保留剪贴板原生读写/观察、`screen.capture/displays/windows`、通用 `background`、`auxiliary` 与私有 `files.stream`；历史上的能力名不对应同名业务 API。
 
-| 命名空间 | 方法 | 权限 | 说明 |
-|---------|------|------|------|
-| `backend` | `call(method, args?, { timeoutMs? }?)` | `backend.node` | 调用本插件的 Node 后端；事件经 backend.event 接收，见[后端协议与预算](backend.md) |
-| `backend` | `stop()` | 基础能力 | 终止本实例的后端与在途请求；确认回收后才可重建，不控制其它插件 |
-| `service` | `status()` | 基础能力 | 本插件声明的常驻服务（`backend.service`）的运行状态；状态变化经 `service.changed` 推送，见[常驻服务](backend.md#常驻服务) |
-| `mcp` | `registerHandlers(handlers)` | 基础能力，须匹配 manifest 声明 | 注册当前普通插件页面的工具处理器，不启用服务、不授予管理权，见[MCP 工具贡献](mcp.md) |
-| `ui` | `setTitle(title)` | 基础能力 | 设置 Tab 标题 |
-| `ui` | `setIcon(icon)` | 基础能力 | 设置 Tab 图标 |
-| `ui` | `setBadge(badge)` | 基础能力 | 设置角标 |
-| `ui` | `resize(size)` | 基础能力 | 兼容尺寸建议，保持容器尺寸 |
-| `ui` | `setHeight(height)` | 基础能力 | 兼容高度建议，保持容器尺寸 |
-| `ui` | `openInShell()` | 基础能力 | 将本插件现有 View 移到主窗，不新建实例或重载，见[布局与位置](settings-and-windows.md#布局模式与原生位置) |
-| `ui` | `openSettings()` | 基础能力 | 打开可信宿主设置并定位本插件，不返回全量设置 |
-| `ui` | `setInputContext(context)` | 基础能力 | 声明编辑器、终端或弹层的输入归属，避免 Quick 抢占按键 |
-| `ui` | `focus()` / `focusSearch()` | 基础能力 | 聚焦当前插件，或返回 Quick 全局搜索；不创建新实例 |
-| `ui` | `dismissQuick()` | 基础能力 | 提交即收起 Quick 小窗（仅 quick 挂载者生效） |
-| `ui` | `enterFloat(options?)` | 置顶需 `pin.create` | 把本插件现有 View 迁入悬浮窗：无标题栏、可拖动缩放、不进任务栏，见[布局与位置](settings-and-windows.md#布局模式与原生位置) |
-| `ui` | `exitFloat()` | 基础能力 | 退出悬浮窗，View 迁回主窗 Tab（不重载） |
-| `ui` | `getPlacement()` / `onPlacementChange(cb)` | 基础能力 | 当前挂载位置 `shell` / `quick` / `detached` / `float` 及其变更 |
-| `ui` | `toast({ title?, body?, format?, position?, level?, duration? })` | 基础能力 | 当前原生容器内的安全富文本通知 |
-| `ui` | `getThemeTokens()` | 无 | 读主题变量（别名） |
-| `ui` | `onThemeChange(cb)` | 无 | 订阅主题变更 |
-| `theme` | `getTokens()` | 无 | 读当前主题变量 |
-| `theme` | `register(pack)` | 基础能力 | 注册主题包（≤8 个/插件） |
-| `theme` | `getAppearance()` / `onAppearanceChange(cb)` | 基础能力 | 读取、订阅带 revision 的统一外观；订阅先于初始读取 |
-| `home` | `register(contribution)` | 基础能力 | 确认本插件当前 manifest 的精确首页声明；来源由宿主绑定，不激活主题或首页，见[完整首页](home.md) |
-| `hotkey` | `register(acc, opts?)` | `hotkey` | 注册全局热键 |
-| `hotkey` | `unregister(acc)` | `hotkey` | 注销全局热键 |
-| `hotkey` | `onHotkey(cb)` | 无 | 订阅热键触发 |
-| `i18n` | `getLocale()` | 无 | 读壳子语言 |
-| `i18n` | `onLocaleChange(cb)` | 无 | 订阅语言变更 |
-| `launch` | `getContext()` / `registerHandlers(handlers)` | 基础能力 | 区分 view/command/index-sync/resident；登记实际完成后才 ACK 的启动处理器 |
-| `contribute` | `replaceLaunchIndex(entries)` | 基础能力，需声明 `activation.indexSync` | 原子替换本插件的持久化可搜索条目；不接收全局查询 |
-| `contribute` | `launchIndexState()` / `markLaunchIndexDirty()` | 基础能力，写入仍验当前实例 | 读取 revision/dirty；业务持久化前标脏，避免崩溃后保留旧目录 |
-| `contribute` | `registerQuickProvider(meta)` | `contribute` | 注册会接收全局搜索文本的动态 Quick provider |
-| `contribute` | `unregisterQuickProvider(id)` | `contribute` | 注销 provider |
-| `contribute` | `onQuickQuery(cb)` | 无 | 订阅 Quick 搜索查询（门禁在 `registerQuickProvider`，纯订阅不校验） |
-| `contribute` | `respondQuickQuery(reqId, items)` | `contribute` | 回传当前 provider 的查询结果 |
-| `settings` | `register(section)` | 基础能力 | 注册设置分组 |
-| `settings` | `get(key)` | 无 | 读插件设置 |
-| `settings` | `set(key, value)` | 无 | 写插件设置 |
-| `settings` | `onChange(cb)` | 无（纯订阅） | 订阅本插件设置的已确认变更，返回取消订阅函数 |
-| `storage` | `get/set/remove/clear/flush/commit` | 基础能力 | 持久化 KV；set/remove 入队，flush/commit 返回显式提交回执 |
-| `storage.session` | `get/set/remove/clear` | 基础能力 | 会话态 KV |
-| `storage.blobs` | `put/get/remove` | 基础能力 | deprecated 兼容适配，与 assets 使用同一图片服务与配额，旧 ID 继续可用 |
-| `storage.assets` | `put/list/get/remove` | 基础能力 | 推荐图片入口；互斥接收 `{bytes,mime}` 或 `{dataUrl}`，可选 `name/assetId`；单文件32MiB、每插件合计1GiB/10,000项，含旧附件；稳定ID可原样覆盖，`delete`为remove兼容别名，见[存储标准](storage.md) |
-| `storage.files` | `import/list/get/remove/export` | 基础能力 | 从已授权句柄导入；按私有 ID 分页、分块读取、删除或原生确认导出，不接收路径 |
-| `background` | `call(method, args?, { timeoutMs? }?)` | 按声明事件校验 | 调用本插件沙箱后台的私有方法，不是 Node 后端 |
-| `auxiliary` | `open/send/close/list` | 普通窗口为基础能力；捕获/置顶另验权限 | 包内辅助页；辅助页只有 `enestAux` |
-| `enestAux` | `placeWidget(rect)` | 当次真实手势与宿主原生选择；不继承其它授权 | 选择已启用插件声明的小组件；不返回插件清单或数据 |
-| `files.stream` | `open/write/finish/abort` | 基础能力 | 当前实例的有界私有输出流，不接受目标路径 |
-| `runtime` | `acquireActivity(reason?)` / `releaseActivity(token)` | 基础能力 | 当前运行代次的显式活动租约；每实例128份、全局4096份，不阻止显式关闭 |
-| `clipboard` | `capabilities()` / `requestPermission()` | 无 / `clipboard.paste` | 查询平台能力 / 请求平台支持的回贴授权 |
-| `clipboard` | `readText()` | `clipboard.read` | 读纯文本 |
-| `clipboard` | `writeText(text, options?)` / `writeFiles(paths)` | `clipboard.write` | 写纯文本 / 文件引用 |
-| `clipboard` | `readImage()` | `clipboard.readImage` | 读图片 dataURL |
-| `clipboard` | `writeImage(dataUrl)` | `clipboard.writeImage` | 写图片 |
-| `clipboard` | `paste()` | `clipboard.paste` | 将已复制内容回贴到宿主捕获的原应用 |
-| `clipboard` | `inspectFiles(paths)` / `revealFile(path)` | 基础能力，仍校验目标 | 只检查已授权文件；定位前由原生选择确认签发能力 |
-| `screen` | `capture({ displayId?, bounds? })` | `screen.capture` | 截图 |
-| `screen` | `displays()` | 基础能力 | 显示器几何、缩放与主屏标记，不读取屏幕内容 |
-| `net` | `fetch({ url, method?, headers?, body?, bodyBase64?, auth?, timeoutMs?, stream? })` | `net.fetch` | 受控 HTTP(S) / 流式 / SSE；`bodyBase64` 为二进制请求体（≤8MB，multipart 上传等）；`auth.secretRef` 由主进程从本插件 vault 解引用注入鉴权头（默认 `Authorization: Bearer`，可改 header/scheme），密钥不回到页面 |
-| `net.websocket` | `connect/send/close` | `net.socket` | 走宿主代理的受控 WebSocket，连接绑定当前实例，见[文件句柄与 WebSocket](#文件句柄与-websocket-新接口) |
-| `net.websocket` | `onMessage(cb)` / `onClose(cb)` | 无（纯订阅） | 订阅本插件连接的消息与关闭事件；二进制消息以 base64 传输 |
-| `net.socket` | `connect/send/close/list` / `serveWs(socketId)` | `net.socket` | 出站 TCP + 本地 ws 桥 |
-| `net` | `onNetData(cb)` / `onNetClose(cb)` / `onChunk(cb)` | 无（纯订阅） | `net.data` / `net.close` / `net.chunk` 事件 |
-| `fs` | `rename(input)` / `renameBatch(input)` | `fs.rename` | 仅可写句柄对应文件的同目录改名；批量操作需宿主确认，见[权限](permissions.md) |
-| `localFiles` | `pick(options?)` / `pickSave(options?)` | 基础能力，用户选择目标即授权 | 获取当前实例的文件或目录句柄；保存位置由原生选择器确定，见[系统文件](permissions.md#系统文件句柄不是路径) |
-| `localFiles` | `fromDrop(files)` | 基础能力，须原生确认 | 将本机拖入文件交由用户确认后签发句柄，不将路径字符串当作授权 |
-| `localFiles` | `read(input)` / `list(input)` / `reveal(handleId)` | 基础能力，仍校验句柄用途与代次 | 读取已选文件、列出授权目录或在文件管理器定位；不支持任意路径访问 |
-| `localFiles` | `prepareDrag(input)` / `startDrag(exportId)` / `endDrag()` | 基础能力，仍校验当前实例 | 为已授权句柄准备并启动系统拖出，结束后回收拖出状态 |
-| `sys` | `processes()` / `ports()` / `cpuUsage()` / `kill(pid, opts)` | `sys.inspect` / `sys.control` | 本机进程 / 端口 / CPU 占用 / 结束确认 |
-| `shell` | `openExternal(url)` | `shell.openExternal` | 系统浏览器打开 |
-| `shell` | `login(request)` | `web.login` + `net.loginOrigins` | 应用内窗口登录外部站点，会话 cookie 交回插件 |
-| `shell` | `saveFile(payload)` / `saveTextFile(payload)` | 基础能力 | 用户经原生对话框选定保存位置后写入 |
-| `shell` | `resolvePath(input)` | 基础能力 | 本地路径词法归一与存在性探测；不读取文件内容、不授予读写能力 |
-| `deadlineTasks` | `start/get/pause/resume/skip/cancel/onChange` | 基础能力 | 插件自定义持久化步骤计划；不含业务周期/统计；通知单独校验 `notify` |
-| `quickInput` | `configure({placeholder?,value?})` / `release()` / `escape()` / `readContext()` / `onChange(cb)` / `onAction(cb)` | 基础能力 | 当前 Quick 插件接管小窗顶部输入；readContext 读取本次进入携带的文本/图片/文件上下文 |
-| `vault` | `set(key, secret)` | 基础能力 | 存密钥，返回引用 |
-| `vault` | `has(keyOrRef)` | 基础能力 | 判断密钥是否存在 |
-| `vault` | `remove(keyOrRef)` | 基础能力 | 删除密钥 |
-| — | `notify({ title?, body? })` | `notify` | 系统通知 |
-| `log` | `write({ level, source?, message })` | 基础能力 | 写一条运行日志到宿主的统一日志，见[运行日志](#log--运行日志) |
-| — | `on(event, cb)` / `off(event, cb)` | 无 | 通用事件 |
-| — | `onEnter / onOut / onBeforeSuspend / onBeforeClose / onDestroy` | 无 | 生命周期；关闭或休眠前的保存回调可返回 Promise，见[生命周期](lifecycle.md) |
-| — | `setDirty(dirty)` | 基础能力 | 上报未保存数据标记（更新重启前脏检测与一键保存） |
-| — | `onNotice(topic?, cb)` | 无 | 订阅壳统一通知（ShellNotice 标准信封） |
-| — | `onSaveRequested(cb)` | 无 | 壳请求立即保存数据（回调可返回 Promise） |
-| — | `getLaunchMode()` / `onModeChange(cb)` | 无 | 读 / 订阅布局模式（quick / shell），不是原生挂载位置 |
-| — | `getPluginId()` / `getEnterCode()` | 无 | 插件身份 |
+| 命名空间 | 方法 | 说明 |
+|---------|------|------|
+| `backend` | `call(method, args?, { timeoutMs? }?)` | 调用本插件的 Node 后端；事件经 backend.event 接收，见[后端协议与预算](backend.md) |
+| `backend` | `stop()` | 终止本实例的后端与在途请求；确认回收后才可重建，不控制其它插件 |
+| `service` | `status()` | 本插件声明的常驻服务（`backend.service`）的运行状态；状态变化经 `service.changed` 推送，见[常驻服务](backend.md#常驻服务) |
+| `mcp` | `registerHandlers(handlers)` | 注册当前普通插件页面的工具处理器，不启用服务、不授予管理权，见[MCP 工具贡献](mcp.md) |
+| `ui` | `setTitle(title)` | 设置 Tab 标题 |
+| `ui` | `setIcon(icon)` | 设置 Tab 图标 |
+| `ui` | `setBadge(badge)` | 设置角标 |
+| `ui` | `resize(size)` | 兼容尺寸建议，保持容器尺寸 |
+| `ui` | `setHeight(height)` | 兼容高度建议，保持容器尺寸 |
+| `ui` | `openInShell()` | 需亲手操作。将本插件现有 View 移到主窗，不新建实例或重载，见[布局与位置](settings-and-windows.md#布局模式与原生位置) |
+| `ui` | `openSettings()` | 需亲手操作。打开可信宿主设置并定位本插件，不返回全量设置 |
+| `ui` | `setInputContext(context)` | 声明编辑器、终端或弹层的输入归属，避免 Quick 抢占按键 |
+| `ui` | `focus()` / `focusSearch()` | 均需亲手操作。聚焦当前插件，或返回 Quick 全局搜索；不创建新实例 |
+| `ui` | `dismissQuick()` | 需亲手操作。提交即收起 Quick 小窗（仅 quick 挂载者生效） |
+| `ui` | `hide()` | 需亲手操作。让出前台：Quick 挂载收起小窗，主窗挂载最小化，不改变挂载关系 |
+| `ui` | `enterFloat(options?)` | 请求置顶时需亲手操作；`alwaysOnTop: false` 不受限。把本插件现有 View 迁入悬浮窗：无标题栏、可拖动缩放、不进任务栏，见[布局与位置](settings-and-windows.md#布局模式与原生位置) |
+| `ui` | `exitFloat()` | 需亲手操作。退出悬浮窗，View 迁回主窗 Tab（不重载） |
+| `ui` | `getPlacement()` / `onPlacementChange(cb)` | 当前挂载位置 `shell` / `quick` / `detached` / `float` 及其变更 |
+| `ui` | `toast({ title?, body?, format?, position?, level?, duration?, channel? })` | 当前原生容器内的安全富文本通知，或系统通知 |
+| `ui` | `getThemeTokens()` | 读主题变量（别名） |
+| `ui` | `onThemeChange(cb)` | 订阅主题变更 |
+| `theme` | `getTokens()` | 读当前主题变量 |
+| `theme` | `register(pack)` | 注册主题包（≤8 个/插件） |
+| `theme` | `getAppearance()` / `onAppearanceChange(cb)` | 读取、订阅带 revision 的统一外观；订阅先于初始读取 |
+| `home` | `register(contribution)` | 确认本插件当前 manifest 的精确首页声明；来源由宿主绑定，不激活主题或首页，见[完整首页](home.md) |
+| `hotkey` | `register(acc, opts?)` | 注册全局热键 |
+| `hotkey` | `unregister(acc)` | 注销全局热键 |
+| `hotkey` | `onHotkey(cb)` | 订阅热键触发 |
+| `i18n` | `getLocale()` | 读壳子语言 |
+| `i18n` | `onLocaleChange(cb)` | 订阅语言变更 |
+| `launch` | `getContext()` / `registerHandlers(handlers)` | 区分 view/command/index-sync/resident；登记实际完成后才 ACK 的启动处理器 |
+| `contribute` | `replaceLaunchIndex(entries)` | 原子替换本插件的持久化可搜索条目；不接收全局查询 |
+| `contribute` | `launchIndexState()` / `markLaunchIndexDirty()` | 读取 revision/dirty；业务持久化前标脏，避免崩溃后保留旧目录 |
+| `contribute` | `registerQuickProvider(meta)` | 注册会接收全局搜索文本的动态 Quick provider |
+| `contribute` | `unregisterQuickProvider(id)` | 注销 provider |
+| `contribute` | `onQuickQuery(cb)` | 订阅 Quick 搜索查询（资格来自 `registerQuickProvider`，纯订阅不额外校验） |
+| `contribute` | `respondQuickQuery(reqId, items)` | 回传当前 provider 的查询结果 |
+| `settings` | `register(section)` | 注册设置分组 |
+| `settings` | `get(key)` | 读插件设置 |
+| `settings` | `set(key, value)` | 写插件设置 |
+| `settings` | `onChange(cb)` | 订阅本插件设置的已确认变更，返回取消订阅函数 |
+| `storage` | `get/set/remove/clear/flush/commit` | 持久化 KV；set/remove 入队，flush/commit 返回显式提交回执 |
+| `storage.session` | `get/set/remove/clear` | 会话态 KV |
+| `storage.blobs` | `put/get/remove` | deprecated 兼容适配，与 assets 使用同一图片服务与配额，旧 ID 继续可用 |
+| `storage.assets` | `put/list/get/remove` | 推荐图片入口；互斥接收 `{bytes,mime}` 或 `{dataUrl}`，可选 `name/assetId`；单文件32MiB、每插件合计1GiB/10,000项，含旧附件；稳定ID可原样覆盖，`delete`为remove兼容别名，见[存储标准](storage.md) |
+| `storage.files` | `import/list/get/remove/export` | 从已授权句柄导入；按私有 ID 分页、分块读取、删除；`export` 需亲手操作，经原生保存对话框选定位置后导出，不接收路径 |
+| `background` | `call(method, args?, { timeoutMs? }?)` | 调用本插件沙箱后台的私有方法，不是 Node 后端 |
+| `auxiliary` | `open/send/close/list` | `open` 需亲手操作；`send/close/list` 不受限。辅助页只有 `enestAux` |
+| `enestAux` | `placeWidget(rect)` | 选择已启用插件声明的小组件；不返回插件清单或数据 |
+| `files.stream` | `open/write/finish/abort` | 当前实例的有界私有输出流，不接受目标路径 |
+| `runtime` | `acquireActivity(reason?)` / `releaseActivity(token)` | 当前运行代次的显式活动租约；每实例128份、全局4096份，不阻止显式关闭 |
+| `clipboard` | `capabilities()` / `requestPermission()` | 查询平台能力 / 请求辅助功能的系统权限；`requestPermission` 需亲手操作 |
+| `clipboard` | `readText()` | 读纯文本 |
+| `clipboard` | `writeText(text, options?)` / `writeFiles(paths)` | 写纯文本 / 文件引用 |
+| `clipboard` | `readImage()` | 读图片 dataURL |
+| `clipboard` | `writeImage(dataUrl)` | 写图片 |
+| `clipboard` | `paste()` | 需亲手操作。将已复制内容回贴到宿主捕获的原应用 |
+| `clipboard` | `inspectFiles(paths)` / `revealFile(path)` | `revealFile` 需亲手操作。只检查已授权文件；定位前由原生选择确认签发能力 |
+| `screen` | `capture({ displayId?, bounds? })` | 截图；后台同样可用，缺系统屏幕录制权限时宿主提示 |
+| `screen` | `displays()` | 显示器几何、缩放与主屏标记，不读取屏幕内容 |
+| `screen` | `windows(displayId?)` | 截图选区吸附候选（窗口可见矩形，相对目标屏 DIP）；只读边界，仅 macOS 有值 |
+| `permission` | `status(kind)` | 只查系统权限状态，不弹任何窗口；后台同样可用 |
+| `permission` | `request(kind)` | 查状态，缺权限时弹宿主说明框；需亲手操作 |
+| `net` | `fetch({ url, method?, headers?, body?, bodyBase64?, auth?, timeoutMs?, stream? })` | 受控 HTTP(S) / 流式 / SSE；`bodyBase64` 为二进制请求体（≤8MB，multipart 上传等）；`auth.secretRef` 由主进程从本插件 vault 解引用注入鉴权头（默认 `Authorization: Bearer`，可改 header/scheme），密钥不回到页面 |
+| `net.websocket` | `connect/send/close` | 走宿主代理的受控 WebSocket，连接绑定当前实例，见[文件句柄与 WebSocket](#文件句柄与-websocket-新接口) |
+| `net.websocket` | `onMessage(cb)` / `onClose(cb)` | 订阅本插件连接的消息与关闭事件；二进制消息以 base64 传输 |
+| `net.socket` | `connect/send/close/list` / `serveWs(socketId)` | 出站 TCP + 本地 ws 桥 |
+| `net` | `onNetData(cb)` / `onNetClose(cb)` / `onChunk(cb)` | `net.data` / `net.close` / `net.chunk` 事件 |
+| `fs` | `rename(input)` / `renameBatch(input)` | 仅可写句柄对应文件的同目录改名；批量操作需宿主确认，见[系统文件](permissions.md#系统文件句柄不是路径) |
+| `localFiles` | `pick(options?)` / `pickSave(options?)` | 需亲手操作。获取当前实例的文件或目录句柄；保存位置由原生选择器确定，见[系统文件](permissions.md#系统文件句柄不是路径) |
+| `localFiles` | `imageInbox(choose/start/stop/revoke/status)` | `choose` 与 `revoke` 需亲手操作；`start`、`stop`、`status` 不受限。管理本机单目录的新图片授权 |
+| `localFiles` | `fromDrop(files)` | 需亲手操作。将本机拖入文件交由用户确认后签发句柄，不将路径字符串当作授权 |
+| `localFiles` | `read(input)` / `list(input)` / `reveal(handleId)` | `reveal` 需亲手操作。读取已选文件、列出授权目录或在文件管理器定位；不支持任意路径访问 |
+| `localFiles` | `prepareDrag(input)` / `startDrag(exportId)` / `endDrag()` | `startDrag` 需亲手操作。为已授权句柄准备并启动系统拖出，结束后回收拖出状态 |
+| `sys` | `processes()` / `ports()` / `cpuUsage()` / `kill(pid, opts)` | 本机进程 / 端口 / CPU 占用；`kill` 需亲手操作，执行前弹一次原生确认框，插件的 `confirmed` 参数不能代替 |
+| `shell` | `openExternal(url)` | 需亲手操作。系统浏览器打开 |
+| `shell` | `login(request)` | 需亲手操作。应用内窗口登录外部站点，会话 cookie 交回插件 |
+| `shell` | `saveFile(payload)` / `saveTextFile(payload)` | 需亲手操作。用户经原生对话框选定保存位置后写入 |
+| `shell` | `resolvePath(input)` | 本地路径词法归一与存在性探测；不读取文件内容、不授予读写能力 |
+| `launcher` | `pickTarget()` / `authorizeSession()` | 需亲手操作。原生菜单选择要固定的程序或插件，或为本次会话授权启动栏，见[固定程序与呼出 Quick](#固定程序与呼出-quick) |
+| `launcher` | `showQuick()` / `showWorkspace()` | 需亲手操作。呼出宿主检索窗口，或回到本插件已有窗口 |
+| `launcher` | `activateTarget(id)` / `forgetTarget(id)` / `endSession()` | 启动已选目标、取消固定、结束启动栏会话 |
+| `deadlineTasks` | `start/get/pause/resume/skip/cancel/onChange` | 插件自定义持久化步骤计划；不含业务周期/统计 |
+| `quickInput` | `configure({placeholder?,value?})` / `release()` / `escape()` / `readContext()` / `onChange(cb)` / `onAction(cb)` | 当前 Quick 插件接管小窗顶部输入；`escape` 需亲手操作，`readContext` 读取本次进入携带的文本/图片/文件上下文 |
+| `vault` | `set(key, secret)` | 存密钥，返回引用 |
+| `vault` | `has(keyOrRef)` | 判断密钥是否存在 |
+| `vault` | `remove(keyOrRef)` | 删除密钥 |
+| — | `notify({ title?, body? })` | 系统通知；后台同样可用，系统通知权限由宿主处理 |
+| `log` | `write({ level, source?, message })` | 写一条运行日志到宿主的统一日志，见[运行日志](#log--运行日志) |
+| — | `on(event, cb)` / `off(event, cb)` | 通用事件 |
+| — | `onEnter / onOut / onBeforeSuspend / onBeforeClose / onDestroy` | 生命周期；关闭或休眠前的保存回调可返回 Promise，见[生命周期](lifecycle.md) |
+| — | `setDirty(dirty)` | 上报未保存数据标记（更新重启前脏检测与一键保存） |
+| — | `onNotice(topic?, cb)` | 订阅壳统一通知（ShellNotice 标准信封） |
+| — | `onSaveRequested(cb)` | 壳请求立即保存数据（回调可返回 Promise） |
+| — | `getLaunchMode()` / `onModeChange(cb)` | 读 / 订阅布局模式（quick / shell），不是原生挂载位置 |
+| — | `getPluginId()` / `getEnterCode()` | 插件身份 |
 
 顶层还保留兼容扁平别名：`enest.setTitle` ≡ `enest.ui.setTitle`（icon / badge / resize 同理）。
 
@@ -181,7 +189,6 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `title: string` — 最多 120 个 Unicode 码点，不含控制字符；空白字符串恢复 manifest 名称 |
 | **返回** | `Promise<boolean>` — 当前实例的展示状态是否更新 |
 | **错误** | 标题过长或包含控制字符 |
@@ -200,7 +207,6 @@ await enest.ui.setTitle('待办 · 3 项')
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `icon: string` — 1–2 个可见 Unicode 码点，例如 `✓` 或 `★`；不接受 URL、路径、空白或控制字符。空字符串恢复包内图标 |
 | **返回** | `Promise<boolean>` |
 | **错误** | 文本过长或非法图标值 |
@@ -218,7 +224,6 @@ await enest.ui.setIcon('') // 恢复本插件 assets/market/icon.svg
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `badge: string \| number` — 0–999999 的整数或最多 8 个 Unicode 码点的文本，不含控制字符；传 `''` 清除 |
 | **返回** | `Promise<boolean>` |
 | **错误** | 数字越界、文本过长或包含控制字符 |
@@ -237,7 +242,6 @@ await enest.ui.setBadge('') // 清除
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `size: { width?: number; height?: number }` |
 | **返回** | `Promise<boolean>` |
 
@@ -255,7 +259,6 @@ await enest.ui.resize({ width: 960, height: 640 })
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `height: number` — 期望高度 px（正数） |
 | **返回** | `Promise<boolean>` |
 | **错误** | `invalid height`（非正数） |
@@ -274,7 +277,6 @@ await enest.ui.setHeight(420)
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | 无 |
 | **返回** | `Promise<boolean>` — 是否因本次调用收起了小窗 |
 
@@ -283,7 +285,7 @@ await enest.ui.setHeight(420)
 - 与 `quickInput.escape()` 分工：escape 是退出插件回全局搜索列表；dismissQuick 是收起整个小窗。
 
 ```js
-// 纯复制完成后收起；复制仍需 clipboard.write 授权。
+// 纯复制完成后收起。
 await enest.clipboard.writeText(resultText)
 await enest.ui.dismissQuick()
 ```
@@ -298,7 +300,7 @@ await enest.ui.dismissQuick()
 
 | | |
 |--|--|
-| **权限** | 请求置顶时需要 `pin.create`（运行时按三态授权）；显式传 `alwaysOnTop: false` 不需要授权 |
+| **亲手操作** | 请求置顶（默认）时只认用户亲手点击；后台与 MCP 调用返回 `interaction-required`。显式传 `alwaysOnTop: false` 的普通放置不受此限制 |
 | **参数** | `options` 全部可选：`width` / `height` 初始外框尺寸（DIP），`minWidth` / `minHeight` 最小尺寸，`alwaysOnTop` 是否置顶（默认 `true`） |
 | **返回** | `Promise<boolean>` — 是否已处于悬浮窗 |
 
@@ -320,7 +322,6 @@ await enest.ui.enterFloat({ width: 480, height: 320, minWidth: 320, minHeight: 2
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | 无 |
 | **返回** | `Promise<boolean>` — 是否因本次调用离开了悬浮窗 |
 
@@ -332,7 +333,7 @@ await enest.ui.enterFloat({ width: 480, height: 320, minWidth: 320, minHeight: 2
 
 - `getPlacement()` 返回 `Promise<PluginPlacementKind>`，适合初始化时读取一次。
 - `onPlacementChange(cb)` 在位置实际变化后推送 `{ placement, alwaysOnTop? }`；`alwaysOnTop` 仅在 `float` 下有意义，窗口置顶状态变化时也会推送。
-- 两者都是基础能力，无需声明或授权。位置由宿主维护，不要从 `window.innerWidth` 或 URL 推断。
+- 两者都不需要声明或授权。位置由宿主维护，不要从 `window.innerWidth` 或 URL 推断。
 
 ```js
 const off = enest.ui.onPlacementChange(({ placement }) => {
@@ -354,10 +355,12 @@ enest.ui.getPlacement().then(placement => { /* 初始状态 */ })
 | `format` | `text`（默认）、`html` 或 `markdown` |
 | `position` | `bottom-right` 或 `center`；不传则跟随用户设置；保留旧宿主 `top` 兼容 |
 | `level` | `info`、`success`、`warn`、`error`，默认 `info` |
-| `duration` | 自动关闭毫秒，范围 1500–60000；`0` 手动关闭。默认纯文本 4200、富文本 6500；超过 500 字符默认手动关闭 |
+| `duration` | 自动关闭毫秒，范围 1500–60000；`0` 手动关闭。默认纯文本 3000、富文本 5000；超过 500 字符默认手动关闭 |
+| `channel` | `in-app`（默认，宿主覆盖窗卡片）或 `system`（操作系统通知，不进覆盖窗队列）。`system` 时 `position`、`duration` 不生效，由系统决定展示与消失；平台不支持时退回应用内卡片 |
 | `message` / `type` | 兼容旧 API，分别等价于 `body` / `level`；新字段优先 |
+| `system` | 兼容旧 API，等价于 `channel: 'system'`；与 `channel` 同时给出时以 `channel` 为准 |
 
-返回 `Promise<boolean>`。基础能力，无需声明或额外授权。参数非法、内容超限、容器不可用或超过频率/队列上限时拒绝 Promise。每个运行实例最多每 10 秒 10 次，每个容器最多排队 8 条；右下最多同时显示 3 条，居中/顶部各 1 条。新通知不抢焦点；悬停、键盘聚焦、窗口隐藏时暂停计时，长内容可滚动。聚焦通知后 Esc 可关闭；也可点击关闭按钮。
+返回 `Promise<boolean>`。不需要声明或授权，后台同样可用。参数非法、内容超限、容器不可用或超过频率/队列上限时拒绝 Promise。每个运行实例最多每 10 秒 10 次，每个容器最多排队 8 条；右下最多同时显示 3 条，居中/顶部各 1 条。新通知不抢焦点；悬停、键盘聚焦、窗口隐藏时暂停计时，长内容可滚动。聚焦通知后 Esc 可关闭；也可点击关闭按钮。
 
 卡片宽度跟随内容：短消息只占内容所需宽度，长内容在宽度上限处换行（居中 476、顶部 460、右下 400 像素），正文超过高度上限后出现滚动条。
 
@@ -378,11 +381,11 @@ await enest.ui.toast({
 })
 ```
 
-| | 基础能力 | `notify` |
+| | 应用内 Toast | 系统通知 |
 |--|-----------|----------|
 | 渲染方 | 壳子应用内 Toast | 操作系统通知 |
 | 场景 | 当前窗口内轻反馈 | 可后台触发、系统级 |
-| 权限 | 基础能力 | `notify` |
+| 需要亲手操作 | 否 | 否 |
 
 ---
 
@@ -392,7 +395,6 @@ await enest.ui.toast({
 
 | | |
 |--|--|
-| **权限** | 无（所有插件可用） |
 | **返回** | `Promise<{ mode: 'light' \| 'dark'; tokens: Record<string, string> }>` |
 
 ```js
@@ -408,7 +410,6 @@ console.log(mode, tokens['--accent'])
 
 | | |
 |--|--|
-| **权限** | 无 |
 | **参数** | `cb: (event: { mode: 'light' \| 'dark'; tokens: Record<string, string> }) => void` |
 | **返回** | `() => void` — 取消订阅函数 |
 
@@ -438,7 +439,6 @@ enest.off('theme-change', handler)
 
 | | |
 |--|--|
-| **权限** | 无 |
 | **返回** | `Promise<{ mode: 'light' \| 'dark'; tokens: Record<string, string> }>` |
 
 叠加顺序：**内置预设 → 活动主题包 → 用户 overrides**。`preferredColorScheme` 为 `light` / `dark` 时强制该配色；`auto` 跟随壳子（含系统主题）。
@@ -461,7 +461,6 @@ const { mode, tokens } = await enest.theme.getTokens()
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权；两种注册路径共用本插件配额 |
 | **参数** | `pack: ThemePack` |
 | **返回** | `Promise<unknown>` — 注册后的主题包对象 |
 | **错误** | `invalid theme pack: require id and name`；`theme pack id already registered by <src>`；`theme pack limit reached` 等（见 [错误码](errors.md)） |
@@ -517,7 +516,6 @@ await enest.theme.register({
 
 | | |
 |--|--|
-| **权限** | `hotkey` |
 | **参数** | `accelerator: string`；`opts?: { label?: string }` — `label` 是该快捷键对应的功能名，最多 48 字符 |
 | **返回** | `Promise<{ ok: boolean; error?: string }>` — 冲突/失败 **不 reject**，用 `ok: false` 携带原因 |
 | **限制** | 每插件最多 4 个；与 Quick 当前生效热键、其它插件启动热键、其它插件运行时热键及系统/其它应用占用互斥 |
@@ -549,7 +547,6 @@ enest.hotkey.onHotkey(({ accelerator }) => {
 
 | | |
 |--|--|
-| **权限** | 无 |
 | **返回** | `Promise<'zh-CN' \| 'en-US'>` — 当前壳子界面语言 |
 
 ### `i18n.onLocaleChange(cb)`
@@ -558,7 +555,6 @@ enest.hotkey.onHotkey(({ accelerator }) => {
 
 | | |
 |--|--|
-| **权限** | 无 |
 | **参数** | `cb: (event: { locale: 'zh-CN' \| 'en-US' }) => void` |
 | **返回** | `() => void` |
 
@@ -585,7 +581,7 @@ const off = enest.i18n.onLocaleChange(({ locale }) => switchDict(locale))
 
 ### `launch.getContext()` / `launch.registerHandlers(handlers)`
 
-`getContext()` 同步返回 `view | command | index-sync | resident`。它是初始化提示，不是授权凭证，也不表示窗口位置。入口应尽早登记处理器，不能等到 `onEnter` 才登记；每个页面代次只登记一次，Promise 只在宿主确认当前实例后完成。
+`getContext()` 同步返回 `view | command | index-sync | resident`。它是初始化提示，不是能力凭据，也不表示窗口位置。入口应尽早登记处理器，不能等到 `onEnter` 才登记；每个页面代次只登记一次，Promise 只在宿主确认当前实例后完成。
 
 - `command(request)` 执行业务动作，返回 `{ type: 'done' }` 或 `{ type: 'view', target: 'quick' | 'shell' }`。`done` 不创建主插件 Tab；返回 `view` 后仍须完成页面准备，才由宿主呈现同一实例。
 - `prepareView(request)` 安装 `onEnter` 等监听器并等待延迟加载完成。宿主等真实 Promise 完成后才发送进入载荷，不用固定延时猜测 UI 已就绪；已初始化时应幂等返回。
@@ -609,7 +605,7 @@ if (enest.launch.getContext() === 'view') await prepareView()
 
 `request` 带 `code/type/payload/input`、`requestId/reason/entryId?/enabled?/deadlineAt` 与取消接口。`signal` 是可跨 Electron 隔离桥的函数集合 `isAborted()/throwIfAborted()/onAbort(cb)`，**不是 DOM AbortSignal**；`onCancel(cb)` 是等价订阅并返回解除函数。需要网络取消时由插件创建本地 AbortController 并关联该回调。关闭、替换、查询会话失效或超时会发出取消；取消不代表副作用已撤销，处理器应清理临时资源后实际结束。宿主不把“页面已加载”当命令成功，也不把取消后的迟到 ACK 当新任务的结果。
 
-每插件同时最多一个 activation，全局最多四个；登记就绪和 index-sync 的等待上限为15秒，command/prepareView 为60秒。启动只复用已安装、已启用的当前构建，不自动安装插件。Quick 发起的无界面命令在真实成功 ACK 后收起搜索窗，原生授权/辅助窗口接管焦点期间不会被自动失焦当作用户取消；用户明确关闭仍可取消。
+每插件同时最多一个 activation，全局最多四个；登记就绪和 index-sync 的等待上限为15秒，command/prepareView 为60秒。启动只复用已安装、已启用的当前构建，不自动安装插件。Quick 发起的无界面命令在真实成功 ACK 后收起搜索窗，原生对话框或辅助窗口接管焦点期间不会被自动失焦当作用户取消；用户明确关闭仍可取消。
 
 ### 持久可搜索目录
 
@@ -646,17 +642,17 @@ dirty、构建不匹配、已禁用或已卸载的来源不参与目录查询，
 }
 ```
 
-`resident.setting` 绑定本插件的布尔设置，`code` 绑定 command 功能。通过插件内设置页管理时可在 `activation.resident` 显式声明 `default:false`，无需再向宿主贡献同一开关。插件先等待表面就绪，再用 `settings.set` 提交；关闭走相反方向。宿主根据已持久化值发送 `resident-restore` 或 `resident-setting`，`request.enabled` 是目标状态；处理器需幂等打开/关闭自己的资源并返回 `done`，不能要求自动展示主页面。自动恢复不获得新授权、不自动弹选择器、不聚焦主窗口；只有已获权限的被动辅助表面可以恢复。
+`resident.setting` 绑定本插件的布尔设置，`code` 绑定 command 功能。通过插件内设置页管理时可在 `activation.resident` 显式声明 `default:false`，无需再向宿主贡献同一开关。插件先等待表面就绪，再用 `settings.set` 提交；关闭走相反方向。宿主根据已持久化值发送 `resident-restore` 或 `resident-setting`，`request.enabled` 是目标状态；处理器需幂等打开/关闭自己的资源并返回 `done`，不能要求自动展示主页面。自动恢复不弹选择器、不聚焦主窗口；只恢复无需亲手点击的被动辅助表面。
 
-宿主贡献设置中的常驻开关，以及经原生确认的主题公开字段，走宿主设置事务：先以可信交互资格执行 `resident-setting` 并等到 `done`，再持久化目标布尔值。授权拒绝、来源销毁、页面代次/构建变化或当前值被其它入口修改时不提交；落盘失败会尝试用旧状态补偿，补偿未确认会明确报错。主题写入在授权和执行之后仍复核原字段 fingerprint、公开资格与设置页 activationEpoch，不能把一次确认移给新页面或新字段。
+宿主贡献设置中的常驻开关，以及经原生确认的主题公开字段，走宿主设置事务：先以可信交互资格执行 `resident-setting` 并等到 `done`，再持久化目标布尔值。原生确认被取消、来源销毁、页面代次/构建变化或当前值被其它入口修改时不提交；落盘失败会尝试用旧状态补偿，补偿未确认会明确报错。主题写入在确认和执行之后仍复核原字段 fingerprint、公开资格与设置页 activationEpoch，不能把一次确认移给新页面或新字段。
 
-插件自绘设置页首次启用需要原生授权的能力时，也应先在用户操作链内打开/确认能力，成功后再持久化 `true`；关闭则先完成资源关闭再写 `false`。普通 `enest.settings.set()` 不走可信宿主设置事务，其提交成功只表示设置落盘，不代表后续异步恢复成功，也不能让后台插件伪造用户手势。
+插件自绘设置页首次启用需要系统权限的能力时，也应先在用户操作链内打开/确认，成功后再持久化 `true`；关闭则先完成资源关闭再写 `false`。普通 `enest.settings.set()` 不走可信宿主设置事务，其提交成功只表示设置落盘，不代表后续异步恢复成功，后台写入也不能当作下一次弹窗操作的凭据。
 
 常驻开启时，关闭 Tab/插件主展示只移除展示并保留同一业务实例与辅助窗口；隐藏实例撤销主页面交互资格，文件选择等敏感交互需来自真实辅助窗口输入或新的可信启动动作。明确停止、禁用、卸载、替换或退出仍执行完整回收。手动停止后不会因无关设置刷新立即重启；相关设置再次改变或新构建启用才重新协调。未启用常驻的插件维持原有完整关闭语义。
 
 ## contribute — 实时搜索 provider
 
-仅无法预先索引的实时结果使用 provider。插件注册后，主窗或 Quick 的独立查询会话把文本推给插件；本地目录先返回，实时结果不能阻塞它。**需在 `permissions` 声明 `contribute`**，因为该机制会收到全局查询文本；发布自己的持久目录不需要此权限。
+仅无法预先索引的实时结果使用 provider。插件注册后，主窗或 Quick 的独立查询会话把文本推给插件；本地目录先返回，实时结果不能阻塞它。因为该机制会收到全局查询文本，后台运行时宿主会拒绝该注册；发布自己的持久目录不受此限制。
 
 声明式贡献（`plugin.json` 的 `contributes` 段：settings / homeCards / railEntries / themePacks）不走本命名空间，由壳子扫描 manifest 时入库——见 [plugin.json](manifest.md)。
 
@@ -664,7 +660,6 @@ dirty、构建不匹配、已禁用或已卸载的来源不参与目录查询，
 
 | | |
 |--|--|
-| **权限** | `contribute`（接收 Quick 全局搜索文本） |
 | **参数** | `meta: { id: string; explain?: string; schemaVersion?: string; fallbackFor?: 'file-names' }` |
 | **返回** | `Promise<{ ok: true } \| { ok: false; error?: string }>` — 失败不 reject |
 
@@ -691,7 +686,6 @@ dirty、构建不匹配、已禁用或已卸载的来源不参与目录查询，
 
 | | |
 |--|--|
-| **权限** | `contribute`（接收 Quick 全局搜索文本） |
 | **参数** | `reqId: string`；`items: Array<{ id?; title?; subtitle?; explain?; code?; payload? }>` |
 | **返回** | `Promise<boolean>` |
 
@@ -721,7 +715,6 @@ enest.contribute.onQuickQuery(async ({ reqId, query }) => {
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `section: SettingsSectionContribution`，与 `contributes.settings` 复用同一契约；包含 `schemaVersion?`、`items[].shareWithThemes?` |
 | **返回** | `Promise<boolean>` |
 | **错误** | `invalid settings section`（缺 `id` 或 `title`）；`unsupported settings schema version`（版本既非省略也非字符串 `'1'`） |
@@ -744,7 +737,7 @@ await enest.settings.register({
 | `section.title` | 设置页分组标题 |
 | `section.schemaVersion` | 可选；当前只接受省略或字符串 `'1'`。宿主会透传并校验此字段，数字 `1`、空字符串及其它版本均拒绝 |
 | `items[].key` | 设置键，后续 `settings.get/set` 使用 |
-| `items[].type` | 控件类型：`text` / `string` / `switch` / `boolean` / `bool` / `select`（含 `options`）/ `number` / `slider`（含 `min` / `max` / `step`）/ `color`；`page` 为打开本插件设置功能的入口（基础能力）。非法类型渲染层回退 `text` |
+| `items[].type` | 控件类型：`text` / `string` / `switch` / `boolean` / `bool` / `select`（含 `options`）/ `number` / `slider`（含 `min` / `max` / `step`）/ `color`；`page` 为打开本插件设置功能的入口。非法类型渲染层回退 `text` |
 | `items[].label` | 控件标签 |
 | `items[].default` | 默认值（可选） |
 | `items[].options` | `select` 的选项列表 `Array<{ label, value }>` |
@@ -755,11 +748,10 @@ await enest.settings.register({
 
 ### `settings.get(key)`
 
-读取调用插件自己的设置值。已持久化值优先，无保存值时读取设置桥或声明的默认值。为兼容旧配置，合法的旧私有持久化键仍可读；未保存、未声明的键返回 `undefined`。宿主保留键（如 `permissionGrants`）不能注册、读取或写入；本接口不接受其它插件 ID。
+读取调用插件自己的设置值。已持久化值优先，无保存值时读取设置桥或声明的默认值。为兼容旧配置，合法的旧私有持久化键仍可读；未保存、未声明的键返回 `undefined`。宿主保留键不能注册、读取或写入；本接口不接受其它插件 ID。
 
 | | |
 |--|--|
-| **权限** | 无（由 Bridge / SettingsStore 管控） |
 | **参数** | `key: string` |
 | **返回** | `Promise<unknown>` — 未设置时为 `undefined` |
 | **错误** | `reserved plugin settings key`（试图读取宿主保留键） |
@@ -776,7 +768,6 @@ const name = await enest.settings.get('name')
 
 | | |
 |--|--|
-| **权限** | 无 |
 | **参数** | `key: string`，`value: unknown` |
 | **返回** | `Promise<boolean>` |
 | **错误** | `unknown settings key: <key>`（写入未注册的 key）；宿主保留键或持久化失败同样 reject |
@@ -798,13 +789,12 @@ await enest.settings.set('name', '世界')
 | 介质 | SQLite（`~/.eNest` 数据根下 `data/enest.db` 的 `plugin_storage` 表，按 `plugin_id + key` 隔离） | 主进程内存 Map |
 | 写入策略 | set/remove 50ms 合并写；flush/commit 显式 FULL 提交；配额：每插件 1000 键、单值 512 KiB | 即时内存 |
 | 生命周期 | 关 Tab **保留**；卸载清理 | 插件关闭 / 应用退出即清空（休眠有快照恢复） |
-| 权限 | 基础能力 | 基础能力 |
+| 数据归属 | 本插件私有 | 本插件会话态 |
 
 ### `storage.get(key)` / `storage.set(key, value)` / `storage.remove(key)` / `storage.clear()`
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `key: string`；`set` 另需 `value: unknown`（有限、纯 JSON 值，不接受自定义实例、循环或 `undefined`） |
 | **返回** | `get → Promise<unknown>`；其余 `Promise<boolean>` |
 | **错误** | `storage quota exceeded`（每插件 >1000 键或单值 >512KB） |
@@ -843,7 +833,6 @@ await enest.storage.commit([
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数 / 返回** | 与 local 相同；载荷配额为每插件8MiB、全局64MiB，不使用local的512KiB单值限制 |
 
 ```js
@@ -862,7 +851,6 @@ await enest.storage.session.clear()
 
 | | |
 |--|--|
-| **权限** | `clipboard.read` |
 | **返回** | `Promise<string>` |
 
 ```js
@@ -873,7 +861,6 @@ const text = await enest.clipboard.readText()
 
 | | |
 |--|--|
-| **权限** | `clipboard.write` |
 | **参数** | `text: string`（缺省按 `''` 处理）；`options?: { excludeFromHistory?: boolean }` |
 | **返回** | `Promise<boolean>` |
 
@@ -891,7 +878,6 @@ await enest.clipboard.writeText(secret, { excludeFromHistory: true })
 
 | | |
 |--|--|
-| **权限** | `clipboard.readImage` |
 | **返回** | `Promise<{ dataUrl: string; width: number; height: number } \| null>` — 无图片时 `null` |
 
 ```js
@@ -905,7 +891,6 @@ if (img) console.log(img.width, img.height, img.dataUrl.slice(0, 30))
 
 | | |
 |--|--|
-| **权限** | `clipboard.writeImage` |
 | **参数** | `dataUrl: string` — `data:image/...` 格式 |
 | **返回** | `Promise<boolean>` |
 | **错误** | `invalid image dataUrl`（非 data:image 前缀）；`invalid image data`（解码为空图） |
@@ -919,10 +904,10 @@ await enest.clipboard.writeImage(dataUrl)
 
 | 方法 | 返回 / 边界 |
 |---|---|
-| `clipboard.capabilities()` | `Promise<{ files, sourceApp, paste, permissionRequired, reason? }>`；布尔字段反映当前平台能力，不授予权限 |
-| `clipboard.requestPermission()` | 同上；需 `clipboard.paste`，只请求平台明确支持的系统授权，不授予持续观察权限 |
-| `clipboard.writeFiles(paths)` | `Promise<boolean>`；需 `clipboard.write`，只写文件引用，不复制原件或授予文件内容读取能力 |
-| `clipboard.paste()` | `Promise<{ pasted: boolean; reason?: string }>`；需 `clipboard.paste`，回贴当前已复制内容，不接收历史 ID、目标进程或键盘脚本 |
+| `clipboard.capabilities()` | `Promise<{ files, sourceApp, paste, permissionRequired, reason? }>`；布尔字段反映当前平台能力；`permissionRequired` 表示回贴需要辅助功能授权 |
+| `clipboard.requestPermission()` | 同上；请求辅助功能的系统权限，走统一系统权限流程（查状态、缺则弹宿主说明框），需亲手操作 |
+| `clipboard.writeFiles(paths)` | `Promise<boolean>`；只写文件引用，不复制原件，也不因此获得文件内容读取能力 |
+| `clipboard.paste()` | `Promise<{ pasted: boolean; reason?: string }>`；把当前已复制内容回贴到原应用，需亲手操作，后台与 MCP 调用返回 `interaction-required` |
 | `clipboard.inspectFiles(paths)` | `Promise<Array<{path,exists:boolean\|null,directory?}>>`；未获当前实例文件能力的路径不探测，`exists` 为 `null` |
 | `clipboard.revealFile(path)` | `Promise<boolean>`；宿主先展示原生目标确认，确认并获得文件能力后才定位；取消不授予能力 |
 
@@ -937,13 +922,13 @@ clipboard 的历史模型、去重、置顶、保留、迁移解释与搜索位�
 const page = await enest.background.call('history.query', [{ query: '草稿', limit: 20 }])
 ```
 
-`clipboard.history` 保留为敏感权限名，约束原生 `clipboard.changed` 观察及相关后台访问，不重新提供历史 CRUD。持续观察和 Quick 后台搜索要求持久 `allow`；本次运行授权只能支持当前前台实例调用其后台，不能开启持续采集。声明、设置绑定、停用与撤权见下节及[权限说明](permissions.md)。
+持续观察由插件声明的开关控制：清单里 `background.events: ["clipboard.changed"]` 加上 `eventSettings` 绑定的布尔设置，用户在插件设置里打开才订阅。声明本身不启动观察，也不需要任何授权。停用或关闭开关后停止订阅，观察器重新开始时只对齐当前剪贴板，不导入停用期间的内容。声明、设置绑定与停用见下节。
 
 ---
 
 ## background — 插件私有沙箱后台
 
-manifest 的 `background` 声明包内生产 HTML、原生事件、可选的布尔设置绑定和 Quick 搜索能力。例如剪贴板插件使用以下声明，同时在 `contributes.settings` 注册 `monitoring` 开关，并声明 `clipboard.history` 权限：
+manifest 的 `background` 声明包内生产 HTML、原生事件、可选的布尔设置绑定和 Quick 搜索能力。例如剪贴板插件使用以下声明，同时在 `contributes.settings` 注册 `monitoring` 开关，由用户决定是否持续观察：
 
 ```json
 {
@@ -956,19 +941,19 @@ manifest 的 `background` 声明包内生产 HTML、原生事件、可选的布�
 }
 ```
 
-后台只有 `window.enestBackground`，没有普通插件 `enest`、Node、任意网络或路径访问。外部脚本调用 `register({onEvent?,call,search?})` 注册一次；`onEvent(event,data)` 接收已授权的原生快照，`call(method,args)` 执行本插件方法，`search(query,limit,context)` 返回本插件搜索结果。旧的二参数处理器仍兼容；第三参数含 `requestId/deadlineAt` 与函数式 `signal/onCancel`，用于终止过期查询。查询会话取消或750ms展示期限到达后不再接收该结果，未派发的查询跳过；已派发处理器实际结束前不假释放串行队列，也不会为了搜索期限强杀前面尚在迁移/写入的后台任务。`clipboard.changed` 的数据是带 `revision/capturedAt/type` 的文本、图片或文件引用快照，不是历史记录；宿主只有一个共享的有界原生观察器，不执行历史策略。
+后台只有 `window.enestBackground`，没有普通插件 `enest`、Node、任意网络或路径访问。外部脚本调用 `register({onEvent?,call,search?})` 注册一次；`onEvent(event,data)` 接收当前实例的原生快照，`call(method,args)` 执行本插件方法，`search(query,limit,context)` 返回本插件搜索结果。旧的二参数处理器仍兼容；第三参数含 `requestId/deadlineAt` 与函数式 `signal/onCancel`，用于终止过期查询。查询会话取消或750ms展示期限到达后不再接收该结果，未派发的查询跳过；已派发处理器实际结束前不假释放串行队列，也不会为了搜索期限强杀前面尚在迁移/写入的后台任务。`clipboard.changed` 的数据是带 `revision/capturedAt/type` 的文本、图片或文件引用快照，不是历史记录；宿主只有一个共享的有界原生观察器，不执行历史策略。
 
 `enestBackground.host.private` 提供 `readDocument/writeDocument/getBlob/putBlob/removeBlob`，文档原子替换且数据只属于当前插件。`host.settings.get()` 只读本插件设置；`host.emit(event,data)` 只发到本插件存活前台的 `background.event`。`host.legacy` 仅提供宿主预定的一次性旧数据迁移源，不接受任意文件路径。业务必须等持久化完成再返回，串行化并发修改由插件实现。
 
-前台 `background.call(method,args?,{timeoutMs?}?)` 返回后台结果；默认超时30秒，可设250毫秒至24小时，仍受消息、并发与队列限制，不是无限期保活授权。后台可空闲回收并从私有文档重建。无授权、禁用、撤权或手动停止后不由设置刷新/Quick 查询偷偷唤醒；性能面板停止后，显式前台调用、禁用再启用或构建更新可以重新启用。关闭前台不等于关闭已获持久观察授权的事件订阅。
+前台 `background.call(method,args?,{timeoutMs?}?)` 返回后台结果；默认超时30秒，可设250毫秒至24小时，仍受消息、并发与队列限制，不是无限期保活授权。后台可空闲回收并从私有文档重建。禁用或手动停止后不由设置刷新/Quick 查询偷偷唤醒；性能面板停止后，显式前台调用、禁用再启用或构建更新可以重新启用。关闭前台不等于关闭由事件开关维持的后台订阅。
 
-源码预览的后台也必须有匹配 manifest 的 `dist/assets/background.html` 及构建后的脚本；首次加载或重载时缺失，宿主会先按 `package.json` 的构建命令自动构建一次，构建失败或产物仍缺失才明确失败，不以 Node、宽松网络或直接执行源码兜底。它与需完整本机信任的 `backend.node` 是不同机制。
+源码预览的后台也必须有匹配 manifest 的 `dist/assets/background.html` 及构建后的脚本；首次加载或重载时缺失，宿主会先按 `package.json` 的构建命令自动构建一次，构建失败或产物仍缺失才明确失败，不以 Node、宽松网络或直接执行源码兜底。它与本机后端是不同机制。
 
 ---
 
 ## backend — 本机 Node 后端
 
-声明 `backend.entry` 并取得 `backend.node` 后，插件可用独立的 utility process 运行完整 Node.js 代码；页面本身仍在沙箱中。协议、配额、关闭流程与宿主控制能力见[插件本机后端](backend.md)。
+声明 `backend.entry` 后，插件可用独立的 utility process 运行完整 Node.js 代码；页面本身仍在沙箱中。协议、配额、关闭流程与宿主控制能力见[插件本机后端](backend.md)。
 
 | 方法 | 说明 |
 |------|------|
@@ -996,7 +981,7 @@ try {
 
 | 方法 / 事件 | 说明 |
 |------|------|
-| `status()` | 基础能力。返回 `{ state, address, error, enabled, updatedAt }`；`state` 为 `stopped` / `starting` / `running` / `failed`。没有声明服务时返回 `stopped` 且 `enabled` 为 `false` |
+| `status()` | 返回 `{ state, address, error, enabled, updatedAt }`；`state` 为 `stopped` / `starting` / `running` / `failed`。没有声明服务时返回 `stopped` 且 `enabled` 为 `false` |
 | `service.changed` 事件 | 状态变化时推送，载荷同 `status()`；由宿主产生，服务进程不能伪造 |
 | `service.event` 事件 | 常驻服务进程主动发给本插件页面的业务事件 `{ event, data }`；发送方身份由宿主按插件绑定 |
 
@@ -1008,13 +993,13 @@ await enest.settings.set('serviceEnabled', true)
 const current = await enest.service.status()
 ```
 
-`enabled` 表示用户是否开启了服务，与 `state` 分开：开关开着但启动失败时 `enabled` 仍为 `true`、`state` 为 `failed`，`error` 给出原因（例如权限未持久授权、端口被占用、后端未构建）。服务只认「授权并记住」，引导用户到宿主设置的权限管理里完成授权。
+`enabled` 表示用户是否开启了服务，与 `state` 分开：开关开着但启动失败时 `enabled` 仍为 `true`、`state` 为 `failed`，`error` 给出原因（例如端口被占用、后端未构建）。常驻服务只要清单声明了就能用，不需要授权；用户打开开关即启动，关闭开关即停止。
 
 ---
 
 ## screen — 原生截图与显示器
 
-宿主 `screen` 只有 `capture` 与 `displays`。截图及辅助页显示捕获在 macOS 受系统「屏幕录制」TCC 控制；被拒后需到系统隐私设置开启并按系统要求重启 eNest。宿主 `allow` 不绕过系统门禁，拒绝报 `os permission denied: screen`。Linux Wayland 依赖系统 portal，实际平台行为需分别验证。
+宿主 `screen` 只有 `capture`、`displays` 与 `windows`。截图及辅助页显示捕获在 macOS 受系统「屏幕录制」授权控制；缺权限时宿主弹出说明框，用户到系统设置开启并按系统要求重启 eNest 后原操作继续。查不到状态的平台按已授权处理。Linux Wayland 依赖系统 portal，实际平台行为需分别验证。
 
 ### `screen.capture(opts?)`
 
@@ -1022,10 +1007,10 @@ const current = await enest.service.status()
 
 | | |
 |--|--|
-| **权限** | `screen.capture` |
+| **系统权限** | 需要系统「屏幕录制」授权（macOS）；后台可调用，缺权限时宿主返回说明 |
 | **参数** | `opts?: { displayId?: number; bounds?: ScreenBounds }` — 缺省主屏全屏；`bounds` 为设备像素（相对该 display），越界部分自动裁交 |
 | **返回** | `Promise<{ dataUrl: string; width: number; height: number; displayId?: number }>` — PNG dataURL、PNG 实际像素宽高与当前显示器 ID；系统提供较小的画面时不强制放大 |
-| **错误** | `permission denied: screen.capture`、`os permission denied: screen`、`Requested display capture unavailable` 等 |
+| **错误** | 错误码 `permission-denied`（消息写明缺哪项系统权限、去哪开）、`interaction-required`（后台调用且尚未询问过系统授权）、`Requested display capture unavailable` 等 |
 
 ```js
 const shot = await enest.screen.capture({ displayId, bounds: { x, y, width, height } })
@@ -1033,7 +1018,26 @@ const shot = await enest.screen.capture({ displayId, bounds: { x, y, width, heig
 
 ### `screen.displays()`
 
-基础能力，无需敏感权限；返回 `Promise<Array<{id,bounds,workArea,scaleFactor,primary}>>`。显示器的 `bounds` 和 `workArea` 都是桌面全局逻辑坐标（DIP），副屏原点可能为负。`screen.capture` 的 `bounds` 则从目标屏左上角 `(0,0)` 起算，整屏设备像素尺寸是 `round(bounds.width × scaleFactor)`、`round(bounds.height × scaleFactor)`。这是选区的参考系，不是 PNG 或视频流实际分辨率；自行裁切时应把两端边界投影到实际画面。选区完全在屏外或捕获期间屏幕几何改变会失败，请重新选择，不要改抓主屏。
+**亲手操作**：不需要。返回 `Promise<Array<{id,bounds,workArea,scaleFactor,primary}>>`。显示器的 `bounds` 和 `workArea` 都是桌面全局逻辑坐标（DIP），副屏原点可能为负。`screen.capture` 的 `bounds` 则从目标屏左上角 `(0,0)` 起算，整屏设备像素尺寸是 `round(bounds.width × scaleFactor)`、`round(bounds.height × scaleFactor)`。这是选区的参考系，不是 PNG 或视频流实际分辨率；自行裁切时应把两端边界投影到实际画面。选区完全在屏外或捕获期间屏幕几何改变会失败，请重新选择，不要改抓主屏。
+
+### `screen.windows(displayId?)`
+
+截图选区可用的吸附候选：目标屏上各窗口落在屏内的可见矩形，用来让用户点一下就选中那个窗口，而不是手动拖。
+
+| | |
+|--|--|
+| **系统权限** | 不需要。只读窗口标题与边界，不取窗口内容 |
+| **参数** | `displayId?: number` — 缺省主屏 |
+| **返回** | `Promise<ScreenWindowCandidate[]>`，即 `{id, name, x, y, width, height}`。坐标相对目标屏左上角 `(0,0)`，单位 DIP；已裁成交集并按面积升序，最多 64 条 |
+| **平台差异** | 只有 macOS 能枚举；其他平台与枚举失败都返回空数组 |
+| **不保证** | `name` 在未授予屏幕录制时退回进程名；窗口叠放与最小化状态不反映，候选只是几何提示 |
+
+```js
+const candidates = await enest.screen.windows(displayId)
+// 把 DIP 换成覆盖层的 CSS 像素：除以 display.scaleFactor
+```
+
+宿主会排除 eNest 自身的窗口，返回结果里不会有本应用。
 
 ---
 
@@ -1041,7 +1045,7 @@ const shot = await enest.screen.capture({ displayId, bounds: { x, y, width, heig
 
 普通插件用 `auxiliary.open({entry,data?,...})` 打开本插件 `assets/` 内的 HTML，返回 `{windowId}`；`send(windowId,data,options?)` 传消息或更新窗口，`close(windowId)` 关闭，`list()` 返回当前实例的 `{windowId,entry}[]`。几何、显示器和样式选项见 `AuxiliaryOpen` / `AuxiliaryUpdate`。辅助页只有 `enestAux`，其 `getContext()` 仅可消费一次；它不继承主页面的剪贴板、设置、文件系统或完整 `enest`。前台通过 `auxiliary.message` / `auxiliary.closed` / `auxiliary.changed` 接收带 `windowId` 的事件。
 
-**顶部表面**：`open({placement:'top-edge',alwaysOnTop:true,focus:false})` 需要 `pin.create`，不能与屏幕捕获或全窗穿透混用。宿主沿当前显示器的可用工作区上沿布置，避免覆盖菜单栏；指针经过另一屏上沿中央触点、或用户显式请求 `send(...,{visible:true})` 时跟随。`getContext().edgeMode` 为 `native` 或 `window`；Wayland 降级成可呼出的普通小窗，位置由合成器决定。辅助页用 `await enestAux.setHitRegions(rects)` 替换最多 48 个本地 DIP 矩形，成功无返回值；宿主路由区域内的输入，空白处穿透。`enest:edge-hover` 消息的 `inside` 表示命中变化，**不是用户授权手势**。窗口关闭后不再跟踪指针；其他窗口调用会拒绝。
+**顶部表面**：`open({placement:'top-edge',alwaysOnTop:true,focus:false})` 需要用户亲手点击，不能与屏幕捕获或全窗穿透混用。宿主沿当前显示器的可用工作区上沿布置，避免覆盖菜单栏；指针经过另一屏上沿中央触点、或用户显式请求 `send(...,{visible:true})` 时跟随。`getContext().edgeMode` 为 `native` 或 `window`；Wayland 降级成可呼出的普通小窗，位置由合成器决定。辅助页用 `await enestAux.setHitRegions(rects)` 替换最多 48 个本地 DIP 矩形，成功无返回值；宿主路由区域内的输入，空白处穿透。`enest:edge-hover` 消息的 `inside` 表示命中变化，**不是用户手势**。窗口关闭后不再跟踪指针；其他窗口调用会拒绝。
 
 **拖入**：主页面须显式设置 `acceptFileDrop:true`。辅助页在真实 `drop` 事件内立即调用 `enestAux.fromDrop()`，或传入同批 `File[]`，一次 1–20 个本地文件。无参形式直接使用隔离侧捕获的文件，不依赖跨上下文传递 DOM 对象。原生确认会列出目标；允许后返回归属当前插件实例的只读句柄，取消返回 `[]`。网页不能自选路径，旧窗口或过期事件不能签发句柄。可通过 `post` 交回主页面导入。
 
@@ -1053,21 +1057,23 @@ const shot = await enest.screen.capture({ displayId, bounds: { x, y, width, heig
 
 在当前可见、聚焦且接收输入的包内辅助页，从真实点击或 Enter/Space 事件**立即**调用 `enestAux.placeWidget({ x, y, width, height })`。参数是当前客户区内 DIP，只接受四个有限数值且宽高为正；宿主裁切到客户区与交集最大的显示器可用区，裁切后须至少为 80 × 60 DIP。坐标不可靠的 Wayland 返回 `unavailable`。没有候选也返回 `unavailable`；关闭菜单、选项更新或请求提交前失效返回 `cancelled`；非法参数、无可信手势或并发/速率超限会拒绝。每运行实例间隔至少 750ms，全局同一时间只处理一笔放置，整笔请求最多等待 45 秒。屏幕捕获、顶部表面、后台、MCP 及桌面 helper 不具备此入口。
 
-当次原生菜单选择即是此操作的授权，无需 `launcher.access`，不签发可复用权限。宿主只枚举其他已安装启用、声明 `widget: true` 的功能给原生菜单，不把列表、插件 ID、业务数据或窗口控制权返回画布；调用者只可提交几何，不能指定插件、功能、入口、目标数据或自动安装。选择后宿主复核两端状态与运行代次；不会通过 `parentWindowId` 跨插件嵌入页面。
+当次原生菜单选择即是这一次操作的凭据，不签发可复用能力。宿主只枚举其他已安装启用、声明 `widget: true` 的功能给原生菜单，不把列表、插件 ID、业务数据或窗口控制权返回画布；调用者只可提交几何，不能指定插件、功能、入口、目标数据或自动安装。选择后宿主复核两端状态与运行代次；不会通过 `parentWindowId` 跨插件嵌入页面。
 
-目标插件在 `launch.registerHandlers({ command })` 收到选中的 `code`、`reason: 'widget'` 及 `payload: { widgetPlacement: { displayId, bounds } }`，`bounds` 为屏幕绝对 DIP，不含来源身份。处理器检查取消信号，使用自己的 `auxiliary.open({ entry, displayId, bounds })` 打开独立窗口。授权仅覆盖同一显示器、同一范围内的一次可见普通窗口，不包括置顶、捕获、指定父窗或其他敏感操作；隔离与资源限额照常。成功后返回 `{ type: 'done' }`，调用方得到 `placed`；不呈现目标工作台。取消或确认超时不撤销已发生的副作用，迟到时插件应关闭未交付的窗口。
+目标插件在 `launch.registerHandlers({ command })` 收到选中的 `code`、`reason: 'widget'` 及 `payload: { widgetPlacement: { displayId, bounds } }`，`bounds` 为屏幕绝对 DIP，不含来源身份。处理器检查取消信号，使用自己的 `auxiliary.open({ entry, displayId, bounds })` 打开独立窗口。这次选择只覆盖同一显示器、同一范围内的一次可见普通窗口，不包括置顶、捕获、指定父窗或其它操作；隔离与资源限额照常。成功后返回 `{ type: 'done' }`，调用方得到 `placed`；不呈现目标工作台。取消或确认超时不撤销已发生的副作用，迟到时插件应关闭未交付的窗口。
 
-`focus:false` 以不抢焦方式显示；`interaction:'passthrough'` 由原生窗口将鼠标穿透给其他应用，不能用 CSS `pointer-events` 替代。显式切换到 `capture` 或请求聚焦仍需当前交互资格。`contentProtection:true` 只把该辅助窗口排除出屏幕捕获：Windows 10 2004+ 使用 `WDA_EXCLUDEFROMCAPTURE` 完全移除，macOS 设置 `NSWindowSharingNone`（基于 ScreenCaptureKit 的工具仍可能看到），Linux 无等效能力。它不授予额外捕获权限；控制条和范围框仍应优先放在裁剪区域之外。`parentWindowId` 仅接受本实例的现存非捕获辅助窗口，可让工具栏保持在画布之上。`placement:'display'` 的尺寸只由宿主管理，普通窗口可通过 `send` 的 `bounds` 更新到可见工作区。非捕获窗口默认选择光标所在屏幕，子窗口跟随父窗口的屏幕；录制保留默认主屏行为。
+`focus:false` 以不抢焦方式显示；`interaction:'passthrough'` 由原生窗口将鼠标穿透给其他应用，不能用 CSS `pointer-events` 替代。显式切换到 `capture` 或请求聚焦仍需当前交互资格。`contentProtection:true` 只把该辅助窗口排除出屏幕捕获：Windows 10 2004+ 使用 `WDA_EXCLUDEFROMCAPTURE` 完全移除，macOS 设置 `NSWindowSharingNone`（基于 ScreenCaptureKit 的工具仍可能看到），Linux 无等效能力。它不改变捕获行为；控制条和范围框仍应优先放在裁剪区域之外。`parentWindowId` 仅接受本实例的现存非捕获辅助窗口，可让工具栏保持在画布之上。`placement:'display'` 的尺寸只由宿主管理，普通窗口可通过 `send` 的 `bounds` 更新到可见工作区。非捕获窗口默认选择光标所在屏幕，子窗口跟随父窗口的屏幕；录制保留默认主屏行为。
 
 `placement:'display'` 按目标屏的完整 `bounds` 放置，不按菜单栏或 Dock 扣除后的 `workArea` 拉伸内容。`getContext().viewportBounds` 是辅助页**实际内容区**在全局桌面上的 DIP 矩形；`display` 是目标屏，不是内容区。将全局 DIP 映射到页面时，先减内容区原点，再按 `innerWidth / viewportBounds.width` 和 `innerHeight / viewportBounds.height` 缩放。Wayland 不提供窗口的全局位置，旧宿主也可能不返回 `viewportBounds`，不能把 `(0,0)` 当成实测的副屏原点。
 
 窗口移动、缩放和屏幕变化后，主页面收到 `auxiliary.changed`（`state.bounds/viewportBounds/display/interaction`），辅助页收到 `onMessage` 的 `{type:'enest:surface-changed',state}`。非录制全屏辅助页收到 Esc 时，宿主直接恢复鼠标穿透，不依赖页面响应。目标屏移除、重排、旋转或改变缩放时，全屏辅助页也先恢复鼠标穿透并校正位置；捕获窗口关闭。其他屏幕的变化或单纯的工作区变化不打断本屏的选区或录制。插件应同步取消未完成的指针操作，并保留可关闭的工具栏。
 
-声明 `activation.resident` 的插件可恢复已授权的非捕获辅助窗口，但必须 `focus:false`；全屏页还必须鼠标穿透，不能在开机恢复时自动接管桌面。辅助页真实原生点击/按键提供短时、绑定当前实例的交互资格；MCP 和索引回填不会继承该资格。文件选择/保存对话框优先附着本插件可见的辅助窗口，不为弹出对话框而拉起主窗口。停止、禁用、卸载、升级与退出回收整个实例的所有辅助窗口。
+声明 `activation.resident` 的插件可恢复非捕获辅助窗口，但必须 `focus:false`；全屏页还必须鼠标穿透，不能在开机恢复时自动接管桌面。辅助页真实原生点击/按键提供短时、绑定当前实例的交互资格；MCP 和索引回填不会继承该资格。文件选择/保存对话框优先附着本插件可见的辅助窗口，不为弹出对话框而拉起主窗口。停止、禁用、卸载、升级与退出回收整个实例的所有辅助窗口。
 
-开发模式的辅助入口同样只能读取 `public/assets/` 下的实际本地资产，不能直接加载 JSX、Vite 服务器或扩大主桥权限。需要编译的辅助界面由插件自己的开发配置生成；正式分发仍放在 `assets/`。
+开发模式的辅助入口同样只能读取 `public/assets/` 下的实际本地资产，不能直接加载 JSX 或 Vite 服务器，也不能扩大主桥。需要编译的辅助界面由插件自己的开发配置生成；正式分发仍放在 `assets/`。
 
-普通辅助窗口是基础 UI 能力；非捕获窗口的 `alwaysOnTop:true` 仍需兼容权限 `pin.create`，不是宿主贴图 API。`capture:{displayId?,withAudio?}` 需 `screen.record` 与系统许可，且主插件可见；只允许当前辅助页主 frame 在真实原生点击后请求一次指定显示器的 `getDisplayMedia`。不允许页面自报捕获 ID、合成激活、摄像头或麦克风权限；音频选项是平台支持时的系统 loopback，不保证每个平台可用。每插件最多8个辅助窗口、全局24个；窗口、代次、消息、Session 与活动租约由宿主有界管理。
+打开辅助窗口需要用户亲手点击：后台运行与 MCP 调用返回 `interaction-required`，例外是常驻插件恢复非捕获窗口（必须 `focus:false`）和用户从组件选区授权的那一次。`alwaysOnTop:true`、顶部表面和 `capture` 辅助页同样如此（`capture` 还额外需要系统屏幕录制授权，且主插件可见）。只允许当前辅助页主 frame 在真实原生点击后请求一次指定显示器的 `getDisplayMedia`。不允许页面自报捕获 ID、合成激活、绕过系统权限；音频选项是平台支持时的系统 loopback，不保证每个平台可用。每插件最多8个辅助窗口、全局24个；窗口、代次、消息、Session 与活动租约由宿主有界管理。
+
+捕获页的 `getDisplayMedia` 失败时只会得到 `NotAllowedError`，看不出是缺系统权限还是缺交互资格。因此宿主会额外给辅助页发一条 `{type:'enest:capture-failed', message}`：`message` 是可直接展示的中文说明，讲清缺哪项系统权限、去系统设置哪一页。辅助页应在 `onMessage` 里处理它并提示用户，不要只依赖 `getDisplayMedia` 的 reject 原因。
 
 `files.stream` 是基础私有输出能力，不是任意文件系统接口：
 
@@ -1078,7 +1084,7 @@ const shot = await enest.screen.capture({ displayId, bounds: { x, y, width, heig
 | `finish(streamId)` | `Promise<{id,path,size}>`；同步、关闭并提交私有文件后才成功；path 为 deprecated 兼容字段 |
 | `abort(streamId)` | `Promise<boolean>`；丢弃未完成输出 |
 
-每插件最多2流、全局16流；每块512KiB、每流最多16个待写/8MiB排队、单文件1GiB、每插件私有输出4GiB/4096项。`id` 原样交给 `storage.files` 进行列表、分块读取、删除或导出；`path` 不是下一次任意路径读写授权。撤权/强制销毁会回收窗口、捕获轨和未完成输出；正常关闭只在有界收尾期内尝试保存，超时/磁盘失败不能显示保存成功。rename 提交后发生目录同步失败或代次失效时，已发布文件保留并明确报告已提交但完成状态未确认；应先刷新文件列表，不能把 reject 当作文件必定不存在。卸载清理该插件私有输出，不改写已保存的业务历史。详见[私有输出生命周期](storage.md)。
+每插件最多2流、全局16流；每块512KiB、每流最多16个待写/8MiB排队、单文件1GiB、每插件私有输出4GiB/4096项。`id` 原样交给 `storage.files` 进行列表、分块读取、删除或导出；`path` 不能当作下一次任意路径读写的凭据。强制销毁会回收窗口、捕获轨和未完成输出；正常关闭只在有界收尾期内尝试保存，超时/磁盘失败不能显示保存成功。rename 提交后发生目录同步失败或代次失效时，已发布文件保留并明确报告已提交但完成状态未确认；应先刷新文件列表，不能把 reject 当作文件必定不存在。卸载清理该插件私有输出，不改写已保存的业务历史。详见[私有输出生命周期](storage.md)。
 
 ---
 
@@ -1097,13 +1103,13 @@ if (bounds) {
 }
 ```
 
-此包的 `surfaces.screen.selectRegion()` 返回带 `displayId` 的设备像素矩形或 `null`；选区截图需 `screen.capture`，当前置顶选区页还需 `pin.create`。`surfaces.pin.open/close/list/closeAll` 管理本插件贴图，仅接收图片 dataURL，不提供任意路径读取。
+此包的 `surfaces.screen.selectRegion()` 返回带 `displayId` 的设备像素矩形或 `null`；选区截图与当前置顶选区页都需要用户亲手操作。`surfaces.pin.open/close/list/closeAll` 管理本插件贴图，仅接收图片 dataURL，不提供任意路径读取。
 
-`surfaces.pin.open` 另有三个可选项：`bounds:{x,y,width,height}` 为桌面全局 DIP，传入后贴图落在该位置而不是按 `width` 居中，小于宿主下限（80×60 DIP）的尺寸会被抬到下限；`text` 为所有者页面生成的文字层，形状是「按行分组的 `{text,x,y,width,height}` 数组」，坐标为原图像素，空文本与非有限坐标的项会被丢弃，总量超过约 512 KiB 时截断；`onMessage(event)` 接收该贴图页的 `auxiliary.message` / `auxiliary.closed` 事件。贴图页一律带下沿工具条：复制图片、复制全部文字（仅有文字层时）、标注、保存、取字/拖动切换（仅有文字层时）、关闭；不传 `text` 时图片仍可取用工具条，只是没有可选中的文字。贴图页自身没有剪贴板与文件桥，这些动作都只回传给所有者页面执行：`{type:'copy', kind:'text', text}` 与 `{type:'copy', kind:'image'}` 由所有者调用 `clipboard.writeText` / `clipboard.writeImage`（需相应权限），`{type:'annotate'}` 与 `{type:'save'}` 不带数据，由所有者决定如何编辑和保存这张图。页内 Ctrl+C 在取字模式下复制选中的文字，未选中文字或处于拖动模式时复制整张图片，之后可在别处 Ctrl+V 粘贴。取字模式下贴图页不响应拖动，按住 Alt 才切换为拖动与滚轮缩放；鼠标交互是整窗级的，可取字的贴图会拦截其覆盖区域的点击。识别模型与推理属于插件，此包不提供 OCR。升级前打开的旧版贴图仍会被 `list/close/closeAll` 识别为本插件的贴图。
+`surfaces.pin.open` 另有三个可选项：`bounds:{x,y,width,height}` 为桌面全局 DIP，传入后贴图落在该位置而不是按 `width` 居中，小于宿主下限（80×60 DIP）的尺寸会被抬到下限；`text` 为所有者页面生成的文字层，形状是「按行分组的 `{text,x,y,width,height}` 数组」，坐标为原图像素，空文本与非有限坐标的项会被丢弃，总量超过约 512 KiB 时截断；`onMessage(event)` 接收该贴图页的 `auxiliary.message` / `auxiliary.closed` 事件。贴图页一律带下沿工具条：复制图片、复制全部文字（仅有文字层时）、标注、保存、取字/拖动切换（仅有文字层时）、关闭；不传 `text` 时图片仍可取用工具条，只是没有可选中的文字。贴图页自身没有剪贴板与文件桥，这些动作都只回传给所有者页面执行：`{type:'copy', kind:'text', text}` 与 `{type:'copy', kind:'image'}` 由所有者调用 `clipboard.writeText` / `clipboard.writeImage`，`{type:'annotate'}` 与 `{type:'save'}` 不带数据，由所有者决定如何编辑和保存这张图。页内 Ctrl+C 在取字模式下复制选中的文字，未选中文字或处于拖动模式时复制整张图片，之后可在别处 Ctrl+V 粘贴。取字模式下贴图页不响应拖动，按住 Alt 才切换为拖动与滚轮缩放；鼠标交互是整窗级的，可取字的贴图会拦截其覆盖区域的点击。识别模型与推理属于插件，此包不提供 OCR。升级前打开的旧版贴图仍会被 `list/close/closeAll` 识别为本插件的贴图。
 
 `surfaces.screen.record.start({bounds?,displayId?,withAudio?})` 等待用户在辅助页真实点击开始后返回 `{sessionId}`；`stop(sessionId)` 返回 `{id,path,size,durationMs}`，其中 `id` 用于 `storage.files`，`path` 仅兼容；`cancel(sessionId)` 丢弃未完成录制。每个 facade 同时只保留一个录制会话，状态与裁剪/编码策略属于插件；输出通过有序 `files.stream` 提交，不再写宿主的业务专用 `recordings/` 服务。
 
-第三方也可用 `auxiliary` 实现自己的交互，不必复制官方业务包。辅助页/后台、主页面和 Node 后端的能力不同，不能交换桥对象来绕过授权，见[窗口边界](settings-and-windows.md)。
+第三方也可用 `auxiliary` 实现自己的交互，不必复制官方业务包。辅助页/后台、主页面和 Node 后端的能力不同，不能交换桥对象来绕过亲手操作限制，见[窗口边界](settings-and-windows.md)。
 
 ---
 
@@ -1115,7 +1121,6 @@ if (bounds) {
 
 | | |
 |--|--|
-| **权限** | `net.fetch` |
 | **参数** | `req: { url: string; method?: 'GET' \| 'POST' \| 'PUT' \| 'PATCH' \| 'DELETE' \| 'HEAD'; headers?: Record<string, string>; body?: string; timeoutMs?: number; stream?: boolean }` |
 | **返回** | `Promise<{ status: number; headers: Record<string, string>; body: string; streamed?: boolean; reqId?: string }>`（`stream:true` 时 `body` 为空，分片走 `net.chunk` 事件） |
 
@@ -1164,7 +1169,7 @@ await enest.net.fetch({ url: 'https://api.example.com/stream', stream: true })
 
 迁移旧调用：此前 `send(socketId, data)` 会猜测 base64；现在省略编码始终发送 UTF-8 文本。发送二进制的插件须改为 `send(socketId, base64Data, 'base64')`，接收事件的 `chunk` 仍为 base64。显式 base64 输入必须符合标准字母表及填充格式，格式错误会拒绝发送。
 
-**权限**：`net.socket`。
+**亲手操作**：不需要。网络能力在后台运行和 MCP 调用中同样可用。
 
 **事件**（`enest.on(...)` / 命名空间订阅）：
 
@@ -1193,9 +1198,34 @@ ws.binaryType = 'arraybuffer'
 | `sys.processes()` | 进程列表（`ps -axo pid,pcpu,pmem,rss,user,comm`；Linux 探测式回退）；1s 采样缓存 |
 | `sys.ports()` | 监听端口（`lsof -nP -iTCP -sTCP:LISTEN`；Linux 回退 `ss -ltnp` / `netstat`）；1s 采样缓存 |
 | `sys.cpuUsage()` | 两次系统计数采样之间的整机 CPU 占用，按所有逻辑核心合计，范围 0–100；1s 采样缓存。首次采样、间隔超过 30 秒或系统计数不可用时返回 `null`，不要当作 0% |
-| `sys.kill(pid, { signal?, confirmed })` | 结束进程：宿主原生对话框确认 PID / 进程目标，`confirmed` 不能代替授权；`signal` 支持 TERM（缺省）/ KILL / INT；宿主拒绝 kill 自身进程与 PID ≤ 1 |
+| `sys.kill(pid, { signal?, confirmed })` | 结束进程：宿主原生对话框确认 PID / 进程目标，`confirmed` 不能代替原生确认；`signal` 支持 TERM（缺省）/ KILL / INT；宿主拒绝 kill 自身进程与 PID ≤ 1 |
 
-**权限**：列表和 CPU 采样使用 `sys.inspect`，结束进程使用 `sys.control`。
+**亲手操作**：需要。结束进程前宿主展示原生确认框并复核进程身份，`confirmed` 参数不能代替它；后台与 MCP 调用会被拒绝。进程列表、端口和 CPU 采样不需要亲手操作。
+
+---
+
+## permission — 系统权限
+
+插件不需要自己判断操作系统是否已授权。截图、录屏、回贴、通知等宿主接口内部已经接好了查询与提示，多数插件不必主动调用这两个方法；需要在自己的界面里显示「去授权」入口时才用。
+
+kind 取 `screen`（屏幕录制）、`accessibility`（辅助功能，剪贴板回贴用）、`microphone`、`camera`、`notification` 之一。平台差异与状态含义见 [系统能力与系统权限](permissions.md)。
+
+| 方法 | 说明 |
+|------|------|
+| `permission.status(kind)` | 纯查询：只读状态，不弹任何系统窗口、不打开设置。返回 `Promise<{ kind, status, reason? }>`；`status` 为 `granted` / `not-determined` / `denied` / `restricted` / `unknown` / `not-applicable`。`reason` 只在受阻时给出，可直接展示。后台与 MCP 调用可用 |
+| `permission.request(kind)` | 先查状态，缺权限时弹宿主说明框（写明插件、用途、缺哪项、去系统设置的哪一页）。返回结构同上。麦克风与摄像头在尚未询问时会在本次调用里触发系统授权窗。需亲手操作 |
+
+```js
+const { status, reason } = await enest.permission.status('screen')
+if (status !== 'granted' && status !== 'not-applicable') {
+  showAuthorizationHint(reason)
+}
+
+// 用户点击「去授权」时：缺权限会弹出宿主说明框，用户选择后跳到系统设置。
+await enest.permission.request('screen')
+```
+
+说明框的按钮只有「打开系统设置」和「暂不」。宿主自己触发的提醒同一项权限一分钟内只弹一次；插件主动调 `request` 不受这个限制，每次都弹，因为那是用户点了按钮才发起的。后台运行与 MCP 调用不会弹任何窗口，状态为 `denied` 或 `restricted` 时返回 `permission-denied`，尚未询问过时返回 `interaction-required`。
 
 ---
 
@@ -1212,11 +1242,11 @@ const resolved = await enest.shell.resolvePath({ input: '~/Documents', base: 'ho
 if (!resolved.path) showError(resolved.error)
 ```
 
-解析不创建目录、不读取文件内容，也不签发访问权限。实际读写继续使用用户选定的文件句柄；`exists: true` 不代表当前插件有权读写。系统“打开方式”收到的 `file:` URL 由可信宿主入口转换，不由此 API 接受任意协议。
+解析不创建目录、不读取文件内容，也不签发任何访问能力。实际读写继续使用用户选定的文件句柄；`exists: true` 不代表当前插件有权读写。系统“打开方式”收到的 `file:` URL 由可信宿主入口转换，不由此 API 接受任意协议。
 
 ### `openWith.register(contribution)` / `openWith.unregister(id)`
 
-在插件页面登记本插件能打开的文件或链接，无需额外权限。固定类型优先写在 [manifest `contributes.openWith`](manifest.md#打开方式contributesopenwith)，这样安装后不必先启动插件。按用户配置决定的类型可在运行时注册，不需要在清单重复声明。
+在插件页面登记本插件能打开的文件或链接。固定类型优先写在 [manifest `contributes.openWith`](manifest.md#打开方式contributesopenwith)，这样安装后不必先启动插件。按用户配置决定的类型可在运行时注册，不需要在清单重复声明。
 
 ```js
 await enest.openWith.register({ id: 'notes', extensions: ['note'], schemes: ['my-notes'] })
@@ -1236,12 +1266,12 @@ await enest.openWith.unregister('notes')
 
 | | |
 |--|--|
-| **权限** | `shell.openExternal` |
+| **亲手操作** | 需要。后台与 MCP 调用返回 `interaction-required` |
 | **参数** | `url: string` |
 | **返回** | `Promise<boolean>` |
-| **错误** | `permission denied: shell.openExternal`；`only http(s)/mailto/tel urls allowed` |
+| **错误** | `interaction-required`（后台调用）；`only http(s)/mailto/tel urls allowed` |
 
-允许的 scheme：`http` / `https` / `mailto` / `tel`。`file://`、`javascript:`、自定义协议一律拒绝。插件页面里的 `window.open` / `<a target="_blank">` 外链同样统一经该权限门禁后交系统打开。
+允许的 scheme：`http` / `https` / `mailto` / `tel`。`file://`、`javascript:`、自定义协议一律拒绝。插件页面里的 `window.open` / `<a target="_blank">` 外链同样统一经此入口交系统打开，因此需要亲手点击。
 
 ```js
 await enest.shell.openExternal('https://github.com')
@@ -1253,10 +1283,10 @@ await enest.shell.openExternal('https://github.com')
 
 | | |
 |--|--|
-| **权限** | `web.login`；同时必须在 manifest 的 `net.loginOrigins` 里声明允许登录的站点 |
+| **亲手操作** | 需要。后台与 MCP 调用返回 `interaction-required` |
 | **参数** | `request: { url: string; successUrlPrefix: string; title?: string; width?: number; height?: number; contentWidth?: number }` |
 | **返回** | `Promise<{ ok: true; url: string; cookies: Cookie[] } \| { ok: false; reason: 'cancelled' }>` |
-| **错误** | `permission denied: web.login`；`web.login: url must be an https URL`；`web.login: url origin is not declared in net.loginOrigins (<origin>)`；`web.login: successUrlPrefix must be an https URL with a path`；`web.login: successUrlPrefix origin is not declared in net.loginOrigins`；`web.login: too many login windows` |
+| **错误** | `interaction-required`（后台调用）；`web.login: url must be an https URL`；`web.login: url origin is not declared in net.loginOrigins (<origin>)`；`web.login: successUrlPrefix must be an https URL with a path`；`web.login: successUrlPrefix origin is not declared in net.loginOrigins`；`web.login: too many login windows` |
 
 宿主弹出一个独立窗口加载 `url`，用户在**目标站点自己的页面**里完成登录。主框架导航到以 `successUrlPrefix` 开头的地址时视为登录成功，宿主读出这次会话的全部 cookie 交给插件，然后**自动关闭登录窗口**。用户在登录成功前关掉窗口、页面离开已声明的站点、加载失败或超过 10 分钟，都按取消处理。
 
@@ -1266,7 +1296,6 @@ await enest.shell.openExternal('https://github.com')
 
 ```js
 const manifest = {
-  permissions: ['web.login'],
   net: { loginOrigins: ['https://cloud.example'] }
 }
 const result = await enest.shell.login({
@@ -1295,7 +1324,7 @@ if (result.ok) {
 
 | | |
 |--|--|
-| **权限** | 基础文件能力，无需声明 `fs.write` 或 `shell.openExternal`；仍需用户经原生保存框选定目标 |
+| **亲手操作** | 需要。宿主弹出原生保存框请用户选定目标 |
 | **参数** | `payload: { defaultName?: string; filename?: string; content: string }` |
 | **返回** | `Promise<{ ok: boolean; path: string } \| null>` — 用户取消时返回 `null` |
 
@@ -1317,7 +1346,6 @@ if (saved?.ok) enest.ui.toast({ message: `已保存到 ${saved.path}` })
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `key: string`（插件内唯一的标识，如 `prod-db`）；`secret: string` |
 | **返回** | `Promise<{ secretRef: string }>` |
 
@@ -1325,7 +1353,6 @@ if (saved?.ok) enest.ui.toast({ message: `已保存到 ${saved.path}` })
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `keyOrRef: string` — 存入时的 key 或返回的 secretRef 均可 |
 | **返回** | `Promise<boolean>` |
 
@@ -1344,7 +1371,7 @@ await enest.backend.call('connect', [{ host, username, secretRef }])
 
 | | |
 |--|--|
-| **权限** | `notify` |
+| **亲手操作** | 不需要，后台同样可用。系统通知权限由宿主处理 |
 | **参数** | `payload: { title?: string; body?: string }` |
 | **返回** | `Promise<boolean>` |
 
@@ -1365,7 +1392,6 @@ await enest.notify({ title: '备份完成', body: '已写入 128 个文件' })
 
 | | |
 |--|--|
-| **权限** | 无（基础能力，无需声明或授权） |
 | **参数** | `payload: { level, source?, message }` |
 | **返回** | `Promise<boolean>` |
 
@@ -1375,7 +1401,7 @@ await enest.notify({ title: '备份完成', body: '已写入 128 个文件' })
 | `source` | 可选的分类名，最长 64 字符；缺省为 `log` |
 | `message` | 必填正文，最长 16 KiB，超出部分被截断 |
 
-**调用入口与授权**：普通插件主页面可用，后台进程与常驻服务请改用宿主控制通道的 `log.write`（见[后端说明](backend.md)）。归属由宿主按调用者填写，插件不能冒充别的来源。
+**调用入口**：普通插件主页面可用，后台进程与常驻服务请改用宿主控制通道的 `log.write`（见[后端说明](backend.md)）。归属由宿主按调用者填写，插件不能冒充别的来源。
 
 **输入与预算**：每个插件每秒最多写入 30 条。超出的部分被丢弃，不报错；窗口结束时宿主补一条「已丢弃 N 条」，读日志的人能知道这里被限流过。
 
@@ -1420,7 +1446,6 @@ logError('save', `保存失败：${errorText(error)}`)
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | `config: { placeholder: string; value: string }` — placeholder ≤160 字符，value ≤100000 字符 |
 | **返回** | `Promise<boolean>` — 接管/释放/退出是否生效 |
 
@@ -1440,7 +1465,6 @@ Quick 自动隐藏只改变可见性，不退出已进入的插件，也不清�
 
 | | |
 |--|--|
-| **权限** | 基础能力，无需声明或授权 |
 | **参数** | 无 |
 | **返回** | `Promise<QuickEnterInput \| null>` — `{ text?, query?: { raw, trigger? }, images?: Array<{ dataUrl, width, height }>, files?: Array<{ handleId, path, name, size, kind }> }`；无上下文、会话已结束或实例已换代返回 null |
 
@@ -1462,7 +1486,6 @@ if (ctx?.images?.length) importImages(ctx.images.map(image => image.dataUrl))
 
 | | |
 |--|--|
-| **权限** | 无 |
 | **参数** | `event: string`，`cb: (data: unknown) => void` |
 | **返回** | `void` |
 
@@ -1534,7 +1557,6 @@ enest.off('enter', onEnter)
 
 | | |
 |--|--|
-| **权限** | 无 |
 | **参数** | `topic?` 省略收全量；传入时只收该 topic（TypeScript 下 `data` 类型自动收窄） |
 | **返回** | 取消订阅函数 |
 
@@ -1558,8 +1580,8 @@ enest.onNotice((notice) => {
 
 | | |
 |--|--|
-| `setDirty(dirty)` | **权限：基础能力**。编辑时置 `true`、持久化完成后置 `false`。不上报则视为无未保存数据 |
-| `onSaveRequested(cb)` | **权限：无**。收到 `save.requested` 通知时触发；回调里持久化数据并**返回 Promise**，settle 后壳才继续 |
+| `setDirty(dirty)` | 不上报则视为无未保存数据。编辑时置 `true`、持久化完成后置 `false` |
+| `onSaveRequested(cb)` | 收到 `save.requested` 通知时触发；回调里持久化数据并**返回 Promise**，settle 后壳才继续 |
 
 ```js
 // 1) 脏标记：编辑置位，落盘清除
@@ -1592,7 +1614,7 @@ enest.onSaveRequested(async ({ reason, deadlineMs }) => {
 
 ## runtime — 活动租约
 
-用于确有在途工作的短期活动保护，避免该实例被闲时休眠或 LRU 回收；不是常驻权限，也不是数据持久化回执。
+用于确有在途工作的短期活动保护，避免该实例被闲时休眠或 LRU 回收；不是常驻能力，也不是数据持久化回执。
 
 | 方法 | 参数与返回 |
 |---|---|
@@ -1610,7 +1632,7 @@ try {
 }
 ```
 
-租约不阻止用户关闭、撤权、停用、卸载、崩溃回收或应用退出。宿主销毁原代次时自动回收租约；重建实例不能释放旧代次或其它插件的租约。关闭后的旧页面仍受 IPC 生命周期门禁约束，不能凭 token 恢复实例。详细生命周期见[生命周期与资源责任](lifecycle.md)。
+租约不阻止用户关闭、停用、卸载、崩溃回收或应用退出。宿主销毁原代次时自动回收租约；重建实例不能释放旧代次或其它插件的租约。关闭后的旧页面仍受 IPC 生命周期门禁约束，不能凭 token 恢复实例。详细生命周期见[生命周期与资源责任](lifecycle.md)。
 
 ---
 
@@ -1637,7 +1659,7 @@ enest.onEnter(({ tabId, code, type, payload, input, mode }) => {
 })
 ```
 
-`code` / `payload` 来自宿主重新核验后的进入载荷，对应 `features[].code`；普通文本/regex/over 入口传当前输入文本，持久目录条目与实时 provider 传来源私有引用 payload。`input` 为本次启动的文本、查询来源与附件上下文（有界）；主窗与 Quick 的已确认启动都可携带，图片/文件权限仍绑定当前插件实例。`mode` 为本次进入的布局（quick / shell），与 `getLaunchMode()` 一致，但不代表当前原生容器。command 功能不是先 `onEnter` 再假装执行，见 launch 契约。完整交互见[多布局工具接口 — 输入上下文](dual-mode-tools.md#输入上下文)；重复激活不重放旧 `payload`/`input`。实际拥有 Quick 输入资格期间可用 `enest.quickInput.readContext()` 重取本次上下文。
+`code` / `payload` 来自宿主重新核验后的进入载荷，对应 `features[].code`；普通文本/regex/over 入口传当前输入文本，持久目录条目与实时 provider 传来源私有引用 payload。`input` 为本次启动的文本、查询来源与附件上下文（有界）；主窗与 Quick 的已确认启动都可携带，图片/文件句柄仍绑定当前插件实例。`mode` 为本次进入的布局（quick / shell），与 `getLaunchMode()` 一致，但不代表当前原生容器。command 功能不是先 `onEnter` 再假装执行，见 launch 契约。完整交互见[多布局工具接口 — 输入上下文](dual-mode-tools.md#输入上下文)；重复激活不重放旧 `payload`/`input`。实际拥有 Quick 输入资格期间可用 `enest.quickInput.readContext()` 重取本次上下文。
 
 文本功能可声明 `features[].input: { type: 'text', trigger: 'prefix' }`。默认主题识别“精确功能别名 + 空白 + 非空正文”，宿主重新核验后将正文放入 `input.text`，原始查询和命中的别名放入 `input.query.raw/trigger`；同次启动的字符串 `payload` 也使用正文，兼容旧文本插件。例：`fy Hello world` 交付 `payload: 'Hello world'`、`input: { text: 'Hello world', query: { raw: 'fy Hello world', trigger: 'fy' } }`。未命中前缀不剥离输入；`trigger: 'none'` 明确保留全文。未声明 input 但同一功能有不含 exclude 的 `over` 时兼容前缀输入；普通名称或仅 regex/media 功能不会隐式启用。正文/原查询最多 4096 个 UTF-16 码元，持久索引与实时 provider 的私有 payload 不被改写。完整声明与排序见[主题包规范 — 文本触发词与启动参数](themes.md#文本触发词与启动参数)。
 
@@ -1720,7 +1742,6 @@ URL query 中的 `?mode=quick|shell`（与 `?pid` / `?code` 并列）只是**初
 
 | | |
 |--|--|
-| **权限** | 无 |
 | **参数** | `cb: (mode: 'quick' \| 'shell') => void` |
 | **返回** | `() => void` — 取消订阅 |
 
@@ -1793,32 +1814,32 @@ if (!api) {
 ## 安全模型要点
 
 1. **无 Node**：插件页不能 `require('electron')`，不能访问任意文件系统。
-2. **权限门禁**：基础能力无需声明或授权；敏感能力必须在 `plugin.json.permissions` 声明，并取得运行时三态授权（allow / ask / deny）（见 [权限说明](permissions.md)）。
+2. **亲手操作限制**：会弹系统窗口、抢焦点的操作只在用户亲手点击时执行，后台运行与 MCP 调用返回 `interaction-required`；其余能力（截图、剪贴板、联网、通知、存储、设置、热键等）在任何运行方式下都可用。操作系统层的权限由宿主统一处理，见 [系统能力与系统权限](permissions.md)。
 3. **身份绑定**：调用仅接受壳子管理的插件页面；伪造 `pluginId` 返回 `plugin id mismatch`。
 4. **协议隔离**：`enest://plugin/{id}/...` 只映射该插件根目录，路径穿越会被拒。
 5. **partition 隔离**：每个插件独立 `persist:plugin-{id}`，cookie / localStorage 互不可见。
 
-→ 权限完整表见 [权限说明](permissions.md)
+→ 系统权限与亲手操作说明见 [系统能力与系统权限](permissions.md)
 → 错误字符串见 [错误码](errors.md)
 
 
 ## 文件句柄与 WebSocket 新接口
 
-`localFiles.pick({ kind?, multiple?, access? })` 返回 `LocalFileHandle[]`；`localFiles.pickSave({ defaultName? })` 返回句柄或 `null`。文件选择、读取已选文件和导出均是基础能力，无需声明 `fs.read` / `fs.write` 或追加通用授权框，仍由原生选择器请用户选定目标。句柄包含 `id/name/kind/size/displayPath`，只在签发插件的当前实例中有效。具体能力与持久化策略见 [权限](permissions.md)。
+`localFiles.pick({ kind?, multiple?, access? })` 返回 `LocalFileHandle[]`；`localFiles.pickSave({ defaultName? })` 返回句柄或 `null`。文件选择与保存需要亲手点击；读取已选文件、列出授权目录和导出已授权内容不需要。仍由原生选择器请用户选定目标，路径字符串不当作授权。句柄包含 `id/name/kind/size/displayPath`，只在签发插件的当前实例中有效。具体能力与持久化策略见 [系统文件](permissions.md#系统文件句柄不是路径)。
 
-`localFiles.confirmPaths(paths)` 用于历史记录等**未经授权**的路径：与拖入一样，每次对 1–20 个绝对路径进行原生确认。允许返回当代只读句柄，取消返回 `[]`。`storage.files.import(handleId)` 只读该句柄，从已打开的普通文件分片复制并计算 SHA-256，返回 `{id,name,size,hash}`；单文件最多 1 GiB，计入私有输出 4 GiB/4096 项配额，不覆盖或淘汰旧文件。源在读取期间更换、空间不足或实例失效会拒绝；已提交但回执不确定时遵循 `files.stream.finish` 的恢复语义。`localFiles.release(handleIds)` 一次释放本实例至多 100 个不再使用的句柄，成功无返回值，不删除文件。
+`localFiles.confirmPaths(paths)` 用于历史记录等**未经用户选择**的路径：与拖入一样，每次对 1–20 个绝对路径进行原生确认。允许返回当代只读句柄，取消返回 `[]`。`storage.files.import(handleId)` 只读该句柄，从已打开的普通文件分片复制并计算 SHA-256，返回 `{id,name,size,hash}`；单文件最多 1 GiB，计入私有输出 4 GiB/4096 项配额，不覆盖或淘汰旧文件。源在读取期间更换、空间不足或实例失效会拒绝；已提交但回执不确定时遵循 `files.stream.finish` 的恢复语义。`localFiles.release(handleIds)` 一次释放本实例至多 100 个不再使用的句柄，成功无返回值，不删除文件。
 
 `localFiles.imageInbox(action)` 管理本机的单目录新图片授权，返回 `{name,active}`（仅目录名，未选择为 `null`）。`choose` 只能从交互中的可见插件打开系统选择器，明确同意重启后持续访问，取消保持原授权；`start` 按已记住的授权启动、**不扫描导入旧文件**；`stop` 停止监听并丢弃未消费事件但保留授权；`revoke` 需要交互并撤销授权；`status` 只读。只有新增的直接子图片文件可消费，不跟随链接、子目录或替换后的目录。不接收插件给定的目录路径。`localFiles.inbox` 事件含 `{token,name}` 或 `{error}`；`localFiles.takeInboxImage(token)` 将一张图片导入私有输出，返回同上，令牌只能消费一次、120 秒过期、最多积压 64 个。目录过大、原生监听异常或目录身份变化会拒绝或报告停止；需要重新选择时不要静默改用同名目录。监听绑定实例生命周期，清数据和卸载一并移除本机授权。
 
 `pickSave` 的文件名和扩展名由调用插件决定；省略或传入空 `defaultName` 时使用原生对话框默认行为，宿主不预设数据库等业务文件类型。非空建议名最多 255 字符、不含 NUL，宿主只取 basename，不允许借建议名指定初始目录。
 
-`localFiles.onInbox(callback)` 是 `localFiles.inbox` 的类型化订阅，返回取消订阅函数；单独订阅不会授权、读取或启动监听。宿主拒绝以硬链接或伪装图片扩展名消费目录外的数据。
+`localFiles.onInbox(callback)` 是 `localFiles.inbox` 的类型化订阅，返回取消订阅函数；单独订阅不会读取或启动监听。宿主拒绝以硬链接或伪装图片扩展名消费目录外的数据。
 
-`localFiles.read({ handleId, encoding: 'text' | 'dataUrl', maxBytes? })` 直接读取用户已选定并授予句柄的文件，返回 UTF-8 文本字符串或带 MIME 的 data URL 字符串。文本默认 2 MiB、data URL 默认 16 MiB，调用方可设置 `maxBytes`，最大 32 MiB；每插件最多两次并发读取。只接受普通文件，不跟随符号链接；关闭、重载或撤权后原句柄失效。官方插件的文本导入、图片预览通过此接口读取，不持久化系统路径或句柄。
+`localFiles.read({ handleId, encoding: 'text' | 'dataUrl', maxBytes? })` 直接读取用户已选定并授予句柄的文件，返回 UTF-8 文本字符串或带 MIME 的 data URL 字符串。文本默认 2 MiB、data URL 默认 16 MiB，调用方可设置 `maxBytes`，最大 32 MiB；每插件最多两次并发读取。只接受普通文件，不跟随符号链接；关闭或重载后原句柄失效。官方插件的文本导入、图片预览通过此接口读取，不持久化系统路径或句柄。
 
 数据库插件自己的文件选择适配器组合通用 `files.pick/save`（后端控制）或 `localFiles.pick/pickSave`（页面），不再存在宿主 `db.pickSqliteFile` / `db.pickImportFile`。句柄用途与代次规则不变，不要保存句柄跨重启复用。
 
-`net.websocket` 使用 `net.socket` 权限并走宿主代理：
+`net.websocket` 走宿主代理，可以直连：
 
 ```js
 const { socketId } = await enest.net.websocket.connect({ url: 'wss://example.com/events' })
@@ -1831,7 +1852,7 @@ await enest.net.websocket.close(socketId)
 offMessage()
 ```
 
-生产页面的原生 fetch / WebSocket 不用于任意外联。`net.socket.serveWs` 是经授权签发、绑定当前运行代次的精确连接桥，仅用于已有二进制协议适配，不能构造 URL 访问其它本机服务。
+生产页面的原生 fetch / WebSocket 不用于任意外联。`net.socket.serveWs` 是宿主签发、绑定当前运行代次的精确连接桥，仅用于已有二进制协议适配，不能构造 URL 访问其它本机服务。
 
 存储排队写入、HTTP 分片、SSE、socket 帧和发送队列都有字节预算；超限 reject，调用方应显示错误并允许缩小数据或重试，不应无界积累缓冲。完整返回类型以 [生成的 API 类型](api-types.md) 为准。
 
@@ -1839,6 +1860,6 @@ HTTP 同时最多 8 个在途请求；流式响应（含 SSE）单次最多 32 M
 
 ## 固定程序与呼出 Quick
 
-声明 `launcher.access` 后，插件可以在可见页面的真实点击中调用 `enest.launcher.pickTarget()`。宿主原生菜单列出系统应用和已启用插件；只将选中项的 `{ id, title, kind, icon? }` 交给调用插件，而不是应用目录或路径。取消返回 `null`。每插件最多 64 个目标。
+插件可以在可见页面的真实点击中调用 `enest.launcher.pickTarget()`。宿主原生菜单列出系统应用和已启用插件；只将选中项的 `{ id, title, kind, icon? }` 交给调用插件，而不是应用目录或路径。取消返回 `null`。每插件最多 64 个目标。
 
-`activateTarget(id)` 只接受本插件通过选择器取得的 ID；`showQuick()` 呼出宿主检索窗口，不复制搜索界面。`showWorkspace()` 回到当前插件已有的窗口或标签页，不创建新实例。`forgetTarget(id)` 取消固定。需要在切换标签后使用启动栏时，在可见页面的真实点击中调用 `authorizeSession()`，由用户在原生对话框确认。此后可回到工作区、呼出 Quick，或启动、移除已选目标；添加新目标仍须在可见页面点击并通过选择器。会话不授予文件、系统、MCP 或目标插件额外权限。停止功能时调用 `endSession()`；实例关闭或文档换代后授权失效。
+`activateTarget(id)` 只接受本插件通过选择器取得的 ID；`showQuick()` 呼出宿主检索窗口，不复制搜索界面。`showWorkspace()` 回到当前插件已有的窗口或标签页，不创建新实例。`forgetTarget(id)` 取消固定。需要在切换标签后使用启动栏时，在可见页面的真实点击中调用 `authorizeSession()`，由用户在原生对话框确认。此后可回到工作区、呼出 Quick，或启动、移除已选目标；添加新目标仍须在可见页面点击并通过选择器。会话不会扩大文件、系统、MCP 或目标插件的能力。停止功能时调用 `endSession()`；实例关闭或文档换代后会话失效。`pickTarget`、`authorizeSession`、`showQuick`、`showWorkspace` 都会弹窗或切换前台，后台与 MCP 调用返回 `interaction-required`。

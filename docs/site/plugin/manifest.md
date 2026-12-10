@@ -2,6 +2,8 @@
 
 manifest 是插件身份、资源和能力的唯一声明。源码、发布构建、宿主安装器都校验同一契约；非法包会被拒绝，不猜测入口。
 
+清单不再有 `permissions` 字段。旧包的该字段会被忽略，不影响安装和加载；插件调用宿主能力不需要声明或授权，唯一的限制是会不会弹系统窗口、抢焦点，见[系统能力与系统权限](permissions.md)。
+
 | 字段 | 约定 |
 |---|---|
 | id | 反向域名，保留 `com.github.eNest` 的大小写；源码目录名与末段一致；不能使用宿主保留标识 enest.builtin |
@@ -13,12 +15,11 @@ manifest 是插件身份、资源和能力的唯一声明。源码、发布构�
 | market.readme | 固定 assets/market/README.md |
 | market.screenshots | assets/market/screenshots 下的相对路径；发布 1–8 张 PNG/JPEG/WebP，每张固定 1200×800 |
 | market.tags / featured | 市场标签及推荐展示 |
-| backend.entry | 可选；包内 backend/ 下的 .cjs/.mjs/.js 入口，需 backend.node；构建工具输出 backend/index.cjs |
-| backend.service | 可选；`{ name, setting, defaultPort?, loopbackOnly? }` 让同一入口再以常驻服务运行，需同时声明 `backend.node` 与 `service.listen`，见[常驻服务](backend.md#常驻服务) |
+| backend.entry | 可选；包内 backend/ 下的 .cjs/.mjs/.js 入口，声明后即以完整本机信任运行；构建工具输出 backend/index.cjs |
+| backend.service | 可选；`{ name, setting, defaultPort?, loopbackOnly? }` 让同一入口再以常驻服务运行，见[常驻服务](backend.md#常驻服务) |
 | background | 可选；声明式后台页 `{ entry: assets/*.html, events?, eventSettings? }`，在隐藏视图中按事件运行，见 [API 参考](api.md) 的 background 段 |
 | activation | 可选；`indexSync`、`resident` 等声明式激活与常驻策略，见 [launch 段](api.md) |
-| net | 可选；`allowInsecure: true` 时 `net.fetch` 允许明文 http://，缺省仅 https。`loginOrigins: string[]` 声明 `web.login` 登录窗口允许加载的站点（https origin，不含路径，最多 16 个）；声明了 `web.login` 权限的插件必须同时给出它 |
-| permissions | 需要用户授权的敏感能力；基础存储/UI/设置/主题等无需声明 |
+| net | 可选；`allowInsecure: true` 时 `net.fetch` 允许明文 http://，缺省仅 https。`loginOrigins: string[]` 声明网页登录窗口允许加载的站点（https origin，不含路径，最多 16 个） |
 | engines.enest | 支持 `*`、精确版本、`^x.y.z`、`>=x.y.z` |
 | development.main | 仅源码开发使用的无凭据 HTTP(S) URL，发布时移除；优先级低于 package.json `enest.dev.url`，启动命令解析见[开发加载](debug.md) |
 | window | 内容尺寸建议；宿主按可用屏幕区域限制，不是 CSS 固定尺寸 |
@@ -44,7 +45,29 @@ manifest 是插件身份、资源和能力的唯一声明。源码、发布构�
 
 资源路径不得包含绝对路径、URL、反斜杠、点段、隐藏段、百分号编码或查询片段。`logo`、任意 main 路径和单独 settings HTML 入口已移除；设置使用 contributes.settings 或插件内页面。
 
-`contributes.mcpTools` 声明可供本机 MCP 客户端调用的业务工具（每插件最多 128 项，处理器在普通插件页注册）；服务默认关闭，声明不授予额外权限。字段、JSON Schema 限制、注册流程及当前交付边界见 [MCP 工具贡献](mcp.md)。
+`contributes.mcpTools` 声明可供本机 MCP 客户端调用的业务工具（每插件最多 128 项，处理器在普通插件页注册）；服务默认关闭，声明本身不会启用它。字段、JSON Schema 限制、注册流程及当前交付边界见 [MCP 工具贡献](mcp.md)。
+
+## 默认快捷键（contributes.shortcuts）
+
+插件可以声明最多 8 条自带全局快捷键。宿主负责注册、冲突探测和持久化回滚，插件不需要为此调用 `enest.hotkey.register`——声明是静态的，注册在插件还没启动时就已完成。
+
+```json
+"contributes": {
+  "shortcuts": [
+    { "id": "quick-panel", "label": "剪贴板小窗", "accelerator": "Alt+V", "mode": "quick", "code": "main" }
+  ]
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 插件内唯一，1–64 位字母、数字、下划线、连字符或点；与 `pluginId` 拼成绑定 id |
+| `label` | 功能名，最多 48 字符；显示在设置页与撞键提示里 |
+| `accelerator` | Electron accelerator；**必须带修饰键**，纯字母或符号会被跳过，避免吞掉普通打字 |
+| `mode` | `quick` 把小窗口带到前台，`shell` 打开主窗口 |
+| `code` | 可选；触发后透传给插件的 feature code，缺省走插件默认入口 |
+
+声明即所有权：绑定会播种进 `pluginShortcuts`，用户在「设置 → 快捷键」里可以开关或改键位，但**不能删除**——删掉也会在下次扫描时重新播种。插件卸载或停用会按常规回收。省 `Alt`、`Command` 这类修饰键在 macOS 与 Windows 上名称不同，优先写 `Alt+V` 这种平台无关写法，由宿主按平台归一化。已被系统或其他应用占用的键会显示为冲突，用户需要在原归属处释放或改用其它组合。
 
 ## 触发词与内容指令
 
@@ -89,7 +112,7 @@ Quick 和首页从 `features[]` 读取静态功能。`code` 是执行和使用�
 
 ## 可选 Node 后端
 
-带后端的插件声明 `"backend": { "entry": "backend/index.cjs" }`，在 `permissions` 中列出 `backend.node`，并设置 `"engines": { "enest": ">=0.0.1" }`。`main` 仍是浏览器页面 `index.html`。后端入口不是 preload，也不会通过页面资源协议暴露。用户授权后运行完整 Node.js 代码，不能按页面沙箱理解其权限边界。源码入口和依赖收集配置放在 `package.json.enestBackend`，协议与示例见[插件本机后端](backend.md)。开发态后端只从产物目录（`enest.output`，缺省 `dist`）解析；首次打开或重载时入口缺失，宿主按 `package.json` 的构建命令自动构建一次，构建失败不阻止页面打开。
+带后端的插件声明 `"backend": { "entry": "backend/index.cjs" }`，并设置 `"engines": { "enest": ">=0.0.1" }`。`main` 仍是浏览器页面 `index.html`。后端入口不是 preload，也不会通过页面资源协议暴露。该入口运行完整 Node.js 代码，不能按页面沙箱理解它的能力边界。源码入口和依赖收集配置放在 `package.json.enestBackend`，协议与示例见[插件本机后端](backend.md)。开发态后端只从产物目录（`enest.output`，缺省 `dist`）解析；首次打开或重载时入口缺失，宿主按 `package.json` 的构建命令自动构建一次，构建失败不阻止页面打开。
 
 ## 小窗、主窗与 UI
 
@@ -117,7 +140,7 @@ Quick、快捷键和 Workspace 通过统一启动器解析目标：未适配请�
 
 ## 打开方式（contributes.openWith）
 
-声明插件能处理的文件类型和 URL scheme，即可在设置 → 通用 → 默认打开方式中出现，无需插件先运行。也可以用 [`enest.openWith.register`](api.md#openwithregistercontribution--openwithunregisterid) 动态登记其他类型。插件不需要额外权限，不能替用户指定默认插件或系统默认应用。
+声明插件能处理的文件类型和 URL scheme，即可在设置 → 通用 → 默认打开方式中出现，无需插件先运行。也可以用 [`enest.openWith.register`](api.md#openwithregistercontribution--openwithunregisterid) 动态登记其他类型。插件不能替用户指定默认插件或系统默认应用。
 
 ```json
 {
@@ -138,15 +161,15 @@ Quick、快捷键和 Workspace 通过统一启动器解析目标：未适配请�
 
 - 每项需要非空 `extensions` 或 `schemes`；仅给 MIME 不能建立文件路由。扩展名用小写字母数字、无点；协议名用 2–64 个小写字母、数字、`+.-`，以字母开头且不含 `:`。系统及宿主保留协议不可用（包括 `enest`、`http`、`https`、`file`、`mailto`、`tel` 和 `ms-` / `x-apple.` 前缀）。同一扩展名可有多个插件；同一协议只有一个来源，清单声明优先于运行时登记。
 - 一项可以登记多个扩展名。`label`（可选，1–40 字符）是这条声明在设置页「可注册的打开方式」里的显示名；缺省时显示为扩展名列表。用户在宿主设置 → 通用 → 默认打开方式里按**声明项**逐条开关：关闭后这条声明声明的类型不再由该插件处理（候选列表、保存校验、双击打开同步生效），已设好的默认会保留，重新开启即恢复；插件不需要为此编写设置项或调用 `unregister`。设置页录入文件类型时可用逗号或空格一次填多个，候选插件是能处理全部这些类型的插件。
-- 用户把某类型设为默认后，双击文件 / 点击链接会打开 eNest 并唤起对应插件：`onEnter` 收到 `code: 'open-file' | 'open-url'`，`payload` 为 `{ paths?, handles?, url? }`。**文件读取必须走 `localFiles.read({ handleId })`**（基础能力，无需授权），`handles` 是宿主签发的只读句柄，`paths` 仅作展示，不能绕开句柄自行访问。
+- 用户把某类型设为默认后，双击文件 / 点击链接会打开 eNest 并唤起对应插件：`onEnter` 收到 `code: 'open-file' | 'open-url'`，`payload` 为 `{ paths?, handles?, url? }`。**文件读取必须走 `localFiles.read({ handleId })`**，`handles` 是宿主签发的只读句柄，`paths` 仅作展示，不能绕开句柄自行访问。
 - 文件参数按当前系统的本地路径规则处理，Windows 支持盘符绝对路径与完整 UNC 共享路径（包括由 `file://server/share/...` 转换的路径）；不接受设备命名空间、盘符相对路径或把 URL 当成本地文件名。
 - 平台能力边界：Windows 登记当前用户的候选，不覆盖受保护的系统默认选择；需要时由用户进入「默认应用」确认。macOS 只对当前安装包声明的类型请求切换，可在 Finder 用「显示简介 → 打开方式 → 全部更改」设置文件。Linux 需要已安装并声明相应 MIME 或协议的 `.desktop` 入口及相应 XDG 工具；插件运行时声明不能修改已签名的安装包或替系统创造 MIME 类型。开发版也可以选择壳内插件，但不写入操作系统关联。
 - macOS 运行时读取**当前应用包**的 `Info.plist` 与 bundle ID，并通过 AppKit `NSWorkspace` 和 `UTType` 查询扩展名对应的 UTI、默认处理程序及候选列表，不用源码里的打包快照或 `LSHandlers` 偏好替代系统事实。系统接口或查询结果不可用时显示状态未知；仅有插件声明、内部路由已保存、系统变更请求已提交，都不代表系统候选或默认已生效。URL scheme 也必须先在当前安装包声明，变更后重新查询确认。
 
 ## 综合插件与主题插件
 
-综合插件在一个入口内组合功能和贡献点，每个 feature.code 路由到对应功能。业务类型不需要壳逐项注册；只声明实际使用的敏感权限，所有订阅有对应取消函数。
+综合插件在一个入口内组合功能和贡献点，每个 feature.code 路由到对应功能。业务类型不需要壳逐项注册；所有订阅有对应取消函数。
 
-主题插件也使用同一标准包和 index.html 预览页。固定主题通过 `contributes.themePacks` 声明，支持 V1 包与 `schemaVersion: 2` 的完整外观包；动态编辑主题通过基础能力 `enest.theme.register(pack)` 注册，无需权限弹窗。主题 source 由宿主绑定插件，停用或卸载会撤下主题贡献。注册只增加可选项，不会自动激活主题或首页。V2 主题包可在顶层用 `palettes` 追加自己的氛围配色，id 不得覆盖宿主内置的 `theme / dawn / mint / linen / peach / ocean / forest / ink`，含 `url()` 之类的不安全画法在注册时即被拒绝。不要直接修改壳设置文件或全局 CSS 文件。
+主题插件也使用同一标准包和 index.html 预览页。固定主题通过 `contributes.themePacks` 声明，支持 V1 包与 `schemaVersion: 2` 的完整外观包；动态编辑主题通过 `enest.theme.register(pack)` 注册，不弹任何询问框。主题 source 由宿主绑定插件，停用或卸载会撤下主题贡献。注册只增加可选项，不会自动激活主题或首页。V2 主题包可在顶层用 `palettes` 追加自己的氛围配色，id 不得覆盖宿主内置的 `theme / dawn / mint / linen / peach / ocean / forest / ink`，含 `url()` 之类的不安全画法在注册时即被拒绝。不要直接修改壳设置文件或全局 CSS 文件。
 
-完整字段形状见[官方 manifest Schema](https://github.com/hyqf98/eNest_plugin/blob/main/docs/plugin-manifest.schema.json)；实际 API 签名由[生成类型](api-types.md)定义，不手抄权限数量或类型副本。
+完整字段形状见[官方 manifest Schema](https://github.com/hyqf98/eNest_plugin/blob/main/docs/plugin-manifest.schema.json)；实际 API 签名由[生成类型](api-types.md)定义，不手抄类型副本。

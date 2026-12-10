@@ -1,6 +1,6 @@
 # 工程与发布格式
 
-eNest 插件以浏览器前端为入口。HTML/JavaScript、Vue、React 使用同一份 manifest 和同一种发布包；可选的插件自有 Node 后端通过 `backend.node` 授权后运行于独立 utility process。框架与后端编译由插件工具链完成，详见[插件本机后端](backend.md)。
+eNest 插件以浏览器前端为入口。HTML/JavaScript、Vue、React 使用同一份 manifest 和同一种发布包；可选的插件自有 Node 后端声明后在独立 utility process 中运行。框架与后端编译由插件工具链完成，详见[插件本机后端](backend.md)。
 
 ```text
 plugins/notes/
@@ -22,7 +22,7 @@ plugins/notes/
     └── backend/                # 可选；含编译入口和锁定的生产依赖
 ```
 
-源码目录名必须等于 manifest.id 的末段，例如 `com.example.notes` 使用 `notes/`；完整 ID 仍是安装、权限与数据归属的唯一身份，不能只按末段匹配插件。`main` 固定为 `index.html`，始终相对于运行根，不能写 `dist/index.html`。源码中的公开资源位于 `public/assets`；构建后位于 `dist/assets`，manifest 中都写 `assets/...`。
+源码目录名必须等于 manifest.id 的末段，例如 `com.example.notes` 使用 `notes/`；完整 ID 仍是安装与数据归属的唯一身份，不能只按末段匹配插件。`main` 固定为 `index.html`，始终相对于运行根，不能写 `dist/index.html`。源码中的公开资源位于 `public/assets`；构建后位于 `dist/assets`，manifest 中都写 `assets/...`。
 
 源码根必须包含 `package.json`，其 `name` 等于 manifest.id 的末段、`version` 与 manifest.version 一致，且 `type` 为 `module`。宿主、源码校验器和打包器使用同一份 manifest schema；manifest 必须是普通文件，大小不超过 256 KiB。共享 schema 的修改随 SDK 生成同步到宿主，检查模式不写文件。
 
@@ -37,7 +37,7 @@ plugins/notes/
 | 类型、协议、状态与算法 | `.ts` 或 `.js`/`.mjs` | 不在逻辑文件里维护整页 HTML、整套 CSS 或大段平台脚本。插件可以沿用原有框架，不要求把 JS 全部迁成 TS。 |
 | 组件结构与交互 | React 的 `.tsx`/`.jsx`；Vue 的 `.vue` | JSX 与事件处理可以共存；Vue 保留框架的 `template`、`script`、`style` 分区。固定样式用类名，运行时计算的宽高、颜色和 CSS 变量可由组件传入。 |
 | 外观与动效 | `.css` 或框架的样式区 | 选择器、媒体查询、主题状态与关键帧留在样式中；不嵌入可执行脚本。时间线、手势和取消逻辑归代码。 |
-| 自包含交付、隔离脚本与原生 helper | 原语言文件，按入口构建或作为资源加载 | 导出的 HTML 可以含样式，沙箱 preload 可以只有一个 CJS；这是产物约束，不要求把 CSS、worker 或 PowerShell 源码先写成字符串。确需内联时就地说明理由，不放宽页面权限。 |
+| 自包含交付、隔离脚本与原生 helper | 原语言文件，按入口构建或作为资源加载 | 导出的 HTML 可以含样式，沙箱 preload 可以只有一个 CJS；这是产物约束，不要求把 CSS、worker 或 PowerShell 源码先写成字符串。确需内联时就地说明理由，不放宽页面隔离。 |
 
 盘点时将手维护源码与 `dist`、vendor、生成的 SDK、同步的 UI 模板副本分开。物理行数含空行和注释：超过 500 行检查是否混合多个职责，超过 1,000 行在改动时指出可独立拆出的边界或保留理由。例如将请求取消和连接收尾留在同一会话模块，把列表渲染、样式和导出器拆出；不要为了行数拆散事务或照抄公共控件。文件大并不等于运行慢，性能须按实际执行路径评估。
 
@@ -59,11 +59,11 @@ plugins/notes/
 
 安装浮层可以收起成右上角的一个小圆钮：进行中播放下载动效，全部完成显示对勾，有失败显示感叹号，多个任务时带数量角标；点击圆钮重新展开面板。收起只影响显示，任务照常进行。
 
-发布 manifest 删除 `development`。普通前端包包含 `plugin.json`、`index.html` 和 `assets/**`；主题还可包含与清单精确对应的 Workspace、Quick、Chrome、设置 HTML 入口及其许可资源，不能把任意额外 HTML 放进包就获得加载权限。声明了 `backend.entry` 的包还可包含 `backend/**`，其中 `backend/node_modules` 仅容纳构建工具按锁文件收集的生产依赖。源码、测试、根目录 node_modules、环境配置、源码映射、符号链接、越界路径不进入包；第三方依赖所需的运行时源码与资源保留在后端依赖区。脚本使用外部模块文件，不使用内联 JavaScript 或内联事件属性。WASM 可使用，但不开放一般 eval。
+发布 manifest 删除 `development`。普通前端包包含 `plugin.json`、`index.html` 和 `assets/**`；主题还可包含与清单精确对应的 Workspace、Quick、Chrome、设置 HTML 入口及其许可资源，不能把任意额外 HTML 放进包就获得加载资格。声明了 `backend.entry` 的包还可包含 `backend/**`，其中 `backend/node_modules` 仅容纳构建工具按锁文件收集的生产依赖。源码、测试、根目录 node_modules、环境配置、源码映射、符号链接、越界路径不进入包；第三方依赖所需的运行时源码与资源保留在后端依赖区。脚本使用外部模块文件，不使用内联 JavaScript 或内联事件属性。WASM 可使用，但不开放一般 eval。
 
 共享 kit 是 `@enest/plugin-kit` workspace 包，由 Vite 打进产物；后端也可通过 workspace 包共享业务实现，例如 `@enest/ssh-backend`。不要向每个插件复制可漂移的共享源码。构建只能写产物目录（`enest.output`，缺省 `dist`），不能生成代码到 `src` 或原始资源目录。前端开发服务器可使用 HMR；带后端的插件需要产物目录下的 `backend`，开发态首次加载缺产物时由宿主按构建命令自动构建一次，之后修改后端代码仍需重新构建并重载实例。
 
-任何声明后端的插件都可带私有 `runtime/` 附件，不为某个插件 ID 单独豁免；附件与 `backend/` 一样不由页面协议公开，存在附件也不代表宿主会自动执行它。`backend.node` 表示完整本机 Node 信任，不受 Chromium 页面沙箱约束。市场下载包上限统一为 **256 MiB**，安装解压总量上限为 **2 GiB**；市场安装核对目标插件 ID、版本及摘要，本地安装仍校验清单、资源与分发目标。
+任何声明后端的插件都可带私有 `runtime/` 附件，不为某个插件 ID 单独豁免；附件与 `backend/` 一样不由页面协议公开，存在附件也不代表宿主会自动执行它。本机后端具有完整 Node 信任，不受 Chromium 页面沙箱约束。市场下载包上限统一为 **256 MiB**，安装解压总量上限为 **2 GiB**；市场安装核对目标插件 ID、版本及摘要，本地安装仍校验清单、资源与分发目标。
 
 ## 数据与源码分离
 

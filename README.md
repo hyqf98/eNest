@@ -31,7 +31,7 @@
 
 ![eNest 主窗口：插件市场展示数据库推荐卡片及已安装的演示工具](assets/readme/desktop-plugin-marketplace.png)
 
-如果想把便笺、时钟留在桌面上，可以另装「自由画布」摆放浮动组件；想按区域收纳文件、设置壁纸和程序栏，则可以选「自由桌面」。这两个插件都不是使用主窗口或 Quick 的前提。
+如果想把便笺、时钟留在桌面上，可以另装「自由桌面」：它既能圈出画布摆放浮动组件，也能按区域收纳文件、设置壁纸和程序栏。它不是使用主窗口或 Quick 的前提。
 
 ## Quick 小窗口
 
@@ -88,7 +88,7 @@
 
 **默认打开方式。** 在「设置 → 通用」中，可以让 `.md` 交给 Markdown 编辑器、让 `.json` 交给 JSON 工具。候选来自已安装插件声明的文件类型；操作系统的默认应用关联需在安装版中按系统流程确认。
 
-**本机 MCP 服务。** 同一页可以开启服务、查看状态、复制客户端连接配置，并查看已启用插件注册了哪些工具。服务默认关闭，只监听本机回环地址；客户端调用不会替插件取得新权限。
+**本机 MCP 服务。** 同一页可以开启服务、查看状态、复制客户端连接配置，并查看已启用插件注册了哪些工具。服务默认关闭，只监听本机回环地址；客户端调用不能弹系统窗口，也不会代替用户点击。
 
 <details>
 <summary>查看通用设置：默认打开方式与 MCP 管理</summary>
@@ -131,7 +131,7 @@ npm run dev
 | `npm run dev` | 启动桌面开发环境 |
 | `npm run dev:debug` | 启动开发环境，并开放本机 CDP 调试端口 9331 |
 | `npm run typecheck` | 检查主进程、preload 和页面的 TypeScript 类型 |
-| `npm run audit:contracts` | 静态检查插件 API、权限与 IPC 分发契约 |
+| `npm run audit:contracts` | 静态检查插件 API、亲手操作标记与 IPC 分发契约 |
 | `npm run audit:source` | 静态检查源码、测试夹具和插件的职责边界 |
 | `npm run build` | 构建应用与许可证文件，输出到 `out/` |
 | `npm run audit:source -- --build-output` | 检查构建产物中的夹具标记与 preload 依赖 |
@@ -165,20 +165,20 @@ git clone https://github.com/hyqf98/eNest_plugin.git eNest_plugin
 | [开发文档导航](docs/site/plugin/README.md) | 官方指南与示例入口 |
 | [工程格式](docs/site/plugin/structure.md) / [plugin.json](docs/site/plugin/manifest.md) | 源码目录、插件清单与发布包 |
 | [API](docs/site/plugin/api.md) / [TypeScript 类型](docs/site/plugin/api-types.md) | 宿主接口与 SDK 类型 |
-| [存储](docs/site/plugin/storage.md) / [权限](docs/site/plugin/permissions.md) | 记录、图片、文件输出与授权 |
+| [存储](docs/site/plugin/storage.md) / [系统权限](docs/site/plugin/permissions.md) | 记录、图片、文件输出与系统权限 |
 | [多布局适配](docs/site/plugin/dual-mode-tools.md) / [生命周期](docs/site/plugin/lifecycle.md) | Quick、主窗、独立窗与实例回收 |
 | [主题](docs/site/plugin/themes.md) / [设置与窗口](docs/site/plugin/settings-and-windows.md) | 自定义呈现和设置页面 |
 | [Node 后端](docs/site/plugin/backend.md) / [MCP](docs/site/plugin/mcp.md) | 本机业务后端与工具调用 |
 
-## 数据与权限
+## 数据与系统权限
 
 安装版默认使用 `~/.eNest`，可以在设置中更换。通过 `npm run dev`、`npm run dev:debug` 或 `npm start` 启动时，数据固定保存在当前项目根目录的 `.enest/`，浏览器会话保存在 `.enest/chromium/`。每个项目副本首次启动都是空白环境，不导入安装版数据；再次启动会保留该副本的设置和插件。
 
 插件的记录、图片资源和输出文件按插件隔离，同一插件在同一环境的不同窗口使用同一份数据。这是本地存储，不是云同步。
 
-插件页面没有 Node.js 权限。网络、剪贴板和系统控制等能力需要相应授权；用户文件通过宿主选择器和文件句柄访问，知道一个路径并不等于获得读取权限。主题也不能替代账号、权限、文件选择等原生确认。
+插件页面没有 Node.js 能力。调用宿主能力不需要声明或授权：截图、剪贴板、联网、系统查询在后台同样可用；会弹系统窗口、抢焦点的操作（文件选择与保存、拖入确认、打开外部浏览器、网页登录、回贴、置顶窗口、辅助窗口、呼出小窗、启动栏）只认用户亲手点击，后台运行与 MCP 调用会被拒绝。用户文件通过宿主选择器和文件句柄访问，知道一个路径并不等于获得读取权限。操作系统层的权限（屏幕录制、辅助功能、麦克风、摄像头、通知）由宿主统一提示，用户到系统设置里打开。主题也不能替代账号、系统权限提示、文件选择等原生确认。
 
-有些插件需要 `backend.node` 来运行本机 Node.js 后端。这项授权允许执行完整的本机代码，不受页面沙箱限制，请只授予你信任的插件。详见 [权限说明](docs/site/plugin/permissions.md) 和 [后端说明](docs/site/plugin/backend.md)。
+有些插件自带本机 Node.js 后端（清单里的 `backend.entry`）。声明后即以完整本机信任运行，不受页面沙箱限制，请只安装你信任的插件。详见 [系统能力与系统权限](docs/site/plugin/permissions.md) 和 [后端说明](docs/site/plugin/backend.md)。
 
 ## 仓库结构
 

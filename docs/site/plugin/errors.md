@@ -1,6 +1,6 @@
 # 错误码
 
-常见宿主错误通过以下路径呈现；本页不是全部内部错误字符串的穷举，也不是插件可以订阅任意壳 IPC 的授权：
+常见宿主错误通过以下路径呈现；本页不是全部内部错误字符串的穷举：
 
 1. **API Promise reject** — `Error.message` 为下表字符串
 2. **壳子事件** — `shell:event` 的 `plugin-error` 推送到开发者页 / Toast
@@ -11,12 +11,12 @@
 
 ## 运行时 API 错误（plugin:call）
 
-以下错误来自插件 API 调用链（插件页 → 主进程权限断言）。
+以下错误来自插件 API 调用链（插件页 → 主进程归属与亲手操作检查）。
 
-| 消息 | 触发 | 处理 |
+| 消息 / 错误码 | 触发 | 处理 |
 |------|------|------|
-| `permission denied: <perm>` | 未在 `plugin.json` → `permissions` 声明该敏感能力，或运行时授权为 `deny` / 弹窗被拒 | 未声明→增加对应权限键（`<perm>` 取值见 [权限说明](permissions.md)）；已声明→引导用户到 插件设置 → 权限管理 改回 |
-| `os permission denied: screen` | macOS 系统层屏幕录制（TCC）被拒 | 到 系统设置 → 隐私与安全性 → 屏幕录制 开启 eNest 并 **重启 eNest** |
+| 错误码 `interaction-required` | 调用了会弹系统窗口、抢焦点的操作，但当前是后台运行或 MCP 工具调用，没有用户手势 | 把该操作挪到可见页面的真实点击里执行；后台流程不能代替用户点掉对话框。消息里会写明是哪个方法 |
+| 错误码 `permission-denied` | 宿主或系统拒绝了操作。消息正文写明缺少哪项系统权限、去哪里打开、缺了会影响什么 | 按消息引导用户到系统设置授权；屏幕录制在部分 macOS 版本上需要重启 eNest 后才生效 |
 | `unknown method: <method>` | 调用了不存在的 method，或主进程映射表未收录 | 核对 [API 参考](api.md) 方法名；升级壳子 |
 | `unauthorized sender` | 发起调用的页面不属于壳子管理的插件 | 正常插件不会出现；检查是否在非插件环境误用 API |
 | `plugin id mismatch` | `request.pluginId` 与发送者实际插件 id 不一致 | 不要手动构造 IPC；使用 `window.enest`（`zapi` 为 deprecated 别名） |
@@ -60,7 +60,7 @@
 
 ### 私有设置与密钥库
 
-- `reserved plugin settings key`：使用了 `permissionGrants`、`__proto__`、`prototype` 或 `constructor` 等宿主保留键，改用业务设置名。
+- `reserved plugin settings key`：使用了 `__proto__`、`prototype` 或 `constructor` 等宿主保留键，改用业务设置名。
 - `secure credential storage unavailable`：系统密钥库不可用，解锁或配置系统密钥库后重试；不会静默存明文或混淆数据。
 - `legacy insecure vault secret requires re-entry`：旧 XOR 凭据需要重新输入，原文件保留。
 - vault 大小或数量超限：缩减或删除本插件旧凭据后重试，拒绝的写入不会覆盖已有凭据。
@@ -69,15 +69,22 @@
 
 `storage.set/remove` 成功只确认入队，需要提交回执时使用 `flush/commit`。图片指针替换、完成文件发布或原生导出替换后，目录同步失败、实例退役或通信中断可能导致“已提交但回执/持久性未确认”；不能把所有 reject 都解释为磁盘未改变。按稳定 ID 或业务记录核对，再幂等重试；不要删除仍可能是唯一副本的数据。完整预算、旧数据与结果不确定语义见[存储标准](storage.md)。
 
-### 权限错误示例
+### 亲手操作与系统权限示例
 
 ```js
+// 后台或 MCP 调用里弹窗：被拒绝，消息说明要用户亲手操作。
 try {
-  await enest.clipboard.writeText('x')
+  await enest.localFiles.pick({ kind: 'file' })
 } catch (e) {
-  console.error(e.message) // permission denied: clipboard.write
+  console.error(e.code, e.message) // interaction-required ...
 }
+
+// 系统权限不足：消息写明缺什么、去哪开。先查状态可避免无谓尝试。
+const { status, reason } = await enest.permission.status('screen')
+if (status === 'denied') showHint(reason)
 ```
+
+这两类错误的 `Error.message` 是面向用户的中文说明（写明原因和该去哪个系统设置页），`Error.code` 才是稳定的类型标识（`interaction-required` / `permission-denied`）。需要分支处理时用 `code`，不要把 `message` 当机器标识。
 
 ### 协议限制示例
 
@@ -98,7 +105,7 @@ try {
 ```text
 invalid plugin.json:
   - com.example.todo: 字段 version "1.0" 不是 semver（x.y.z）
-  - com.example.todo: 字段 permissions 含未知权限 "foo.bar"（白名单见 PLUGIN_PERMISSIONS / plugin-manifest.schema.json）
+  - com.example.todo: 字段 main 缺失或不是字符串（必填，HTML 入口相对路径）
 ```
 
 逐字段错误串（前缀为插件 id 或 `(unknown id)`）：
@@ -112,8 +119,6 @@ invalid plugin.json:
 | `字段 version "<v>" 不是 semver（x.y.z）` | 版本号不合 semver（允许 `-beta.1` / `+build` 后缀） | 改为 `x.y.z` |
 | `字段 main 缺失或不是字符串（必填，HTML 入口相对路径）` | 缺 `main` | 补 HTML 入口 |
 | `字段 description 若存在必须是字符串` | `description` 类型错误 | 改为字符串（建议但不强制填写） |
-| `字段 permissions 若存在必须是字符串数组` | `permissions` 非数组 | 改为数组 |
-| `字段 permissions 含未知权限 "<p>"（白名单见 PLUGIN_PERMISSIONS / plugin-manifest.schema.json）` | 能力键不在 schema 定义范围内 | 核对 [权限说明](permissions.md) 的权限键拼写 |
 | `字段 engines.enest "<r>" 不支持（仅允许 * / ^x.y.z / >=x.y.z / 精确 x.y.z）` | 版本范围语法不支持 | 简化为四种支持写法之一 |
 | `字段 engines.enest "<r>" 不满足当前壳子版本 <v>` | 壳子版本不在声明范围内 | 升级壳子或放宽范围 |
 | `入口文件 <main> 不存在于插件根目录 <dir>` | `main` 指向的文件缺失 | 检查打包是否漏文件、路径大小写 |
@@ -129,7 +134,7 @@ invalid plugin.json:
 | `plugin not installable: <id>（远程市场无可用资产…）` | 市场条目没有可下载的发行资产 | 插件仓库发布对应 `.enestplugin` Release 资产；本地源码调试走开发者控制台加载，不从市场安装 |
 | `路径不存在: <path>` | 安装源路径为空或不存在 | 核对拖入的文件 / 文件夹 |
 | `不支持的安装包类型: <name>（需要文件夹或 .enestplugin/.zip）` | 扩展名不匹配 | 打成 `.enestplugin` / `.zip`，或直接拖文件夹 |
-| `无法读取安装包: <detail>` | zip 解压 / 读取失败 | 包是否损坏；权限是否足够 |
+| `无法读取安装包: <detail>` | zip 解压 / 读取失败 | 包是否损坏；文件是否完整 |
 | `安装包为空或无法读取` | 解压后无有效内容 | 重新打包 |
 | `安装包根目录必须包含 plugin.json，不支持外层目录` | 包内多包了一层文件夹，或缺少根清单 | ZIP 根直接包含 `plugin.json`、`index.html` 与发行资源，不含 `dist/` 或插件目录外壳 |
 
@@ -187,11 +192,11 @@ invalid plugin.json:
 
 1. **DevTools Console** 是否有 JS 异常（右键 → 检查 / 开发者控制台打开）
 2. `plugin.json` 是否合法、`main` 是否可访问
-3. `permissions` 是否覆盖当前调用的敏感 API（基础能力无需声明）
+3. 是否在后台运行或由 MCP 发起却调用了会弹窗的操作（返回 `interaction-required`）；系统权限是否已在系统设置里打开
 4. 开发态端口 / `development.main`（或 `enest.dev.url`）是否正确，启动命令能否在插件目录手动跑通
 5. 是否在 `background: transparent` 时忘了把 `body` 设为透明（视觉问题）
 6. 仍失败：先关闭重开实例并查看指定插件日志；不要把会清理私有数据的卸载当作默认排查步骤
-7. 修改过 `plugin.json` 后刷新开发注册，或构建并安装新包；普通 HMR 不等于已更新清单和授权
+7. 修改过 `plugin.json` 后刷新开发注册，或构建并安装新包；普通 HMR 不等于已更新清单
 
 ---
 
@@ -218,6 +223,6 @@ window.enest?.theme.getTokens().then(console.log)
 ## 相关文档
 
 - [调试与热更新](debug.md)
-- [权限说明](permissions.md)
+- [系统能力与系统权限](permissions.md)
 - [enest API](api.md)
 - [FAQ](faq.md)
