@@ -5,7 +5,8 @@ import { Switch } from '@renderer/components/ui/Switch'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { ArrowRightIcon, DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlugIcon, RotateCwIcon, SettingsIcon, XIcon } from '@renderer/components/icons'
+import { CircleProgressButton } from '@renderer/components/ui/CircleProgressButton'
+import { ArrowRightIcon, DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlugIcon, RefreshCwIcon, RotateCwIcon, XIcon } from '@renderer/components/icons'
 import { LOG_RETENTION_DAYS_OPTIONS } from '@shared/types/logging'
 import { Input } from '@renderer/components/ui/Input'
 import { ReleaseNotes } from '@renderer/features/modal/ReleaseNotes'
@@ -29,7 +30,7 @@ export function GeneralSettingsSection({ settings, updates }: {
     handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition, logRetentionDays, handleLogRetention,
     handleProxyType, handleProxyFieldBlur, handleTestProxy, handleOpenDataRoot
   } = settings
-  const { updateState, checkingUpdate, openUpdateDialog, handleCheckUpdate, handleInstallUpdate } = updates
+  const { updateState, checkingUpdate, handleCheckUpdate, handleDownloadUpdate, handleInstallUpdate } = updates
   const version = availableUpdateVersion(updateState)
   const checking = checkingUpdate || updateState?.status === 'checking'
   return (
@@ -190,13 +191,19 @@ export function GeneralSettingsSection({ settings, updates }: {
         }
       >
         <div className="settings-combo settings-combo-actions">
-          <IconButton label={checking ? t('settings.general.checkingUpdate') : t('settings.general.checkUpdate')} icon={<RotateCwIcon />}
-            onClick={handleCheckUpdate} disabled={checking || updateState?.status === 'downloading'} aria-busy={checking || undefined} />
-          {version && (
-            <IconButton label={t('settings.general.updateOptions')} icon={<SettingsIcon />} onClick={openUpdateDialog} />
-          )}
-          {updateState?.status === 'downloaded' && (
-            <IconButton label={t('settings.general.installUpdate')} icon={<DownloadIcon />} onClick={handleInstallUpdate} />
+          {/* 一个按钮走完整个流程：检查 → 下载（环形进度）→ 重启。不再弹框。
+              未发现新版本时只保留手动检查；有更新后才换成下载，避免误点。 */}
+          {updateState?.status === 'downloading' ? (
+            <CircleProgressButton label={t('settings.general.updateDownloading', { progress: String(updateState.progress ?? 0) })}
+              progress={updateState.progress ?? 0} />
+          ) : updateState?.status === 'downloaded' ? (
+            <CircleProgressButton label={t('settings.general.installUpdate')} progress={100}
+              doneIcon={<RefreshCwIcon />} onClick={handleInstallUpdate} />
+          ) : version ? (
+            <IconButton label={t('settings.general.updateToVersion', { version })} icon={<DownloadIcon />} onClick={handleDownloadUpdate} />
+          ) : (
+            <IconButton label={checking ? t('settings.general.checkingUpdate') : t('settings.general.checkUpdate')} icon={<RotateCwIcon />}
+              onClick={handleCheckUpdate} disabled={checking} aria-busy={checking || undefined} />
           )}
         </div>
       </Field>

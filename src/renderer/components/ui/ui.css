@@ -217,3 +217,21 @@
 .ui-menu-heading { padding: 6px 10px; color: var(--text-2); font-size: 11px; font-weight: 600; }
 .ui-menu-sep { height: 1px; margin: 4px 8px; background: var(--border); }
 .ui-more-trigger { flex-shrink: 0; }
+
+/* 环形进度按钮：尺寸与图标按钮一致，只把图标换成一段弧。 */
+.ui-circle-progress { position: relative; color: var(--accent); }
+.ui-circle-progress-ring { width: 20px; height: 20px; transform: rotate(-90deg); }
+.ui-circle-progress-track { fill: none; stroke: color-mix(in srgb, var(--text) 14%, transparent); stroke-width: 2.5; }
+.ui-circle-progress-value {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  /* 进度变化走线性过渡，避免跳格；减少动态效果时由下方规则关掉。 */
+  transition: stroke-dashoffset .25s linear;
+}
+.ui-circle-progress[data-done] { color: var(--accent); }
+.ui-circle-progress:disabled { opacity: 1; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-circle-progress-value { transition: none; }
+}

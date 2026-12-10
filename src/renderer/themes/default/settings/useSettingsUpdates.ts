@@ -13,7 +13,6 @@ export function useSettingsUpdates() {
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const checkingRef = useRef(false)
   const stateRevision = useRef(0)
-  const openUpdateDialog = useUpdateDialogStore((s) => s.openDialog)
   const restartAfterSave = useUpdateDialogStore((s) => s.restartAfterSave)
 
   /** 订阅主进程 update-status 推送，并拉取一次当前状态 */
@@ -62,9 +61,16 @@ export function useSettingsUpdates() {
     })()
   }, [t])
 
+  /** 点下载：交给主进程下载并安装，进度经 update-status 推回，完成后界面换成重启按钮。 */
+  const handleDownloadUpdate = useCallback(() => {
+    const download = shellApi.downloadUpdate
+    if (!download) return
+    void download().catch(() => toastStore.getState().push(t('toasts.updateError')))
+  }, [t])
+
   const handleInstallUpdate = useCallback(() => {
     void restartAfterSave()
   }, [restartAfterSave])
 
-  return { updateState, checkingUpdate, openUpdateDialog, handleCheckUpdate, handleInstallUpdate }
+  return { updateState, checkingUpdate, handleCheckUpdate, handleDownloadUpdate, handleInstallUpdate }
 }
