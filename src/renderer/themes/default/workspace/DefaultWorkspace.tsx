@@ -11,7 +11,7 @@ import { MarketCategoryView } from '@renderer/themes/default/workspace/MarketCat
 import { PluginCardView } from '@renderer/themes/default/workspace/PluginCardView'
 import { PluginDetailView } from '@renderer/themes/default/workspace/PluginDetailView'
 import { usePluginDetailMotion } from '@renderer/themes/default/workspace/usePluginDetailMotion'
-import { RotateCwIcon, PackagePlusIcon } from '@renderer/components/icons'
+import { RotateCwIcon, PackagePlusIcon, HistoryIcon } from '@renderer/components/icons'
 import { playSearchResultsIn, playWorkspaceEntrance, prepareWorkspaceEntrance, whenVisibleFrame } from '@renderer/themes/default/motion/workspaceMotion'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
 import { InstallSourceDialog } from '@renderer/themes/default/workspace/InstallSourceDialog'
@@ -36,7 +36,6 @@ export function workspacePluginPresentation(item: HomeCatalogItem | HomeDetail):
     installed: Boolean(item.installed), enabled: item.enabled !== false, tags: item.tags,
     latestVersion: item.latestVersion, packageSize: item.packageSize, screenshots: item.screenshots,
     featured: 'featured' in item ? item.featured : undefined,
-    permissions: 'permissions' in item ? item.permissions ?? [] : [],
     readmeUrl: 'readmeUrl' in item ? item.readmeUrl : undefined,
     readmeImages: 'readmeImages' in item ? item.readmeImages : undefined,
     // 目录项带插件声明的首页卡片；详情没有这个字段，保持 undefined。
@@ -280,6 +279,8 @@ export function DefaultWorkspace({ controller }: { controller: DefaultWorkspaceC
             <InstallSourceDialog onSubmit={controller.installSource}>
               <button type="button" className="market-icon-btn market-install" title={t('market.installTitle')} aria-label={t('market.installTitle')}><PackagePlusIcon size={15} /></button>
             </InstallSourceDialog>
+            <button type="button" className="market-icon-btn market-manage" onClick={controller.openInstallPanel}
+              title={t('market.installManager')} aria-label={t('market.installManager')}><HistoryIcon size={15} /></button>
             <button type="button" className="market-icon-btn market-refresh" onClick={() => void controller.refreshCatalog()} disabled={state.refreshing} aria-busy={state.refreshing} title={state.refreshing ? english ? 'Refreshing…' : '正在刷新…' : english ? 'Refresh marketplace' : '刷新市场'} aria-label={english ? 'Refresh marketplace' : '刷新插件市场'}><RotateCwIcon size={15} /></button>
           </div>
         </header>

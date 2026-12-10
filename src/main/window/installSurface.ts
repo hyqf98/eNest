@@ -1,5 +1,5 @@
 /** 在发起窗口上呈现原生插件安装拖放和进度；状态仅发给持有相应安装任务的表面。 */
-import { app, BaseWindow, ipcMain, WebContentsView, type IpcMainEvent, type View } from 'electron'
+import { app, BaseWindow, ipcMain, WebContentsView, type IpcMainEvent, type View, type WebContents } from 'electron'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { IpcChannels } from '@shared/types/ipc'
@@ -18,12 +18,12 @@ interface Surface {
   win: BaseWindow
   view: WebContentsView
   dragging: boolean
-  /** 用户把面板收起成圆钮；只影响原生视图的尺寸，任务照常进行。 */
-  collapsed: boolean
+  /** 用户点「安装管理」打开面板；关闭只把视图藏起来，任务与历史继续保留。 */
+  open: boolean
   jobs: Map<string, InstallProgressItem>
   leave?: ReturnType<typeof setTimeout>
+  /** 没有任务、面板也关着时的延迟销毁；有历史或进行中任务时不销毁。 */
   idle?: ReturnType<typeof setTimeout>
-  terminal: Map<string, ReturnType<typeof setTimeout>>
   release: () => void
   ready: boolean
   closed: () => void
@@ -31,9 +31,16 @@ interface Surface {
 const surfaces = new Map<number, Surface>()
 const owners = new Map<string, number>()
 
+/** 安装历史只保留最近若干条终态任务；超出后从最早的开始丢弃。 */
+const HISTORY_LIMIT = 20
+
 function contains(view: View, wcId: number): boolean {
   return view instanceof WebContentsView && view.webContents.id === wcId || view.children.some(child => contains(child, wcId))
 }
+/**
+ * 校验拖放/面板状态通道的发起窗口：受信任表面且属于某个窗口。
+ * 展开面板走 install:surface-open，由注册处单独核对角色白名单。
+ */
 function sourceWindow(event: IpcMainEvent): BaseWindow | null {
   if (!event.senderFrame || event.senderFrame !== event.sender.mainFrame || event.sender.isDestroyed()) return null
   const pluginId = pluginHost.getPluginIdByWebContentsId(event.sender.id)
@@ -45,8 +52,8 @@ function destroy(surface: Surface): void {
   // A rejected load from a retired view can arrive after its replacement exists.
   if (surfaces.get(surface.win.id) !== surface) return
   surfaces.delete(surface.win.id)
-  clearTimeout(surface.leave); clearTimeout(surface.idle)
-  for (const timer of surface.terminal.values()) clearTimeout(timer)
+  clearTimeout(surface.leave)
+  clearTimeout(surface.idle)
   // A renderer failure retires only the view; pending installs still belong to
   // their live Quick/detached window when the next progress event rebuilds it.
   for (const [id, owner] of owners) {
@@ -64,38 +71,45 @@ function surfaceLayout(): void { for (const surface of surfaces.values()) publis
 /** 单个任务卡片的高度预算：只有产生日志的仓库来源任务才带可展开的日志区。 */
 const CARD_HEIGHT = 99
 const CARD_HEIGHT_WITH_LOG = 320
-/** 收起后的圆钮：直径、旋转外环外扩量与四周的点击余量。原生视图只占这一小块，不遮挡其下方的页面。 */
-const FAB_SIZE = 28
-const FAB_RING = 3
-const FAB_MARGIN = 8
+/** 空态面板（标题行 + 一句说明）的高度；实测面板约 114px，加视图上下各 8px 留白取 132。 */
+const EMPTY_PANEL_HEIGHT = 132
 function publish(surface: Surface): void {
   if (surface.win.isDestroyed() || surface.view.webContents.isDestroyed()) return
-  // A batch can contain 16 packages. Keep every pending task reachable and place
-  // active work first; trimming the Map tail hides the earliest running jobs.
-  const rank = { active: 0, queued: 1, done: 2, failed: 2 }
-  const jobs = [...surface.jobs.values()].sort((a, b) => rank[a.status] - rank[b.status])
-  const shown = surface.dragging || jobs.length > 0
+  /*
+   * 进行中的任务（含排队）排在前面，已结束的历史按时间倒序。
+   * Map 的插入顺序是最早到最新，历史区反向读，最近一次安装先出现在面板顶部。
+   */
+  const pending = [...surface.jobs.values()].filter(job => job.status === 'active' || job.status === 'queued')
+  const ended = [...surface.jobs.values()].filter(job => job.status === 'done' || job.status === 'failed').reverse()
+  const ordered = [...pending, ...ended]
+  const shown = surface.dragging || surface.open
   surface.view.setVisible(shown)
+  /*
+   * 没有任务、面板也关着时才允许销毁视图；安装历史就存在这份视图的内存里，
+   * 一销毁就等于丢掉记录。销毁只为回收长期闲置的原生视图。
+   */
   clearTimeout(surface.idle)
-  if (!shown) { surface.idle = setTimeout(() => destroy(surface), 8000); return }
+  if (!shown && !ordered.length) surface.idle = setTimeout(() => destroy(surface), 8000)
+  if (!shown) return
   const bounds = surface.win.getContentBounds()
   if (surface.dragging) {
     surface.view.setBounds({ x: 0, y: 0, width: bounds.width, height: bounds.height })
-  } else if (surface.collapsed) {
-    // 锚在展开面板的右上角：顶线与右缘都与面板一致，收起前后圆钮不发生跳位。
-    const size = FAB_SIZE + FAB_RING * 2 + FAB_MARGIN * 2
-    const reach = FAB_RING + FAB_MARGIN
-    surface.view.setBounds({ x: Math.max(0, bounds.width - 8 - reach), y: Math.max(0, TITLEBAR_HEIGHT + 4 - reach), width: size, height: size })
   } else {
     const width = Math.min(380, bounds.width)
     // 带日志的任务需要更多高度；前 4 个任务按各自类型累加，上限仍由窗口高度约束。
-    const cardsHeight = jobs.slice(0, 4).reduce((sum, job) => sum + (job.log?.length ? CARD_HEIGHT_WITH_LOG : CARD_HEIGHT), 0)
-    const height = Math.min(Math.max(180, 72 + cardsHeight), bounds.height - TITLEBAR_HEIGHT)
+    const cardsHeight = ordered.slice(0, 4).reduce((sum, job) => sum + (job.log?.length ? CARD_HEIGHT_WITH_LOG : CARD_HEIGHT), 0)
+    /*
+     * 高度按内容算，不兜 180：原生视图是全透明表面，超出面板的那段没有任何绘制，
+     * 在窗口里合成时会形成一块比背景更亮的矩形（用户看到的「灰色底」）。
+     * 空态与单条记录都按实际内容收缩，只有多任务才需要累加出的更大高度。
+     */
+    const contentHeight = ordered.length ? 72 + cardsHeight : EMPTY_PANEL_HEIGHT
+    const height = Math.min(contentHeight, bounds.height - TITLEBAR_HEIGHT)
     surface.view.setBounds({ x: Math.max(0, bounds.width - width - 8), y: TITLEBAR_HEIGHT + 4, width, height })
   }
   if (surface.ready) {
     const { mode, tokens, appearance } = resolveThemeTokens()
-    const state: InstallSurfaceState = { dragging: surface.dragging, jobs, theme: mode, tokens,
+    const state: InstallSurfaceState = { dragging: surface.dragging, jobs: ordered, theme: mode, tokens,
       locale: settingsStore.getAll().general.locale === 'en-US' ? 'en-US' : 'zh-CN',
       animation: appearance?.animation.effective ?? settingsStore.getPluginAppearance().animationLevel ?? 'medium', appearance }
     surface.view.webContents.send(IpcChannels.InstallSurfaceState, state)
@@ -108,7 +122,7 @@ function ensure(win: BaseWindow): Surface {
   const view = new WebContentsView({ webPreferences: { preload: resolvePreload('installPreload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
   view.setBackgroundColor('#00000000')
   view.setVisible(false)
-  const surface: Surface = { win, view, dragging: false, collapsed: false, jobs: new Map(), terminal: new Map(), ready: false, closed: () => {},
+  const surface: Surface = { win, view, dragging: false, open: false, jobs: new Map(), ready: false, closed: () => {},
     release: registerTransientView(win, view, 200) }
   surfaces.set(win.id, surface)
   win.contentView.addChildView(view)
@@ -124,16 +138,27 @@ function ensure(win: BaseWindow): Surface {
   void view.webContents.loadURL(target).catch(() => destroy(surface))
   return surface
 }
+/**
+ * 打开安装管理面板。壳经 install:surface-open 通道进入这里（工作区首页用同一通道），
+ * 两者都只拿到自己窗口上的面板。
+ */
+export function showInstallPanel(owner: WebContents): void {
+  if (owner.isDestroyed()) return
+  const win = BaseWindow.getAllWindows().find(candidate => !candidate.isDestroyed() && contains(candidate.contentView, owner.id))
+  if (!win) return
+  const surface = ensure(win)
+  surface.open = true
+  publish(surface)
+}
 function finish(surface: Surface, job: InstallProgressItem): void {
+  const fresh = !surface.jobs.has(job.id)
   surface.jobs.set(job.id, job)
-  clearTimeout(surface.terminal.get(job.id))
-  // Errors remain reviewable until dismissed; successful tasks retire after their completion state.
-  if (job.status === 'done') surface.terminal.set(job.id, setTimeout(() => {
-    surface.jobs.delete(job.id); surface.terminal.delete(job.id); owners.delete(job.id); publish(surface)
-  }, 5000))
+  // 新任务完成时展开面板；已有的历史任务不重复抢焦点。
+  if (fresh) surface.open = true
+  // 安装历史保留在面板里，只按条数上限丢弃最早的终态任务。
   const ended = [...surface.jobs.values()].filter(item => item.status === 'done' || item.status === 'failed')
-  for (const old of ended.slice(0, Math.max(0, ended.length - 5))) {
-    clearTimeout(surface.terminal.get(old.id)); surface.terminal.delete(old.id); surface.jobs.delete(old.id); owners.delete(old.id)
+  for (const old of ended.slice(0, Math.max(0, ended.length - HISTORY_LIMIT))) {
+    surface.jobs.delete(old.id); owners.delete(old.id)
   }
 }
 function receive(payload: ShellEventPayload): void {
@@ -144,6 +169,8 @@ function receive(payload: ShellEventPayload): void {
       const win = BaseWindow.getAllWindows().find(win => win.id === owners.get(job.id)) ?? getMainWindow()
       if (!win || win.isDestroyed()) continue
       const surface = ensure(win)
+      // 新进入队列的任务自动展开面板；面板被用户关掉后，后续进度不强行拉回。
+      if (!surface.jobs.has(job.id)) surface.open = true
       surface.jobs.set(job.id, { ...surface.jobs.get(job.id), ...job })
     }
     for (const surface of surfaces.values()) {
@@ -156,6 +183,7 @@ function receive(payload: ShellEventPayload): void {
     const surface = ensure(win)
     const previous = surface.jobs.get(payload.jobId)
     if (payload.type === 'install-progress') {
+      if (!previous) surface.open = true
       surface.jobs.set(payload.jobId, { id: payload.jobId, name: payload.name, status: 'active', progress: payload.progress, step: payload.step,
         ...(payload.phase ? { phase: payload.phase } : {}),
         // 进度事件不带 cancellable 时不覆盖已有值：安装阶段的事件可能省略它，任务本身仍可取消。
@@ -205,18 +233,33 @@ export function registerInstallSurfaceHandlers(): void {
     if (!surface || typeof id !== 'string') return
     const item = surface.jobs.get(id)
     if (!item || !['done', 'failed'].includes(item.status)) return
-    clearTimeout(surface.terminal.get(id)); surface.terminal.delete(id); surface.jobs.delete(id); owners.delete(id); publish(surface)
+    surface.jobs.delete(id); owners.delete(id); publish(surface)
   })
   // 中止只接受浮层自己显示的任务 id；是否可取消、如何终止子进程由安装队列判定。
   ipcMain.on(IpcChannels.InstallSurfaceCancel, (event, id: unknown) => {
     if (![...surfaces.values()].some(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)) return
     if (typeof id === 'string') cancelInstallJob(id)
   })
-  // 收起状态只接受布尔值；拖拽覆盖期间不收起，避免放下文件时面板突然缩小。
-  ipcMain.on(IpcChannels.InstallSurfaceCollapse, (event, collapsed: unknown) => {
+  // 面板自己的关闭只隐藏视图；任务与历史留在主进程，下次点「安装管理」原样展开。
+  ipcMain.on(IpcChannels.InstallSurfaceHide, event => {
     const surface = [...surfaces.values()].find(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)
-    if (!surface || typeof collapsed !== 'boolean' || surface.dragging || surface.collapsed === collapsed) return
-    surface.collapsed = collapsed
+    if (!surface) return
+    surface.open = false
     publish(surface)
+  })
+  // 清除已结束历史：只删终态任务，进行中的任务照常继续。
+  ipcMain.on(IpcChannels.InstallSurfaceClear, event => {
+    const surface = [...surfaces.values()].find(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)
+    if (!surface) return
+    for (const [id, job] of surface.jobs) {
+      if (job.status !== 'done' && job.status !== 'failed') continue
+      surface.jobs.delete(id); owners.delete(id)
+    }
+    publish(surface)
+  })
+  // 壳渲染层请求展开安装管理；工作区首页用同一通道，按各自角色白名单校验后落到本窗口面板。
+  ipcMain.on(IpcChannels.InstallSurfaceOpen, event => {
+    try { assertSurfaceSender(event, IpcChannels.InstallSurfaceOpen) } catch { return }
+    showInstallPanel(event.sender)
   })
 }

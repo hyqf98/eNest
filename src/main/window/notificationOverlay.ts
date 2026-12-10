@@ -1,11 +1,11 @@
 /** 以原生浮层呈现按设置定位的通知卡片；只有卡片命中区拦截鼠标，不遮住整个插件。 */
-import { app, BaseWindow, nativeTheme, shell, WebContentsView, type View, type WebContents, type WebPreferences } from 'electron'
+import { app, BaseWindow, nativeTheme, Notification, shell, WebContentsView, type View, type WebContents, type WebPreferences } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { IpcChannels } from '@shared/types/ipc'
 import { SHELL_PARTITION } from '@shared/shell/application'
 import { TITLEBAR_HEIGHT } from '@shared/window/chrome'
-import { normalizeNotification, NOTIFICATION_QUEUE_LIMIT, safeNotificationLink } from '@shared/notifications/notification'
+import { normalizeNotification, NOTIFICATION_QUEUE_LIMIT, safeNotificationLink, systemNotificationText } from '@shared/notifications/notification'
 import { NOTIFICATION_WIDTH_RANGE, type NotificationItem, type NotificationOverlayState, type NotificationPosition } from '@shared/types/notification'
 import { handleShellIpc, onShellIpc, registerTrustedSurface, getTrustedSurfaceRole } from '@main/ipc/ipcSecurity'
 import { settingsStore } from '@main/settings/SettingsStore'
@@ -37,7 +37,9 @@ function state(layer: Layer): NotificationOverlayState {
     animationLevel: theme.appearance?.animation.effective ?? (raw === 'low' || raw === 'high' ? raw : 'medium'),
     theme,
     appearance: theme.appearance,
-    visible: !win.isDestroyed() && win.isVisible() && !win.isMinimized()
+    // 页面计时以「卡片真的画在屏幕上」为前提：窗口可见、未最小化，且这一层视图已被测量后打开。
+    // 首次下发发生在 setVisible(true) 之前，此时不能报告可见，否则卡片会在看不见时开始倒计时。
+    visible: !win.isDestroyed() && win.isVisible() && !win.isMinimized() && layer.view.getVisible()
   }
 }
 function layout(layer: Layer): void {
@@ -48,7 +50,9 @@ function layout(layer: Layer): void {
   const width = Math.min(Math.max(Math.ceil(layer.measured.width), range.min), range.max, Math.max(180, area.width - 24))
   const height = Math.min(Math.ceil(layer.measured.height), Math.max(70, area.height - TITLEBAR_HEIGHT - 24))
   const x = layer.position === 'bottom-right' ? area.width - width - 10 : Math.round((area.width - width) / 2)
-  const y = layer.position === 'top' ? TITLEBAR_HEIGHT + 6 : layer.position === 'bottom-right' ? area.height - height - 10 : Math.max(TITLEBAR_HEIGHT, Math.round((area.height - height) / 2))
+  // 「中间弹框」指水平居中、从顶部滑入，不是屏幕正中的模态位置：它不遮内容中心，
+  // 也更接近系统通知的习惯落点。右下角仍然贴右下边缘。
+  const y = layer.position === 'bottom-right' ? area.height - height - 10 : TITLEBAR_HEIGHT + 8
   layer.view.setBounds({ x: Math.max(0, x), y: Math.max(0, y), width, height })
   raiseTransientViews(win)
 }
@@ -147,12 +151,27 @@ export function showNotification(win: BaseWindow | null | undefined, payload: un
     ? { ...(payload as object), position: defaultNotifyPosition() }
     : payload
   const normalized = normalizeNotification(raw)
+  // 限流对两条渠道都生效：系统通知不占应用内队列，但同样不能无限弹。
   const now = Date.now()
   const recent = (rates.get(context.owner) ?? []).filter(time => now - time < 10000)
   if (recent.length >= 10) throw new Error('notification rate limit: 10 per 10 seconds')
+  // 系统级通知交给操作系统承载，不进覆盖窗队列；不支持时退回应用内卡片，不让消息静默消失。
+  if (normalized.channel === 'system') {
+    const id = ++sequence
+    recent.push(now); rates.set(context.owner, recent)
+    if (!Notification.isSupported()) return showInApp(win, normalized, context)
+    try {
+      new Notification({ title: normalized.title || 'eNest', body: systemNotificationText(normalized.body, normalized.format) }).show()
+      return id
+    } catch { return showInApp(win, normalized, context) }
+  }
+  return showInApp(win, normalized, context)
+}
+
+/** 应用内覆盖窗路径：排队与随宿主信号回收。限流已在 showNotification 里统一做过。 */
+function showInApp(win: BaseWindow, normalized: ReturnType<typeof normalizeNotification>, context: { owner: object; source?: string; signal?: AbortSignal }): number {
   const host = hostFor(win)
   if (host.entries.length >= NOTIFICATION_QUEUE_LIMIT) throw new Error('notification queue limit reached')
-  recent.push(now); rates.set(context.owner, recent)
   const entry: Entry = { owner: context.owner, item: { ...normalized, id: ++sequence, source: context.source?.slice(0, 80) } }
   host.entries.push(entry)
   if (context.signal) {
@@ -214,6 +233,9 @@ export function registerNotificationHandlers(): void {
     layout(layer)
     layer.view.setVisible(true)
     raiseTransientViews(layer.host.win)
+    // 视图此刻才真正可见；补发一次状态，让页面拿到 visible=true 并开始计时。
+    // 首次下发可能发生在窗口 show 之前，那时 visible 是 false，不能只靠 getState 的初值。
+    send(layer)
   })
   handleShellIpc(IpcChannels.NotificationOpenLink, async (event, raw: unknown) => {
     requireLayer(event.sender)

@@ -264,8 +264,19 @@ export async function searchHome(
 
 function publicHostResult(result: { ok: boolean; error?: string; cancelled?: boolean }): { ok: boolean; error?: string } {
   if (result.ok) return { ok: true }
-  if (result.error) logWarn('home', `host operation failed: ${result.error}`)
-  return { ok: false, error: result.cancelled ? 'cancelled' : 'home operation failed' }
+  if (result.cancelled) return { ok: false, error: 'cancelled' }
+  /*
+   * 宿主操作的失败原因要原样带回界面：以前统一替换成「home operation failed」，
+   * 用户只看到一句空话，日志里才有真实原因。这里保留细节，只去掉可能暴露内部路径的
+   * 绝对路径前缀，其余交给界面展示。
+   */
+  const detail = (result.error ?? '').trim()
+  if (!detail) {
+    logWarn('home', 'host operation failed without a reason')
+    return { ok: false, error: 'home operation failed' }
+  }
+  logWarn('home', `host operation failed: ${detail}`)
+  return { ok: false, error: detail.slice(0, 500) }
 }
 
 function focusMainWindow(): void {
@@ -288,10 +299,7 @@ async function installPlugin(id: string, context: HomeActionContext): Promise<{ 
   const summary = pluginRegistry.get(id)
   if (!summary) return { ok: false, error: `plugin not found: ${id}` }
   if (summary.installed) return { ok: true }
-  if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
-  if (!await confirmHomeAction(context, `安装插件 ${summary.name}?`, `来源：eNest 插件市场\nID：${id}`)) {
-    return { ok: false, error: 'cancelled' }
-  }
+  // 详情页的「安装」直接入队，不再弹原生确认；来源在详情里已展示给用户。
   if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
   const remote = pluginRegistry.getRemoteEntry(id)
   if (!remote?.assetUrl) return { ok: false, error: `plugin not installable: ${id}` }

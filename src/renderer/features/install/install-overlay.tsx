@@ -1,5 +1,5 @@
 // 透明原生安装层订阅任务与停留状态；业务插件在原生视图内也能被独立提示覆盖。
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { InstallSurfaceState } from '@shared/types/install'
 import { InstallDropOverlay } from './InstallDropOverlay'
@@ -16,24 +16,16 @@ declare global {
       ready: () => void
       dismiss: (id: string) => void
       cancel: (id: string) => void
-      /** 浮层在展开与收起之间切换原生视图的尺寸；收起后只剩一个圆钮。 */
-      collapse: (collapsed: boolean) => void
+      /** 关闭面板：只隐藏原生视图，任务与安装历史留在主进程。 */
+      hide: () => void
+      /** 清除已结束的安装历史；进行中的任务不受影响。 */
+      clear: () => void
       onState: (callback: (state: InstallSurfaceState) => void) => () => void
     }
   }
 }
 function InstallSurface() {
   const [state, setState] = useState<InstallSurfaceState | null>(null)
-  // 收起只在当前这批任务期间保持：任务全部结束后复位，下次安装仍以完整面板出现。
-  const [collapsed, setCollapsed] = useState(false)
-  const hasJobs = Boolean(state?.jobs.length)
-  const prevHasJobs = useRef(hasJobs)
-  useEffect(() => {
-    // 从「有任务」变成「没有任务」：这批安装已结束，收起状态随之作废。
-    if (prevHasJobs.current && !hasJobs) setCollapsed(false)
-    prevHasJobs.current = hasJobs
-  }, [hasJobs])
-  useEffect(() => { window.enestInstall?.collapse(collapsed) }, [collapsed])
   useEffect(() => {
     const off = window.enestInstall?.onState(next => {
       const root = document.documentElement
@@ -54,6 +46,6 @@ function InstallSurface() {
   const text: InstallText = useCallback((zh: string, en: string) => english ? en : zh, [english])
   return <><InstallDropOverlay visible={state?.dragging ?? false} />
     {!state?.dragging && <InstallProgressList jobs={state?.jobs ?? []} text={text} onDismiss={id => window.enestInstall?.dismiss(id)}
-      onCancel={id => window.enestInstall?.cancel(id)} collapsed={collapsed} onToggle={() => setCollapsed(value => !value)} />}</>
+      onCancel={id => window.enestInstall?.cancel(id)} onClear={() => window.enestInstall?.clear()} onHide={() => window.enestInstall?.hide()} />}</>
 }
 createRoot(document.getElementById('root')!).render(<InstallSurface />)

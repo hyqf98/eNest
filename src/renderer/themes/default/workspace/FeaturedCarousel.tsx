@@ -30,9 +30,9 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
   const { index, select } = carousel
 
   const openPlugin = (plugin: PluginPresentation, origin: HTMLElement | null) => {
+    // 已安装且启用才直接打开；未安装、已停用都进详情，安装只由详情页发起。
     if (plugin.installed && plugin.enabled !== false) onOpen(plugin.id)
     else if (onDetail) onDetail(plugin.id, origin)
-    else onOpen(plugin.id)
   }
 
   if (!items.length) return null

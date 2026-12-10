@@ -11,7 +11,8 @@
   max-height: max(0px, calc(100dvh - var(--titlebar-h, 36px) - 30px));
   overflow-y: auto;
 }
-:is(.notify-host, .notification-overlay-stack) { scrollbar-gutter: stable; overscroll-behavior-y: contain; }
+/* 两侧对称预留滚动条位：单侧预留会让卡片的可见中心相对窗口偏半个滚动条宽。 */
+:is(.notify-host, .notification-overlay-stack) { scrollbar-gutter: stable both-edges; overscroll-behavior-y: contain; }
 /* 正文滚动到边界后交给通知堆叠，而不把滚轮传回底层页面。 */
 :is(.notify-host, .notification-overlay-stack) .notify-body { overscroll-behavior-y: auto; }
 .notification-overlay-stack:focus-visible { outline: 2px solid var(--accent, #4b78bc); outline-offset: -2px; }

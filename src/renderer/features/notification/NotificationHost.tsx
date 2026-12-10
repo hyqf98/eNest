@@ -47,6 +47,8 @@ export function NotificationCard({ item, onDismiss, visible = true, onOpenLink }
   const remaining = useRef(item.duration)
   const closing = useRef(false)
   const copyTimer = useRef(0)
+  /** 卡片挂载后第一次看到指针的坐标；坐标真正变化才算用户把指针移到了卡片上。 */
+  const hoverOrigin = useRef<{ x: number; y: number } | null>(null)
   const html = useMemo(() => item.format === 'html' ? sanitizeNotificationHtml(item.body) : '', [item.body, item.format])
   const dismiss = useCallback(() => {
     if (closing.current) return
@@ -75,6 +77,13 @@ export function NotificationCard({ item, onDismiss, visible = true, onOpenLink }
     document.addEventListener('visibilitychange', changed)
     return () => document.removeEventListener('visibilitychange', changed)
   }, [])
+  // 通知窗失去焦点后不会再有 mouseleave，指针和焦点都可能停在卡片上：
+  // 窗口失焦时一并清掉，回到窗口后由真实指针移动重新判定悬停。
+  useEffect(() => {
+    const blur = () => { setHovered(false); setFocused(false) }
+    window.addEventListener('blur', blur)
+    return () => window.removeEventListener('blur', blur)
+  }, [])
   useEffect(() => {
     if (!item.duration || hovered || focused || !visible || !documentVisible || closing.current) return
     const started = performance.now()
@@ -89,8 +98,15 @@ export function NotificationCard({ item, onDismiss, visible = true, onOpenLink }
     if (!url || onOpenLink) event.preventDefault()
     if (url) onOpenLink?.(url)
   }
+  // 悬停暂停要求指针真的动过：卡片可能正好出现在静止的指针下方（默认居中位置尤其常见），
+  // 浏览器会按新布局重新命中并补发 enter/move，但坐标没变，用户并没有把指针移上来。
+  // 用「第一次进入卡片时的坐标」作基准，坐标变化后才算悬停；移出卡片即清除基准。
   return <div ref={ref} className={`notify-card notify-${item.level}`} data-level={item.level} data-position={item.position}
-    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+    onMouseMove={event => {
+      const origin = hoverOrigin.current
+      if (!origin) { hoverOrigin.current = { x: event.clientX, y: event.clientY }; return }
+      if (origin.x !== event.clientX || origin.y !== event.clientY) setHovered(true)
+    }} onMouseLeave={() => { hoverOrigin.current = null; setHovered(false) }}
     onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss() } }}>
     <div className="notify-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

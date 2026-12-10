@@ -1,6 +1,5 @@
 /** 详情呈现元数据、读取状态、截图和操作回执；启动和安装交给当前表面注入的动作。 */
 import type { ReactNode, RefObject } from 'react'
-import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { MarkdownView } from '@renderer/components/MarkdownView'
@@ -19,23 +18,20 @@ export interface PluginDetailViewProps {
   uninstalling?: boolean
   installing?: boolean
   toggling?: boolean
-  resettingPermissions?: boolean
-  deniedPermissions?: PluginPermission[]
   actionLabel: string
   actionError?: string | null
   handlePrimary: () => void | Promise<void>
   handleUpdate: () => void | Promise<void>
   handleToggleEnabled: () => void | Promise<void>
-  handleResetPermissions?: () => void | Promise<void>
   handleUninstall: () => void | Promise<void>
   launchControls?: ReactNode
   disableReadmeLinks?: boolean
 }
 
 export function PluginDetailView({ plugin, rootRef, requestClose, status, readme, busy, disabled,
-  uninstalling = false, installing = false, toggling = false, resettingPermissions = false,
-  deniedPermissions = [], actionLabel, actionError, handlePrimary, handleUpdate, handleToggleEnabled,
-  handleResetPermissions, handleUninstall, launchControls, disableReadmeLinks = false }: PluginDetailViewProps) {
+  uninstalling = false, installing = false, toggling = false,
+  actionLabel, actionError, handlePrimary, handleUpdate, handleToggleEnabled,
+  handleUninstall, launchControls, disableReadmeLinks = false }: PluginDetailViewProps) {
   const { t } = useI18n()
   const enabled = !disabled
   const updateVersion = plugin.latestVersion
@@ -100,18 +96,6 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
               >
                 {toggling ? t('common.loading') : enabled ? t('plugin.disable') : t('plugin.enable')}
               </Button>
-            )}
-            {plugin.installed && handleResetPermissions && (deniedPermissions.length > 0 || resettingPermissions) && (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => void handleResetPermissions()}
-                disabled={busy}
-                aria-busy={resettingPermissions}
-                title="恢复已拒绝的授权，下次使用时重新询问"
-              >
-                {resettingPermissions ? '正在恢复…' : '重新授权'}
-              </button>
             )}
             {plugin.installed && (
               <button

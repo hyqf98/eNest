@@ -588,12 +588,21 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     offAppearance?.(); offCommand?.(); offTabs?.(); listeners.clear()
   }
 
+  /**
+   * 请求宿主展开安装管理面板。首页只发展开意图，面板与安装历史由宿主持有；
+   * 旧桥没有该入口时保持无操作，不把按钮变成报错。
+   */
+  function openInstallPanel(): void {
+    if (disposed) return
+    try { bridge.openInstallPanel?.() } catch { /* 旧桥缺少入口时静默忽略 */ }
+  }
+
   return {
     getState: () => state,
     searchFiles: callbacks.searchFiles,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
     start, dispose, showDetail, queueSearch, runSearch, refreshCatalog, action, navigate, manage, installSource, setBasePage, openSearchResult,
-    windowControl,
+    windowControl, openInstallPanel,
     pasteInput: () => changeInput('read-clipboard'), clearInput: (id?: string) => changeInput('clear', id),
     setCategory: (category: string) => patch({ category }),
     dismissMessage: () => patch({ message: undefined }),

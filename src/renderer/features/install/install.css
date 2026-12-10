@@ -18,7 +18,6 @@
 .install-panel { position: fixed; top: calc(var(--titlebar-h, 36px) + 12px); right: 16px; z-index: 250; width: min(356px, calc(100vw - 32px)); max-height: min(520px, calc(100vh - 64px)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 8px 28px color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; animation: install-panel-enter .18s ease both; }
 .install-panel-heading { display: flex; align-items: center; gap: 8px; padding: 16px 16px 12px; }
 .install-panel-heading strong { flex: 1; font-size: 13px; font-weight: 650; }
-.install-panel-heading > span:last-child { color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 .install-panel-symbol { color: var(--accent); font-size: 20px; line-height: 1; }
 .install-panel-jobs { overflow: auto; padding: 0 8px 8px; }
 .install-card { padding: 10px 8px 12px; border-radius: 8px; }
@@ -49,104 +48,29 @@
 .install-card-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .install-card-log { max-height: 160px; margin: 6px 0 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-family: var(--mono, ui-monospace, monospace); font-size: calc(11px * var(--appearance-font-scale, 1)); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
-/* 面板标题行的收起按钮：与卡片内的行内操作同一套轻量按钮。 */
+/* 面板标题行的计数、清除与关闭：与卡片内的行内操作同一套轻量按钮。 */
 .install-panel-count { color: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.install-collapse { flex: 0 0 22px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer; transition: color .15s ease, background .15s ease; }
-.install-collapse:hover { color: var(--text); background: var(--surface-2); }
-.install-collapse:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.install-clear { flex: 0 0 auto; height: 22px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-sm, 10px); background: transparent; color: var(--text-3); cursor: pointer; font-size: calc(11px * var(--appearance-font-scale, 1)); white-space: nowrap; transition: color .15s ease, background .15s ease, border-color .15s ease; }
+.install-clear:hover { color: var(--text); border-color: var(--border); background: var(--surface-2); }
+.install-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.install-close { flex: 0 0 22px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer; transition: color .15s ease, background .15s ease; }
+.install-close:hover { color: var(--text); background: var(--surface-2); }
+.install-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/*
- * 收起后的圆钮：与标题行的图标按钮同一视觉量级，不压过页面上的操作。
- * 进行中是强调色实心，外环持续旋转、箭头循环下落，表达「正在下载安装」；
- * 完成与失败是轻量的描边样式——失败只作提示，不用大面积警示色。
- * 造型由内联 SVG 提供，这里只管定位与动效。
- */
-.install-fab {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 28%, transparent);
-  cursor: pointer;
-  transition: background .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease;
-}
-/* 旋转的外环只属于进行中状态：结束后留一段停住的弧会看起来像卡住了。 */
-.install-fab.is-active::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border: 1.5px solid transparent;
-  border-top-color: currentColor;
-  border-right-color: currentColor;
-  border-radius: 50%;
-  opacity: .55;
-  animation: install-fab-spin 1.1s linear infinite;
-}
-.install-fab:hover { filter: brightness(1.05); }
-.install-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 箭头在一个小窗口里循环下落并被裁切；对勾与感叹号是静态的，不参与动画。 */
-.install-fab-icon { display: block; width: 14px; height: 14px; overflow: hidden; }
-.install-fab-icon svg { display: block; }
-.install-fab.is-active .install-fab-icon svg { animation: install-fab-drop 1.1s cubic-bezier(.45, 0, .55, 1) infinite; }
-/* 结束态共用描边圆钮：底色带一点状态色，图标直接用状态色——深色主题下状态色饱和度低，
-   纯面板底色压不住它，图标会看不清。 */
-.install-fab:is(.is-done, .is-failed) {
-  border: 1px solid color-mix(in srgb, currentColor 55%, var(--border));
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 10%, transparent);
-}
-.install-fab.is-done { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
-.install-fab.is-failed { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }
-.install-fab-count {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  display: grid;
-  place-items: center;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 0 0 1px var(--border);
-  font-size: 9px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-@keyframes install-fab-spin { to { transform: rotate(360deg); } }
-@keyframes install-fab-drop {
-  0% { transform: translateY(-16px); opacity: 0; }
-  35%, 70% { opacity: 1; }
-  100% { transform: translateY(16px); opacity: 0; }
-}
+/* 安装历史为空时的说明：面板仍可打开，告诉用户记录会出现在哪里。 */
+.install-empty { margin: 4px 8px 12px; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; }
+
 @keyframes install-panel-enter { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 :root[data-anim='medium'] .install-panel { animation-duration: .24s; }
 :root[data-anim='high'] .install-panel { animation-duration: .3s; }
-:root[data-anim='medium'] :is(.install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-collapse) { transition-duration: .24s; }
-:root[data-anim='high'] :is(.install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-collapse) { transition-duration: .3s; }
-/* 圆钮的下载动效按时长分档：低档慢而克制，高档快而明确。 */
-:root[data-anim='low'] .install-fab.is-active::before { animation-duration: 2.2s; }
-:root[data-anim='low'] .install-fab.is-active .install-fab-icon svg { animation-duration: 1.8s; }
-:root[data-anim='high'] .install-fab.is-active::before { animation-duration: .8s; }
-:root[data-anim='high'] .install-fab.is-active .install-fab-icon svg { animation-duration: .8s; }
+:root[data-anim='medium'] :is(.install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-clear, .install-close) { transition-duration: .24s; }
+:root[data-anim='high'] :is(.install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-clear, .install-close) { transition-duration: .3s; }
 :root.native-install, .native-install body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 .native-install * { box-sizing: border-box; }
-/* 收起态的原生视图由宿主按「圆钮 + 外环 + 点击余量」定尺寸，渲染层不重复记这份几何：
-   根元素撑满并居中，圆钮自然落在视图正中。面板与拖放层是 fixed 定位，不受这个网格影响。 */
-.native-install #root { display: grid; place-items: center; width: 100%; height: 100%; }
+/* 原生视图只占面板尺寸，渲染层撑满视图；面板在视图内贴边铺开，拖放层仍是 fixed 覆盖。 */
+.native-install #root { width: 100%; height: 100%; }
 .native-install:not(.is-dragging) .install-drop-overlay { transition: none; }
 .native-install .install-panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 16px); }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-anim] :is(.install-panel, .install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-collapse) { animation: none; transition: none; transform: none; }
-  /* 不旋转、不下落，改用缓慢的呼吸表达「进行中」：完全静止会让圆钮看起来像卡住了。 */
-  :root[data-anim] .install-fab.is-active::before { animation: none; opacity: .3; }
-  :root[data-anim] .install-fab.is-active .install-fab-icon svg { animation: none; }
-  :root[data-anim] .install-fab.is-active { animation: install-fab-breathe 2.4s ease-in-out infinite; }
+  :root[data-anim] :is(.install-panel, .install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-clear, .install-close) { animation: none; transition: none; transform: none; }
 }
-@keyframes install-fab-breathe { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }

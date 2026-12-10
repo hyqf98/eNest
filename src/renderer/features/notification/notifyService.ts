@@ -27,12 +27,21 @@ export const notifyStore = create<NotifyState>((set) => ({
   push(options) {
     const id = --sequence
     const normalized = normalizeNotification({ ...options, body: options.html ?? options.body, format: options.html !== undefined ? 'html' : options.format })
+    // 系统通知不进覆盖窗队列：它由操作系统承载，没有卡片可关，也不占应用内队列配额。
+    // 走不通（平台不支持、无桥、桥抛错）时退回应用内卡片，用户至少还能看到这条消息。
+    if (normalized.channel === 'system') {
+      const fallback = () => set(state => state.items.length >= NOTIFICATION_QUEUE_LIMIT ? state : { items: [...state.items, { ...normalized, channel: 'in-app', id }] })
+      const notifySystem = shellApi.systemNotify
+      if (notifySystem) {
+        void notifySystem(normalized.title || 'eNest', notificationPlainText(normalized.body, normalized.format)).catch(fallback)
+        return id
+      }
+      fallback()
+      return id
+    }
     const enqueue = () => {
       if (pendingDismiss.delete(id)) return
       set(state => state.items.length >= NOTIFICATION_QUEUE_LIMIT ? state : { items: [...state.items, { ...normalized, id }] })
-    }
-    if (options.system) {
-      void shellApi.systemNotify?.(normalized.title || 'eNest', notificationPlainText(normalized.body, normalized.format)).catch(() => undefined)
     }
     const bridge = window.enestNotifications
     if (bridge) {

@@ -32,11 +32,13 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
   const handleDetail = () => {
     if (busy) return
     if (onDetail) onDetail(plugin.id, cardRef.current)
-    else if (!disabled) onOpen(plugin.id)
+    // 未安装时没有「打开」可走：进不了详情就什么都不做，绝不在这里直接派发安装。
+    else if (!disabled && plugin.installed) onOpen(plugin.id)
   }
 
   const handleAction = () => {
     if (busy) return
+    // 已安装的主操作是打开；未安装（含已停用）一律进详情，安装只由详情页发起。
     if (plugin.installed && !disabled) onOpen(plugin.id)
     else handleDetail()
   }
@@ -72,6 +74,8 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
       data-plugin-card=""
       data-plugin-id={plugin.id}
       aria-busy={busy}
+      /* 安装/卸载时卡片自己给反馈（转圈换成卡片动效），操作类型写在属性上供样式区分。 */
+      data-busy={uninstalling ? 'uninstall' : toggling ? 'toggle' : undefined}
       onClick={(event) => {
         // 内部控件各自处理动作；卡片留白和描述遵循主操作。
         if ((event.target as HTMLElement).closest('button, a, input, select, textarea')) return
@@ -88,7 +92,7 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
           onClick={() => void handleUninstall()}
         >
           {uninstalling ? (
-            <span className="card-uninstall-dots" aria-hidden>…</span>
+            <span className="card-uninstall-spinner" aria-hidden />
           ) : (
             <Trash2Icon size={13} />
           )}
