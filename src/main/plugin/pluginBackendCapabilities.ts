@@ -1,14 +1,13 @@
-/** 向原生后台代理经授权的宿主能力；后台只收到受限文件句柄和显式许可的服务。 */
+/** 向原生后台代理受限的宿主能力；后台只收到受限文件句柄和显式许可的服务。 */
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import type { PluginRuntimeScope } from './PluginRuntimeScope'
 import { PluginBackendFiles } from './pluginBackendFiles'
-import { PLUGIN_PERMISSIONS, type PluginPermission } from '@shared/types/plugin/permissions'
 import type { LocalFilePickOptions } from '@shared/types/local-files'
 import { runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 
-const methods = new Set(['secret.resolve', 'permission.authorize', 'dialog.confirm', 'files.resolve', 'files.directoryTarget',
+const methods = new Set(['secret.resolve', 'dialog.confirm', 'files.resolve', 'files.directoryTarget',
   'files.pick', 'files.save', 'files.exportDirectory', 'files.export', 'files.open', 'files.read', 'files.close', 'storage.get', 'storage.set', 'log.write'])
 const text = (value: unknown, max: number): string => {
   if (typeof value !== 'string' || !value || value.length > max || value.includes('\0')) throw new Error('Invalid backend capability argument')
@@ -59,19 +58,13 @@ export class PluginBackendCapabilities {
         if (this.abort.signal.aborted) throw new Error('Plugin backend is closing')
       })
     }
-    if (method === 'permission.authorize') {
-      if (!(PLUGIN_PERMISSIONS as readonly unknown[]).includes(params.permission)) throw new Error('Unknown backend permission')
-      const { authorizePluginPermission } = await import('./PluginPermissions')
-      this.assertCurrent()
-      await authorizePluginPermission(id, params.permission as PluginPermission, text(params.summary, 512), this.abort.signal)
-      return true
-    }
     if (method === 'dialog.confirm') {
       const title = text(params.title, 160), message = text(params.message, 512)
       const detail = params.detail === undefined || params.detail === '' ? '' : text(params.detail, 1000)
-      const { confirmPluginOperation } = await import('./PluginPermissions')
+      const { confirmPluginOperation } = await import('./pluginConfirmation')
       this.assertCurrent()
-      try { await confirmPluginOperation(id, message, detail, { title, signal: this.abort.signal, requireVisible: true }); return true }
+      // 确认框不要求在屏：后台任务同样可以弹一次破坏性操作确认。
+      try { await confirmPluginOperation(id, message, detail, { title, signal: this.abort.signal }); return true }
       catch (error) { if ((error as Error).message === 'operation cancelled') return false; throw error }
     }
     if (method === 'storage.get' || method === 'storage.set') {

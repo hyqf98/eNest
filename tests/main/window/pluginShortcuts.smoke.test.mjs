@@ -49,7 +49,7 @@ test('plugin shortcuts migrate, register and reuse native views across layouts',
       await writeFile(join(folder, 'plugin.json'), JSON.stringify({ id, name: id === ids[0] ? '快捷键测试 A' : '快捷键测试 B',
         description: 'Isolated shortcut fixture', version: '1.0.0', main: 'index.html', icon: 'assets/market/icon.svg',
         market: { readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png'] },
-        permissions: [], features: [{ code: 'main', cmds: [id] }], ui: { chrome: 'none', background: 'opaque', themeAware: false } }))
+        features: [{ code: 'main', cmds: [id] }], ui: { chrome: 'none', background: 'opaque', themeAware: false } }))
       await writeFile(join(folder, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><style>body{background:#edf5f2;color:#143f32;font:16px system-ui;padding:24px}input{font:inherit;padding:10px}</style></head><body><h1>快捷键直接启动</h1><input id="state" value="页面状态保留"><script src="assets/fixture.js"></script></body></html>')
       await writeFile(join(folder, 'assets/fixture.js'), 'window.identity=crypto.randomUUID();window.enters=[];window.enest.onEnter(e=>window.enters.push(e));window.ready=true;')
     }

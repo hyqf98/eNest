@@ -424,7 +424,7 @@ test('a search that resolves after its Home generation retires returns no handle
 
 test('Home detail exposes restricted public slots but no package paths or remote credentials', async () => {
   const registry = {
-    get: id => ({ id, name: 'Public', installed: true, enabled: false, rootPath: '/private/plugin', permissions: ['net.fetch', 'future.permission'], packageSize: 22, icon: 'enest://plugin/public/assets/market/icon.svg' }),
+    get: id => ({ id, name: 'Public', installed: true, enabled: false, rootPath: '/private/plugin', packageSize: 22, icon: 'enest://plugin/public/assets/market/icon.svg' }),
     getAssetManifest: () => ({ market: { readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/1.png'] } })
   }
   const api = await load({ registry })
@@ -432,7 +432,9 @@ test('Home detail exposes restricted public slots but no package paths or remote
   assert.equal(detail.readmeUrl, 'enest-home://catalog/public/readme')
   assert.deepEqual(detail.screenshots, ['enest-home://catalog/public/screenshot/0'])
   assert.deepEqual(detail.readmeImages, { 'screenshots/1.png': 'enest-home://catalog/public/screenshot/0' })
-  assert.deepEqual(detail.permissions, ['net.fetch'])
+  // 清单不再声明权限，详情投影也不会冒出任何权限或授权字段。
+  assert.equal('permissions' in detail, false)
+  assert.equal('permissionGrants' in detail, false)
   assert.equal('rootPath' in detail, false)
   assert.equal('assetUrl' in detail, false)
 })

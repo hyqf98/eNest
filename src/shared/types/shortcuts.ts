@@ -12,13 +12,25 @@ export interface PluginShortcutBinding {
    * It is an authorization, not a promise: normal registration is still tried first on every restore.
    */
   forced?: boolean
+  /**
+   * Feature code to enter after the shortcut fires; absent opens the plugin's default entry.
+   * Only manifest-originated bindings carry this — user-created bindings launch by id.
+   */
+  code?: string
+  /**
+   * `manifest` means the declaration owns this binding: the settings page can toggle it
+   * but never deletes it, because the next registry scan would seed it again.
+   */
+  origin?: 'manifest'
 }
 
 /**
  * `forced` is deliberately absent: only the main process may grant it, after an explicit `force`
  * request actually took the chord over. Otherwise a caller could forge the authorization.
+ * `origin` and `code` are absent for the same reason: both come from the manifest, and letting
+ * a page supply them would let it claim ownership of a binding it cannot prove.
  */
-export type PluginShortcutInput = Omit<PluginShortcutBinding, 'id' | 'forced'> & {
+export type PluginShortcutInput = Omit<PluginShortcutBinding, 'id' | 'forced' | 'origin' | 'code'> & {
   id?: string
   overrideToken?: string
   /** The user explicitly asked to take an externally occupied chord over with the keyboard hook. */

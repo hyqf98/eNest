@@ -1,17 +1,14 @@
 /**
  * externalLinks — 插件页外链引流
  * 职责：拦截插件 webContents 的 window.open / will-navigate，把站外链接
- *       经完整门禁（协议白名单 + manifest 声明 + 壳层 grant 弹窗）后交
- *       shell.openExternal 在默认浏览器打开，插件页内不跳转。
- * 被 PluginHost（创建 WebContentsView 处）调用。
- * 关键依赖：pluginRegistry（manifest）、pluginHandlers 的门禁实现。
+ *       经协议白名单后交 shell.openExternal 在默认浏览器打开，插件页内不跳转。
+ * 被 pluginView（创建 WebContentsView 的导航钩子）调用。
+ * 关键依赖：pluginRegistry（manifest）、pluginInteractionPolicy（交互资格）。
  */
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { EXTERNAL_URL_PROTOCOLS } from '@shared/shell/application'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
-import { assertPermission } from '@main/plugin/PluginPermissions'
-import { permissionService } from '@main/plugin/PermissionService'
-import { logInfo, logWarn } from '@main/logs/logService'
+import { logWarn } from '@main/logs/logService'
 import { shell } from 'electron'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { assertInteractive, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
@@ -19,9 +16,7 @@ import { assertInteractive, runHostRpc } from '@main/plugin/pluginInteractionPol
 /**
  * 引流一条站外 URL：
  * - 协议不在 http/https/mailto/tel → 忽略并记日志（javascript: 等危险协议）；
- * - manifest 未声明 shell.openExternal → 记日志拒绝（无弹窗，声明是前置）；
- * - 壳层 grant='ask' → 弹窗询问（与 plugin:call 同一 PermissionService 队列）；
- * - 通过后 shell.openExternal。
+ * - 通过后 shell.openExternal；后台与 MCP 调用由交互资格直接拒绝。
  */
 export async function routeExternal(pluginId: string, rawUrl: string): Promise<void> {
   const scope = getRuntimeScope(pluginId)
@@ -50,22 +45,7 @@ async function routeInteractiveExternal(scope: PluginRuntimeScope, rawUrl: strin
     logWarn('external', `${pluginId}: manifest missing, refuse external nav`)
     return
   }
-  try {
-    assertPermission(manifest, 'shell.openExternal')
-  } catch {
-    logWarn('external', `${pluginId}: shell.openExternal not declared, refuse nav`)
-    return
-  }
-  const grant = await permissionService.request(
-    pluginId,
-    'shell.openExternal',
-    `shell.openExternal ${url.slice(0, 120)}`
-  )
-  if (!scope.isCurrent() || scope.signal.aborted) return
-  if (!grant) {
-    logInfo('external', `${pluginId}: user denied external nav ${url.slice(0, 120)}`)
-    return
-  }
+  // 会弹默认浏览器窗口，只认用户亲手触发；后台与 MCP 调用在这里失败。
   assertInteractive(scope)
   await shell.openExternal(url).catch((err: Error) => {
     logWarn('external', `openExternal failed: ${err.message}`)

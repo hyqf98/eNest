@@ -106,8 +106,27 @@ export interface RailEntryContribution {
 }
 
 /**
+ * 插件声明的默认全局快捷键。用户在「设置 → 快捷键」里可以开关每一条，
+ * 但不能删除：manifest 声明是这条绑定的所有权来源，删掉会在下次扫描时重新播种。
+ * 与用户在设置里手动新建的绑定不同，这里不需要插件声明 `hotkey` 权限——
+ * 注册、冲突探测和回滚都由宿主统一处理。
+ */
+export interface PluginShortcutContribution {
+  /** 插件内唯一；与 pluginId 一起构成绑定 id。 */
+  id: string
+  /** 功能名，最多 48 字符；显示在设置页和冲突提示里。 */
+  label: string
+  /** Electron accelerator；无修饰键会被拒绝，避免吞掉普通打字。 */
+  accelerator: string
+  /** 触发后把小窗口还是主窗口带到前台。 */
+  mode: 'quick' | 'shell'
+  /** 触发后透传给插件的 feature code；缺省走插件的默认入口。 */
+  code?: string
+}
+
+/**
  * 插件贡献点声明（manifest.contributes + 运行时注册统一形状）。
- * - settings / homeCards / railEntries / themePacks / homePages：声明式，Registry scan 时入库；
+ * - settings / homeCards / railEntries / themePacks / homePages / shortcuts：声明式，Registry scan 时入库；
  * - quickProviders：运行时注册（provider 逻辑在插件 webContents 内，不可序列化）。
  */
 export interface PluginContributes {
@@ -127,9 +146,14 @@ export interface PluginContributes {
   homePages?: import('@shared/types/appearance').HomePageContribution[]
   /** 「打开方式」声明（纯声明；系统注册与路由由壳统一负责） */
   openWith?: OpenWithContribution[]
+  /** 插件自带默认全局快捷键；宿主负责注册，用户只能开关不能删除 */
+  shortcuts?: PluginShortcutContribution[]
 }
 
-/** 贡献点插槽名（contributions 表 slot 字段枚举） */
+/**
+ * 贡献点插槽名（contributions 表 slot 字段枚举）。
+ * `shortcuts` 不在其中：默认快捷键由快捷键注册表按 manifest 播种，不入贡献点数据库。
+ */
 export type ContributionSlot = 'settings' | 'home-cards' | 'rail-entries' | 'theme-packs' | 'home-pages' | 'open-with' | 'mcp-tools'
 
 /** 运行时读取贡献项时附加的来源信息 */

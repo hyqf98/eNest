@@ -42,7 +42,6 @@ test('native SSH bridge uses generic capabilities with owner-bound object parame
   const f = hostFixture(t)
   const cases = [
     ['resolveSecret', ['ref'], 'secret.resolve', { ref: 'ref' }, 'secret'],
-    ['authorizePluginPermission', ['ssh.agent', 'fixture'], 'permission.authorize', { permission: 'ssh.agent', summary: 'fixture' }, true],
     ['resolveLocalFileHandle', ['handle', 'write'], 'files.resolve', { handleId: 'handle', access: 'write' }, '/fixture'],
     ['resolveLocalDirectoryTarget', ['handle', 'name'], 'files.directoryTarget', { handleId: 'handle', name: 'name' }, '/fixture/name'],
     ['pickLocalFiles', [{ kind: 'file' }], 'files.pick', { options: { kind: 'file' } }, []],
@@ -63,9 +62,8 @@ test('native SSH bridge uses generic capabilities with owner-bound object parame
   const count = f.messages.length
   await assert.rejects(f.bridge.resolveSecret(REMOTE, 'ref'), /owner/)
   assert.equal(f.messages.length, count)
-  const denied = f.bridge.authorizePluginPermission(OWNER, 'ssh.agent', 'fixture')
-  f.reply(f.messages.at(-1), 'permission denied', false)
-  await assert.rejects(denied, /permission denied/)
+  // 权限询问已删除：后端桥只保留通用能力，不再暴露授权入口。
+  assert.deepEqual(Object.keys(f.bridge).filter(name => /^authorize/.test(name)), [])
   assert.equal(f.timers.size, 0)
 })
 
@@ -314,14 +312,15 @@ test('legacy Remote Desktop SSH references fail clearly; foreign sessions are no
 test('production SSH transport, policies and DTOs are plugin-owned and both frontends use the pure adapter', () => {
   for (const file of ['sshBackendClient.ts', 'sshSessionManager.ts', 'sshWorkbench.ts']) assert.equal(existsSync(new URL(`src/main/ssh/${file}`, root)), false)
   for (const file of ['src/main/ipc/pluginHandlers.ts', 'src/main/ipc/pluginToolsHandlers.ts',
-    'src/main/ipc/pluginLifecycleHandlers.ts', 'src/main/ipc/pluginPermissionHandlers.ts', ...pluginPreloadSources]) {
+    'src/main/ipc/pluginLifecycleHandlers.ts', 'src/main/plugin/externalLinkGate.ts', ...pluginPreloadSources]) {
     assert.doesNotMatch(read(file), /@main\/ssh\/|case ['"]ssh\.|sshWorkbenchPermission/)
   }
   for (const file of ['api.js', 'files.js', 'workbench.js']) assert.match(read(`eNest_plugin/plugins/ssh/src/js/${file}`), /@enest\/ssh-backend\/client/)
   for (const name of ['ssh', 'remote-desktop']) {
     const manifest = JSON.parse(read(`eNest_plugin/plugins/${name}/plugin.json`))
-    assert.ok(manifest.permissions.includes('backend.node'))
-    assert.equal(manifest.permissions.some(permission => ['ssh.session', 'ssh.exec', 'ssh.sftp'].includes(permission)), false)
+    // 清单不再声明 permissions；本机后端由 backend 字段本身表示。
+    assert.equal(manifest.permissions, undefined)
+    assert.equal(typeof manifest.backend?.entry, 'string')
   }
   for (const file of ['worker.ts', 'hostBridge.ts', 'contracts.ts', 'sshWorkbench.ts']) assert.doesNotMatch(read(`${base}src/${file}`), /@main\/|@shared\/|hostResult|hostEvent|hostCall:/)
 })

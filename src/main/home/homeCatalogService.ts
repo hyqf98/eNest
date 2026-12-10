@@ -1,6 +1,5 @@
 /** 把已装、开发和远程插件条目整理成 Workspace 目录与详情，不向首页暴露真实资源路径。 */
 import { CONTRIB_SCHEMA_VERSION } from '@shared/types/plugin/contributions'
-import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 import type { HomeCatalog, HomeCatalogCard, HomeCatalogItem, HomeDetail, HomeRuntimeConfig } from '@shared/types/home'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import type { CatalogResources } from '@main/plugin/market/catalogResources'
@@ -125,7 +124,6 @@ export async function getHomeDetail(id: string): Promise<HomeDetail | null> {
   const { homeCards: _homeCards, ...detail } = item
   return {
     ...detail,
-    permissions: summary.permissions?.filter(permission => PLUGIN_PERMISSIONS.includes(permission)).slice(0, 64),
     readmeUrl: resources.readme ? homeCatalogResourceUrl(id, 'readme') : undefined,
     readmeImages: resources.readmeImages ? Object.fromEntries(Object.entries(resources.readmeImages)
       .map(([path, index]) => [path, homeCatalogResourceUrl(id, 'screenshot', index)])) : undefined

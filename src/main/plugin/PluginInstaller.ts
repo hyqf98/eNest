@@ -14,7 +14,6 @@ import { basename, dirname, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { extractPluginArchive, writePluginBuildRevision } from './pluginInstallTasks'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
-import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 import { collectPluginActivationIssues, collectPluginFeatureIssues } from '@shared/plugin/commands'
 import { collectMcpToolDeclarationIssues } from '@shared/mcp/tools'
 import { pluginIconIssues, pluginScreenshotIssues, type MarketAssetIssue } from '@shared/plugin/marketAssets'
@@ -130,25 +129,8 @@ export function collectManifestIssues(
   for (const issue of collectPluginActivationIssues(m)) pushError(errors, m.id, issue)
   for (const issue of collectMcpToolDeclarationIssues((m.contributes as Record<string, unknown> | undefined)?.mcpTools)) pushError(errors, m.id, issue)
 
-  if (m.permissions !== undefined) {
-    if (!Array.isArray(m.permissions)) {
-      pushError(errors, m.id, '字段 permissions 若存在必须是字符串数组')
-    } else {
-      for (const p of m.permissions) {
-        if (typeof p !== 'string' || !PLUGIN_PERMISSIONS.includes(p as never)) {
-          pushError(
-            errors,
-            m.id,
-            `字段 permissions 含未知权限 "${String(p)}"（白名单见 PLUGIN_PERMISSIONS / plugin-manifest.schema.json）`
-          )
-        }
-      }
-    }
-  }
-
   // net.allowInsecure：只影响宿主 net.fetch，页面直连仍受 session 策略约束。
-  // net.loginOrigins：web.login 登录窗口允许加载的站点；声明了 web.login 权限就必须给出，否则安装期即报错，
-  // 不等到用户点登录时才发现无处可登。
+  // net.loginOrigins：web.login 登录窗口允许加载的站点；格式与去重在这里校验。
   if (m.net !== undefined) {
     const netCfg = m.net as { allowInsecure?: unknown; loginOrigins?: unknown }
     if (typeof netCfg !== 'object' || netCfg === null || Array.isArray(netCfg)) {
@@ -165,12 +147,7 @@ export function collectManifestIssues(
           pushError(errors, m.id, '字段 net.loginOrigins 不能有重复项')
         }
       }
-      if (Array.isArray(m.permissions) && m.permissions.includes('web.login') && !Array.isArray(origins)) {
-        pushError(errors, m.id, '声明了 web.login 权限的插件必须同时声明 net.loginOrigins（登录窗口允许的站点）')
-      }
     }
-  } else if (Array.isArray(m.permissions) && m.permissions.includes('web.login')) {
-    pushError(errors, m.id, '声明了 web.login 权限的插件必须同时声明 net.loginOrigins（登录窗口允许的站点）')
   }
 
   // engines.enest：支持 * / ^x.y.z / >=x.y.z / 精确；复杂范围直接拒绝安装

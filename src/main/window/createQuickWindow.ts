@@ -23,6 +23,7 @@ import { registerQuickThemeWebContentsPolicy } from '@main/theme/quickThemeProto
 import { logError, logInfo } from '@main/logs/logService'
 import { trackWindowShape } from './windowShape'
 import { getMainWindow, resolvePreload, setQuickEventSink } from './createShellWindow'
+import { ensureTray } from './trayService'
 import { resolveWindowIcon } from './applicationIcon'
 
 /** Explicit shell view lets one native surface clip shell and plugin together. */
@@ -417,7 +418,11 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
   options.commit?.()
   step('minimizeMain', () => {
     const main = getMainWindow()
-    if (main && !main.isDestroyed() && main.isVisible() && !main.isMinimized()) main.minimize()
+    if (!main || main.isDestroyed() || !main.isVisible()) return
+    // 呼出小窗时把主窗藏起来，而不是缩到 Dock/任务栏：缩小会让用户看到窗口变小的过程，
+    // 也会在 Dock 里留一个缩略图。挂上托盘后直接 hide，恢复入口是菜单栏/托盘图标。
+    if (ensureTray()) main.hide()
+    else if (!main.isMinimized()) main.minimize()
   })
   return true
 }

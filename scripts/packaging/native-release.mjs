@@ -7,7 +7,7 @@ const machines = { macho: { 0x01000007: 'x64', 0x0100000c: 'arm64' }, elf: { 62:
 export const supportedTargets = new Set(['darwin-x64', 'darwin-arm64', 'win32-x64', 'linux-x64'])
 
 const nativeFormats = {
-  darwin: { 'account-storage.cjs': 'data', 'account-storage.node': 'macho', 'clipboard-helper': 'macho', 'open-with-helper': 'macho', 'process-memory-helper': 'macho' },
+  darwin: { 'account-storage.cjs': 'data', 'account-storage.node': 'macho', 'clipboard-helper': 'macho', 'open-with-helper': 'macho', 'process-memory-helper': 'macho', 'window-list-helper': 'macho' },
   win32: { 'clipboard-helper.ps1': 'powershell-source', 'hotkey-hook.ps1': 'powershell-source', 'icon-extract.ps1': 'powershell-source', 'process-memory-helper.ps1': 'powershell-source' },
   linux: { 'account-storage.cjs': 'data', 'account-storage.node': 'elf', 'clipboard-helper': 'elf', 'linux-dependencies.json': 'data', 'THIRD-PARTY-NOTICES.txt': 'data', 'lib/gio/modules/README.txt': 'data' },
 }

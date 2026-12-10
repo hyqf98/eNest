@@ -116,7 +116,6 @@ function uninstallerFixture(protocol) {
     '@main/window/createShellWindow': { sendShellEvent() {} },
     '@main/plugin/PluginSessionStore': { clearPluginSession() {}, deleteSessionSnapshot() {} },
     '@main/plugin/pluginEnabledStore': { async clearPluginDisabled() {} },
-    '@main/plugin/PermissionService': { permissionService: { cancelFor() {} } },
     '@main/plugin/PluginInstaller': {
       cancelPluginInstalls(id) { calls.push(['cancel', id]) },
       async withInstallLock(id, action) { calls.push(['lock', id]); if (state.lockGate) await state.lockGate.promise; return action() }

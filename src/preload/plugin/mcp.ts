@@ -54,7 +54,7 @@ async function dispatchMcpCall(message: McpDispatchMessage): Promise<void> {
     })
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code
-    if (code === 'needs-consent' || code === 'permission-denied' || code === 'interaction-required') reply.errorCode = code
+    if (code === 'permission-denied' || code === 'interaction-required') reply.errorCode = code
     reply.result = { content: [{ type: 'text', text: state.cancelled ? 'Tool execution cancelled.' : 'Plugin tool execution failed.' }], isError: true }
   } finally {
     // A cancelled client still needs this real settlement fact to release its host guard.

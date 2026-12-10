@@ -54,7 +54,6 @@ export interface ShellSettingsData {
   quick?: { enabled?: boolean; hotkeys?: string[]; activeHotkey?: string }
   /** 个人资料段（GitHub OAuth 配置 + 已连接账号；与主进程 SettingsData.profile 对齐） */
   profile?: { githubClientId?: string; user?: import('@shared/types/accountProfile').UserProfile }
-  hasLegacyCanvas?: boolean
   /** @deprecated mock 兼容扁平字段 */
   launchAtLogin?: boolean
   closeBehavior?: 'minimize-tray' | 'quit'

@@ -18,9 +18,13 @@ import { IconButton } from '@renderer/components/ui/IconButton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@renderer/components/ui/DropdownMenu'
 import { PlusIcon } from '@renderer/components/icons'
 
-/** `forced` is a host-granted authorization and never travels back from the page. */
+/**
+ * `forced` is a host-granted authorization and never travels back from the page.
+ * `origin`/`code` are manifest-owned too: the page may toggle or rebind, but it must not
+ * be able to claim or drop ownership, so both are stripped before saving.
+ */
 function toInput(binding: PluginShortcutBinding): PluginShortcutInput {
-  const { forced: _granted, ...input } = binding
+  const { forced: _granted, origin: _origin, code: _code, ...input } = binding
   return input
 }
 
@@ -174,7 +178,8 @@ export function PluginShortcutSettings() {
       </div>
       <div className="shortcut-binding-actions">
         <button type="button" className="btn btn-ghost" disabled={!!busyId || !!draft || !plugin} onClick={() => { setDraft({ ...toInput(binding) }); setDraftError('') }}>{t('settings.pluginShortcut.edit')}</button>
-        <button type="button" className="btn btn-ghost" disabled={!!busyId || !!draft} onClick={() => void remove(binding.id)}>{t('settings.pluginShortcut.remove')}</button>
+        {/* 声明来源由插件拥有：关掉即可，删掉也会在下次扫描被重新播种。 */}
+        {binding.origin !== 'manifest' && <button type="button" className="btn btn-ghost" disabled={!!busyId || !!draft} onClick={() => void remove(binding.id)}>{t('settings.pluginShortcut.remove')}</button>}
       </div>
       {draft?.id === binding.id && editor}
     </li>

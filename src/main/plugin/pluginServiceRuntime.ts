@@ -3,12 +3,12 @@
  *
  * 与 pluginBackendRpc 的实例后端是两套所有者：那边绑定 PluginRuntimeScope（实例休眠即停），
  * 这边绑定 `pluginId + 构建修订`，页面关闭、实例被回收都不影响服务；应用重启后按用户的
- * 开关与持久授权恢复。停用、卸载、撤权、关闭开关与退出应用时停止。
+ * 开关恢复。停用、卸载、关闭开关与退出应用时停止。
  *
  * 约定：
- * - 只认「授权并记住」：没有页面实例可以弹窗，「本次运行允许」随实例失效，不能作为常驻依据；
+ * - 只认用户显式打开的开关：没有页面实例可以弹窗，常驻与否只看设置里声明的开关键；
  * - 不使用活动租约：服务不阻止渲染实例按常规回收；
- * - 崩溃后自动重启有上限，已停止、已撤权或构建修订变化后不再重启。
+ * - 崩溃后自动重启有上限，已停止、已关闭或构建修订变化后不再重启。
  */
 import { utilityProcess, type UtilityProcess } from 'electron'
 import { existsSync } from 'node:fs'
@@ -26,7 +26,7 @@ import { getAppPaths, retainAppPaths } from '@main/paths/pathsService'
 import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { captureProcessOutput, emitCrash } from './processLogCapture'
-import { declaresServicePermissions, desiredServiceSetting, serviceDeclarationOf } from './pluginServiceDeclaration'
+import { desiredServiceSetting, serviceDeclarationOf } from './pluginServiceDeclaration'
 
 /** 自动重启的退避间隔；用尽后停在 failed，等用户重新开启或应用重启。 */
 const RESTART_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000] as const
@@ -76,7 +76,7 @@ function resolveServiceEntry(pluginId: string): { entry: string; root: string } 
 }
 
 /**
- * 服务现在是否应当运行：已安装、已启用、清单与权限声明完整、用户开关为真、两项权限都是持久 allow。
+ * 服务现在是否应当运行：已安装、已启用、清单声明了服务、用户开关为真。
  * 返回 null 表示应当停止，附带原因用于状态展示。
  */
 export function serviceDesired(pluginId: string): { declaration: PluginServiceDeclaration } | { reason: string } {
@@ -84,11 +84,7 @@ export function serviceDesired(pluginId: string): { declaration: PluginServiceDe
   const declaration = serviceDeclarationOf(manifest)
   if (!declaration) return { reason: '插件没有声明常驻服务' }
   if (!pluginRegistry.isEnabled(pluginId)) return { reason: '插件已停用' }
-  if (!declaresServicePermissions(manifest)) return { reason: '插件没有声明常驻服务所需的权限' }
   if (!desiredServiceSetting(manifest, settingsStore.getPluginSettings(pluginId))) return { reason: '服务未开启' }
-  for (const permission of ['backend.node', 'service.listen'] as const) {
-    if (settingsStore.getPermissionGrant(pluginId, permission) !== 'allow') return { reason: `需要先在设置中授权并记住：${permission}` }
-  }
   return { declaration }
 }
 
@@ -318,7 +314,7 @@ export async function stopService(pluginId: string, reason = 'service stopped'):
   if (!service.exited) throw new Error('plugin service exit not confirmed')
 }
 
-/** 让实际运行状态追上期望状态：开启则拉起，关闭/停用/撤权则停止。单插件串行，避免启动与停止交错。 */
+/** 让实际运行状态追上期望状态：开启则拉起，关闭/停用则停止。单插件串行，避免启动与停止交错。 */
 const reconciling = new Map<string, Promise<void>>()
 export function reconcileService(pluginId: string): Promise<void> {
   const running = reconciling.get(pluginId)
@@ -353,7 +349,7 @@ function declaredServicePluginIds(): string[] {
 }
 
 /**
- * 应用启动后恢复：只恢复用户已开启并已持久授权的服务，不弹授权、不聚焦窗口。
+ * 应用启动后恢复：只恢复用户已开启的服务，不弹窗、不聚焦窗口。
  * 与插件后台一样惰性订阅——没有声明服务的插件不产生任何开销。
  */
 export function startPluginServices(): void {
@@ -363,7 +359,7 @@ export function startPluginServices(): void {
   offHandlers.push(pluginRegistry.onInstalledChanged(() => {
     for (const pluginId of new Set([...declaredServicePluginIds(), ...services.keys()])) void reconcileService(pluginId)
   }))
-  // 开关与授权都存在按插件设置里；只对声明了服务的插件做对账。
+  // 开关存在按插件设置里；只对声明了服务的插件做对账。
   offHandlers.push(settingsStore.onPluginSettingChanged(pluginId => {
     if (serviceDeclarationOf(pluginRegistry.getManifest(pluginId))) void reconcileService(pluginId)
   }))

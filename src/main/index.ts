@@ -79,7 +79,6 @@ import {
 import { registerHomeIpc } from '@main/home/homeIpc'
 import { resetFileSearch } from '@main/launcher/fileSearchService'
 import { initDeadlineTasks, shutdownDeadlineTasks, shutdownDeadlineTasksSync } from '@main/timer/deadlineTaskService'
-import { permissionService } from '@main/plugin/PermissionService'
 import { registerThemeSettingsHandlers } from '@main/theme/themeSettingsSurface'
 import { registerMcpHandlers } from '@main/ipc/mcpHandlers'
 import { registerShellLogHandlers } from '@main/ipc/shellLogHandlers'
@@ -309,8 +308,7 @@ void app.whenReady().then(async () => {
           pluginHost.sendEvent(event.pluginId, { type: 'deadline-task-change', taskId: event.taskId })
         } else {
           const manifest = pluginRegistry.getManifest(event.pluginId)
-          if (!pluginRegistry.isEnabled(event.pluginId) || !manifest?.permissions?.includes('notify')
-            || settingsStore.getPermissionGrant(event.pluginId, 'notify') !== 'allow' && !permissionService.isGranted(event.pluginId, 'notify')) return
+          if (!pluginRegistry.isEnabled(event.pluginId) || !manifest) return
           new Notification({ title: event.title, body: event.body })
             .on('failed', (_event, reason) => logWarn('timer', `notification failed: ${reason}`))
             .show()
@@ -455,7 +453,7 @@ void app.whenReady().then(async () => {
 
     startPluginBackgrounds()
     logInfo('main', 'plugin backgrounds ready (lazy)')
-    // 声明了常驻服务的插件按用户的开关与持久授权恢复；没有声明的插件不产生开销。
+    // 声明了常驻服务的插件按用户的开关恢复；没有声明的插件不产生开销。
     startPluginServices()
 
     initUpdateService()

@@ -30,7 +30,6 @@ import {
   loadDisabledIds,
   persistPluginEnabled
 } from '@main/plugin/pluginEnabledStore'
-import { permissionService } from '@main/plugin/PermissionService'
 import { contributionRegistry } from '@main/contrib/ContributionRegistry'
 import { themePackRegistry } from '@main/theme/themePacks'
 import { sendShellEvent } from '@main/window/createShellWindow'
@@ -105,7 +104,6 @@ function manifestToSummary(
     readmeUrl: manifest.market?.readme ? pluginProtocolUrl(manifest.id, manifest.market.readme) : undefined,
     featured: typeof manifest.market?.featured === 'boolean' ? manifest.market.featured : undefined,
     tags: marketTags(manifest.market?.tags),
-    permissions: manifest.permissions ?? [],
     installed: true,
     // 禁用时省略 rootPath：commandIndex 过滤 (installed && rootPath) 自动排除禁用项
     rootPath: enabled ? rootPath : undefined,
@@ -256,8 +254,6 @@ private syncContributes(manifest: PluginManifest, enabled: boolean): void {
       // 禁用插件的声明式贡献不显示
       contributionRegistry.unregisterBySource(manifest.id)
       this.removeThemePackContributions(manifest.id)
-      // 禁用即取消该插件挂起/排队中的权限请求（按拒绝 settle，不持久化）
-      permissionService.cancelFor(manifest.id)
     }
   } catch (err) {
     logWarn('registry', `contributes sync failed for ${manifest.id}: ${(err as Error).message}`)

@@ -1,4 +1,4 @@
-// 在权限与主进程路由表间核对唯一处理者，避免重复分支遮蔽真实通道。
+// 在需要亲手交互的方法表与主进程路由表间核对唯一处理者，避免重复分支遮蔽真实通道。
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -32,7 +32,7 @@ function objectDeclaration(file, name) {
 }
 
 function propertyName(property) {
-  assert.ok(property.name && (ts.isStringLiteral(property.name) || ts.isIdentifier(property.name)), 'Computed permission keys require an explicit audit')
+  assert.ok(property.name && (ts.isStringLiteral(property.name) || ts.isIdentifier(property.name)), 'Computed method keys require an explicit audit')
   return property.name.text
 }
 
@@ -52,8 +52,8 @@ function methodCases(file, fn) {
   return cases
 }
 
-const toolPermissions = objectDeclaration(tools, 'PLUGIN_TOOL_PERMISSIONS')
-const toolMethods = toolPermissions.properties.map(propertyName)
+const toolInteractions = objectDeclaration(tools, 'PLUGIN_TOOL_INTERACTIVE')
+const toolMethods = toolInteractions.properties.map(propertyName)
 const dispatch = declaration(main, 'dispatch', ts.isFunctionDeclaration)
 const dispatchTool = declaration(tools, 'dispatchPluginTool', ts.isFunctionDeclaration)
 const asObj = declaration(main, 'asObj', ts.isFunctionDeclaration)
@@ -70,9 +70,9 @@ function executable(parts, globals = {}) {
   return context
 }
 
-const toolTableSource = `const PLUGIN_TOOL_PERMISSIONS = ${toolPermissions.getText(tools)};`
+const toolTableSource = `const PLUGIN_TOOL_INTERACTIVE = ${toolInteractions.getText(tools)};`
 
-test('every tool permission is implemented once without a shadowed main dispatch case', () => {
+test('every tool method is implemented once without a shadowed main dispatch case', () => {
   assert.equal(new Set(toolMethods).size, toolMethods.length)
   assert.deepEqual([...methodCases(tools, dispatchTool)].sort(), [...toolMethods].sort())
   const shadowed = methodCases(main, dispatch).filter(method => toolMethods.includes(method))
@@ -81,22 +81,27 @@ test('every tool permission is implemented once without a shadowed main dispatch
   assert.ok(ts.isIfStatement(guard))
   assert.ok(ts.isBinaryExpression(guard.expression) && guard.expression.operatorToken.kind === ts.SyntaxKind.InKeyword)
   assert.equal(guard.expression.left.getText(main), 'method')
-  assert.equal(guard.expression.right.getText(main), 'PLUGIN_TOOL_PERMISSIONS')
+  assert.equal(guard.expression.right.getText(main), 'PLUGIN_TOOL_INTERACTIVE')
   const last = guard.thenStatement.statements.at(-1)
   assert.ok(ts.isReturnStatement(last) && ts.isCallExpression(last.expression))
   assert.equal(last.expression.expression.getText(main), 'dispatchPluginTool')
 })
 
-test('main permissions inherit tool permissions without stale duplicate overrides', () => {
-  const permissions = objectDeclaration(main, 'METHOD_PERMISSION')
-  const inherited = permissions.properties.filter(ts.isSpreadAssignment)
-  assert.equal(inherited.filter(item => item.expression.getText(main) === 'PLUGIN_TOOL_PERMISSIONS').length, 1)
-  const shadowed = permissions.properties.filter(item => !ts.isSpreadAssignment(item))
+test('main interaction table inherits the tool table without stale duplicate overrides', () => {
+  const interactions = objectDeclaration(main, 'METHOD_INTERACTIVE')
+  const inherited = interactions.properties.filter(ts.isSpreadAssignment)
+  assert.equal(inherited.filter(item => item.expression.getText(main) === 'PLUGIN_TOOL_INTERACTIVE').length, 1)
+  const shadowed = interactions.properties.filter(item => !ts.isSpreadAssignment(item))
     .map(propertyName).filter(method => toolMethods.includes(method))
   assert.deepEqual(shadowed, [])
-  const context = executable([toolTableSource, `globalThis.permissions = ${permissions.getText(main)};`])
-  assert.equal(context.permissions['shell.saveFile'], 'fs.write')
-  assert.equal(context.permissions['shell.saveTextFile'], 'fs.write')
+  const context = executable([toolTableSource, `globalThis.interactions = ${interactions.getText(main)};`])
+  // 值只有布尔两态：true 表示会弹系统窗口、抢焦点，后台与 MCP 调用拒绝。
+  for (const [method, interactive] of Object.entries(context.interactions)) assert.equal(typeof interactive, 'boolean', method)
+  assert.equal(context.interactions['shell.saveFile'], true)
+  assert.equal(context.interactions['shell.saveTextFile'], true)
+  assert.equal(context.interactions['clipboard.readText'], false)
+  assert.equal(context.interactions['screen.capture'], false)
+  assert.equal(context.interactions['localFiles.pick'], true)
   const identifiers = []
   function visit(node) { if (ts.isIdentifier(node)) identifiers.push(node.text); ts.forEachChild(node, visit) }
   visit(main)

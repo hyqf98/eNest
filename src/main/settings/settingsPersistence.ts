@@ -25,7 +25,6 @@ export function isLegacyFullSettings(raw: Partial<SettingsData> | null): boolean
   if (raw.theme !== undefined) return true
   if (raw.plugins !== undefined && Object.keys(raw.plugins).length > 0) return true
   if (raw.pluginLaunch !== undefined || raw.pluginShortcuts !== undefined) return true
-  if (Array.isArray(raw.panels) && raw.panels.length > 0) return true
   const generalKeys = Object.keys(raw.general ?? {})
   return generalKeys.some((k) => k !== 'dataRoot')
 }

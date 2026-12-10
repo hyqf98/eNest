@@ -25,7 +25,7 @@ async function poll(read, accepts, label, timeout = 15000) {
 function files(id) {
   return {
     'plugin.json': JSON.stringify({ id, name: id.endsWith('editor') ? '拖入验证编辑器' : 'ZIP 安装验证', version: '1.0.0', main: 'index.html',
-      icon: 'assets/market/icon.svg', description: 'Isolated native package-drop fixture', category: '开发', permissions: [],
+      icon: 'assets/market/icon.svg', description: 'Isolated native package-drop fixture', category: '开发',
       market: { readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png'] } }),
     'index.html': '<!doctype html><html><meta charset="utf-8"><body style="background:#eff4f8;color:#1d2937;font:16px system-ui;padding:40px"><h1>插件编辑器</h1><textarea>保留编辑内容</textarea><p>普通文件仍由插件接收</p><script src="assets/editor.js"></script></body></html>',
     'assets/editor.js': 'window.drops=[];window.dragTypes=[];addEventListener("dragenter",e=>{window.dragTypes=[...e.dataTransfer.items].map(i=>i.type)});addEventListener("dragover",e=>{if(!window.noEditorDrop)e.preventDefault()});addEventListener("drop",e=>{e.preventDefault();window.drops.push(...[...e.dataTransfer.files].map(f=>f.name))});',

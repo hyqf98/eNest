@@ -24,14 +24,12 @@ const ASYNC_METHODS = [
   'checkForUpdates', 'downloadUpdate', 'installUpdate', 'getUpdateState', 'getPluginsDirty', 'saveAllPlugins',
   'getAccountState', 'loginAccount', 'cancelAccountLogin', 'logoutAccount', 'githubLogin', 'githubCancelLogin',
   'copyGithubDeviceCode', 'getGithubSyncState', 'discoverGithubRepositories', 'connectGithubRepository', 'disconnectGithubRepository', 'syncGithubPlugins', 'cancelGithubSync', 'setGithubAutoRestore', 'respondGithubInstallPrompt',
-  'getGithubProfile', 'githubLogout', 'systemNotify', 'respondPermissionRequest', 'getPluginPermissionGrants',
-  'setPluginPermissionGrant', 'openScreenCaptureSettings', 'openPath', 'openExternal', 'quickToggle', 'quickSearch', 'quickOpen',
+  'getGithubProfile', 'githubLogout', 'systemNotify', 'openPath', 'openExternal', 'quickToggle', 'quickSearch', 'quickOpen',
   'quickScanApps', 'quickGetConfig', 'quickGetTheme', 'quickGetUpdateVersion', 'quickAuthorizeTheme', 'quickProviderState', 'quickSetHotkeys', 'quickProbeHotkey', 'quickInput', 'quickInputContext',
-  'exportLegacyCanvas',
   'readLogs', 'clearLogs', 'previewLogExport', 'exportLogs',
 ] as const satisfies ReadonlyArray<keyof ShellApi>
 const SUBSCRIPTION_METHODS = ['onEvent', 'onInstallProgress', 'onOrbEvent', 'onQuickThemeKey', 'onQuickShown', 'onLogRecord'] as const satisfies ReadonlyArray<keyof ShellApi>
-const SYNC_METHODS = ['getPathForFile', 'minimizeWindow', 'maximizeWindow', 'closeWindow', 'quickHide', 'quickResize', 'writeShellLog', 'reportFirstPaint'] as const satisfies ReadonlyArray<keyof ShellApi>
+const SYNC_METHODS = ['getPathForFile', 'minimizeWindow', 'maximizeWindow', 'closeWindow', 'quickHide', 'quickResize', 'writeShellLog', 'reportFirstPaint', 'openInstallPanel'] as const satisfies ReadonlyArray<keyof ShellApi>
 export const SHELL_API_METHODS = [...ASYNC_METHODS, ...SUBSCRIPTION_METHODS, ...SYNC_METHODS] as const
 type Method = typeof SHELL_API_METHODS[number]
 type SubscriptionMethod = typeof SUBSCRIPTION_METHODS[number]

@@ -31,7 +31,16 @@ export interface AuxiliaryOpen {
   contentProtection?: boolean
   /** 父窗口须属于同一运行实例，不能指向其他插件的窗口。 */
   parentWindowId?: string
-  capture?: { displayId?: number; withAudio?: boolean }
+  capture?: {
+    displayId?: number
+    withAudio?: boolean
+    /**
+     * 由调用方声明「打开后立刻取流」。只对紧随用户手势打开的 capture 窗口有效，
+     * 且只放宽到「不需要窗口内的第二次点击」：宿主仍校验打开动作本身是亲手操作。
+     * 用于选区页确认后直接开录，不再让用户点第二个「开始」。
+     */
+    autoStart?: boolean
+  }
 }
 export interface AuxiliaryUpdate {
   resources?: AuxiliaryResource[]

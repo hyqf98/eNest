@@ -122,7 +122,7 @@ mac:
   extraResources:
     - from: .cache/native/bin
       to: native
-      filter: [account-storage.cjs, account-storage.node, clipboard-helper, open-with-helper, process-memory-helper]
+      filter: [account-storage.cjs, account-storage.node, clipboard-helper, open-with-helper, process-memory-helper, window-list-helper]
     # 菜单栏图标只有 macOS 用；Windows/Linux 的托盘沿用窗口图标（带底板）。
     - from: assets/icons
       to: icons
@@ -140,6 +140,12 @@ mac:
   # bundle 连同资源封印一起签上。代价是没证书，用户首次打开仍要在「隐私与安全性」里放行，
   # 但不会再有「已损坏」这种硬拒绝。
   identity: "-"
+  # 插件用到麦克风、摄像头与系统声音采集时，系统授权窗的说明文字取自这里；
+  # 缺任何一条，macOS 会在申请对应权限时直接终止进程。
+  extendInfo:
+    NSMicrophoneUsageDescription: eNest 插件需要访问麦克风来录音或处理语音内容。
+    NSCameraUsageDescription: eNest 插件需要访问摄像头来拍照或处理视频画面。
+    NSAudioCaptureUsageDescription: eNest 插件需要录制屏幕时同时采集系统声音。
   target:
     - target: dmg
       arch: [x64, arm64]

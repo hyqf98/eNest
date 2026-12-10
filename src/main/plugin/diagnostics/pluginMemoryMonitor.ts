@@ -137,7 +137,7 @@ function alertCandidates(candidates: AlertCandidate[], now: number): void {
   }
   try {
     showNotification(getMainWindow(), { title: en ? 'High plugin memory usage' : '插件内存占用异常', body,
-      level: critical ? 'error' : 'warn', duration: 12000 }, { owner: noticeOwner, source: 'eNest' })
+      level: critical ? 'error' : 'warn', duration: 6000 }, { owner: noticeOwner, source: 'eNest' })
     for (const { record, entry, measured } of candidates) {
       record.lastAlert = now
       record.lastAlertBytes = measured

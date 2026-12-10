@@ -176,10 +176,14 @@ export const InstallDropFiles = 'install:drop-files'
 export const InstallSurfaceReady = 'install:surface-ready'
 export const InstallSurfaceState = 'install:surface-state'
 export const InstallSurfaceDismiss = 'install:surface-dismiss'
-/** 安装浮层在展开与收起之间切换；主进程据此调整原生视图尺寸，收起后只占一个圆钮的区域 */
-export const InstallSurfaceCollapse = 'install:surface-collapse'
 /** 安装浮层请求中止进行中的任务；只影响宿主尚未提交的安装，已落盘的副作用不回滚 */
 export const InstallSurfaceCancel = 'install:surface-cancel'
+/** 浮层关闭面板：只隐藏原生视图，任务与安装历史留在主进程，下次打开原样恢复 */
+export const InstallSurfaceHide = 'install:surface-hide'
+/** 浮层清除已结束任务：只删终态历史，进行中的任务不受影响 */
+export const InstallSurfaceClear = 'install:surface-clear'
+/** 壳与工作区请求展开安装管理面板；主进程按发起窗口定位该窗口上的面板 */
+export const InstallSurfaceOpen = 'install:surface-open'
 export const ShellInstallPlugin = 'shell:install-plugin'
 export const ShellGetInstallQueue = 'shell:get-install-queue'
 
@@ -283,7 +287,7 @@ export const WindowMinimize = 'window:minimize'
 export const WindowMaximize = 'window:maximize'
 export const WindowClose = 'window:close'
 
-/** 插件 preload → 主进程（经 permission 校验） */
+/** 插件 preload → 主进程（经实例身份与运行代次校验） */
 export const PluginCall = 'plugin:call'
 export const PluginEvent = 'plugin:event'
 export const PluginMcpRegister = 'plugin:mcp-register'
@@ -306,25 +310,8 @@ export const PluginLifecycleAck = 'plugin:lifecycle-ack'
 /** 主进程 → 壳子渲染进程推送 */
 export const ShellEvent = 'shell:event'
 
-/** —— 运行时权限（壳层三态）—— */
-
-/** 废弃 renderer 授权响应通道；主进程拒绝，敏感授权仅由原生对话框决定。 */
-export const PermissionResponse = 'shell:permission-response'
-/** 壳渲染层 → 主进程：读插件权限授权表（缺省 ask） */
-export const PermissionGrantsGet = 'shell:permission-grants-get'
-/** 壳渲染层 → 主进程：写单项权限授权（设置页三态分段） */
-export const PermissionGrantsSet = 'shell:permission-grants-set'
-/**
- * 壳渲染层 → 主进程：打开 macOS「屏幕录制」系统隐私设置面板。
- * 只读安全的内部通道：仅跳转系统设置，不暴露任何插件数据；
- * 插件不可调用（handler 限定壳窗口 sender）。
- */
-export const OsOpenScreenSettings = 'shell:os-open-screen-settings'
-
 /** 主进程 → Quick 渲染层：窗口已显示，请求聚焦输入框 */
 export const QuickShown = 'quick:shown'
-
-export const ExportLegacyCanvas = 'shell:export-legacy-canvas'
 
 /** Compatibility map for dynamic enumeration. Preloads use static namespace members for tree shaking. */
 export const IpcChannels = {
@@ -460,8 +447,10 @@ export const IpcChannels = {
   InstallSurfaceReady,
   InstallSurfaceState,
   InstallSurfaceDismiss,
-  InstallSurfaceCollapse,
   InstallSurfaceCancel,
+  InstallSurfaceHide,
+  InstallSurfaceClear,
+  InstallSurfaceOpen,
   ShellInstallPlugin,
   ShellGetInstallQueue,
   ShellUninstallPlugin,
@@ -552,12 +541,7 @@ export const IpcChannels = {
   PluginLifecycle,
   PluginLifecycleAck,
   ShellEvent,
-  PermissionResponse,
-  PermissionGrantsGet,
-  PermissionGrantsSet,
-  OsOpenScreenSettings,
   QuickShown,
-  ExportLegacyCanvas,
 } as const
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels]

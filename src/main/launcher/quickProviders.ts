@@ -14,7 +14,6 @@ import { contributionRegistry } from '@main/contrib/ContributionRegistry'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { logWarn } from '@main/logs/logService'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
-import { settingsStore } from '@main/settings/SettingsStore'
 
 /** 插件 provider 回传项（插件侧形状；映射见 commandIndex） */
 export interface QuickProviderItem {
@@ -46,8 +45,7 @@ const pending = new Map<string, { pluginId: string; providerId: string; scope: P
 export function resolveQuickQuery(pluginId: string, reqId: string, items: unknown): void {
   const hit = pending.get(String(reqId ?? ''))
   if (!hit || hit.pluginId !== pluginId || !hit.scope.isCurrent() || hit.scope.signal.aborted) return
-  if (settingsStore.getPermissionGrant(pluginId, 'contribute') === 'deny' ||
-    !contributionRegistry.getQuickProviders().some((provider) => provider.pluginId === pluginId && provider.id === hit.providerId)) {
+  if (!contributionRegistry.getQuickProviders().some((provider) => provider.pluginId === pluginId && provider.id === hit.providerId)) {
     hit.finish([])
     return
   }
@@ -79,7 +77,7 @@ export async function queryQuickProviders(
   const queryProvider = async (provider: typeof providers[number]) => {
     const reqId = `${provider.pluginId}:${provider.id}:${randomUUID()}`
     const scope = getRuntimeScope(provider.pluginId)
-    if (!scope || scope.signal.aborted || settingsStore.getPermissionGrant(provider.pluginId, 'contribute') === 'deny') {
+    if (!scope || scope.signal.aborted) {
       return { pluginId: provider.pluginId, providerId: provider.id, items: [] }
     }
     const items = await new Promise<QuickProviderItem[]>((resolve) => {

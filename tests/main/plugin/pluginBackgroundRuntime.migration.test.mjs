@@ -11,7 +11,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve))
 const fixtureSource = `
 export const IpcChannels={PluginBackgroundReady:'ready',PluginBackgroundHost:'host',PluginBackgroundRequest:'request',PluginBackgroundResponse:'response'};
 export const BACKGROUND_MESSAGE_LIMIT=2048;
-export const state={descriptors:[{id:${JSON.stringify(ID)},enabled:true,dev:false,rootPath:'/fixture/plugin',buildRevision:'one',manifest:{id:${JSON.stringify(ID)},version:'1.4.0',permissions:['clipboard.history'],background:{entry:'assets/background.html',events:['clipboard.changed'],eventSettings:{'clipboard.changed':'monitoring'},quickSearch:true},contributes:{settings:[{items:[{key:'monitoring',type:'switch',default:true},{key:'historyLimit',type:'number',default:200}]}]}}}],settings:{},persistent:true,temporary:false,blocked:false,scopeCurrent:true,scopeClosing:false,devSource:false,handlers:new Map(),listeners:new Map(),views:[],subscriptions:[],protocols:[],sent:[],emitted:[],allowances:[],legacyGuards:[],resolvedFiles:[],readGate:null,legacyGate:null,timers:new Set(),clock:0};
+export const state={descriptors:[{id:${JSON.stringify(ID)},enabled:true,dev:false,rootPath:'/fixture/plugin',buildRevision:'one',manifest:{id:${JSON.stringify(ID)},version:'1.4.0',background:{entry:'assets/background.html',events:['clipboard.changed'],eventSettings:{'clipboard.changed':'monitoring'},quickSearch:true},contributes:{settings:[{items:[{key:'monitoring',type:'switch',default:true},{key:'historyLimit',type:'number',default:200}]}]}}}],settings:{},blocked:false,scopeCurrent:true,scopeClosing:false,devSource:false,handlers:new Map(),listeners:new Map(),views:[],subscriptions:[],protocols:[],sent:[],emitted:[],allowances:[],legacyGuards:[],resolvedFiles:[],readGate:null,legacyGate:null,timers:new Set(),clock:0};
 export function clockSetTimeout(fn,ms){const value={fn,due:state.clock+ms,unref(){}};state.timers.add(value);return value}
 export function clockClearTimeout(value){state.timers.delete(value)}
 export async function advance(ms){const until=state.clock+ms;for(;;){const next=[...state.timers].filter(t=>t.due<=until).sort((a,b)=>a.due-b.due)[0];if(!next)break;state.clock=next.due;state.timers.delete(next);next.fn();await Promise.resolve();await Promise.resolve()}state.clock=until}
@@ -21,9 +21,8 @@ export const session={fromPartition:key=>{if(!partitions.has(key)){const value={
 export class WebContentsView{constructor(options){this.session=options.webPreferences.session;const events=new Map();const contents={id:state.views.length+1,mainFrame:{url:''},destroyed:false,sent:[],setWindowOpenHandler(){},setWebRTCIPHandlingPolicy(){},on(key,fn){events.set(key,fn)},once(key,fn){events.set(key,fn)},loadURL(url){this.mainFrame.url=url;return Promise.resolve()},send(channel,data){this.sent.push(data);state.sent.push(data)},isDestroyed(){return this.destroyed},close(){if(this.destroyed)return;this.destroyed=true;events.get('destroyed')?.()}};this.webContents=contents;state.views.push(this)}setVisible(){}}
 export const pluginRegistry={getInstalledDescriptors:()=>state.descriptors,get:id=>{const item=state.descriptors.find(x=>x.id===id);return item?{...item,devSource:state.devSource}:undefined},onInstalledChanged:fn=>{state.refresh=fn;return()=>{state.refresh=null}}};
 export const getRuntimeScope=()=>({isCurrent:()=>state.scopeCurrent,get isClosing(){return state.scopeClosing}});
-export const permissionService={isGranted:()=>state.temporary};
 export const pluginHost={isBlockedForOpen:()=>state.blocked,sendEvent:(id,event)=>state.emitted.push({id,event})};
-export const settingsStore={getPermissionGrant:()=>state.persistent?'allow':'ask',getPluginSettings:()=>state.settings};
+export const settingsStore={getPluginSettings:()=>state.settings};
 export const isPluginAssetPath=value=>typeof value==='string'&&!value.includes('..')&&!value.includes('\\\\')&&!value.startsWith('/');
 export const isPluginSettingKey=value=>typeof value==='string'&&!!value&&!['permissionGrants','__proto__','prototype','constructor'].includes(value);
 export const resolvePluginFile=async(root,path,source)=>{state.resolvedFiles.push({root,path,source});return root+'/'+path};
@@ -46,7 +45,7 @@ export const logWarn=(source,message)=>{(state.warnings??=[]).push({source,messa
 
 async function fixture() {
   const names = new Set(['fixture', 'electron', '@shared/types/ipc', '@shared/types/pluginBackgroundProtocol', '@shared/plugin/contract', '@shared/plugin/settingsKeys',
-    './PluginRegistry', './PluginRuntimeScope', './PermissionService', './PluginHost', './pluginPaths', './pluginFileResponse', './pluginPrivateDocuments',
+    './PluginRegistry', './PluginRuntimeScope', './PluginHost', './pluginPaths', './pluginFileResponse', './pluginPrivateDocuments',
     '@main/window/createShellWindow', '@main/settings/SettingsStore', '@main/clipboard/clipboardNativeEvents', '@main/clipboard/legacyClipboardMigration', '@main/logs/logService'])
   const result = await build({
     stdin: { contents: `export * from './src/main/plugin/pluginBackgroundRuntime.ts';export {state,advance} from 'fixture';`, resolveDir: process.cwd() },
@@ -72,7 +71,7 @@ function respond(f, contents, data = null, ok = true) {
   f.state.listeners.get('response')(eventFor(contents), { id: request.id, ok, ...(ok ? { data } : { error: String(data) }) })
 }
 
-test('native subscriptions use declared switch defaults and require persisted authorization', async () => {
+test('native subscriptions follow the declared switch defaults and run without any permission grant', async () => {
   const f = await fixture()
   try {
     f.startPluginBackgrounds()
@@ -81,11 +80,10 @@ test('native subscriptions use declared switch defaults and require persisted au
     f.state.settings.monitoring = false
     f.refreshPluginBackgrounds()
     assert.equal(f.state.subscriptions.filter(value => value.active).length, 0)
+    // 后台开关是唯一开关：重新打开就恢复订阅，不再有任何授权门。
     f.state.settings.monitoring = true
-    f.state.persistent = false
-    f.state.temporary = true
     f.refreshPluginBackgrounds()
-    assert.equal(f.state.subscriptions.filter(value => value.active).length, 0)
+    assert.equal(f.state.subscriptions.filter(value => value.active).length, 1)
     assert.deepEqual(await f.searchAll('fixture'), [{ pluginId: ID, items: [] }])
     assert.equal(f.state.views.length, 0)
   } finally { f.disposePluginBackgrounds() }
@@ -213,13 +211,14 @@ test('host requests enforce frame ownership, aggregate byte quotas, defaults, an
   } finally { f.disposePluginBackgrounds() }
 })
 
-test('legacy host transfer requires declared permission and persists only a host-derived allowance', async () => {
+test('legacy host transfer persists only a host-derived allowance and retired guards lose authority', async () => {
   const f = await fixture()
   try {
     f.startPluginBackgrounds()
     const call = f.callPluginBackground(ID, 'history.query', [])
     const contents = await ready(f)
     const host = (method, args) => f.state.handlers.get('host')(eventFor(contents), { method, args })
+    // 旧剪贴板迁移不再查声明或授权：只认宿主派生的预算与运行代次。
     await host('legacy.read', ['clipboard-history-v1'])
     assert.equal(f.state.allowances.length, 1)
     assert.equal(f.state.allowances[0].bytes, 1234)
@@ -229,19 +228,19 @@ test('legacy host transfer requires declared permission and persists only a host
     f.stopPluginBackground(ID)
     assert.throws(() => f.state.legacyGuards[0](), /retired/)
   } finally { f.disposePluginBackgrounds() }
-  const unprivileged = await fixture()
+  const redeclared = await fixture()
   try {
-    const manifest = unprivileged.state.descriptors[0].manifest
+    const manifest = redeclared.state.descriptors[0].manifest
     manifest.background.events = []
     manifest.background.eventSettings = {}
-    manifest.permissions = []
-    unprivileged.startPluginBackgrounds()
-    const call = unprivileged.callPluginBackground(ID, 'fixture.read', [])
-    const contents = await ready(unprivileged)
-    await assert.rejects(unprivileged.state.handlers.get('host')(eventFor(contents), { method: 'legacy.read', args: ['clipboard-history-v1'] }), /declared history/)
-    respond(unprivileged, contents, null)
+    redeclared.startPluginBackgrounds()
+    const call = redeclared.callPluginBackground(ID, 'fixture.read', [])
+    const contents = await ready(redeclared)
+    await redeclared.state.handlers.get('host')(eventFor(contents), { method: 'legacy.read', args: ['clipboard-history-v1'] })
+    assert.equal(redeclared.state.allowances.length, 1)
+    respond(redeclared, contents, null)
     await call
-  } finally { unprivileged.disposePluginBackgrounds() }
+  } finally { redeclared.disposePluginBackgrounds() }
 })
 
 test('source preview backgrounds require a matching bounded built manifest and never use the source protocol mapping', async () => {
@@ -251,11 +250,10 @@ test('source preview backgrounds require a matching bounded built manifest and n
     descriptor.rootPath = directory
     descriptor.dev = true
     f.state.devSource = true
-    assert.throws(() => f.requiredBackgroundPermissions(ID), /matching built output/)
+    await assert.rejects(f.callPluginBackground(ID, 'history.query', []), /matching built output/)
     await mkdir(join(directory, 'dist', 'assets'), { recursive: true })
     await writeFile(join(directory, 'dist', 'plugin.json'), JSON.stringify(descriptor.manifest))
     await writeFile(join(directory, 'dist', 'assets', 'background.html'), '<!doctype html><title>fixture</title>')
-    assert.deepEqual(f.requiredBackgroundPermissions(ID), ['clipboard.history'])
     f.startPluginBackgrounds()
     const call = f.callPluginBackground(ID, 'history.query', [])
     const contents = await ready(f)
@@ -266,9 +264,9 @@ test('source preview backgrounds require a matching bounded built manifest and n
     f.stopPluginBackground(ID)
     descriptor.buildRevision = 'mismatched-build'
     await writeFile(join(directory, 'dist', 'plugin.json'), JSON.stringify({ ...descriptor.manifest, version: 'old' }))
-    assert.throws(() => f.requiredBackgroundPermissions(ID), /matching built output/)
+    await assert.rejects(f.callPluginBackground(ID, 'history.query', []), /matching built output/)
     await writeFile(join(directory, 'dist', 'plugin.json'), ' '.repeat(1024 * 1024 + 1))
-    assert.throws(() => f.requiredBackgroundPermissions(ID), /matching built output/)
+    await assert.rejects(f.callPluginBackground(ID, 'history.query', []), /matching built output/)
   } finally { f.disposePluginBackgrounds(); await rm(directory, { recursive: true, force: true }) }
 })
 

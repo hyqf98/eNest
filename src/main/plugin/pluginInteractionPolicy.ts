@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import type { AuxiliaryOpen, WidgetPlacement } from '@shared/types/auxiliary'
 
-export type PluginInteractionErrorCode = 'needs-consent' | 'permission-denied' | 'interaction-required'
+export type PluginInteractionErrorCode = 'permission-denied' | 'interaction-required'
 
 interface Policy {
   background: boolean
@@ -19,7 +19,7 @@ interface Policy {
 
 const policies = new WeakMap<PluginRuntimeScope, Policy>()
 const widgetOpens = new WeakMap<PluginRuntimeScope, { placement: WidgetPlacement; signal: AbortSignal; epoch: number; claimed: boolean }>()
-const rpcContext = new AsyncLocalStorage<ReadonlyMap<PluginRuntimeScope, { epoch: number; interactiveUntil: number; signal?: AbortSignal }>>()
+const rpcContext = new AsyncLocalStorage<ReadonlyMap<PluginRuntimeScope, { epoch: number; interactiveUntil: number }>>()
 let nativeInteractions = 0
 
 function policy(scope: PluginRuntimeScope): Policy {
@@ -43,7 +43,7 @@ export function interactionError(code: PluginInteractionErrorCode, message: stri
 
 export function interactionErrorCode(error: unknown): PluginInteractionErrorCode | undefined {
   const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined
-  return code === 'needs-consent' || code === 'permission-denied' || code === 'interaction-required' ? code : undefined
+  return code === 'permission-denied' || code === 'interaction-required' ? code : undefined
 }
 
 /** Runtime-wide, including manual requests and nested native-backend capabilities. */
@@ -180,8 +180,7 @@ export function trackHostRpc(scope: PluginRuntimeScope): () => void {
 export async function runHostRpc<T>(scope: PluginRuntimeScope, action: () => T | Promise<T>): Promise<T> {
   const release = trackHostRpc(scope)
   const context = new Map(rpcContext.getStore())
-  if (!context.has(scope)) context.set(scope, { epoch: getInteractionEpoch(scope), interactiveUntil: isNonInteractive(scope) ? 0 : Date.now() + 120_000,
-    signal: policy(scope).activations.values().next().value })
+  if (!context.has(scope)) context.set(scope, { epoch: getInteractionEpoch(scope), interactiveUntil: isNonInteractive(scope) ? 0 : Date.now() + 120_000 })
   try { return await rpcContext.run(context, action) }
   finally { release() }
 }
@@ -201,9 +200,6 @@ export function onDocumentRetired(contents: Electron.WebContents, signal: AbortS
   contents.once('destroyed', retired)
   return detach
 }
-
-/** Native consent inherits the exact originating activation, not a later job on the same scope. */
-export function getHostInteractionSignal(scope: PluginRuntimeScope): AbortSignal | undefined { return rpcContext.getStore()?.get(scope)?.signal }
 
 export function whenHostRpcIdle(scope: PluginRuntimeScope): Promise<void> {
   const value = policy(scope)

@@ -93,19 +93,6 @@ test(
             tabStyle: 'classic',
             sessionTabs: [],
           },
-          plugins: Object.fromEntries(
-            manifests.map((manifest) => [
-              manifest.id,
-              {
-                permissionGrants: Object.fromEntries(
-                  manifest.permissions.map((permission) => [
-                    permission,
-                    'allow',
-                  ]),
-                ),
-              },
-            ]),
-          ),
         }),
       )
       const env = {

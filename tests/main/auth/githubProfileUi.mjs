@@ -126,7 +126,7 @@ export async function showIsolatedProfile(plan) {
   for (const [slug, label, amount] of [['notes', '笔记', 160], ['palette', '色板', 640]]) {
     const id = `fixture.profile.${slug}`, name = `资料验收 · ${label}`, version = '1.0.0', folder = join(data, 'plugins', id, version)
     await mkdir(join(folder, 'assets/market/screenshots'), { recursive: true })
-    const manifest = { id, name, version, main: 'index.html', description: 'Synthetic profile fixture with no permissions.', icon: 'assets/market/icon.svg', permissions: [], market: { readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png'] } }
+    const manifest = { id, name, version, main: 'index.html', description: 'Synthetic profile fixture with no permissions.', icon: 'assets/market/icon.svg', market: { readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png'] } }
     await fixtureFile(join(folder, 'plugin.json'), JSON.stringify(manifest)); await fixtureFile(join(folder, 'index.html'), '<!doctype html><title>Profile fixture</title>')
     await fixtureFile(join(folder, 'assets/market/icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#34766b"/></svg>'); await fixtureFile(join(folder, 'assets/market/screenshots/preview.png'), previewPng()); await fixtureFile(join(folder, 'assets/market/README.md'), name)
     const documents = join(data, 'data', 'plugin-documents', createHash('sha256').update(id).digest('hex'), 'documents'), content = JSON.stringify({ sample: 'x'.repeat(amount) })

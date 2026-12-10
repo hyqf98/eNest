@@ -150,8 +150,15 @@ export function savePluginShortcut(input: PluginShortcutInput): Promise<PluginSh
     // The authorization follows the chord, not the request: it survives edits that keep the same
     // key (mode, on/off) and is dropped by any other chord. `forced` from the caller never counts.
     const keepsForced = old?.forced === true && normalizeAccelerator(old.accelerator, process.platform) === acc
+    /*
+     * 声明来源的绑定在改动绑定内容时保留归属与 feature code：否则用户只是关一下开关，
+     * 下一次扫描会把它当成新 id 再播种一份，设置页就出现两条重复项。
+     * 改键位仍然允许——归属跟着 id 走，与 mode/开关的处理一致。
+     */
+    const keepsOwnership = old?.origin === 'manifest'
     const binding: PluginShortcutBinding = { id: old?.id ?? randomUUID(), pluginId,
-      accelerator: acc, mode: input.mode, enabled: input.enabled, ...(keepsForced ? { forced: true } : {}) }
+      accelerator: acc, mode: input.mode, enabled: input.enabled, ...(keepsForced ? { forced: true } : {}),
+      ...(keepsOwnership ? { origin: 'manifest' as const } : {}), ...(keepsOwnership && old?.code ? { code: old.code } : {}) }
     const probe = inactive ? undefined : probePluginShortcut(acc, binding.id)
     // A takeover is only meaningful for an externally occupied chord. If the other app released the
     // key meanwhile, the request is simply dropped and the binding is saved normally, as Quick does.
@@ -252,8 +259,22 @@ export function removePluginShortcut(id: string): Promise<PluginShortcutMutation
   return serialize(() => removeBindings(binding => binding.id === id))
 }
 
-function removeBindings(matches: (binding: PluginShortcutBinding) => boolean): PluginShortcutMutationResult {
+/**
+ * `allowManifest` is only true for the uninstall/enable-disable lifecycle: those surfaces must
+ * clear everything the plugin owns. The settings page never gets it, so a user cannot delete a
+ * declaration that would simply be seeded again on the next scan.
+ */
+function removeBindings(matches: (binding: PluginShortcutBinding) => boolean, allowManifest = false): PluginShortcutMutationResult {
   const bindings = settingsStore.getPluginShortcuts()
+  // Manifest-declared bindings belong to the plugin: deleting one here would only make it
+  // disappear until the next registry scan seeded it again. Refuse instead of pretending.
+  if (!allowManifest) {
+    const owned = bindings.filter(binding => binding.origin === 'manifest' && matches(binding))
+    if (owned.length) {
+      const names = owned.map(binding => binding.accelerator).join('、')
+      return { ok: false, error: `这些快捷键由插件声明（${names}），只能在设置里停用，不能删除`, snapshot: getPluginShortcuts() }
+    }
+  }
   const removed = bindings.filter(matches)
   if (!removed.length) return { ok: true, snapshot: getPluginShortcuts() }
   const previous = removed.map(binding => ({ owner: bindingOwner(binding), registration: getOwnedHotkey(bindingOwner(binding)) ?? null }))
@@ -284,7 +305,9 @@ async function launchBoundShortcut(id: string, source: 'shortcut' | 'settings'):
   if (source === 'shortcut' && (!binding.enabled || isShortcutCaptureActive())) return { ok: false, cancelled: true }
   const plugin = pluginRegistry.get(binding.pluginId)
   if (!plugin?.installed || plugin.enabled === false) return { ok: false, error: '插件未安装或已停用' }
-  return launchPlugin({ pluginId: binding.pluginId, mode: binding.mode, source })
+  // Manifest bindings name the feature they open; user bindings keep launching the default entry.
+  const enter = binding.code ? { code: binding.code } : undefined
+  return launchPlugin({ pluginId: binding.pluginId, mode: binding.mode, source, ...(enter ? { enter } : {}) })
 }
 
 /** The hook routes a plugin takeover here; the same guards as a normal key press apply. */
@@ -296,9 +319,42 @@ export function launchPluginShortcut(id: string): Promise<PluginShortcutLaunchRe
   return launchBoundShortcut(id, 'settings')
 }
 
+/**
+ * 把 manifest 声明的默认快捷键播种成绑定。只在内存与落盘里都没有同 id 时新增，
+ * 用户的开关状态与已改键位不会被声明覆盖；声明里删掉的 id 对应的旧绑定保留，
+ * 由「manifest 来源只可开关不可删」的同一规则约束——不在这里静默清理用户可见的配置。
+ */
+function seedManifestShortcuts(): PluginShortcutBinding[] {
+  const existing = settingsStore.getPluginShortcuts()
+  const byId = new Set(existing.map(binding => binding.id))
+  const seeded: PluginShortcutBinding[] = []
+  for (const descriptor of pluginRegistry.getInstalledDescriptors()) {
+    const declared = descriptor.manifest.contributes?.shortcuts
+    if (!Array.isArray(declared) || !declared.length) continue
+    for (const item of declared) {
+      const id = `${descriptor.id}:${item.id}`
+      if (byId.has(id)) continue
+      const accelerator = normalizeUserShortcut(item.accelerator, process.platform)
+      // 无修饰键的声明直接跳过：它会吞掉普通打字，且用户无法在设置页修复一个不存在的绑定。
+      if (!accelerator) { logWarn('shortcut', `${descriptor.id}: declared shortcut ${item.id} needs a modifier and was skipped`); continue }
+      byId.add(id)
+      seeded.push({ id, pluginId: descriptor.id, accelerator, mode: item.mode, enabled: true, origin: 'manifest', ...(item.code ? { code: item.code } : {}) })
+    }
+  }
+  if (!seeded.length) return existing
+  const next = [...existing, ...seeded]
+  try { settingsStore.setPluginShortcuts(next) }
+  catch (error) {
+    // 落盘失败时不注册这批键：下次启动重新播种，避免出现「能用但重启就丢」的绑定。
+    logWarn('shortcut', `manifest shortcut seeding was not persisted: ${String(error)}`)
+    return existing
+  }
+  return next
+}
+
 /** Registry changes only reconcile affected keys; a failed binding never blocks its peers. */
 export function reconcilePluginShortcuts(): void {
-  const bindings = settingsStore.getPluginShortcuts()
+  const bindings = seedManifestShortcuts()
   remember(bindings)
   const active = new Map(bindings.filter(binding => !inactiveState(binding)).map(binding => [binding.id, binding]))
   const stale = getHotkeyRegistrations().filter(item => item.owner.kind === 'shortcut' && !active.has(item.owner.id))
@@ -339,8 +395,9 @@ export function releasePluginShortcuts(pluginId: string): void {
   publish()
 }
 
+/** Uninstall and explicit launch-config clearing own everything; manifest bindings go too. */
 export function removePluginShortcuts(pluginId: string): Promise<PluginShortcutMutationResult> {
-  return serialize(() => removeBindings(binding => binding.pluginId === pluginId))
+  return serialize(() => removeBindings(binding => binding.pluginId === pluginId, true))
 }
 
 export function initPluginShortcuts(): void {

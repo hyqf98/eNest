@@ -39,7 +39,7 @@ test('service declaration requires a setting key so residency is always an expli
 })
 
 test('desired state follows the declared setting and never defaults to running', () => {
-  const manifest = { backend: { entry: 'backend/index.cjs', service: { name: 'upload', setting: 'serviceEnabled' } }, permissions: ['backend.node', 'service.listen'] }
+  const manifest = { backend: { entry: 'backend/index.cjs', service: { name: 'upload', setting: 'serviceEnabled' } } }
   assert.equal(declaration.serviceDeclarationOf(manifest).name, 'upload')
   assert.equal(declaration.desiredServiceSetting(manifest, {}), false)
   assert.equal(declaration.desiredServiceSetting(manifest, { serviceEnabled: false }), false)
@@ -50,12 +50,11 @@ test('desired state follows the declared setting and never defaults to running',
   assert.equal(declaration.desiredServiceSetting(null, { serviceEnabled: true }), false)
 })
 
-test('declaring a service requires both permissions', () => {
-  const withPermissions = permissions => ({ permissions })
-  assert.equal(declaration.declaresServicePermissions(withPermissions(['backend.node', 'service.listen'])), true)
-  assert.equal(declaration.declaresServicePermissions(withPermissions(['service.listen'])), false)
-  assert.equal(declaration.declaresServicePermissions(withPermissions(['backend.node'])), false)
-  assert.equal(declaration.declaresServicePermissions(null), false)
+test('declaring backend.service is itself the residency declaration', () => {
+  // 权限询问已删除：清单里声明了 backend.service 就视为有常驻服务，不再要求任何权限字段。
+  assert.equal(declaration.serviceDeclarationOf({ backend: { entry: 'backend/index.cjs', service: { name: 'upload', setting: 'serviceEnabled' } } }).name, 'upload')
+  assert.equal(declaration.serviceDeclarationOf({ backend: { entry: 'backend/index.cjs' } }), null)
+  assert.equal(declaration.serviceDeclarationOf(null), null)
 })
 
 test('only the declared service setting key is writable by the plugin page', () => {

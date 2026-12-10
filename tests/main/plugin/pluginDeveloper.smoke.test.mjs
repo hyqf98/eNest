@@ -98,7 +98,7 @@ test('real SSH starts from its own package, DevTools/logs work, and developer re
     const loadingUrl = `http://127.0.0.1:${slowServer.address().port}/`
     await mkdir(join(loadingSource, 'public/assets/market/screenshots'), { recursive: true })
     for (const asset of ['icon.svg', 'README.md', 'screenshots/01-main.png']) await cp(join(source, 'public/assets/market', asset), join(loadingSource, 'public/assets/market', asset))
-    loadingManifest = { ...manifest, id: loadingId, name: '启动过渡验证', permissions: [], contributes: undefined, development: { main: loadingUrl } }
+    loadingManifest = { ...manifest, id: loadingId, name: '启动过渡验证', contributes: undefined, development: { main: loadingUrl } }
     await writeFile(join(loadingSource, 'plugin.json'), JSON.stringify(loadingManifest))
     await writeFile(join(loadingSource, 'package.json'), JSON.stringify({ name: loadingId, version: manifest.version, type: 'module' }))
     await cp(join(loadingSource, 'public'), join(loadingSource, 'dist'), { recursive: true })

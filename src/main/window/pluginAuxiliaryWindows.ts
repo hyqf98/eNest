@@ -1,4 +1,10 @@
-/** 管理实例所属的辅助窗口和消息；只复用完全退役的插件私有会话槽，不继承旧窗口授权。 */
+/**
+ * 管理实例所属的辅助窗口和消息；只复用完全退役的插件私有会话槽，不继承旧窗口授权。
+ *
+ * 体量说明：窗口创建、会话隔离、捕获授权与消息通道共用同一份状态（会话槽、代次、窗口表），
+ * 拆开会把同一批状态分散到多文件并需要跨文件互锁，因此按整块保留；渲染与资源已拆在
+ * auxiliaryResources.ts、auxiliaryTopEdge.ts。
+ */
 import { createHash, randomUUID } from 'node:crypto'
 import { BrowserWindow, ipcMain, screen, session, webContents, type Session, type IpcMainInvokeEvent } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
@@ -8,7 +14,6 @@ import { pluginHost } from '@main/plugin/PluginHost'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { resolvePluginFile } from '@main/plugin/pluginPaths'
 import { registerPluginProtocolForSession } from '@main/plugin/pluginProtocol'
-import { permissionService } from '@main/plugin/PermissionService'
 import { resolveThemeTokens, themeTokensToInjectScript } from '@main/theme/resolveThemeCss'
 import { assertCaptureDisplayCurrent, captureDisplaySource, resolveCaptureDisplay } from '@main/screen/screenService'
 import { resolvePreload } from '@main/window/createShellWindow'
@@ -21,7 +26,7 @@ import { localFilesFromDrop } from '@main/plugin/localFiles'
 import { onDocumentRetired, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 import { attachTopEdge, topEdgeBounds } from './auxiliaryTopEdge'
 import { createAuxiliaryResources } from './auxiliaryResources'
-import { assertInteractive, assertInteractionEpoch, claimWidgetOpen, getInteractionEpoch, hasNonInteractiveLease, isIndexSyncActivation, isNonInteractive, isResidentActivation, grantAuxiliaryInteraction } from '@main/plugin/pluginInteractionPolicy'
+import { assertInteractive, assertInteractionEpoch, claimWidgetOpen, getInteractionEpoch, hasNonInteractiveLease, interactionErrorCode, isIndexSyncActivation, isNonInteractive, isResidentActivation, grantAuxiliaryInteraction } from '@main/plugin/pluginInteractionPolicy'
 
 interface Surface {
   id: string
@@ -53,6 +58,11 @@ interface Surface {
   geometryTimer?: ReturnType<typeof setTimeout>
   capturing: boolean
   captureUsed: boolean
+  /**
+   * 打开即取流：创建窗口时调用方显式声明，宿主据此放宽「窗口内必须有第二次点击」。
+   * 打开动作本身仍要过 assertInteractive，所以只有紧随用户手势的那一次能设上。
+   */
+  autoStartCapture: boolean
   release: () => void
   requestStart: number
   requests: number
@@ -66,6 +76,8 @@ const slots = new Map<string, Map<number, string>>()
 let registered = false
 const MAX_INITIAL = 32 * 1024 * 1024
 const MAX_MESSAGE = 1024 * 1024
+/** 自动开录只认窗口创建后这段时间内的首次取流：超过就要求用户亲手点击。 */
+const AUTO_START_WINDOW_MS = 5000
 const nextWidgetRequest = new WeakMap<PluginRuntimeScope, number>()
 
 /** Bound opaque data without executing JSON hooks or retaining a serialized duplicate. */
@@ -313,12 +325,10 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
   const ownSlots = slots.get(pluginId) ?? new Map<number, string>()
   if ([...slots.values()].reduce((sum, value) => sum + value.size, 0) >= 24 || ownSlots.size >= 8 || own.reduce((sum, value) => sum + value.initialBytes, 0) + initialBytes > 64 * 1024 * 1024
     || [...surfaces.values()].reduce((sum, value) => sum + value.initialBytes, 0) + initialBytes > 128 * 1024 * 1024) throw new Error('Auxiliary window resource limit reached')
-  if (input.capture && (!pluginRegistry.getManifest(pluginId)?.permissions?.includes('screen.record') || !permissionService.isGranted(pluginId, 'screen.record'))) throw new Error('permission denied: screen.record')
   if (input.capture && !pluginHost.isPluginVisible(pluginId)) throw new Error('Capture requires a visible plugin')
-  if (!input.capture && input.alwaysOnTop === true && (!pluginRegistry.getManifest(pluginId)?.permissions?.includes('pin.create') || !permissionService.isGranted(pluginId, 'pin.create'))) throw new Error('permission denied: pin.create')
   if (input.interaction !== undefined && !['capture', 'passthrough'].includes(input.interaction)) throw new Error('Invalid auxiliary interaction')
   if (input.capture && input.interaction === 'passthrough') throw new Error('Capture surfaces must be interactive')
-  if (input.placement === 'top-edge' && (input.capture || input.alwaysOnTop !== true || input.interaction === 'passthrough')) throw new Error('顶部表面需要置顶授权且不能捕获屏幕')
+  if (input.placement === 'top-edge' && (input.capture || input.alwaysOnTop !== true || input.interaction === 'passthrough')) throw new Error('顶部表面必须置顶且不能捕获屏幕')
   const parent = input.parentWindowId ? owned(pluginId, input.parentWindowId) : undefined
   if (parent && (!parent.win || parent.win.isDestroyed() || parent.capture)) throw new Error('Auxiliary parent unavailable')
   const display = resolveCaptureDisplay(input.capture
@@ -334,8 +344,14 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     ...(input.capture ? { capture: { displayId: display.id, withAudio: input.capture.withAudio === true } } : {}),
     transparent: input.transparent === true, topmost: input.alwaysOnTop === true,
     placement: input.placement === 'display' || input.placement === 'top-edge' ? input.placement : 'window', acceptFileDrop: input.acceptFileDrop === true,
-    interaction: input.interaction ?? 'capture', capturing: false, captureUsed: false, release: () => {}, requestStart: 0, requests: 0, messageBytes: 0 }
+    interaction: input.interaction ?? 'capture', capturing: false, captureUsed: false,
+    // autoStart 只是「不需要窗口内第二次点击」，打开动作本身已过 assertInteractive，
+    // 且 capture 表面必须插件可见，所以这里不会把后台调用变成可自动取流。
+    autoStartCapture: input.capture?.autoStart === true,
+    release: () => {}, requestStart: 0, requests: 0, messageBytes: 0 }
   surfaces.set(id, surface)
+  // 自动开录的时间窗从「窗口真正开始加载」算起，包含加载与主题注入耗时。
+  const openedAt = Date.now()
   const releaseActivity = scope.acquireActivity('auxiliary window')
   const abort = (): void => close(surface)
   const detach = scope.addDisposer(abort)
@@ -349,7 +365,6 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     if (!widgetOpen && !passiveRestore()) assertInteractionEpoch(scope, interactionEpoch)
     assertOpen()
     if (parent && !current(parent)) throw new Error('Auxiliary parent retired')
-    if (!surface.capture && surface.topmost && !permissionService.isGranted(pluginId, 'pin.create')) throw new Error('permission denied: pin.create')
     const isolated = session.fromPartition(`enest-auxiliary-${createHash('sha256').update(pluginId).digest('hex')}-${slot}`, { cache: false })
     surface.session = isolated
     if (input.resources !== undefined) {
@@ -359,12 +374,15 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     registerPluginProtocolForSession(isolated, pluginId, root, surface.resources?.respond)
     const captureAllowed = (): boolean => !!surface.capture && current(surface)
       && !isNonInteractive(scope) && getInteractionEpoch(scope) === interactionEpoch
-      && permissionService.isGranted(pluginId, 'screen.record') && !!surface.win?.isVisible() && surface.win.isFocused()
+      && !!surface.win?.isVisible() && surface.win.isFocused()
     isolated.setPermissionRequestHandler((contents, permission, callback, details) => callback(contents === surface.win?.webContents && permission === 'display-capture' && details.isMainFrame && details.requestingUrl === surface.url && captureAllowed()))
     isolated.setPermissionCheckHandler((contents, permission, _origin, details) => contents === surface.win?.webContents && permission === 'display-capture' && details.isMainFrame && details.requestingUrl === surface.url && captureAllowed())
     isolated.setDevicePermissionHandler(() => false)
     isolated.setDisplayMediaRequestHandler((request, callback) => {
-      if (!captureAllowed() || surface.captureUsed || surface.capturing || !request.userGesture || request.frame !== surface.win?.webContents.mainFrame || request.frame?.url !== surface.url || !request.videoRequested) { callback({}); return }
+      // 自动开录的窗口由打开它的那次点击带动：只要窗口刚创建完、用户还没有按键或点击，
+      // 就把它当作同一手势的延续。仍要求 capture 表面、可见、聚焦、会话当前有效。
+      const freshAutoStart = surface.autoStartCapture && !surface.captureUsed && Date.now() - openedAt < AUTO_START_WINDOW_MS
+      if (!captureAllowed() || surface.captureUsed || surface.capturing || (!request.userGesture && !freshAutoStart) || request.frame !== surface.win?.webContents.mainFrame || request.frame?.url !== surface.url || !request.videoRequested) { callback({}); return }
       surface.capturing = true
       void captureDisplaySource(pluginId, surface.capture!.displayId).then(source => {
         surface.capturing = false
@@ -372,7 +390,17 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
         surface.captureUsed = true
         if (surface.timer) { clearTimeout(surface.timer); surface.timer = undefined }
         callback({ video: source, ...(surface.capture!.withAudio && request.audioRequested ? { audio: 'loopback' as const } : {}) })
-      }, () => { surface.capturing = false; callback({}) })
+      }, (error: unknown) => {
+        surface.capturing = false
+        // getDisplayMedia 只会把失败折叠成 NotAllowedError，缺哪项系统权限看不出来；
+        // 权限与交互类错误额外回一条消息，页面据此提示用户去系统设置。
+        const code = interactionErrorCode(error)
+        const win = surface.win
+        if ((code === 'permission-denied' || code === 'interaction-required') && win && !win.isDestroyed()) {
+          win.webContents.send(IpcChannels.AuxiliaryMessage, { type: 'enest:capture-failed', message: (error as Error).message })
+        }
+        callback({})
+      })
     }, { useSystemPicker: false })
     isolated.on('will-download', event => event.preventDefault())
     isolated.on('file-system-access-restricted', (_event, _details, callback) => callback('deny'))
@@ -509,7 +537,8 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     }
     if (!widgetOpen && !passiveRestore()) assertInteractionEpoch(scope, interactionEpoch)
     assertOpen()
-    if (surface.capture ? !permissionService.isGranted(pluginId, 'screen.record') : surface.topmost && !permissionService.isGranted(pluginId, 'pin.create')) throw new Error('Auxiliary permission was revoked')
+    // 加载与主题注入都是异步的：期间捕获窗口可能已随实例换代被回收，只有实例仍有效才继续。
+    if (surface.capture && !current(surface)) throw new Error('Auxiliary capture owner was revoked')
     clearTimeout(surface.timer); surface.timer = undefined
     if (surface.capture && !surface.captureUsed) {
       surface.timer = setTimeout(() => close(surface), 120_000)
@@ -591,6 +620,7 @@ export function closeStaleAuxiliaryWindows(pluginId: string): void {
     if (surface.scope.owner.pluginId === pluginId && !current(surface, true)) close(surface)
   }
 }
+/** 宿主主动回收某一代的捕获页或置顶页（如插件停用、实例换代时由宿主调用）。 */
 export function revokeAuxiliaryCapture(pluginId: string): void {
   for (const surface of [...surfaces.values()]) if (surface.scope.owner.pluginId === pluginId && surface.capture) close(surface)
 }

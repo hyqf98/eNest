@@ -1,6 +1,5 @@
 import type { AppearanceBackground, AppearanceColorMode, AppearanceFonts, AppearanceSplash, HomePageContribution, PluginDetailTransition, ThemeIdentity, ThemeNotificationStyle } from './appearance'
 import type { AnimationLevel, ThemeMode } from '@shared/types/appearanceRegistration'
-import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { WorkspacePage, WorkspaceRoute, WorkspaceNavigationAck } from './workspace'
 
 /**
@@ -117,7 +116,6 @@ export interface HomeDetail {
   color?: string
   glyph?: string
   tags?: string[]
-  permissions?: PluginPermission[]
   packageSize?: number
   readmeUrl?: string
   /** Authored README image references mapped only to declared screenshot resource slots. */
@@ -166,6 +164,8 @@ export interface EnestHomeApi extends WorkspaceCatalogReader {
   search(request: HomeSearchRequest): Promise<HomeSearchResult>
   openFileSearch?(): Promise<boolean>
   action(request: HomeAction): Promise<HomeActionResponse>
+  /** 请求宿主展开安装管理面板；面板内容由宿主持有，首页不读安装记录。 */
+  openInstallPanel?(): void
   /** classic 模式首页自绘 Tab 条：启动/重载时主动拉一次当前投影。 */
   getTabs(): Promise<HomeTabsSnapshot>
   onTabs(listener: (payload: HomeTabsSnapshot) => void): () => void

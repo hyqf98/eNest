@@ -12,7 +12,6 @@ import { settingsBridge } from './settings'
 import { dataBridge } from './data'
 import { installationBridge } from './installation'
 import { accountsBridge } from './accounts'
-import { permissionsBridge } from './permissions'
 import { logBridge } from './logs'
 
 /** 仅为主壳组装完整宿主接口；隔离入口应按角色装配各自子集。 */
@@ -26,7 +25,6 @@ export const shellBridge: NativeShellApi = {
   ...dataBridge,
   ...installationBridge,
   ...accountsBridge,
-  ...permissionsBridge,
   ...logBridge,
   getMcpStatus: () => ipcRenderer.invoke(IpcChannels.ShellMcpStatus),
   configureMcp: input => ipcRenderer.invoke(IpcChannels.ShellMcpConfigure, input),
@@ -47,6 +45,7 @@ export const shellBridge: NativeShellApi = {
   navigateWorkspace: route => ipcRenderer.invoke(IpcChannels.ShellNavigateWorkspace, route) as Promise<void>,
   retryHome: () => ipcRenderer.invoke(IpcChannels.ShellRetryHome) as Promise<void>,
   getHomeState: () => ipcRenderer.invoke(IpcChannels.ShellGetHomeState),
+  openInstallPanel: () => ipcRenderer.send(IpcChannels.InstallSurfaceOpen),
   openNativeModal: request => ipcRenderer.invoke(IpcChannels.ModalOpen, request),
   systemNotify: async (title: string, body?: string) => {
     await expectOk(ipcRenderer.invoke(IpcChannels.ShellSystemNotify, title, body))
@@ -64,6 +63,5 @@ export const shellBridge: NativeShellApi = {
     ipcRenderer.invoke(IpcChannels.QuickProbeHotkey, { acc }) as Promise<
       import('@shared/types/quick').QuickHotkeyProbeResult
     >,
-  exportLegacyCanvas: () => ipcRenderer.invoke(IpcChannels.ExportLegacyCanvas)
 }
 

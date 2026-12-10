@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { resolveDevCommandPlan } from '@main/dev/devCommandResolver'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
-import { permissionService } from '@main/plugin/PermissionService'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import { resolveBackendFile } from './pluginBackendPath'
 
@@ -25,7 +24,6 @@ export function resolvePluginBackendPackage(pluginId: string): { entry: string; 
   if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) throw new Error('plugin runtime is closing or stale')
   const manifest = pluginRegistry.getManifest(pluginId), summary = pluginRegistry.get(pluginId), root = pluginRegistry.getRootPath(pluginId)
   if (!manifest?.backend || !summary || !root) throw new Error('插件缺少本机后端，请更新或重新构建插件')
-  if (!manifest.permissions?.includes('backend.node') || !permissionService.isGranted(pluginId, 'backend.node')) throw new Error('permission denied: backend.node')
   // Dev source runs compiled output; an installed or built-preview plugin is already rooted at its package.
   const runtimeRoot = summary.devSource === true
     ? summary.devOutputPath ?? join(summary.sourcePath ?? root, 'dist')

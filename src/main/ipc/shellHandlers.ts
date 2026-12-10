@@ -6,6 +6,7 @@ import { refreshPluginMemoryAfterClose } from '@main/plugin/diagnostics/pluginMe
 import { showNotification } from '@main/window/notificationOverlay'
 import { Notification, shell } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
+import { NOTIFICATION_TITLE_LIMIT } from '@shared/notifications/notification'
 import { type OrbRailSyncRequest } from '@shared/types/ipc/orbRail'
 import { APP_NAME } from '@shared/shell/application'
 import { toPluginId, toTabId } from '@shared/plugin/identity'
@@ -237,15 +238,20 @@ export function registerShellHandlers(): void {
 
   // —— 系统级通知 ——
 
-  /** shell:system-notify — 弹出 OS 通知（Electron Notification） */
+  /** shell:system-notify — 弹出 OS 通知（Electron Notification）；只接受字符串，长度与覆盖窗同一上限。 */
   handleShellIpc(
     IpcChannels.ShellSystemNotify,
-    (_e, title?: string, body?: string): { ok: boolean; error?: string } => {
+    (_e, title?: unknown, body?: unknown): { ok: boolean; error?: string } => {
       try {
+        if (title !== undefined && typeof title !== 'string') return { ok: false, error: 'invalid notification title' }
+        if (body !== undefined && typeof body !== 'string') return { ok: false, error: 'invalid notification body' }
         if (!Notification.isSupported()) return { ok: false, error: 'notification unsupported' }
+        const heading = (title ?? '').trim() || APP_NAME
+        const text = body ?? ''
+        if (!heading && !text.trim()) return { ok: false, error: 'toast message required' }
         new Notification({
-          title: String(title ?? APP_NAME).slice(0, 120),
-          body: String(body ?? '').slice(0, 500)
+          title: heading.slice(0, NOTIFICATION_TITLE_LIMIT),
+          body: text.slice(0, 500)
         }).show()
         return { ok: true }
       } catch (err) {

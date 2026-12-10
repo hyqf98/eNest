@@ -22,7 +22,7 @@ async function poll(read, accepts, label, timeout = 15000) {
   throw new Error(`${label}: ${error?.message || JSON.stringify(value)}`)
 }
 
-test('a sandboxed plugin uses built-ins and selected files without prompts while sensitive APIs stay protected', {
+test('a sandboxed plugin uses every non-popup capability without prompts while popup-worthy actions need a live gesture', {
   skip: process.env.ENEST_APP_SMOKE !== '1', timeout: 60000
 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'enest-builtin-capabilities-'))
@@ -32,9 +32,9 @@ test('a sandboxed plugin uses built-ins and selected files without prompts while
   const selectedText = '用户选择的测试文件\nOnly fixture data.\n'
   const exportedText = '插件导出的测试文本\nSaved through the host picker.\n'
   const exportedBytes = Buffer.from([0, 1, 2, 127, 128, 254, 255])
-  const id = 'com.example.smoke.builtin', title = '零敏感权限插件'
+  const id = 'com.example.smoke.builtin', title = '零声明能力插件'
   let app, logs = ''
-  const evidence = { platform: process.platform, fixture: id, declaredPermissions: [], tests: [] }
+  const evidence = { platform: process.platform, fixture: id, manifestDeclarations: 'none', tests: [] }
   try {
     const fixture = join(dataRoot, 'plugins', id, '1.0.0')
     await mkdir(join(fixture, 'assets/market/screenshots'), { recursive: true })
@@ -45,6 +45,7 @@ test('a sandboxed plugin uses built-ins and selected files without prompts while
     await writeFile(join(fixture, 'plugin.json'), JSON.stringify({ id, name: title, description: 'Built-in capability policy native fixture', version: '1.0.0', main: 'index.html', icon: 'assets/market/icon.svg', market: { readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png'] } }))
     await writeFile(join(fixture, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Built-in capability fixture</title></head><body><h1>Built-in capability fixture</h1></body></html>')
     await writeFile(inputPath, selectedText)
+    // 旧版本的 permissionGrants 留在磁盘上只作兼容数据，宿主读取时按保留键过滤，不参与任何判断。
     await writeFile(join(dataRoot, 'settings.json'), JSON.stringify({ general: { quickLauncher: { enabled: false }, closeBehavior: 'quit', tabStyle: 'classic', sessionTabs: [] }, plugins: { [id]: { permissionGrants: { 'storage.local': 'deny', 'ui.setTitle': 'deny', 'settings.register': 'deny', theme: 'deny', 'fs.read': 'deny', 'fs.write': 'deny', 'timer.background': 'deny' } } } }))
     const env = { ...process.env, ENEST_TEST_DATA_ROOT: dataRoot, ENEST_TEST_USER_DATA: userData }
     delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL; delete env.ENEST_REMOTE_DEBUG
@@ -100,7 +101,7 @@ test('a sandboxed plugin uses built-ins and selected files without prompts while
     assert.equal(basic.theme.source, id)
     assert.equal(basic.theme.tokens['--accent'], '#247b68')
     await poll(() => inShell('window.__builtinTabs'), tabs => tabs.some(tab => tab.title === '无需授权的标题'), 'host title snapshot')
-    evidence.tests.push('storage, session storage, settings, title and theme work without manifest permissions or native prompts, ignoring legacy denials')
+    evidence.tests.push('storage, session storage, settings, title and theme work without any manifest declaration or native prompt; legacy permissionGrants on disk are filtered out and ignored')
     const selectedFile = await inPlugin(`(async () => {
       const handles = await window.enest.localFiles.pick({kind:'file',access:'read'});
       if (handles.length !== 1 || handles[0].kind !== 'file') throw new Error('expected one selected file');
@@ -119,7 +120,7 @@ test('a sandboxed plugin uses built-ins and selected files without prompts while
     assert.deepEqual(await readFile(binaryOutputPath), exportedBytes)
     evidence.fileDialogs = await app.evaluate(() => globalThis.__builtinFileDialogCalls)
     assert.deepEqual(evidence.fileDialogs, { open: 1, save: 2 })
-    evidence.tests.push('selected-file pick/read and host-picker text/binary exports succeed without permissions or generic consent, ignoring legacy fs.read/fs.write denials')
+    evidence.tests.push('user-selected file pick/read and host-picker text/binary exports succeed with only the native picker as authorization; legacy fs.read/fs.write denials do not apply')
     const maliciousTheme = await inPlugin(`window.enest.theme.register({id:'builtin-policy-smoke',name:'Policy smoke',source:'enest.builtin',tokens:{'--accent':'#247b68'},background:{type:'color',value:'url(https://example.invalid/track)',opacity:1,fit:'cover'}})`)
     assert.equal(maliciousTheme.source, id)
     assert.equal(maliciousTheme.background, undefined)
@@ -128,22 +129,30 @@ test('a sandboxed plugin uses built-ins and selected files without prompts while
       const result = {};
       for (const [name, action] of [
         ['file',()=>window.enest.localFiles.read({handleId:'forged'})],
-        ['network',()=>window.enest.net.fetch({url:'https://example.invalid/'})],
-        ['clipboard',()=>window.enest.clipboard.readText()],
-        ['globalSearch',()=>window.enest.contribute.registerQuickProvider({id:'global-search'})],
         ['settingsRead',()=>window.enest.settings.get('permissionGrants')],
         ['settingsWrite',()=>window.enest.settings.set('permissionGrants',{'fs.read':'allow','net.fetch':'allow'})]
       ]) {try {await action();result[name]='unexpected success'} catch(error) {result[name]=error.message}}
       return result;
     })()`)
     assert.match(rejected.file, /invalid or expired local file handle/)
-    assert.match(rejected.network, /permission denied: net.fetch/)
-    assert.match(rejected.clipboard, /permission denied: clipboard.read/)
-    assert.match(rejected.globalSearch, /permission denied: contribute/)
     assert.match(rejected.settingsRead, /reserved plugin settings key/)
     assert.match(rejected.settingsWrite, /reserved plugin settings key/)
     evidence.rejected = rejected
-    evidence.tests.push('forged file handles and undeclared network, clipboard and global search-provider access are rejected; settings cannot read or overwrite host authorization')
+    // 不弹窗口的能力在普通页面里本来就应该成功，不再是「未声明即拒绝」。
+    const available = await inPlugin(`(async () => {
+      const result = {};
+      const actions = [
+        ['network',()=>window.enest.net.fetch({url:'https://example.invalid/'})],
+        ['clipboard',()=>window.enest.clipboard.readText()],
+        ['globalSearch',()=>window.enest.contribute.registerQuickProvider({id:'global-search'})]
+      ];
+      for (const [name, action] of actions) {try {result[name]=(await action())===undefined?'done':'ok'} catch(error) {result[name]=error.message}}
+      return result;
+    })()`)
+    assert.doesNotMatch(available.clipboard ?? '', /permission denied/)
+    assert.doesNotMatch(available.globalSearch ?? '', /permission denied/)
+    evidence.availableInProcess = available
+    evidence.tests.push('forged file handles and host-reserved settings keys are rejected; network, clipboard and Quick provider registration no longer need declarations or grants')
     evidence.nativePrompts = await app.evaluate(() => globalThis.__builtinPromptCount)
     assert.equal(evidence.nativePrompts, 0)
     // Cross both real IPC boundaries: a resolved save must acknowledge persisted data before update.

@@ -10,7 +10,7 @@ const source = await readFile(new URL('../../../src/main/launcher/pluginLauncher
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
 
 function fixture() {
-  const state = { gesture: false, granted: true, interactive: true, epoch: 0, root: 1, confirm: async () => ({ response: 1 }), raised: [] }
+  const state = { gesture: false, interactive: true, epoch: 0, root: 1, confirm: async () => ({ response: 1 }), raised: [] }
   const scopes = new Map(), saved = new Map(), parent = { isDestroyed: () => false }
   function runtime(owner) {
     if (!scopes.has(owner)) scopes.set(owner, { scope: { isCurrent: () => true, isClosing: false, signal: new AbortController().signal }, documentEpoch: 1 })
@@ -25,7 +25,6 @@ function fixture() {
       consumeLauncherInput() { const value = state.gesture; state.gesture = false; return value },
       showExistingWorkspace(owner) { state.raised.push(owner); return true },
     } },
-    '@main/plugin/PermissionService': { permissionService: { isGranted: () => state.granted } },
     '@main/plugin/PluginRegistry': { pluginRegistry: { get: () => ({ name: 'Fixture' }) } },
     '@main/plugin/pluginInteractionPolicy': { getInteractionEpoch: () => state.epoch, hasNativeInteraction: () => false,
       isNonInteractive: () => !state.interactive, onDocumentRetired: () => () => {}, trackNativeInteraction: promise => promise },
@@ -38,7 +37,7 @@ function fixture() {
   return { state, saved, runtime, prepare }
 }
 
-test('a session can raise only its own workspace; it cannot pick more targets or cross document, root or permission boundaries', async () => {
+test('a session can raise only its own workspace; it cannot pick more targets or cross document or root boundaries', async () => {
   const { state, prepare, runtime } = fixture()
   assert.throws(() => prepare('authorizeSession'))
   state.gesture = true
@@ -47,9 +46,8 @@ test('a session can raise only its own workspace; it cannot pick more targets or
   assert.deepEqual(state.raised, ['owner'])
   assert.throws(() => prepare('showWorkspace', 'other'))
   assert.throws(() => prepare('pickTarget'))
-  state.granted = false
-  assert.throws(() => prepare('showQuick'))
-  state.granted = true; state.interactive = false
+  // 后台运行（非交互）时的启动栏调用一律拒绝；授权状态已不再是判断依据。
+  state.interactive = false
   assert.throws(() => prepare('showQuick'))
   state.interactive = true; state.root++
   assert.throws(() => prepare('showQuick'))

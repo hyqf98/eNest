@@ -6,6 +6,7 @@ import type { WebLoginRequest, WebLoginResult } from '@shared/types/webLogin'
 import type { PluginPathResolveInput, PluginPathResolveResult } from '@shared/types/plugin/paths'
 import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/screen'
 import type { SysProcessInfo, SysPortInfo, LauncherTarget } from '@shared/types/pluginApi/system'
+import type { SystemPermissionKind, SystemPermissionSnapshot } from '@shared/types/plugin/permission'
 import type { LogLevel } from '@shared/types/logging'
 import type { EnestPluginApi } from '@shared/types/pluginApi'
 import { call } from './rpc'
@@ -27,7 +28,8 @@ export const captureApi = {
   screen: {
     capture: (opts?: { displayId?: number; bounds?: ScreenBounds }) =>
       call<ScreenCaptureResult>('screen.capture', [opts]),
-    displays: () => call('screen.displays')
+    displays: () => call('screen.displays'),
+    windows: (displayId?: number) => call('screen.windows', [displayId])
   }
 } satisfies Pick<EnestPluginApi, 'clipboard' | 'screen'>
 
@@ -51,6 +53,12 @@ export const systemApi = {
     cpuUsage: () => call<number | null>('sys.cpuUsage'),
     kill: (pid: number, opts?: { signal?: 'TERM' | 'KILL' | 'INT'; confirmed?: boolean }) =>
       call<boolean>('sys.kill', [pid, opts?.signal ?? 'TERM', opts?.confirmed === true])
+  },
+  permission: {
+    /** 只查状态，不弹说明框、不打开系统设置。 */
+    status: (kind: SystemPermissionKind) => call<SystemPermissionSnapshot>('system.permission.status', [kind]),
+    /** 缺权限时由宿主弹说明框并引导去系统设置；后台与 MCP 调用只报错。 */
+    request: (kind: SystemPermissionKind) => call<SystemPermissionSnapshot>('system.permission.request', [kind])
   },
   launcher: {
     authorizeSession: () => (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive ? call<boolean>('launcher.authorizeSession', []) : Promise.resolve(false),
@@ -105,4 +113,4 @@ export const systemApi = {
     startDrag: (exportId) => call('localFiles.startDrag', [exportId]),
     endDrag: () => call('localFiles.endDrag', [])
   }
-} satisfies Pick<EnestPluginApi, 'fs' | 'sys' | 'launcher' | 'shell' | 'notify' | 'log' | 'vault' | 'localFiles'>
+} satisfies Pick<EnestPluginApi, 'fs' | 'sys' | 'permission' | 'launcher' | 'shell' | 'notify' | 'log' | 'vault' | 'localFiles'>

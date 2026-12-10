@@ -82,10 +82,6 @@ export function GeneralSettingsSection({ settings, updates }: {
           )}
         </div>
       </Field>
-      {settings.hasLegacyCanvas && <Field label={locale === 'en-US' ? 'Previous canvas layout' : '旧版画布布局'}
-        desc={locale === 'en-US' ? 'Export the layout, then import it in the optional Free Canvas plugin. Your original data stays here.' : '可导出布局，再到「自由画布」插件中导入。不会移动或删除原数据。'}>
-        <IconButton side="left" label={locale === 'en-US' ? 'Export JSON' : '导出 JSON'} icon={<DownloadIcon />} onClick={() => void settings.exportLegacyCanvas()} />
-      </Field>}
       <Field label={t('settings.general.closeBehavior')}>
         <Select
           ariaLabel={t('settings.general.closeBehavior')}

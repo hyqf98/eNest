@@ -7,12 +7,10 @@ import { IpcChannels } from '@shared/types/ipc'
 import { BACKGROUND_MESSAGE_LIMIT, type BackgroundRequest, type BackgroundResponse } from '@shared/types/pluginBackgroundProtocol'
 import type { PluginBackgroundManifest, PluginBackgroundSearchItem } from '@shared/types/pluginBackground'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
-import type { PluginPermission } from '@shared/types/plugin/permissions'
 import { isPluginAssetPath } from '@shared/plugin/contract'
 import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import { pluginRegistry } from './PluginRegistry'
 import { getRuntimeScope } from './PluginRuntimeScope'
-import { permissionService } from './PermissionService'
 import { pluginHost } from './PluginHost'
 import { resolvePluginFile } from './pluginPaths'
 import { pluginFileResponse } from './pluginFileResponse'
@@ -27,7 +25,7 @@ const SCHEME = 'enest-background'
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 const IDLE_MS = 30_000
 const MAX_QUEUE_BYTES = 32 * 1024 * 1024
-const NATIVE_EVENT_PERMISSIONS: Readonly<Record<string, PluginPermission>> = { 'clipboard.changed': 'clipboard.history' }
+const NATIVE_EVENTS: ReadonlySet<string> = new Set(['clipboard.changed'])
 interface Configuration { pluginId: string; manifest: PluginManifest; background: PluginBackgroundManifest; root: string; source: boolean; signature: string }
 interface Pending { resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout }
 const entries = new Map<string, BackgroundRuntime>()
@@ -45,7 +43,7 @@ function configuration(pluginId: string, includeStopped = false): Configuration 
   const item = pluginRegistry.getInstalledDescriptors().find(item => item.id === pluginId && item.enabled)
   const background = item?.manifest.background
   if (!item || !background || !isPluginAssetPath(background.entry) || !background.entry.startsWith('assets/')
-    || !background.entry.endsWith('.html') || background.events?.some(event => !NATIVE_EVENT_PERMISSIONS[event])) return null
+    || !background.entry.endsWith('.html') || background.events?.some(event => !NATIVE_EVENTS.has(event))) return null
   if (Object.entries(background.eventSettings ?? {}).some(([event, key]) => !background.events?.includes(event)
     || !isPluginSettingKey(key) || !item.manifest.contributes?.settings?.some(section => section.items.some(field => field.key === key && field.type === 'switch')))) return null
   let root = item.rootPath
@@ -67,15 +65,7 @@ function configuration(pluginId: string, includeStopped = false): Configuration 
     }
   }
   return { pluginId, manifest: item.manifest, background, root, source: false,
-    signature: JSON.stringify([item.buildRevision, root, background, item.manifest.permissions, item.manifest.version]) }
-}
-function permissions(config: Configuration): PluginPermission[] {
-  return [...new Set((config.background.events ?? []).map(event => NATIVE_EVENT_PERMISSIONS[event]))]
-}
-function authorized(config: Configuration, persistent: boolean): boolean {
-  return permissions(config).every(permission => config.manifest.permissions?.includes(permission)
-    && (settingsStore.getPermissionGrant(config.pluginId, permission) === 'allow'
-      || !persistent && permissionService.isGranted(config.pluginId, permission)))
+    signature: JSON.stringify([item.buildRevision, root, background, item.manifest.version]) }
 }
 function enabled(config: Configuration, event: string): boolean {
   const binding = config.background.eventSettings?.[event]
@@ -183,7 +173,7 @@ class BackgroundRuntime {
   }
   current(): boolean {
     return !stopping && !this.settled && entries.get(this.config.pluginId) === this
-      && configuration(this.config.pluginId)?.signature === this.config.signature && authorized(this.config, false)
+      && configuration(this.config.pluginId)?.signature === this.config.signature
   }
   accepts(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
     return this.current() && event.sender === this.view.webContents && !event.sender.isDestroyed()
@@ -279,10 +269,6 @@ class BackgroundRuntime {
     this.hostRequests++; this.hostBytes += bytes
     if (this.idleTimer) clearTimeout(this.idleTimer)
     try {
-      if (method.startsWith('legacy.') && (!this.config.manifest.permissions?.includes('clipboard.history')
-        || settingsStore.getPermissionGrant(this.config.pluginId, 'clipboard.history') !== 'allow' && !permissionService.isGranted(this.config.pluginId, 'clipboard.history'))) {
-        throw new Error('Legacy clipboard migration requires its declared history authorization')
-      }
       let result: unknown
       switch (method) {
         case 'private.readDocument': result = await readPrivateDocument(this.owner, String(args[0] ?? '')); break
@@ -334,7 +320,7 @@ class BackgroundRuntime {
       this.isolated.protocol.unhandle(SCHEME)
       this.isolated.webRequest.onBeforeRequest(null)
       this.isolated.removeListener('will-download', this.preventDownload)
-      // Keep deny-only permission handlers. Clearing only the retired nonce origin cannot erase a newer generation.
+      // 只清这一代的 nonce origin；只读权限处理器必须保留，否则新一代会被上一代的清理影响。
       void this.isolated.clearStorageData({ origin: `${SCHEME}://${this.token}` }).catch(() => {})
     }
     if (!this.view.webContents.isDestroyed()) this.view.webContents.close({ waitForBeforeUnload: false })
@@ -354,9 +340,9 @@ function missingBuiltOutput(pluginId: string): string {
 
 function runtime(pluginId: string): BackgroundRuntime {
   const config = configuration(pluginId)
-  if (stopping || !config || !authorized(config, false)) {
+  if (stopping || !config) {
     if (!config && pluginRegistry.get(pluginId)?.devSource === true) throw new Error(missingBuiltOutput(pluginId))
-    throw new Error('Background is undeclared, disabled, stopped, or unauthorized')
+    throw new Error('Background is undeclared, disabled, or stopped')
   }
   let entry = entries.get(pluginId)
   if (entry && !entry.current()) { entry.dispose('configuration retired'); entry = undefined }
@@ -367,14 +353,6 @@ function runtime(pluginId: string): BackgroundRuntime {
   }
   return entry
 }
-export function requiredBackgroundPermissions(pluginId: string): PluginPermission[] {
-  const config = configuration(pluginId, true)
-  if (!config) {
-    if (pluginRegistry.get(pluginId)?.devSource === true) throw new Error(missingBuiltOutput(pluginId))
-    throw new Error('Plugin has no available background declaration')
-  }
-  return permissions(config)
-}
 export function callPluginBackground(pluginId: string, method: unknown, args: unknown = [], options?: unknown): Promise<unknown> {
   const scope = getRuntimeScope(pluginId)
   if (!scope?.isCurrent() || scope.isClosing || !methodName(method) || !Array.isArray(args)) throw new Error('Invalid background caller or method')
@@ -382,9 +360,9 @@ export function callPluginBackground(pluginId: string, method: unknown, args: un
   const timeout = configured === undefined ? 30_000 : configured
   if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout < 250 || timeout > 86_400_000) throw new Error('Invalid background timeout')
   const config = configuration(pluginId, true)
-  if (stopping || !config || !authorized(config, false)) {
+  if (stopping || !config) {
     if (!config && pluginRegistry.get(pluginId)?.devSource === true) throw new Error(missingBuiltOutput(pluginId))
-    throw new Error('Background is undeclared, disabled, blocked, or unauthorized')
+    throw new Error('Background is undeclared, disabled, blocked, or stopped')
   }
   size({ kind: 'call', method, args })
   if (stoppedPlugins.delete(pluginId)) refreshPluginBackgrounds()
@@ -399,11 +377,11 @@ export async function searchAll(query: string, limit = 20, signal?: AbortSignal)
   const candidates = pluginRegistry.getInstalledDescriptors().filter(item => item.enabled && item.manifest.background?.quickSearch).slice(0, 8)
   return Promise.all(candidates.map(async item => {
     const config = configuration(item.id)
-    if (!config || !authorized(config, true)) return { pluginId: item.id, items: [] }
+    if (!config) return { pluginId: item.id, items: [] }
     try {
       if (signal?.aborted) return { pluginId: item.id, items: [] }
       const result = await runtime(item.id).search(query, maximum, signal)
-      if (signal?.aborted || !Array.isArray(result) || !authorized(config, true)) return { pluginId: item.id, items: [] }
+      if (signal?.aborted || !Array.isArray(result)) return { pluginId: item.id, items: [] }
       return { pluginId: item.id, items: result.slice(0, maximum).filter(value => value && typeof value === 'object'
         && typeof value.id === 'string' && value.id.length <= 256 && typeof value.title === 'string' && value.title.length <= 1000) as PluginBackgroundSearchItem[] }
     } catch { return { pluginId: item.id, items: [] } }
@@ -416,11 +394,11 @@ export function refreshPluginBackgrounds(): void {
     if (!item?.enabled) stopped.disabled = true
     else if (stopped.disabled || stopped.buildRevision !== item.buildRevision) stoppedPlugins.delete(id)
   }
-  for (const entry of entries.values()) if (!entry.current()) entry.dispose('declaration or permission changed')
+  for (const entry of entries.values()) if (!entry.current()) entry.dispose('declaration changed')
   const desired = new Set<string>()
   for (const item of pluginRegistry.getInstalledDescriptors()) {
     const config = configuration(item.id)
-    if (!config || !authorized(config, true)) continue
+    if (!config) continue
     for (const event of config.background.events ?? []) {
       if (!enabled(config, event)) continue
       const key = `${item.id}:${event}`
@@ -429,7 +407,7 @@ export function refreshPluginBackgrounds(): void {
       subscriptions.get(key)?.dispose()
       subscriptions.delete(key)
       let active = true
-      const current = () => active && !stopping && configuration(item.id)?.signature === config.signature && authorized(config, true) && enabled(config, event)
+      const current = () => active && !stopping && configuration(item.id)?.signature === config.signature && enabled(config, event)
       if (event === 'clipboard.changed') {
         try {
           const dispose = subscribeClipboardChanges({ current, publish: async data => {

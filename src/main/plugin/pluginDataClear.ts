@@ -1,7 +1,7 @@
 /**
  * pluginDataClear — 「全部重置」某个插件在数据根下的全部数据。
  * 职责：关闭运行中的插件 → 清存储 / 图片 / 文件 / 私有文档 / 密钥 / 会话与定时任务 →
- *       清插件设置、权限授权与快捷键。保留插件包本体与 Electron Partition（卸载才清）。
+ *       清插件设置与快捷键。保留插件包本体与 Electron Partition（卸载才清）。
  * 为什么独立：与 PluginUninstaller 共用同一批清理函数，但不动安装目录、不重扫注册表、
  *       不回收贡献点（贡献点由 manifest 声明，重开插件时会重放）。
  * 被 shellHandlers（shell:clear-plugin-data）引用。
@@ -73,7 +73,7 @@ async function clearLocalData(pluginId: string): Promise<void> {
       if (existsSync(file)) await rm(file, { force: true })
     }
 
-    // permissionGrants 是保留键，存在同一个 settings bag 里，随整包一起清掉
+    // 插件设置整包清掉（含 permissionGrants 等保留键的历史数据）
     await settingsStore.removePluginSettings(pluginId)
     await clearPluginLaunch(pluginId)
     await clearPluginDisabled(pluginId)

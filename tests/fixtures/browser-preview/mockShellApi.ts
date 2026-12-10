@@ -12,7 +12,6 @@ import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
 import type { MarketInstallResult } from '@shared/types/plugin/marketInstall'
 import type { PluginMarketStatus, PluginSummary } from '@shared/types/plugin/market'
 import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
-import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
 import type { PluginTab } from '@shared/types/plugin/tabs'
 import type { ProxyConfig } from '@shared/types/proxy'
 import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
@@ -33,8 +32,6 @@ import type { LogRecord } from '@shared/types/logging'
 import { migrateAppearanceSettings, patchThemeProfile, resolveAppearance, themeProfileKey } from '@shared/theme/appearance'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { createShortcutMock } from './shortcutMock'
-import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
-import { filterPermissionGrants, requiresUserConsent } from '@shared/pluginPermissionPolicy'
 import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import type { OrbEventPayload, OrbRailState, OrbRailSyncRequest } from '@shared/types/ipc/orbRail'
 import type { InstallJobInfo } from '@shared/types/ipc/install'
@@ -524,7 +521,6 @@ export function createMockApi(): ShellApi {
         installs: 'dev',
         color: '#38bdf8',
         glyph: '⚙',
-        permissions: [],
         installed: true,
         rootPath: path,
         devUrl: 'http://127.0.0.1:27319',
@@ -845,37 +841,6 @@ export function createMockApi(): ShellApi {
         /* ignore */
       }
     },
-    // Browser settings mirror the native persistence contract; consent dialogs stay native-only.
-    async respondPermissionRequest(_requestId, _decision) {
-      throw new Error('权限请求仅由原生对话框处理')
-    },
-    async getPluginPermissionGrants(pluginId) {
-      settings = readMockSettings()
-      const bag = settings.plugins?.[pluginId]
-      const grants = filterPermissionGrants(bag?.permissionGrants)
-      if (bag?.permissionGrants && JSON.stringify(bag.permissionGrants) !== JSON.stringify(grants)) {
-        settings = { ...settings, plugins: { ...settings.plugins, [pluginId]: { ...bag, permissionGrants: grants } } }
-        writeMockSettings(settings)
-      }
-      return grants
-    },
-    async setPluginPermissionGrant(pluginId, permission, grant) {
-      const plugin = mockRegistry.getById(pluginId)
-      if (!plugin?.installed || !plugin.permissions.includes(permission) || !PLUGIN_PERMISSIONS.includes(permission) || !requiresUserConsent(permission)) {
-        throw new Error('只能管理已安装插件声明的系统与隐私权限')
-      }
-      if (!['ask', 'allow', 'deny'].includes(grant)) throw new Error('无效的授权状态')
-      settings = readMockSettings()
-      const bag = settings.plugins?.[pluginId] ?? {}
-      const grants = { ...filterPermissionGrants(bag.permissionGrants), [permission]: grant }
-      settings = { ...settings, plugins: { ...settings.plugins, [pluginId]: { ...bag, permissionGrants: grants } } }
-      writeMockSettings(settings)
-      emit({ type: 'permission-grants-changed', pluginId, grants })
-      if (grant !== 'allow' && openTabs.has(pluginId)) closeMockTab(`t-${pluginId}`)
-    },
-    async openScreenCaptureSettings() {
-      /* mock no-op */
-    },
     onInstallProgress(cb) {
       const wrapped = (payload: ShellEventPayload): void => {
         if (payload.type === 'install-progress') cb(payload)
@@ -985,6 +950,5 @@ export function createMockApi(): ShellApi {
       return { acc: probe.accelerator, free: probe.status === 'free', ours: false, hint: probe.hint,
         ...(probe.status === 'free' ? {} : { conflict: probe }) }
     },
-    exportLegacyCanvas: async () => false,
   }
 }

@@ -27,7 +27,7 @@ const result = await build({
     setup(b) {
       b.onResolve({ filter: /^@main\/plugin\/(pluginSessionPolicy|PluginRegistry)$/ }, args => ({ path: args.path, namespace: 'policy' }))
       b.onLoad({ filter: /.*/, namespace: 'policy' }, () => ({ contents: 'export const allowPluginEndpoint = () => () => {}; export const pluginRegistry = { get: () => undefined }' }))
-      b.onResolve({ filter: /^@main\/plugin\/PluginPermissions$/ }, () => ({ path: 'permissions', namespace: 'permission' }))
+      b.onResolve({ filter: /^@main\/plugin\/pluginConfirmation$/ }, () => ({ path: 'permissions', namespace: 'permission' }))
       b.onLoad({ filter: /.*/, namespace: 'permission' }, () => ({ contents: 'export const confirmPluginOperation = async () => {}' }))
       b.onResolve({ filter: /^@main\/proxy\/proxyService$/ }, () => ({ path: 'proxy', namespace: 'proxy' }))
       b.onLoad({ filter: /.*/, namespace: 'proxy' }, () => ({ contents: 'export const getActiveProxy = () => ({type:"none"})' }))

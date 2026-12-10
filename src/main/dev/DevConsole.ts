@@ -55,7 +55,7 @@ function describeDevPlugin(sourcePath: string, entry: ResolvedDevEntry) {
     id: manifest.id, name: manifest.name, version: manifest.version,
     description: manifest.description ?? '', author: manifest.author ?? '', category,
     installs: 'dev', color: pluginCategoryColor(category), glyph: manifest.name.slice(0, 1),
-    permissions: manifest.permissions ?? [], installed: true,
+    installed: true,
     rootPath, sourcePath, devUrl, devSource, dev: true, devOutputPath: outputPath,
     devKind, devCommand: devUrl ? plan.start?.label : undefined,
     ui: resolvePluginUi(manifest.ui)
@@ -218,9 +218,6 @@ export async function forgetDevPlugin(id: string): Promise<void> {
     const { stopPluginBackground } = await import('@main/plugin/pluginBackgroundRuntime')
     try { stopPluginBackground(id, 'development registration removed') }
     catch (error) { logWarn('dev', `${id}: background: ${(error as Error).message}`) }
-    const { permissionService } = await import('@main/plugin/PermissionService')
-    try { permissionService.cancelFor(id) }
-    catch (error) { logWarn('dev', `${id}: permissions: ${(error as Error).message}`) }
     const { clearPluginDeadlineTasks } = await import('@main/timer/deadlineTaskService')
     try { clearPluginDeadlineTasks(id) }
     catch (error) { logWarn('dev', `${id}: timers: ${(error as Error).message}`) }

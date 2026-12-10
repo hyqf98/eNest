@@ -38,14 +38,14 @@ test('main-window search opens scanned apps and dynamic provider results in the 
     await writeFile(join(fixture, 'assets/market/icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#247b68"/></svg>')
     await writeFile(join(fixture, 'assets/market/README.md'), '# Native search fixture')
     await writeFile(join(fixture, 'assets/market/screenshots/preview.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'))
-    await writeFile(join(fixture, 'plugin.json'), JSON.stringify({ id, name: '主窗搜索验证', description: 'Native search provider fixture', version: '1.0.0', main: 'index.html', icon: 'assets/market/icon.svg', permissions: ['contribute'],
+    await writeFile(join(fixture, 'plugin.json'), JSON.stringify({ id, name: '主窗搜索验证', description: 'Native search provider fixture', version: '1.0.0', main: 'index.html', icon: 'assets/market/icon.svg',
       market: { readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png'] }, features: [{ code: 'main', cmds: ['home-static-fixture'] }] }))
     await writeFile(join(fixture, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Native main-window search fixture</title></head><body><h1>主窗口动态结果已打开</h1><pre id="payload"></pre><script src="assets/fixture.js"></script></body></html>')
     await writeFile(join(fixture, 'assets/fixture.js'), `window.__homeEnters=[];
       window.enest.onEnter(event=>{window.__homeEnters.push(event);document.querySelector('#payload').textContent=JSON.stringify(event,null,2)});
       window.enest.contribute.onQuickQuery(({reqId,query})=>window.enest.contribute.respondQuickQuery(reqId,query==='home-dynamic-fixture'?[{id:'native-result',title:'动态搜索结果',code:'dynamic-entry',payload:{query,source:'native-provider'}}]:[]));
       window.enest.contribute.registerQuickProvider({id:'native-home',explain:'主窗搜索 provider'}).then(result=>{window.__providerResult=result;window.__providerReady=result.ok}).catch(error=>window.__providerError=String(error));`)
-    await writeFile(join(dataRoot, 'settings.json'), JSON.stringify({ theme: { mode: 'light', backgroundEffect: 'none', overrides: {} }, general: { animationLevel: 'low', quickLauncher: { enabled: false }, closeBehavior: 'quit', tabStyle: 'classic', sessionTabs: [] }, plugins: { [id]: { permissionGrants: { contribute: 'allow' } } } }))
+    await writeFile(join(dataRoot, 'settings.json'), JSON.stringify({ theme: { mode: 'light', backgroundEffect: 'none', overrides: {} }, general: { animationLevel: 'low', quickLauncher: { enabled: false }, closeBehavior: 'quit', tabStyle: 'classic', sessionTabs: [] } }))
     const env = { ...process.env, ENEST_TEST_DATA_ROOT: dataRoot, ENEST_TEST_USER_DATA: userData }
     delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL; delete env.ENEST_REMOTE_DEBUG
     app = await electron.launch({ executablePath: require('electron'), args: [root], env, timeout: 25000 })

@@ -1,17 +1,16 @@
 /** 提供通用原生屏幕采集，并验证显示器身份与抓取大小；区域选择和呈现由插件决定。 */
 import { desktopCapturer, nativeImage, screen } from 'electron'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
-import { permissionService } from '@main/plugin/PermissionService'
-import { pluginRegistry } from '@main/plugin/PluginRegistry'
-import { assertScreenCaptureAllowed } from '@main/plugin/OsPermissionChecks'
-import { interactionError } from '@main/plugin/pluginInteractionPolicy'
+import { assertSystemPermission } from '@main/plugin/systemPermissionService'
 import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/screen'
 
-function authorized(pluginId: string, permission: 'screen.capture' | 'screen.record'): void {
+/**
+ * 实例仍在运行才能继续采集。同步执行，便于在等待系统授权前后各核对一次，
+ * 避免等待期间插件停用、重载或退出后旧调用落到新实例上。
+ */
+function authorized(pluginId: string): void {
   const scope = getRuntimeScope(pluginId)
   if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) throw new Error('Capture owner is closing')
-  if (!pluginRegistry.getManifest(pluginId)?.permissions?.includes(permission) || !permissionService.isGranted(pluginId, permission)) throw interactionError('permission-denied', `permission denied: ${permission}`)
-  assertScreenCaptureAllowed(pluginId)
 }
 export function resolveCaptureDisplay(displayId?: number): Electron.Display {
   if (displayId === undefined) return screen.getPrimaryDisplay()
@@ -32,10 +31,12 @@ export function listCaptureDisplays(pluginId: string) {
 }
 export async function captureDisplaySource(pluginId: string, displayId?: number): Promise<Electron.DesktopCapturerSource> {
   const scope = getRuntimeScope(pluginId)
-  authorized(pluginId, 'screen.record')
+  authorized(pluginId)
+  await assertSystemPermission(pluginId, 'screen', '录屏')
+  authorized(pluginId)
   const display = resolveCaptureDisplay(displayId)
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
-  authorized(pluginId, 'screen.record')
+  authorized(pluginId)
   if (getRuntimeScope(pluginId) !== scope) throw new Error('Capture owner changed')
   assertCaptureDisplayCurrent(display)
   const source = sources.find(item => item.display_id === String(display.id))
@@ -43,8 +44,11 @@ export async function captureDisplaySource(pluginId: string, displayId?: number)
   return source
 }
 
+/** 单次原生截图允许的最大像素数（约 4000 万，8K 多屏拼接仍有余量）。 */
+const MAX_CAPTURE_PIXELS = 40_000_000
+
 function checkCaptureSize({ width, height }: Electron.Size): void {
-  if (width <= 0 || height <= 0 || width * height > 40_000_000) throw new Error('Native capture pixel limit exceeded')
+  if (width <= 0 || height <= 0 || width * height > MAX_CAPTURE_PIXELS) throw new Error('Native capture pixel limit exceeded')
 }
 
 function capturePixels(thumbnail: Electron.NativeImage, reference: Electron.Size, bounds?: ScreenBounds): ScreenCaptureResult {
@@ -74,7 +78,9 @@ function capturePixels(thumbnail: Electron.NativeImage, reference: Electron.Size
 }
 
 export async function captureScreen(pluginId: string, opts?: { displayId?: number; bounds?: ScreenBounds }): Promise<ScreenCaptureResult & { displayId: number }> {
-  authorized(pluginId, 'screen.capture')
+  authorized(pluginId)
+  await assertSystemPermission(pluginId, 'screen', '截图')
+  authorized(pluginId)
   const scope = getRuntimeScope(pluginId)!
   const release = scope.acquireActivity('native screen capture')
   try {
@@ -84,7 +90,7 @@ export async function captureScreen(pluginId: string, opts?: { displayId?: numbe
     const bounds = opts?.bounds
     if (bounds && (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width < 1 || bounds.height < 1)) throw new Error('Capture bounds invalid')
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: reference })
-    authorized(pluginId, 'screen.capture')
+    authorized(pluginId)
     if (getRuntimeScope(pluginId) !== scope) throw new Error('Capture owner changed')
     assertCaptureDisplayCurrent(display)
     const source = sources.find(item => item.display_id === String(display.id))

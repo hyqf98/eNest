@@ -278,7 +278,7 @@ test('Quick keeps a 248px home, content-sized search and fixed 545px plugins thr
       await writeFile(join(fixture, 'assets/market/README.md'), '# Isolated smoke fixture')
       await writeFile(join(fixture, 'assets/market/screenshots/preview.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'))
       await writeFile(join(fixture, 'plugin.json'), JSON.stringify({
-        id, name, description: 'Isolated native Quick layout smoke fixture', version: '1.0.0', main: 'index.html', icon: 'assets/market/icon.svg', market: {readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png']}, permissions: [],
+        id, name, description: 'Isolated native Quick layout smoke fixture', version: '1.0.0', main: 'index.html', icon: 'assets/market/icon.svg', market: {readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png']},
         features: id === pluginId ? [
           { code: 'main', cmds: ['Quick layout smoke', 'quick-content'] },
           { code: 'regex', cmds: [{ type: 'regex', label: '内容匹配', match: '/^\\s*quick-content\\s*$/i' }] },

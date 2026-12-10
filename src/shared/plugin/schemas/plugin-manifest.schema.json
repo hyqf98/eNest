@@ -57,58 +57,6 @@
     "homepage": {
       "type": "string"
     },
-    "permissions": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "enum": [
-          "backend.node",
-          "service.listen",
-          "clipboard.read",
-          "clipboard.write",
-          "clipboard.readImage",
-          "clipboard.writeImage",
-          "clipboard.history",
-          "clipboard.paste",
-          "timer.background",
-          "screen.capture",
-          "screen.record",
-          "pin.create",
-          "net.fetch",
-          "shell.openExternal",
-          "launcher.access",
-          "web.login",
-          "storage.local",
-          "notify",
-          "ui.setTitle",
-          "ui.setIcon",
-          "ui.setBadge",
-          "ui.resize",
-          "ui.toast",
-          "log.write",
-          "settings.register",
-          "settings.page",
-          "hotkey",
-          "contribute",
-          "vault.write",
-          "net.database",
-          "net.database.query",
-          "net.database.schema",
-          "net.messaging",
-          "net.messaging.read",
-          "net.messaging.admin",
-          "net.socket",
-          "fs.rename",
-          "fs.read",
-          "fs.write",
-          "sys.control",
-          "sys.sshAgent",
-          "sys.inspect",
-          "theme"
-        ]
-      },
-      "description": "需要用户授权的敏感宿主能力；基础能力（插件私有存储、UI、设置、主题和私有密钥保存）无需声明，已有基础能力声明也可接受。分类见 plugin-permission-policy.json。"
-    },
     "engines": {
       "type": "object",
       "properties": {
@@ -2779,61 +2727,5 @@
         }
       }
     }
-  },
-  "allOf": [
-    {
-      "if": {
-        "required": [
-          "backend"
-        ]
-      },
-      "then": {
-        "required": [
-          "permissions"
-        ],
-        "properties": {
-          "permissions": {
-            "contains": {
-              "const": "backend.node"
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "required": [
-          "backend"
-        ],
-        "properties": {
-          "backend": {
-            "required": [
-              "service"
-            ]
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "permissions"
-        ],
-        "properties": {
-          "permissions": {
-            "allOf": [
-              {
-                "contains": {
-                  "const": "backend.node"
-                }
-              },
-              {
-                "contains": {
-                  "const": "service.listen"
-                }
-              }
-            ]
-          }
-        }
-      }
-    }
-  ]
+  }
 }

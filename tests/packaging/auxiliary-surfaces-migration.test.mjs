@@ -31,7 +31,7 @@ function fixture(t) {
   const scope = scopes.createRuntimeScope({ pluginId: OWNER, generation: 1, wcId: 1 })
   const handlers = new Map(), windows = [], sessions = [], events = []
   const owner = { id: 1, isDestroyed: () => false, send: (channel, data) => events.push({ channel, data }) }
-  let revision = 'v1', visible = true, permission = true, file = async () => '/fixture/asset.html'
+  let revision = 'v1', visible = true, file = async () => '/fixture/asset.html'
   let source = async () => ({ id: 'display:9', display_id: '9' })
   class Window extends EventEmitter {
     constructor(options) {
@@ -66,18 +66,17 @@ function fixture(t) {
   const api = load('src/main/window/pluginAuxiliaryWindows.ts', {
     electron: { BrowserWindow: Window, ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, session: { fromPartition: partition }, webContents: { fromId: id => id === 1 ? owner : null } },
     '@shared/types/ipc': { IpcChannels: channels }, '@main/plugin/PluginRuntimeScope': scopes,
-    '@main/plugin/PluginRegistry': { pluginRegistry: { get: () => ({ devSource: true }), getRootPath: () => '/fixture', getBuildRevision: () => revision, getManifest: () => ({ permissions: ['screen.record', 'pin.create'] }) } },
+    '@main/plugin/PluginRegistry': { pluginRegistry: { get: () => ({ devSource: true }), getRootPath: () => '/fixture', getBuildRevision: () => revision } },
     '@main/plugin/PluginHost': { pluginHost: { isPluginVisible: () => visible, sendEvent() { throw new Error('Closing owner must use captured wcId') } } },
     '@main/plugin/pluginPaths': { resolvePluginFile: (...args) => file(...args) },
     '@main/plugin/pluginProtocol': { registerPluginProtocolForSession() {} },
-    '@main/plugin/PermissionService': { permissionService: { isGranted: () => permission } },
     '@main/screen/screenService': { resolveCaptureDisplay: () => ({ id: 9, bounds: { x: -800, y: 0, width: 800, height: 600 }, workArea: { x: -800, y: 0, width: 800, height: 580 }, scaleFactor: 2 }), captureDisplaySource: (...args) => source(...args) },
     '@main/window/createShellWindow': { resolvePreload: name => `/fixture/${name}` }
   })
   api.registerAuxiliaryHandlers()
   t.after(async () => { api.disposeAuxiliaryWindows(); await scope.dispose() })
   const invoke = (name, data, frame) => handlers.get(channels[name])({ sender: windows.at(-1).webContents, senderFrame: frame ?? windows.at(-1).webContents.mainFrame }, data)
-  return { api, scope, handlers, windows, sessions, events, invoke, setRevision: value => { revision = value }, setVisible: value => { visible = value }, setPermission: value => { permission = value }, setFile: value => { file = value }, setSource: value => { source = value } }
+  return { api, scope, handlers, windows, sessions, events, invoke, setRevision: value => { revision = value }, setVisible: value => { visible = value }, setFile: value => { file = value }, setSource: value => { source = value } }
 }
 
 test('auxiliary payload bounds reject cycles, custom objects, deep structure and oversized binaries', t => {
@@ -153,16 +152,16 @@ test('capture requires visible owner, real gesture, exact main frame and one fix
   session.displayMedia(request, value => { reply = value }); assert.deepEqual(reply, {})
 })
 
-test('revoked capture and topmost permission terminate surfaces; late source replies never grant', async t => {
+test('revoking a capture surface destroys it and a late source reply never grants capture', async t => {
   const f = fixture(t), gate = deferred(); f.setSource(() => gate.promise)
   await f.api.openAuxiliaryWindow(OWNER, { entry: 'assets/record.html', capture: {} })
   const win = f.windows[0], handler = f.sessions[0].displayMedia
   let reply
   handler({ frame: win.webContents.mainFrame, videoRequested: true, userGesture: true }, value => { reply = value })
-  f.setPermission(false); f.api.revokeAuxiliaryCapture(OWNER); gate.resolve({ id: 'must-not-leak' }); await settle()
+  // 权限询问已删除；窗口置顶与录屏只由交互资格和实例代次控制，不再有可收回的授权。
+  f.api.revokeAuxiliaryCapture(OWNER); gate.resolve({ id: 'must-not-leak' }); await settle()
   assert.deepEqual(reply, {}); assert.equal(win.destroyed, true)
-  await assert.rejects(f.api.openAuxiliaryWindow(OWNER, { entry: 'assets/pin.html', alwaysOnTop: true }), /pin.create/)
-  f.setPermission(true); await f.api.openAuxiliaryWindow(OWNER, { entry: 'assets/pin.html', alwaysOnTop: true })
+  await f.api.openAuxiliaryWindow(OWNER, { entry: 'assets/pin.html', alwaysOnTop: true })
   f.api.revokeAuxiliaryTopmost(OWNER)
   assert.equal(f.api.getAuxiliaryDiagnostics().windows, 0)
 })
@@ -201,7 +200,7 @@ test('plugin-private stable Session slots are reusable only after retired handle
   assert.throws(() => f.invoke('AuxiliaryPost', {}, oldFrame), /foreign/)
 })
 
-test('native capture uses exact display IDs and checks owner/consent again after enumeration', async t => {
+test('native capture uses exact display IDs and rechecks the owner and system permission after enumeration', async t => {
   const scopes = load('src/main/plugin/PluginRuntimeScope.ts'), scope = scopes.createRuntimeScope({ pluginId: OWNER, generation: 1, wcId: 1 })
   t.after(() => scope.dispose())
   let allowed = true, sourceIds = ['9'], enumerate
@@ -209,10 +208,9 @@ test('native capture uses exact display IDs and checks owner/consent again after
   const display = { id: 9, bounds: { x: -800, y: 100, width: 800, height: 600 }, workArea: {}, scaleFactor: 2, rotation: 0 }
   const api = load('src/main/screen/screenService.ts', {
     electron: { screen: { getPrimaryDisplay: () => display, getAllDisplays: () => [display] }, desktopCapturer: { getSources: () => enumerate ? enumerate() : Promise.resolve(sourceIds.map(display_id => ({ display_id, thumbnail: image }))) } },
-    '@main/plugin/PluginRuntimeScope': scopes, '@main/plugin/PermissionService': { permissionService: { isGranted: () => allowed } },
-    '@main/plugin/PluginRegistry': { pluginRegistry: { getManifest: () => ({ permissions: ['screen.capture', 'screen.record'] }) } },
-    '@main/plugin/OsPermissionChecks': { assertScreenCaptureAllowed() {} },
-    '@main/plugin/pluginInteractionPolicy': { interactionError: (_code, message) => new Error(message) }
+    '@main/plugin/PluginRuntimeScope': scopes,
+    // 系统层权限（屏幕录制）统一由 systemPermissionService 处理；插件权限声明已删除。
+    '@main/plugin/systemPermissionService': { assertSystemPermission: async () => { if (!allowed) throw new Error('permission denied: screen') } }
   })
   const shot = await api.captureScreen(OWNER, { displayId: 9, bounds: { x: -10, y: 2, width: 40, height: 50 } })
   assert.deepEqual(crops[0], { x: 0, y: 2, width: 23, height: 37 })

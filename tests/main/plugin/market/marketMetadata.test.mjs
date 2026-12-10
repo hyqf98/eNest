@@ -26,7 +26,6 @@ const adapters = {
     export const loadDisabledIds = async () => {};
     export const persistPluginEnabled = async (id, enabled) => enabled ? disabled.delete(id) : disabled.add(id);
   `,
-  '@main/plugin/PermissionService': `export const permissionService = { cancelFor() {} };`,
   '@main/contrib/ContributionRegistry': `export const contributionRegistry = { registerManifestContributes() {}, unregisterBySource() {}, listSlot: () => [] };`,
   '@main/logs/logService': `export const logInfo = () => {}; export const logWarn = () => {};`,
   '@main/window/createShellWindow': `export const sendShellEvent = () => {};`,

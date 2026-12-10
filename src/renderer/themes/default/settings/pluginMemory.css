@@ -47,33 +47,21 @@
 .plugin-memory-message { margin: 16px 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.7; }
 .plugin-memory-error { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0; color: var(--danger); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.7; overflow-wrap: anywhere; }
 .plugin-memory-error > span { flex: 1; min-width: min(100%, 180px); }
-.plugin-memory-table-scroll { max-width: 100%; max-height: 360px; overflow: auto; scrollbar-gutter: stable; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: var(--radius-sm); }
-.plugin-memory-table { width: 100%; border-collapse: collapse; font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.5; text-align: left; }
+/* 容器只做纵向滚动。横向不预留滚动条槽：macOS 的覆盖式滚动条槽宽为 0，
+   预留出来的空间在表头底面上是一条补不上的缺口，看起来就是标题没顶满宽度；
+   而用来补缺口的绝对定位延伸块本身又成了横向溢出，反而多出一条左右滚动条。
+   表格允许收缩（名称列换行、数字列不换行），正常宽度下不会横向溢出。 */
+.plugin-memory-table-scroll { max-width: 100%; max-height: 360px; overflow-x: hidden; overflow-y: auto; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: var(--radius-sm); }
+.plugin-memory-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.5; text-align: left; }
 .plugin-memory-table thead { color: var(--text-2); }
 .plugin-memory-table th { font-weight: 500; }
 .plugin-memory-table th,
 .plugin-memory-table td { padding: 12px; vertical-align: middle; }
 /* 吸顶表头半透明时补一层磨砂，滚动行内容不从表头底下透出。 */
 .plugin-memory-table thead th { position: sticky; top: 0; z-index: 1; background: var(--memory-surface); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; font-size: calc(11px * var(--appearance-font-scale, 1)); }
-/* 容器用 scrollbar-gutter: stable 预留了滚动条宽度，那段空间在表格盒子之外，
-   表头单元格的底色铺不到，滚动时右端会露出一条比表头浅的缺口。
-   在最后一列表头上向右补一块同色同磨砂的延伸，宽度取预留的滚动条槽。
-   必须给 th 一个定位上下文，否则绝对定位的 ::after 会挂到更外层的定位祖先上。 */
-.plugin-memory-table thead th:last-child { position: sticky; }
-.plugin-memory-table thead th:last-child::after {
-  content: '';
-  position: absolute;
-  left: 100%;
-  top: 0;
-  bottom: 0;
-  width: 20px;
-  background: var(--memory-surface);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  pointer-events: none;
-}
 .plugin-memory-table tbody tr + tr { border-top: 1px solid var(--border); }
-.plugin-memory-table tbody th { min-width: 156px; }
+/* 名称列占满剩余宽度并允许换行；数字列保持一行，避免「146.4 MiB」被拆成两行。 */
+.plugin-memory-table tbody th { min-width: 0; }
 .plugin-memory-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .plugin-memory-table td:not(.plugin-memory-action) { color: var(--text); }
 .plugin-memory-name { display: block; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }

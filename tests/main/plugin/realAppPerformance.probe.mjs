@@ -13,7 +13,6 @@ import { getMainWindow, getShellWebContents, sendShellEvent } from '@main/window
 import { homeSurfaceManager } from '@main/home/HomeSurfaceManager'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { getAppPaths } from '@main/paths/pathsService'
-import { requiresUserConsent } from '@shared/pluginPermissionPolicy'
 import { PLUGIN_ALIVE_LIMIT } from '@shared/plugin/lifecycle'
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -66,7 +65,7 @@ export async function runNativePerformanceProbe(config, runtime) {
       electron: process.versions.electron, expectedElectron: config.expectedElectron, chromium: process.versions.chrome,
       node: process.versions.node, logicalCpus: cpus().length, totalSystemMemoryBytes: totalmem() },
     isolation: { freshHome: true, freshUserData: true, freshSessionData: true, freshDataRoot: true,
-      sensitivePermissionPolicy: 'All declared sensitive capabilities explicitly denied; no permission granted',
+      interactionPolicy: 'Popup-worthy operations rejected outside a live user gesture; no permission declarations or grants exist',
       hostHttpFetchBlocked: true, sessionHttpAndWebSocketBlocked: true, clipboardOrScreenOperations: false,
       accountOrConnectionOperations: false, probeRendererEvaluationOrCdp: false, guiAutomation: false },
     scope: 'Actual src/main/index.ts plus same-bundle main-process probe, real installed built renderer/preloads, real installer and PluginHost methods. Not a GUI gesture or business-feature acceptance.',
@@ -206,10 +205,6 @@ export async function runNativePerformanceProbe(config, runtime) {
     const win = getMainWindow()
     win.show(); win.focus()
     for (const input of config.plugins) {
-      // Recheck against the actual host policy before publishing any background contribution.
-      for (const permission of input.permissions.filter(requiresUserConsent)) {
-        if (settingsStore.getPermissionGrant(input.id, permission) !== 'deny') await settingsStore.setPermissionGrant(input.id, permission, 'deny')
-      }
       const begin = performance.now()
       const installed = await installFromFolder(input.distribution, getAppPaths().plugins, undefined, undefined,
         result => pluginRegistry.publishInstalledBuild(result))
@@ -217,8 +212,6 @@ export async function runNativePerformanceProbe(config, runtime) {
         installedBuildRevision: installed.buildRevision, installMs: performance.now() - begin })
     }
     check('all-32-compiled-plugins-really-installed', pluginRegistry.getInstalledDescriptors().length === 32 && report.installed.length === 32)
-    check('all-sensitive-declarations-remain-denied', config.plugins.every(plugin => plugin.permissions.filter(requiresUserConsent)
-      .every(permission => settingsStore.getPermissionGrant(plugin.id, permission) === 'deny')))
     settingsStore.flushNow()
     await sleep(1000)
     homeSurfaceManager.setVisible(true)

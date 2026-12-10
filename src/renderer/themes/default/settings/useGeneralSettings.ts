@@ -49,7 +49,6 @@ function normalizeProxyForm(
 
 /** Kept at page scope so tab switches retain drafts and the original loading lifetime. */
 export function useGeneralSettings() {
-  const [hasLegacyCanvas, setHasLegacyCanvas] = useState(false)
   const { t, locale, setLocale } = useI18n()
   const [launchAtLoginSupported, setLaunchAtLoginSupported] = useState(false)
   const [launchAtLogin, setLaunchAtLogin] = useState(false)
@@ -76,7 +75,6 @@ export function useGeneralSettings() {
         const settings = await shellApi.getSettings()
         if (cancelled) return
         const general = pickGeneral(settings)
-        setHasLegacyCanvas(settings.hasLegacyCanvas === true)
         setCloseBehavior(general.closeBehavior)
         setNotifyPosition(general.notifyPosition)
         setLogRetentionDays(normalizeLoggingSettings(settings.general?.logging as Partial<LoggingSettings> | undefined).retentionDays)
@@ -359,7 +357,6 @@ export function useGeneralSettings() {
   return {
     launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
     logRetentionDays, handleLogRetention,
-    hasLegacyCanvas, exportLegacyCanvas: () => shellApi.exportLegacyCanvas?.().catch(error => toastStore.getState().push(String(error))),
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,
     handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition,

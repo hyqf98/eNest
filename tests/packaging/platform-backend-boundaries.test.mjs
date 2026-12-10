@@ -97,10 +97,10 @@ test('updater dependencies are deferred and concurrent first checks load/configu
   assert.equal(loads, 1); assert.equal(updater.listenerCount('update-available'), 1)
 })
 
-test('DSH no longer has host business imports or dedicated IPC, permission and preload API', () => {
+test('DSH no longer has host business imports or dedicated IPC and preload API', () => {
   for (const file of [
-    'src/main/ipc/pluginHandlers.ts', 'src/main/ipc/pluginLifecycleHandlers.ts', 'src/main/ipc/pluginPermissionHandlers.ts',
-    'src/main/plugin/PluginHost.ts', 'src/shared/types/plugin/permissions.ts', ...pluginPreloadSources
+    'src/main/ipc/pluginHandlers.ts', 'src/main/ipc/pluginLifecycleHandlers.ts',
+    'src/main/plugin/PluginHost.ts', ...pluginPreloadSources
   ]) {
     const source = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /@main\/dsh|@shared\/types\/dsh-workbench|dsh\.workbench|dsh\.connect|dsh\.admin/)

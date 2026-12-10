@@ -6,11 +6,10 @@ import { fileURLToPath } from 'node:url'
 const root=fileURLToPath(new URL('../../../',import.meta.url))
 async function fixture(){
  const adapters={
-  fixture:`export const f={reply:null,request:null,grant:'allow',registered:true};`,
+  fixture:`export const f={reply:null,request:null,registered:true};`,
   '@main/contrib/ContributionRegistry':`import {f} from 'fixture';export const contributionRegistry={getQuickProviders:()=>f.registered?[{id:'search',pluginId:'one'}]:[]};`,
   '@main/plugin/PluginHost':`import {f} from 'fixture'; export const pluginHost={isOpened:()=>true,getWebContents:()=>({}),sendEvent:(id,payload)=>{f.request=payload;f.reply?.(id,payload)}};`,
-  '@main/logs/logService':`export const logWarn=()=>{};`,
-  '@main/settings/SettingsStore':`import {f} from 'fixture';export const settingsStore={getPermissionGrant:()=>f.grant};`
+  '@main/logs/logService':`export const logWarn=()=>{};`
  }
  const result=await build({stdin:{contents:`export * from '@main/launcher/quickProviders';export * from '@main/plugin/PluginRuntimeScope';export {f} from 'fixture';export const nonce=${Math.random()}`,resolveDir:root},bundle:true,write:false,platform:'node',format:'esm',tsconfig:root+'tsconfig.node.json',plugins:[{name:'fixture',setup(b){b.onResolve({filter:/.*/},({path})=>path in adapters?{path,namespace:'fixture'}:undefined);b.onLoad({filter:/.*/,namespace:'fixture'},({path})=>({contents:adapters[path]}))}}]})
  return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].text).toString('base64'))
@@ -38,16 +37,12 @@ test('superseded searches abort immediately without closing the provider runtime
  await scope.dispose()
 })
 
-test('revoked providers receive no query and cannot return after revocation or unregister',async()=>{
+test('unregistered providers receive no query and cannot return after unregister',async()=>{
  const c=await fixture(),scope=c.createRuntimeScope({pluginId:'one',generation:1,wcId:1})
- c.f.grant='deny'
- assert.deepEqual((await c.queryQuickProviders('private query'))[0].items,[])
- assert.equal(c.f.request,null)
- c.f.grant='allow'
+ // 询问式授权已删除：provider 是否可查询只由注册表和插件开关决定。
  const revoked=c.queryQuickProviders('first'),first=c.f.request
- c.f.grant='deny';c.resolveQuickQuery('one',first.reqId,[{title:'rejected'}])
+ c.resolveQuickQuery('two',first.reqId,[{title:'forged'}])
  assert.deepEqual((await revoked)[0].items,[])
- c.f.grant='allow'
  const removed=c.queryQuickProviders('second'),second=c.f.request
  c.f.registered=false;c.resolveQuickQuery('one',second.reqId,[{title:'rejected'}])
  assert.deepEqual((await removed)[0].items,[])

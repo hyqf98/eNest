@@ -4,7 +4,6 @@ import type { PluginInstallPrompt } from '@shared/types/githubSync'
 import type { InstallJobInfo } from '@shared/types/ipc/install'
 import type { UpdateStatePayload } from '@shared/types/ipc/update'
 import type { NotificationOptions } from '@shared/types/notification'
-import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
 import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
 import type { QuickInputState } from '@shared/types/plugin-tools'
 import type { QuickHostPluginPresentation, QuickPluginModeInfo } from '@shared/types/quick'
@@ -94,19 +93,5 @@ export type ShellEventPayload =
    * （home-cards 区块、rail-entries、settings sections 等）。
    */
   | { type: 'contributions-changed'; slot: string; source: string }
-  /** 原生授权对话框或设置页更新敏感权限后，同步设置 UI。基础能力不进入此表。 */
-  | { type: 'permission-grants-changed'; pluginId: string; grants: Partial<Record<PluginPermission, PluginPermissionGrant>> }
   /** 外部打开无人接手或启动失败：渲染层提示用户（toast） */
   | { type: 'open-with-unhandled'; kind: 'ext' | 'scheme'; value: string; reason: 'no-provider' | 'launch-failed' }
-  /**
-   * 废弃的 renderer 权限请求载荷，仅保留类型兼容。
-   * 宿主不再发出此事件，renderer 不能据此授予权限；原生对话框是唯一授权入口。
-   */
-  | {
-      type: 'permission-request'
-      requestId: string
-      pluginId: string
-      permission: PluginPermission
-      summary: string
-      osHint?: 'system-pending' | 'denied'
-    }

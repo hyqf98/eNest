@@ -1,11 +1,16 @@
 /**
  * pluginHandlers — 插件 IPC 调用分发器
- * 职责：接收插件 preload 发起的 `plugin:call`，校验发送者身份与权限，按 method 分发到具体实现；
+ * 职责：接收插件 preload 发起的 `plugin:call`，校验发送者身份与运行实例，按 method 分发到具体实现；
+ *       把「会弹系统窗口的操作」限制在用户亲手操作时，其余能力在后台与 MCP 调用中同样可用；
  *       转发 `plugin:lifecycle-ack`（关闭、休眠、保存确认）到 PluginHost。
  * 被 registerPluginHandlers 在 index.ts 中注册。
- * 关键依赖：PluginHost（识别 sender）、PluginPermissions（权限断言）、SettingsStore、
+ * 关键依赖：PluginHost（识别 sender）、systemPermissionService（系统层授权）、SettingsStore、
  * PluginSettingsBridge、themePacks、pluginStorage（storage.local 落 enest.db）、
  * quickHotkey（Quick 热键冲突预检，经 pluginRuntimeHotkeys 间接使用）。
+ *
+ * 体量说明：本文件是插件公开方法的唯一分发点，方法表、亲手操作判定与 switch 分支必须同处一文件才能
+ * 逐行对照，拆成多文件会让「表里有、分支没有」这类错配难以审计（plugin-contracts 静态检查也依赖这一对应关系）。
+ * 具体实现都下沉在各自的服务模块里，这里只做校验与转发，因此按整块保留。
  */
 import { fetchForPlugin } from '@main/net/pluginFetch'
 import { websocketConnect, websocketSend, websocketClose } from '@main/net/websocketService'
@@ -14,7 +19,7 @@ import { callPluginBackend, stopPluginBackend } from '@main/plugin/pluginBackend
 import { reconcileService, serviceStatus } from '@main/plugin/pluginServiceRuntime'
 import { isServiceSettingKey } from '@main/plugin/pluginServiceDeclaration'
 import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
-import { callPluginBackground, refreshPluginBackgrounds, requiredBackgroundPermissions } from '@main/plugin/pluginBackgroundRuntime'
+import { callPluginBackground, refreshPluginBackgrounds } from '@main/plugin/pluginBackgroundRuntime'
 import { isResidentSettingKey } from '@main/launcher/pluginActivation'
 import { openWebLoginWindow, parseWebLoginRequest, webLoginOrigins } from '@main/window/webLoginWindow'
 import { clipboard, ipcMain, nativeImage, Notification } from 'electron'
@@ -24,14 +29,12 @@ import type { PluginEventPayload } from '@shared/types/ipc/pluginEvents'
 import { IpcChannels } from '@shared/types/ipc'
 import type { AppLocale } from '@shared/types/locale'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
-import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { ScreenBounds } from '@shared/types/plugin/screen'
 import type { SettingsSectionContribution } from '@shared/types/plugin/contributions'
 import type { ThemePack } from '@shared/types/appearanceRegistration'
 import { resolvePluginUi } from '@shared/types/plugin/presentation'
 import { clearPluginStorage, commitPluginStorage, flushPluginStorage, getPluginStorageValue, initPluginStorage, removePluginStorageValue, setPluginStorageValue } from '@main/db/pluginStorage'
 import type { PluginStorageOperation } from '@shared/types/storage'
-import { assertPermission } from '@main/plugin/PluginPermissions'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { hideQuickWindow } from '@main/window/createQuickWindow'
 import { pickLocalFiles, readLocalFile, localFilesFromDrop, listLocalFiles, revealLocalFile, prepareLocalDrag, startLocalDrag, endLocalDrag } from '@main/plugin/localFiles'
@@ -43,9 +46,10 @@ import { sysProcesses, sysPorts, sysCpuUsage, sysKill } from '@main/sys/sysInspe
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { randomUUID } from 'node:crypto'
-import { PLUGIN_TOOL_PERMISSIONS, bindPluginTools, dispatchPluginTool } from '@main/ipc/pluginToolsHandlers'
+import { bindPluginTools, dispatchPluginTool, PLUGIN_TOOL_INTERACTIVE } from '@main/ipc/pluginToolsHandlers'
 import { getSessionValue, setSessionValue, removeSessionValue, clearPluginSession } from '@main/plugin/PluginSessionStore'
-import { assertScreenCaptureAllowed } from '@main/plugin/OsPermissionChecks'
+import { requestSystemPermission, SYSTEM_PERMISSION_KINDS, systemPermissionSnapshot } from '@main/plugin/systemPermissionService'
+import type { SystemPermissionKind } from '@shared/types/plugin/permission'
 import { registerRuntimeHotkey, unregisterRuntimeHotkey } from '@main/hotkey/pluginRuntimeHotkeys'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { resolveThemeTokens } from '@main/theme/resolveThemeCss'
@@ -58,144 +62,141 @@ import { contributionRegistry } from '@main/contrib/ContributionRegistry'
 import { associationService } from '@main/openWith/associationService'
 import { resolveQuickQuery } from '@main/launcher/quickProviders'
 import { sendShellEvent } from '@main/window/createShellWindow'
-import { captureScreen, listCaptureDisplays } from '@main/screen/screenService'
+import { captureScreen, listCaptureDisplays, resolveCaptureDisplay } from '@main/screen/screenService'
+import { listScreenWindows } from '@main/screen/windowListService'
 import { openAuxiliaryWindow, sendAuxiliaryMessage, closeAuxiliaryWindow, listAuxiliaryWindows } from '@main/window/pluginAuxiliaryWindows'
 import { openFileStream, writeFileStream, finishFileStream, abortFileStream } from '@main/plugin/pluginFileStreams'
 import { writeClipboardText, writeClipboardImage, writeClipboardFiles } from '@main/clipboard/clipboardNativeEvents'
 import type { AuxiliaryOpen, AuxiliaryUpdate } from '@shared/types/auxiliary'
 import type { FileStreamOpen } from '@shared/types/file-stream'
 import { vaultSet, vaultHas, vaultRemove } from '@main/vault/secretVault'
-import { assertInteractive, interactionErrorCode, isIndexSyncActivation, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
+import { assertInteractive, interactionError, interactionErrorCode, isIndexSyncActivation, isNonInteractive, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 import { getLaunchIndexState, replaceLaunchIndex, markLaunchIndexDirty } from '@main/launcher/launchIndex'
 import { registerPluginActivationHandlers } from '@main/launcher/pluginActivation'
-import { ensureRuntimeGrant, openExternalWithPermission, registerPluginPermissionHandlers } from '@main/ipc/pluginPermissionHandlers'
+import { openExternalGated } from '@main/plugin/externalLinkGate'
 import { registerPluginHomeContributionHandler, registerPluginLifecycleAcknowledgement } from '@main/ipc/pluginLifecycleHandlers'
 
-/** method → 所需权限映射；null 表示无需权限（settings.get/set 由 Bridge 管控 key 白名单） */
 const runtimeLeases = new Map<string, { release: () => void; unregister: () => void; scope: PluginRuntimeScope }>()
 const CLOSE_SAFE = /^(storage\.|files\.stream\.(write|finish|abort)$|auxiliary\.(send|close)$|runtime\.release$|backend\.stop$|net\.socket\.close$)/
 
-const METHOD_PERMISSION: Record<string, PluginPermission | null> = {
-  'openWith.register': null,
-  'openWith.unregister': null,
-  'contribute.replaceLaunchIndex': null,
-  'contribute.launchIndexState': null,
-  'contribute.markLaunchIndexDirty': null,
-  'backend.call': 'backend.node',
-  'backend.stop': null,
-  // 查询本插件声明的常驻服务状态：只读本插件自己的运行事实，无需额外权限。
-  'service.status': null,
-  'background.call': null,
-  'auxiliary.open': null,
-  'auxiliary.send': null,
-  'auxiliary.close': null,
-  'auxiliary.list': null,
-  'files.stream.open': null,
-  'files.stream.write': null,
-  'files.stream.finish': null,
-  'files.stream.abort': null,
-  ...PLUGIN_TOOL_PERMISSIONS,
-  'runtime.acquire': null,
-  'runtime.release': null,
-  'ui.setTitle': 'ui.setTitle',
-  'ui.setIcon': 'ui.setIcon',
-  'ui.setBadge': 'ui.setBadge',
-  // 未保存标记上报：基础能力（插件自身状态，无需声明/授权）
-  'state.setDirty': null,
-  'ui.resize': 'ui.resize',
-  'ui.setHeight': 'ui.resize',
-  'ui.openInShell': null,
-  // 悬浮窗默认置顶：与辅助窗口置顶同一敏感面；退出悬浮窗为基础能力
-  'ui.enterFloat': null,
-  'ui.exitFloat': null,
-  'ui.getPlacement': null,
-  'ui.setInputContext': null,
-  'ui.focus': null,
-  'ui.focusSearch': null,
-  // quick 小窗「提交即收起」：基础 UI 能力，仅当前 quick 挂载者生效
-  'ui.dismissQuick': null,
-  // 插件主动让出前台（如开始录屏回桌面）：quick 收小窗，主窗最小化
-  'ui.hide': null,
-  'localFiles.read': 'fs.read',
-  'localFiles.pick': 'fs.read',
-  'localFiles.pickSave': 'fs.write',
-  'localFiles.fromDrop': 'fs.read',
-  'localFiles.release': null,
-  'localFiles.list': 'fs.read',
-  'localFiles.reveal': 'fs.read',
-  'localFiles.prepareDrag': 'fs.read',
+/**
+ * 会弹系统窗口、抢走用户焦点的操作只能在用户亲手点击时执行；
+ * 后台运行和 MCP 工具调用一律拒绝，并返回「需要你在插件里亲手操作」。
+ * 不弹窗口的能力（截图、剪贴板、联网、通知、结束进程等）在后台同样可用。
+ * 截图与录屏的系统权限检查在 screenService 内部执行（靠近实际采集，等待授权期间可复核实例）。
+ */
+const METHOD_INTERACTIVE: Record<string, boolean> = {
+  'openWith.register': false,
+  'openWith.unregister': false,
+  'contribute.replaceLaunchIndex': false,
+  'contribute.launchIndexState': false,
+  'contribute.markLaunchIndexDirty': false,
+  'backend.call': false,
+  'backend.stop': false,
+  // 查询本插件声明的常驻服务状态：只读本插件自己的运行事实。
+  'service.status': false,
+  'background.call': false,
+  'auxiliary.open': false,
+  'auxiliary.send': false,
+  'auxiliary.close': false,
+  'auxiliary.list': false,
+  'files.stream.open': false,
+  'files.stream.write': false,
+  'files.stream.finish': false,
+  'files.stream.abort': false,
+  ...PLUGIN_TOOL_INTERACTIVE,
+  'runtime.acquire': false,
+  'runtime.release': false,
+  'ui.setTitle': false,
+  'ui.setIcon': false,
+  'ui.setBadge': false,
+  'state.setDirty': false,
+  'ui.resize': false,
+  'ui.setHeight': false,
+  'ui.openInShell': true,
+  'ui.enterFloat': false,
+  'ui.exitFloat': true,
+  'ui.getPlacement': false,
+  'ui.setInputContext': false,
+  'ui.focus': true,
+  'ui.focusSearch': true,
+  'ui.dismissQuick': true,
+  'ui.hide': true,
+  'localFiles.read': false,
+  'localFiles.pick': true,
+  'localFiles.pickSave': true,
+  'localFiles.fromDrop': true,
+  'localFiles.release': false,
+  'localFiles.list': false,
+  'localFiles.reveal': true,
+  'localFiles.prepareDrag': false,
   // A prepared export is already a caller-owned capability; asking during dragstart cancels the gesture.
-  'localFiles.startDrag': null,
-  'localFiles.endDrag': null,
-  'ui.toast': 'ui.toast',
-  // 写日志是基础能力：只进宿主文件，不碰外部资源；归属由宿主按调用者填入。
-  'log.write': 'log.write',
-  'settings.register': 'settings.register',
-  'settings.get': null,
-  'settings.set': null,
-  'storage.get': 'storage.local',
-  'storage.set': 'storage.local',
-  'storage.remove': 'storage.local',
-  'storage.clear': 'storage.local',
-  'storage.flush': 'storage.local',
-  'storage.commit': 'storage.local',
-  // 会话态存储：权限复用 storage.local（弱于持久化，无需单独声明）
-  'storage.session.get': 'storage.local',
-  'storage.session.set': 'storage.local',
-  'storage.session.remove': 'storage.local',
-  'storage.session.clear': 'storage.local',
-  'clipboard.readText': 'clipboard.read',
-  'clipboard.writeText': 'clipboard.write',
-  'clipboard.readImage': 'clipboard.readImage',
-  'clipboard.writeImage': 'clipboard.writeImage',
-  'clipboard.writeFiles': 'clipboard.write',
-  'screen.capture': 'screen.capture',
-  'screen.displays': null,
-  'net.fetch': 'net.fetch',
-  'shell.openExternal': 'shell.openExternal',
-  'launcher.authorizeSession': 'launcher.access',
-  'launcher.endSession': null,
-  'launcher.showQuick': 'launcher.access',
-  'launcher.showWorkspace': 'launcher.access',
-  'launcher.pickTarget': 'launcher.access',
-  'launcher.activateTarget': 'launcher.access',
-  'launcher.forgetTarget': 'launcher.access',
-  // 在应用内窗口登录外部站点：窗口里是外部页面，会话 cookie 交回插件，属敏感能力
-  'web.login': 'web.login',
-  notify: 'notify',
-  'theme.register': 'theme',
-  // 主题 Token 读取：所有插件可用（无需权限声明），用于主题感知绘制
-  'theme.getTokens': null,
-  'theme.getAppearance': null,
-  // 全局热键：注册/注销共用 'hotkey' 权限
-  'hotkey.register': 'hotkey',
-  'hotkey.unregister': 'hotkey',
-  // 贡献点（插槽化架构）：注册/注销共用 'contribute' 权限；
-  // respondQuickQuery 为 quick-query 事件的回传通道，同受 contribute 门控
-  'contribute.registerQuickProvider': 'contribute',
-  'contribute.unregisterQuickProvider': 'contribute',
-  'contribute.respondQuickQuery': 'contribute',
-  // 语言读取：所有插件可用（无敏感面）
-  'i18n.getLocale': null,
-  // Plugin-private credentials; protocol adapters live in plugin backends.
-  'vault.set': 'vault.write',
-  'vault.has': 'vault.write',
-  'vault.remove': 'vault.write',
-  // Generic network transport and native system inspection.
-  'net.websocket.connect': 'net.socket',
-  'net.websocket.send': 'net.socket',
-  'net.websocket.close': 'net.socket',
-  'net.socket.connect': 'net.socket',
-  'net.socket.send': 'net.socket',
-  'net.socket.close': 'net.socket',
-  'net.socket.list': 'net.socket',
-  'net.socket.serveWs': 'net.socket',
-  'fs.rename': 'fs.rename',
-  'fs.renameBatch': 'fs.rename',
-  'sys.processes': 'sys.inspect',
-  'sys.ports': 'sys.inspect',
-  'sys.cpuUsage': 'sys.inspect',
-  'sys.kill': 'sys.control'
+  'localFiles.startDrag': false,
+  'localFiles.endDrag': false,
+  'ui.toast': false,
+  'log.write': false,
+  'settings.register': false,
+  'settings.get': false,
+  'settings.set': false,
+  'storage.get': false,
+  'storage.set': false,
+  'storage.remove': false,
+  'storage.clear': false,
+  'storage.flush': false,
+  'storage.commit': false,
+  'storage.session.get': false,
+  'storage.session.set': false,
+  'storage.session.remove': false,
+  'storage.session.clear': false,
+  'clipboard.readText': false,
+  'clipboard.writeText': false,
+  'clipboard.readImage': false,
+  'clipboard.writeImage': false,
+  'clipboard.writeFiles': false,
+  'screen.capture': false,
+  'screen.displays': false,
+  // 只读窗口矩形，不取内容、不弹窗；吸附候选缺了也不影响手动框选。
+  'screen.windows': false,
+  'system.permission.status': false,
+  'system.permission.request': true,
+  'net.fetch': false,
+  'shell.openExternal': true,
+  'launcher.authorizeSession': true,
+  'launcher.endSession': false,
+  'launcher.showQuick': true,
+  'launcher.showWorkspace': true,
+  'launcher.pickTarget': true,
+  'launcher.activateTarget': false,
+  'launcher.forgetTarget': false,
+  // 在应用内窗口登录外部站点：会打开一个窗口，只认亲手点击。
+  'web.login': true,
+  'notify': false,
+  'theme.register': false,  'theme.getTokens': false,
+  'theme.getAppearance': false,
+  'hotkey.register': false,
+  'hotkey.unregister': false,
+  'contribute.registerQuickProvider': false,
+  'contribute.unregisterQuickProvider': false,
+  'contribute.respondQuickQuery': false,
+  'i18n.getLocale': false,
+  'vault.set': false,
+  'vault.has': false,
+  'vault.remove': false,
+  'net.websocket.connect': false,
+  'net.websocket.send': false,
+  'net.websocket.close': false,
+  'net.socket.connect': false,
+  'net.socket.send': false,
+  'net.socket.close': false,
+  'net.socket.list': false,
+  'net.socket.serveWs': false,
+  'fs.rename': false,
+  'fs.renameBatch': false,
+  'sys.processes': false,
+  'sys.ports': false,
+  'sys.cpuUsage': false,
+  // 结束进程前有原生确认框（保护壳子进程与 PID 1），属于会打断用户的操作。
+  'sys.kill': true
 }
 
 /** 向指定插件的存活 webContents 推送 plugin:event 负载（找不到/已销毁则静默丢弃） */
@@ -256,7 +257,7 @@ function argStr(args: unknown[], objKey: string, pos: number): string {
   return String(args[pos] ?? '')
 }
 
-/** 按 method 分发到具体实现，权限已在调用前校验 */
+/** 按 method 分发到具体实现；权限已按「是否需要亲手操作」与系统权限两套规则前置处理 */
 async function dispatch(
   pluginId: string,
   method: string,
@@ -264,19 +265,7 @@ async function dispatch(
   manifest: PluginManifest,
   launcherAction?: (args: unknown[]) => Promise<unknown>
 ): Promise<unknown> {
-  if (method in PLUGIN_TOOL_PERMISSIONS) {
-    if (method === 'deadlineTasks.start' && Array.isArray(asObj(args).steps)
-      && (asObj(args).steps as Array<{ notification?: unknown }>).some(step => step?.notification)) {
-      const scope = getRuntimeScope(pluginId)
-      const allowed = manifest.permissions?.includes('notify') && await ensureRuntimeGrant(pluginId, 'notify', '后台任务到期提醒')
-      // The optional grant may settle after close (or after a replacement opened).
-      // Persistent host tasks must only be created by the original live owner.
-      if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) throw new Error('plugin runtime is closing')
-      if (!allowed) args = [{ ...asObj(args), steps: (asObj(args).steps as Array<Record<string, unknown>>).map(step => {
-        const { notification: _notification, ...rest } = step
-        return rest
-      }) }]
-    }
+  if (method in PLUGIN_TOOL_INTERACTIVE) {
     return dispatchPluginTool(pluginId, method, args)
   }
   switch (method) {
@@ -295,15 +284,20 @@ async function dispatch(
     case 'contribute.launchIndexState': return getLaunchIndexState(pluginId)
     case 'contribute.markLaunchIndexDirty': return markLaunchIndexDirty(pluginId)
     case 'background.call': {
+      // 后台能力由插件声明的开关控制，不再经过任何权限询问；
+      // 后台页面能调的宿主方法本身是封闭白名单（只有自身数据与事件），不会弹系统窗口。
       const scope = getRuntimeScope(pluginId)
-      for (const permission of requiredBackgroundPermissions(pluginId)) {
-        assertPermission(manifest, permission)
-        if (!(await ensureRuntimeGrant(pluginId, permission, '调用插件后台能力'))) throw new Error(`permission denied: ${permission}`)
-        if (!scope?.isCurrent() || scope.isClosing) throw new Error('plugin runtime is closing or stale')
-      }
+      if (!scope?.isCurrent() || scope.isClosing) throw new Error('plugin runtime is closing or stale')
       return callPluginBackground(pluginId, args[0], args[1], args[2])
     }
-    case 'auxiliary.open': return openAuxiliaryWindow(pluginId, args[0] as AuxiliaryOpen)
+    case 'auxiliary.open': {
+      // 录屏表面会持续捕获屏幕并压在其它窗口之上；后台与 MCP 调用不允许打开。
+      const input = (args[0] ?? {}) as { entry: string; capture?: unknown; alwaysOnTop?: unknown; placement?: unknown }
+      if ((input.capture || input.alwaysOnTop === true || input.placement === 'top-edge') && isNonInteractive(pluginId)) {
+        throw interactionError('interaction-required', '录屏或置顶窗口需要你在插件里亲手打开')
+      }
+      return openAuxiliaryWindow(pluginId, args[0] as AuxiliaryOpen)
+    }
     case 'auxiliary.send': return sendAuxiliaryMessage(pluginId, String(args[0] ?? ''), args[1], args[2] as AuxiliaryUpdate | undefined)
     case 'auxiliary.close': return closeAuxiliaryWindow(pluginId, String(args[0] ?? ''))
     case 'auxiliary.list': return listAuxiliaryWindows(pluginId)
@@ -337,8 +331,10 @@ async function dispatch(
       pluginHost.pinToShell(pluginId)
       return true
     case 'ui.enterFloat':
-      // 权限判定统一在 required（请求置顶 → pin.create），此处只做交互校验与迁移。
-      assertInteractive(pluginId)
+      // 请求置顶的悬浮窗会压住其它程序；不要求置顶的按普通放置处理，后台也能用。
+      if (asObj(args).alwaysOnTop !== false && isNonInteractive(pluginId)) {
+        throw interactionError('interaction-required', '置顶悬浮窗需要你在插件里亲手打开')
+      }
       return await pluginHost.floatPlugin(pluginId, args[0])
     case 'ui.exitFloat':
       assertInteractive(pluginId)
@@ -421,7 +417,7 @@ async function dispatch(
       return true
     }
     case 'ui.toast': {
-      assertInteractive(pluginId)
+      // 应用内提示不抢焦点，后台与 MCP 调用同样可用。
       const scope = getRuntimeScope(pluginId)
       if (!scope || !scope.isCurrent() || scope.isClosing) throw new Error('plugin runtime unavailable')
       showNotification(pluginHost.getContainerWindow(pluginId), args[0], {
@@ -556,6 +552,21 @@ async function dispatch(
       return captureScreen(pluginId, opts)
     }
     case 'screen.displays': return listCaptureDisplays(pluginId)
+    case 'screen.windows': {
+      // 只给当前屏的候选矩形；没有枚举能力或调用失败都返回空数组，选区退回手动框选。
+      const target = resolveCaptureDisplay(typeof args[0] === 'number' ? args[0] : undefined)
+      return listScreenWindows(target)
+    }
+    case 'system.permission.status': {
+      const kind = String(args[0] ?? '')
+      if (!SYSTEM_PERMISSION_KINDS.includes(kind as SystemPermissionKind)) throw new Error('unknown system permission kind')
+      return systemPermissionSnapshot(kind as SystemPermissionKind)
+    }
+    case 'system.permission.request': {
+      const kind = String(args[0] ?? '')
+      if (!SYSTEM_PERMISSION_KINDS.includes(kind as SystemPermissionKind)) throw new Error('unknown system permission kind')
+      return requestSystemPermission(pluginId, kind as SystemPermissionKind, '插件请求系统权限')
+    }
     case 'net.socket.connect': {
       const o = asObj(args)
       const input = (o.host != null ? o : args[0]) as SocketConnectInput
@@ -625,7 +636,7 @@ async function dispatch(
     case 'net.fetch': return fetchForPlugin(pluginId, args[0], manifest, payload => sendPluginEvent(pluginId, payload))
     case 'shell.openExternal': {
       const url = String(args[0] ?? '')
-      await openExternalWithPermission(pluginId, manifest, url)
+      await openExternalGated(pluginId, url)
       return true
     }
     case 'web.login': {
@@ -635,7 +646,7 @@ async function dispatch(
       return await openWebLoginWindow(pluginId, scope.owner.wcId, scope, parseWebLoginRequest(asObj(args)), webLoginOrigins(manifest))
     }
     case 'notify': {
-      assertInteractive(pluginId)
+      // 系统通知不抢焦点，后台与 MCP 调用同样可用。
       const payload = (args[0] ?? {}) as { title?: string; body?: string }
       new Notification({
         title: payload.title ?? APP_NAME,
@@ -727,7 +738,7 @@ async function dispatch(
 }
 
 /**
- * 注册 plugin:call IPC 处理器：校验 sender 身份、pluginId 匹配与权限后分发；
+ * 注册 plugin:call IPC 处理器：校验 sender 身份、pluginId 匹配与运行代次后分发；
  * 另注册 plugin:lifecycle-ack，供插件确认 beforeClose（可选，Host 侧 1500ms 超时兜底）。
  */
 export function registerPluginHandlers(): void {
@@ -765,32 +776,19 @@ export function registerPluginHandlers(): void {
           && (!method.startsWith('openWith.') || pluginHost.isCurrentBuildSender(hostPluginId, senderId))
         if (!allowed()) return { ok: false, error: 'plugin runtime is closing or stale' }
         return await runHostRpc(scope!, async (): Promise<PluginCallResult> => {
-          // 权限为 null 表示该方法无需 manifest 声明（settings 由 Bridge 管控）
-          const required = method === 'localFiles.pick' && asObj(args).access === 'write' ? 'fs.write'
-            : method === 'auxiliary.open' && asObj(args).capture ? 'screen.record'
-            : method === 'auxiliary.open' && asObj(args).alwaysOnTop === true ? 'pin.create'
-            : method === 'ui.enterFloat' && asObj(args).alwaysOnTop !== false ? 'pin.create' : METHOD_PERMISSION[method]
-          if (required === undefined) {
+          // 未知方法直接拒绝；是否需要在执行时再按参数细分（如写模式的选文件）见表内说明。
+          const interactive = method === 'localFiles.pick' && asObj(args).access === 'write' ? true
+            : method === 'ui.enterFloat' && asObj(args).alwaysOnTop !== false ? true
+            : METHOD_INTERACTIVE[method]
+          if (interactive === undefined) {
             return { ok: false, error: `unknown method: ${method}` }
           }
-          if (required) assertPermission(manifest, required)
           const launcher = method.startsWith('launcher.') ? (await import('@main/launcher/pluginLauncherAccess')).prepareLauncherCall : undefined
           if (!allowed()) return { ok: false, error: 'plugin runtime is closing or stale' }
           const launcherAction = launcher?.(hostPluginId, method)
-          if (required) {
-            // 基础能力免弹窗；敏感能力按壳层 grant 三态授权。
-            const granted = await ensureRuntimeGrant(
-              hostPluginId,
-              required,
-              `调用宿主 API：${method}`
-            )
-            if (!granted) {
-              return { ok: false, error: `permission denied: ${required}` }
-            }
-            // OS 层（darwin 屏幕授权）：grant 放行后在执行前检查，避免黑屏/空帧
-            if (required === 'screen.capture' || required === 'screen.record') {
-              assertScreenCaptureAllowed(hostPluginId)
-            }
+          // 会弹系统窗口、抢焦点的能力只认用户亲手操作；后台与 MCP 调用在这里拒绝。
+          if (interactive && isNonInteractive(scope!)) {
+            throw interactionError('interaction-required', `这个操作会在屏幕上弹出窗口，需要你在插件里亲手操作（${method}）`)
           }
           if (!allowed()) return { ok: false, error: 'plugin runtime is closing or stale' }
           const startedAt = Date.now()
@@ -824,5 +822,4 @@ export function registerPluginHandlers(): void {
   )
 
   registerPluginLifecycleAcknowledgement()
-  registerPluginPermissionHandlers()
 }

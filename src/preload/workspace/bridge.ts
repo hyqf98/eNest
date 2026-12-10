@@ -48,6 +48,10 @@ const api: EnestHomeApi = {
   action(request: HomeAction): Promise<HomeActionResponse> {
     return ipcRenderer.invoke(IpcChannels.HomeAction, request)
   },
+  openInstallPanel(): void {
+    // 面板由宿主按发起窗口定位；首页只发「展开」意图，不持有原生视图句柄。
+    ipcRenderer.send(IpcChannels.InstallSurfaceOpen)
+  },
   getTabs(): Promise<HomeTabsSnapshot> {
     return ipcRenderer.invoke(IpcChannels.HomeGetTabs)
   },

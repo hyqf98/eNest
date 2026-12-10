@@ -28,3 +28,18 @@ export interface CaptureDisplay {
   scaleFactor: number
   primary: boolean
 }
+
+/**
+ * 截图选区的吸附候选：目标屏上某个窗口落在屏内的可见矩形。
+ * 坐标相对目标屏左上角，单位是桌面逻辑像素（DIP），可直接除以 scaleFactor 换成选区页的 CSS 像素。
+ */
+export interface ScreenWindowCandidate {
+  /** 系统窗口号，只用于同一屏内区分候选，不能当长期标识保存。 */
+  id: number
+  /** 窗口标题；系统未授予屏幕录制时退回进程名。 */
+  name: string
+  x: number
+  y: number
+  width: number
+  height: number
+}

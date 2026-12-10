@@ -94,9 +94,7 @@ function capabilitiesFixture() {
   const requests = [], storage = new Map()
   const { PluginBackendCapabilities } = load('pluginBackendCapabilities', {
     './pluginBackendFiles': { PluginBackendFiles },
-    '@shared/types/plugin/permissions': { PLUGIN_PERMISSIONS: ['backend.node', 'ssh.agent'] },
-    './PluginPermissions': {
-      authorizePluginPermission: async (...args) => { requests.push(['authorize', ...args]); if (args[1] !== 'ssh.agent') throw new Error('denied') },
+    './pluginConfirmation': {
       confirmPluginOperation: async (...args) => { requests.push(['confirm', ...args]); if (confirmError) throw confirmError; if (!confirmed) throw new Error('operation cancelled') }
     },
     '@main/vault/secretVault': { resolveSecret: (...args) => { requests.push(['secret', ...args]); return resolveSecret ? resolveSecret() : 'fixture-only-secret' } },
@@ -111,28 +109,28 @@ function capabilitiesFixture() {
   return { capabilities, requests, expire() { current = false; capabilities.beginClose() }, confirm(value, error) { confirmed = value; confirmError = error }, secret(fn) { resolveSecret = fn } }
 }
 
-test('generic secret/storage/authorization derive ownership; unknown permissions and stale replies fail', async () => {
+test('generic secret/storage capability derives ownership; retired permission.authorize and stale replies fail', async () => {
   const f = capabilitiesFixture(), api = f.capabilities
   assert.equal(await api.request('secret.resolve', { ref: 'ref', pluginId: 'other' }), 'fixture-only-secret')
   assert.deepEqual(f.requests[0], ['secret', 'fixture.plugin', 'ref'])
   await api.request('storage.set', { key: 'own', value: 4, pluginId: 'other' })
   assert.equal(await api.request('storage.get', { key: 'own' }), 4)
-  assert.equal(await api.request('permission.authorize', { permission: 'ssh.agent', summary: 'Fixture' }), true)
-  await assert.rejects(api.request('permission.authorize', { permission: 'unknown', summary: 'Fixture' }), /Unknown/)
-  await assert.rejects(api.request('permission.authorize', { permission: 'backend.node', summary: 'Fixture' }), /denied/)
+  // 权限询问已删除：后台不再有授权能力，旧方法名必须落到未支持分支。
+  await assert.rejects(api.request('permission.authorize', { permission: 'ssh.agent', summary: 'Fixture' }), /Unsupported backend capability/)
   f.secret(() => { f.expire(); return 'must-not-return' })
   await assert.rejects(api.request('secret.resolve', { ref: 'ref' }), /stale/)
   await api.dispose()
 })
 
-test('native confirmation ignores forged confirmed flag and requests visible source-labelled modal', async () => {
+test('native confirmation ignores forged confirmed flag and requests source-labelled modal', async () => {
   const f = capabilitiesFixture(), params = { title: 'Fixture', message: 'Apply?', detail: 'No user data', confirmed: true }
   assert.equal(await f.capabilities.request('dialog.confirm', params), false)
   f.confirm(true)
   assert.equal(await f.capabilities.request('dialog.confirm', params), true)
   const [, owner, message, detail, options] = f.requests.at(-1)
   assert.equal(owner, 'fixture.plugin'); assert.equal(message, 'Apply?'); assert.equal(detail, 'No user data')
-  assert.equal(options.title, 'Fixture'); assert.equal(options.requireVisible, true)
+  // 确认框不再要求插件在屏；后台运行同样可以弹一次原生确认。
+  assert.equal(options.title, 'Fixture'); assert.equal(options.requireVisible, undefined)
   f.confirm(false, new Error('runtime unavailable'))
   await assert.rejects(f.capabilities.request('dialog.confirm', params), /unavailable/)
   await assert.rejects(f.capabilities.request('dialog.confirm', { ...params, title: 'x'.repeat(161) }), /argument/)

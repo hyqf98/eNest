@@ -34,7 +34,7 @@ test('built application loads actual preloads and retires every plugin after imm
       await writeFile(join(fixture, 'assets/market/icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#257"/></svg>')
       await writeFile(join(fixture, 'assets/market/README.md'), '# Isolated smoke fixture')
       await writeFile(join(fixture, 'assets/market/screenshots/preview.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'))
-      await writeFile(join(fixture, 'plugin.json'), JSON.stringify({ id, name: id, description: 'Isolated native lifecycle smoke fixture', version: '1.0.0', main: 'index.html', icon: 'assets/market/icon.svg', market: {readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png']}, permissions: ['storage.local'] }))
+      await writeFile(join(fixture, 'plugin.json'), JSON.stringify({ id, name: id, description: 'Isolated native lifecycle smoke fixture', version: '1.0.0', main: 'index.html', icon: 'assets/market/icon.svg', market: {readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png']} }))
       await writeFile(join(fixture, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Lifecycle smoke</title></head><body><p>Plugin lifecycle smoke</p><script src="assets/fixture.js"></script></body></html>')
       await writeFile(join(fixture, 'assets/fixture.js'), `
         window.__smokeReady = false;
@@ -42,7 +42,7 @@ test('built application loads actual preloads and retires every plugin after imm
         window.enest.storage.session.set('counter', 1).then(() => { window.__smokeReady = true; }).catch(e => { window.__smokeError = e.message; });
       `)
     }
-    await writeFile(join(dataRoot, 'settings.json'), JSON.stringify({ theme: { mode: 'light', overrides: {} }, general: { quickLauncher: { enabled: false }, closeBehavior: 'quit', tabStyle: 'classic', sessionTabs: [] }, plugins: Object.fromEntries(ids.map(id => [id, { permissionGrants: { 'storage.local': 'allow' } }])) }))
+    await writeFile(join(dataRoot, 'settings.json'), JSON.stringify({ theme: { mode: 'light', overrides: {} }, general: { quickLauncher: { enabled: false }, closeBehavior: 'quit', tabStyle: 'classic', sessionTabs: [] } }))
     const env = { ...process.env, ENEST_TEST_DATA_ROOT: dataRoot, ENEST_TEST_USER_DATA: userData }
     delete env.ELECTRON_RUN_AS_NODE
     delete env.ELECTRON_RENDERER_URL

@@ -1,7 +1,6 @@
 import type { PluginContributes } from './contributions'
 import type { DevPluginKind } from './development'
 import type { PluginFeature } from './features'
-import type { PluginPermission } from './permissions'
 import type { PluginUiConfig, PluginViewsConfig } from './presentation'
 
 /** 市场/已安装列表使用的插件摘要 */
@@ -29,7 +28,6 @@ export interface PluginSummary {
   tags?: string[]
   /** 与当前摘要版本一致的发布包字节数；无真实资产大小时省略。 */
   packageSize?: number
-  permissions: PluginPermission[]
   installed: boolean
   /** 是否启用；缺省/undefined 视为 true。禁用时 openPlugin 拒绝，Quick 索引排除 */
   enabled?: boolean

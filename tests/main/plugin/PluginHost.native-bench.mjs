@@ -62,7 +62,6 @@ const adapters = {
     const html=fs.readFileSync(path.join(process.env.ENEST_NATIVE_BENCH_DIR,'fixture.html')), js=fs.readFileSync(path.join(process.env.ENEST_NATIVE_BENCH_DIR,'fixture.js'));
     export const registerPluginProtocolForSession=ses=>{try{ses.protocol.unhandle('enest')}catch{};ses.protocol.handle('enest',request=>{const script=new URL(request.url).pathname.endsWith('.js');return new Response(script?js:html,{headers:{'Content-Type':script?'text/javascript':'text/html; charset=utf-8'}})})};
     export const invalidatePluginFileCache=()=>{}; export const invalidatePluginCodeCache=async()=>{};`,
-  '@main/plugin/PermissionService': `export const permissionService={cancelFor(){}};`,
   '@main/proxy/proxyService': `export const applyProxyToPluginPartition=async()=>{}; export const getActiveProxy=()=>({type:'none'});`,
   '@main/db/pluginStorage': `export const releasePluginStorage=()=>true;`,
   '@main/contrib/ContributionRegistry': `export const contributionRegistry={releaseQuickProviders(){}};`,

@@ -5,7 +5,9 @@ import { IpcChannels } from '@shared/types/ipc'
 export type SurfaceRole = 'install' | 'notification' | 'shell' | 'quick' | 'orb' | 'dock' | 'home' | 'detached' | 'modal' | 'auxiliary'
 type SenderEvent = IpcMainEvent | IpcMainInvokeEvent
 const surfaces = new Map<number, { contents: WebContents; role: SurfaceRole; url: string }>()
-const installChannels = [IpcChannels.InstallDropState, IpcChannels.InstallDropFiles, IpcChannels.InstallSurfaceReady, IpcChannels.InstallSurfaceDismiss, IpcChannels.InstallSurfaceCollapse, IpcChannels.InstallSurfaceCancel]
+/** 浮层自身的通道：状态、关闭结果、中止任务、关闭面板与清除已结束历史。展开入口归壳与工作区。 */
+const installChannels = [IpcChannels.InstallDropState, IpcChannels.InstallDropFiles, IpcChannels.InstallSurfaceReady, IpcChannels.InstallSurfaceDismiss,
+  IpcChannels.InstallSurfaceCancel, IpcChannels.InstallSurfaceHide, IpcChannels.InstallSurfaceClear]
 const notificationClientChannels = [IpcChannels.NotificationShow, IpcChannels.NotificationDismiss]
 const notificationChannels = new Set<string>([IpcChannels.NotificationDismiss, IpcChannels.NotificationState, IpcChannels.NotificationMeasure, IpcChannels.NotificationOpenLink])
 const modalChannels = new Set<string>([IpcChannels.ModalReady, IpcChannels.ModalRespond])
@@ -46,7 +48,9 @@ const homeChannels = new Set<string>([
   IpcChannels.HomeAction,
   IpcChannels.HomeGetAppearance,
   IpcChannels.HomeGetConfig,
-  IpcChannels.HomeGetTabs
+  IpcChannels.HomeGetTabs,
+  // 工作区只能请求展开安装管理；面板内容与任务由宿主持有，不向首页开放。
+  IpcChannels.InstallSurfaceOpen
 ])
 // Classic settings dock can only read its state and request settings navigation.
 const dockChannels = new Set<string>([IpcChannels.ShellGetOrbState, IpcChannels.ShellSetView])

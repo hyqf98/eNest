@@ -113,15 +113,17 @@
 :root[data-anim="low"] .quick-input-chips, :root[data-anim="low"] .quick-input-chip { animation: none; }
 .quick-plugin-back:hover { background: var(--surface-2); }
 .quick-plugin-back:hover svg { color: var(--link); }
+/* 抓取标签只放图标：插件名在标题栏与搜索结果里都能看到，写进输入框会让用户
+   把它误当成已输入的文字。方形钮与左侧返回箭头、右侧附件钮同高。 */
 .quick-plugin-grip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: min(24%, 160px);
+  justify-content: center;
+  gap: 0;
+  flex: 0 0 auto;
+  width: 30px;
   height: 30px;
-  padding: 0 10px 0 6px;
+  padding: 0;
   border: 1px solid color-mix(in srgb, var(--link) 16%, var(--border));
   border-radius: 8px;
   background: color-mix(in srgb, var(--link) 5%, var(--surface));
@@ -130,7 +132,6 @@
   touch-action: none;
   transition: background var(--quick-feedback) ease, border-color var(--quick-feedback) ease;
 }
-.quick-plugin-grip .quick-plugin-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; font-weight: 550; line-height: 1.2; }
 .quick-plugin-grip:hover, .quick-plugin-grip:active { border-color: color-mix(in srgb, var(--link) 40%, var(--border)); background: color-mix(in srgb, var(--link) 10%, var(--surface)); }
 .quick-plugin-grip:active, .quick-plugin-grip.plugin-drag-source { cursor: grabbing; }
 .quick-plugin-grip:focus-visible, .quick-plugin-back:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }

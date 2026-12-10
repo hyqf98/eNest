@@ -3,10 +3,8 @@ import { isPluginAssetPath } from '@shared/plugin/contract'
 import { isPackageId, isPackageVersion } from '@main/plugin/packageIdentity'
 import { pluginProtocolUrl } from '@shared/plugin/identity'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
-import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import type { PluginUiConfig } from '@shared/types/plugin/presentation'
-import { PLUGIN_PERMISSIONS } from '@shared/types/plugin/permissions'
 import { resolvePluginUi } from '@shared/types/plugin/presentation'
 
 export interface RemoteRegistryPlugin {
@@ -20,7 +18,6 @@ export interface RemoteRegistryPlugin {
   screenshots?: string[]
   readmeUrl?: string
   readmeImages?: Record<string, string>
-  permissions?: string[]
   featured?: boolean
   tags?: string[]
   installs?: number
@@ -42,7 +39,6 @@ export interface MarketPluginSummary {
   screenshots?: string[]
   readmeUrl?: string
   readmeImages?: Record<string, string>
-  permissions: PluginPermission[]
   ui: PluginUiConfig
   featured: boolean
   tags: string[]
@@ -204,9 +200,6 @@ export function parseRemoteMarket(
       screenshots: screenshotUrls(p.screenshots, (value) => resolveRegistryImageUrl(value, registryUrl, true)),
       readmeUrl: resolveRegistryImageUrl(p.readmeUrl, registryUrl),
       readmeImages: readmeImages(p.readmeImages, registryUrl),
-      permissions: Array.isArray(p.permissions)
-        ? p.permissions.filter((permission): permission is PluginPermission => PLUGIN_PERMISSIONS.includes(permission as PluginPermission))
-        : [],
       ui: resolvePluginUi(p.ui),
       featured: p.featured === true,
       tags: marketTags(p.tags),

@@ -55,7 +55,6 @@ test('temporary loopback OpenSSH authenticates with a file handle and streams SF
   } })
   const manager = load('./sshSessionManager.ts', {
     electron: { dialog: {} }, '@main/plugin/PluginRuntimeScope': scopeApi,
-    '@main/plugin/PluginPermissions': { authorizePluginPermission: async () => { throw new Error('unexpected optional permission') } },
     '@main/plugin/localFiles': localFiles, '@main/ssh/sshProxy': load('./sshProxy.ts'),
     '@main/vault/secretVault': { resolveSecret: () => '' },
     '@main/ssh/commandDict': { SSH_COMMAND_DICT: [], SSH_SUBCOMMANDS: {}, detectDangerous: () => null, lookupDictCmd: () => [] },

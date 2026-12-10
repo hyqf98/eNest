@@ -64,7 +64,6 @@ import { PluginViewAppearance } from './pluginViewAppearance'
 import { createRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { hasNativeInteraction, hasNonInteractiveLease, retireInteractionEpoch, setBackgroundNonInteractive, setActivationContext, setResidentActivation } from '@main/plugin/pluginInteractionPolicy'
 import type { PluginActivationContext } from '@shared/types/pluginLaunch'
-import { permissionService } from '@main/plugin/PermissionService'
 import { withInstallLock } from '@main/plugin/PluginInstaller'
 import type { WebContentsView, WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
@@ -1279,7 +1278,8 @@ export class PluginHost {
     })
 
     // quick 容器：拦截插件区域键盘事件（插件持焦时渲染层收不到 Esc/⌘Enter）
-    this.hookQuickInput(pluginId, view.webContents, manifest?.permissions?.includes('launcher.access') === true)
+    // 只有贡献了启动栏项目的插件才把这里的按键视为启动栏手势。
+    this.hookQuickInput(pluginId, view.webContents, (manifest?.contributes?.railEntries?.length ?? 0) > 0)
     // dev 插件：浏览器同款调试快捷键（F12/⌘⌥I DevTools、⌘R 重载）
     if (summary.dev) this.hookDevShortcuts(pluginId, view.webContents)
 
@@ -1466,7 +1466,6 @@ export class PluginHost {
       if (preserveSharedResources) opening.preserveDevServer = true
     }
     this.clearHibernateTimer(pluginId)
-    permissionService.cancelFor(pluginId)
     const entry = this.entries.get(pluginId) ?? this.closingEntries.get(pluginId) ?? this.retiringViews.get(pluginId)
     entry?.scope.markClosing()
     const instanceOnly = preserveSession && !replacing || preserveSharedResources
@@ -1878,15 +1877,27 @@ export class PluginHost {
   }
 
   /**
-   * 固定到主窗（⌘Enter / UI 按钮）：quick 插件 view 同 webContents 摘下重挂主窗
-   * （不重载、不丢状态），Quick 回列表态并收起，主窗前置并激活该插件 Tab。
-   * 主窗 Tab 由 plugin-active 事件桥同步；迁移保留原 webContents 与页面状态。
+   * 把小窗插件搬到桌面主窗（⌘Enter / 标题栏按钮），并收起小窗、前置主窗。
+   *
+   * 迁移复用同一 webContents：不重建实例、不重放 enter，编辑器/终端会话与滚动位置都保留。
+   * 已挂载的走 activatePlugin（内部完成 quick→shell 的 placement、bounds、可见性与 Tab 广播）；
+   * 休眠插件 entry 已被摘除，必须先 openPlugin 唤醒重建，再按 shell 呈现。
+   * 顺序上先呈现再显隐主窗：win.show() 会触发 setShellVisible(true)，那时插件应已是 shell 放置。
+   * 已在主窗的插件只做激活，行为与以前一致。
    */
   pinToShell(pluginId: string): void {
-    const entry = this.entries.get(pluginId)
-    if (!entry || this.getPlacement(pluginId).kind === 'shell') return
-    this.migrateContainer(pluginId, 'shell')
-    this.activatePlugin(pluginId)
+    const placement = this.getPlacement(pluginId)
+    if (placement.kind !== 'quick' && placement.kind !== 'shell') return
+    const present = () => {
+      if (this.entries.has(pluginId)) this.activatePlugin(pluginId)
+      else {
+        // 休眠：唤醒重建，container 显式给 shell，避免回到隐藏的小窗
+        void this.openPlugin(pluginId, undefined, { container: 'shell' }).catch((error: Error) => {
+          sendShellEvent({ type: 'plugin-error', pluginId, message: error.message })
+        })
+      }
+    }
+    present()
     hideQuickWindow()
     const win = getMainWindow()
     if (win && !win.isDestroyed()) {
@@ -1894,7 +1905,7 @@ export class PluginHost {
       win.show()
       win.focus()
     }
-    logInfo('lifecycle', `${pluginId}: pinned quick → shell`)
+    logInfo('lifecycle', `${pluginId}: ${placement.kind} → desktop (pin)`)
   }
 
   /** Native relocation commits only after attachment succeeds; no runtime ownership changes. */
@@ -2659,7 +2670,6 @@ export class PluginHost {
     this.detachView(entry)
     stopDevWatch(pluginId)
     entry.scope.markClosing()
-    permissionService.cancelFor(pluginId)
     this.states.set(pluginId, 'crash')
     sendShellEvent({ type: 'plugin-error', pluginId, message: reason })
     this.publishTabs()

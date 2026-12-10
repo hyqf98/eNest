@@ -108,7 +108,6 @@ const registryAdapters = {
   '@main/plugin/PluginInstaller': `import {readFile} from 'node:fs/promises'; import {join} from 'node:path'; export const installFromDirectory = async root => JSON.parse(await readFile(join(root,'plugin.json'),'utf8')); export const installFromFolder = async () => {}; export const installFromZip = async () => {}; export const withInstallLock = async (_id, action) => action(); export const beginPluginInstall = () => 1;`,
   '@main/plugin/pluginInstallTasks': `import {state} from 'test-state'; export const readPluginBuildRevision = async root => { if(state.gate) await state.gate; return root; };`,
   '@main/plugin/pluginEnabledStore': `import {state} from 'test-state'; export const isEnabledSync = id => !state.disabled.has(id); export const loadDisabledIds = async () => {}; export const persistPluginEnabled = async (id,enabled) => enabled ? state.disabled.delete(id) : state.disabled.add(id);`,
-  '@main/plugin/PermissionService': `export const permissionService = {cancelFor() {}};`,
   '@main/plugin/market/marketClient': `export const fetchRemoteMarket = async () => []; export const downloadPluginPackage = async () => {};`,
   '@main/contrib/ContributionRegistry': `export const contributionRegistry = {listSlot: () => [], registerManifestContributes() {}, unregisterBySource() {}};`,
   '@main/theme/themePacks': `export const themePackRegistry = {registerPlugin: async () => {}, removeBySource: async () => []};`,

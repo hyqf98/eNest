@@ -87,6 +87,9 @@ function evaluate(node, model = load(node.getSourceFile().fileName), seen = new 
   seen = new Set(seen).add(node)
   if (ts.isStringLiteralLike(node)) return node.text
   if (node.kind === ts.SyntaxKind.NullKeyword) return null
+  // 交互资格表用布尔值标注「会弹窗口」，与旧的三态授权字符串区分开。
+  if (node.kind === ts.SyntaxKind.TrueKeyword) return true
+  if (node.kind === ts.SyntaxKind.FalseKeyword) return false
   if (ts.isIdentifier(node)) {
     const imported = model.imports.get(node.text)
     if (imported) {
@@ -266,13 +269,17 @@ function compare(left, right, leftName, rightName) {
   for (const [name, node] of right) if (!left.has(name)) fail(node, `${rightName} ${name} has no ${leftName}`)
 }
 
-function permissionMethods(path, name) {
+/**
+ * 交互资格表：值是布尔（true = 会弹系统窗口，只认用户亲手操作）。
+ * 表、分发分支、预加载调用三方必须一致；不再是三态授权字符串。
+ */
+function interactiveMethods(path, name) {
   const model = load(path), declaration = model.constants.get(name)
   const value = attempt(declaration ?? model.source, () => constant(model, name), new Map())
   const methods = new Map()
   if (!(value instanceof Map)) fail(declaration ?? model.source, `${name} is not a static object`)
   else for (const [method, entry] of value) {
-    if (entry.value !== null && typeof entry.value !== 'string') fail(entry.node, `permission for ${method} is not a string or null`)
+    if (typeof entry.value !== 'boolean') fail(entry.node, `interactive flag for ${method} is not a boolean`)
     methods.set(method, entry.node)
   }
   return methods
@@ -435,15 +442,16 @@ const plugin = wrapperMethods('src/preload/plugin/rpc.ts', 'call', [
   'src/preload/plugin/system.ts',
   'src/preload/plugin/network.ts'
 ])
-const permissions = permissionMethods('src/main/ipc/pluginHandlers.ts', 'METHOD_PERMISSION')
+const interactive = interactiveMethods('src/main/ipc/pluginHandlers.ts', 'METHOD_INTERACTIVE')
 const dispatch = dispatchMethods('src/main/ipc/pluginHandlers.ts', 'dispatch')
 const tools = dispatchMethods('src/main/ipc/pluginToolsHandlers.ts', 'dispatchPluginTool')
-const toolPermissions = permissionMethods('src/main/ipc/pluginToolsHandlers.ts', 'PLUGIN_TOOL_PERMISSIONS')
-compare(toolPermissions, tools, 'tool permission entry', 'tool dispatch case')
+const toolInteractive = interactiveMethods('src/main/ipc/pluginToolsHandlers.ts', 'PLUGIN_TOOL_INTERACTIVE')
+compare(toolInteractive, tools, 'tool interactive entry', 'tool dispatch case')
+// METHOD_INTERACTIVE 通过展开并入工具表，先把工具分支补进 dispatch 再整体比对。
 for (const [name, node] of tools) addMethod(dispatch, name, node, true)
-compare(plugin.methods, permissions, 'plugin preload method', 'permission entry')
-compare(permissions, dispatch, 'permission entry', 'dispatch case')
-summaries.push(`Plugin RPC: ${plugin.count} call sites / ${plugin.methods.size} methods; ${permissions.size} permission entries (including ${toolPermissions.size} PLUGIN_TOOL_PERMISSIONS); ${dispatch.size} cases across both dispatchers.`)
+compare(plugin.methods, interactive, 'plugin preload method', 'interactive entry')
+compare(interactive, dispatch, 'interactive entry', 'dispatch case')
+summaries.push(`Plugin RPC: ${plugin.count} call sites / ${plugin.methods.size} methods; ${interactive.size} interactive entries (including ${toolInteractive.size} PLUGIN_TOOL_INTERACTIVE); ${dispatch.size} cases across both dispatchers.`)
 
 const background = wrapperMethods('src/preload/background/bridge.ts', 'invoke')
 const host = dispatchMethods('src/main/plugin/pluginBackgroundRuntime.ts', 'host', true)

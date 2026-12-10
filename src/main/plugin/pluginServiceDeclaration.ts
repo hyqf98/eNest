@@ -29,12 +29,6 @@ export function serviceDeclarationOf(manifest: PluginManifest | null | undefined
   return parseServiceDeclaration(manifest?.backend?.service)
 }
 
-/** 清单是否同时声明了服务所需的两项权限。 */
-export function declaresServicePermissions(manifest: PluginManifest | null | undefined): boolean {
-  const permissions = manifest?.permissions ?? []
-  return permissions.includes('backend.node') && permissions.includes('service.listen')
-}
-
 /** 用户是否希望这个服务运行：声明存在且按插件设置里声明的开关键为 true（缺省关闭）。 */
 export function desiredServiceSetting(
   manifest: PluginManifest | null | undefined,

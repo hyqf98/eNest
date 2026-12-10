@@ -41,8 +41,7 @@ test('every official packaged plugin boots inside a sandbox and releases its nat
       packages.push(manifest)
     }
     assert.ok(packages.length >= 35, `Expected all official builds, found ${packages.length}`)
-    const harmless = permission => ['storage.local', 'settings.register', 'vault.write', 'theme'].includes(permission) || permission.startsWith('ui.')
-    await writeFile(join(dataRoot, 'settings.json'), JSON.stringify({ theme: { mode: 'light', overrides: {} }, general: { quickLauncher: { enabled: false }, closeBehavior: 'quit', tabStyle: 'classic', sessionTabs: [] }, plugins: Object.fromEntries(packages.map(manifest => [manifest.id, { permissionGrants: Object.fromEntries((manifest.permissions || []).map(permission => [permission, harmless(permission) ? 'allow' : 'deny'])) }])) }))
+    await writeFile(join(dataRoot, 'settings.json'), JSON.stringify({ theme: { mode: 'light', overrides: {} }, general: { quickLauncher: { enabled: false }, closeBehavior: 'quit', tabStyle: 'classic', sessionTabs: [] } }))
     const env = { ...process.env, ENEST_TEST_DATA_ROOT: dataRoot, ENEST_TEST_USER_DATA: join(dir, 'user-data') }
     delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL; delete env.ENEST_REMOTE_DEBUG
     app = await electron.launch({ executablePath: require('electron'), args: [root], env, timeout: 25000 })
@@ -53,7 +52,7 @@ test('every official packaged plugin boots inside a sandbox and releases its nat
     await new Promise(resolve => setTimeout(resolve, 250))
     await app.evaluate(({ app, dialog }) => {
       globalThis.__officialMessages = []
-      // Any unforeseen permission defaults to denial; no native UI waits or OS grants.
+      // No native confirmation waits or OS grants: every popup-worthy action is rejected here.
       dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false })
       app.on('web-contents-created', (_event, wc) => {
         wc.on('console-message', (_event, levelOrDetails, legacyMessage) => {
@@ -94,7 +93,7 @@ test('every official packaged plugin boots inside a sandbox and releases its nat
       reports.push(report)
       console.log('Official plugin:', id, report.error ? `FAILED ${report.error}` : 'passed')
     }
-    const evidence = { platform: process.platform, builtAt: new Date().toISOString(), plugins: packages.length, permissionMode: 'isolated profile; storage/settings/ui/vault/theme allowed, OS/network capabilities denied; no external services started', reports }
+    const evidence = { platform: process.platform, builtAt: new Date().toISOString(), plugins: packages.length, capabilityMode: 'isolated profile; no plugin permission declarations; popup-worthy operations rejected, in-process capabilities available; no external services started', reports }
     const output = process.env.ENEST_OFFICIAL_SMOKE_OUTPUT || join(root, '.cache/verification/official-plugins/evidence.json')
     await mkdir(dirname(output), { recursive: true })
     await writeFile(output, JSON.stringify(evidence, null, 2))

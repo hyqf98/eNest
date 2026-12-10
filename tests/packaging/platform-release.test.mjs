@@ -44,7 +44,7 @@ async function nativeFixture(directory, platform, arch = 'x64') {
   if (platform === 'win32') {
     for (const name of ['clipboard-helper.ps1', 'hotkey-hook.ps1', 'icon-extract.ps1', 'process-memory-helper.ps1']) await writeFile(join(directory, name), 'Write-Output "fixture"\n')
   } else if (platform === 'darwin') {
-    for (const name of ['clipboard-helper', 'open-with-helper', 'process-memory-helper']) {
+    for (const name of ['clipboard-helper', 'open-with-helper', 'process-memory-helper', 'window-list-helper']) {
       await writeFile(join(directory, name), binary('fat')); await chmod(join(directory, name), 0o755)
     }
   } else {

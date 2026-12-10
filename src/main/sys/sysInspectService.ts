@@ -1,8 +1,8 @@
 /**
  * 宿主按平台采样本机进程、CPU 与监听端口；短时缓存合并重复请求。
- * 结束进程另需控制权限及原生确认，并在执行前复核进程身份。
+ * 结束进程另需原生确认，并在执行前复核进程身份。
  */
-import { confirmPluginOperation } from '@main/plugin/PluginPermissions'
+import { confirmPluginOperation } from '@main/plugin/pluginConfirmation'
 import { execFile } from 'node:child_process'
 import { cpus } from 'node:os'
 import { join } from 'node:path'

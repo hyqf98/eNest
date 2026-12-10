@@ -18,7 +18,7 @@ test('shared confirmation protects real plugin actions, cancels safely and traps
       import {DevConsoleSection} from '@renderer/themes/default/settings/DevConsoleSection';
       import {useShellStore} from '@renderer/stores/shellStore';
       import '@renderer/themes/default/workspace/detail.css';
-      const plugin={id:'com.example.memo', name:'备忘录', description:'随手记录想法与待办事项',version:'1.2.0',latestVersion:'1.3.0',installed:true,enabled:true,category:'效率',permissions:[],dev:true,glyph:'M'};
+      const plugin={id:'com.example.memo', name:'备忘录', description:'随手记录想法与待办事项',version:'1.2.0',latestVersion:'1.3.0',installed:true,enabled:true,category:'效率',dev:true,glyph:'M'};
       window.confirmAction=confirmAction;window.calls=[];window.detailCloseCount=0;window.nativeConfirms=0;
       window.confirm=()=>{window.nativeConfirms++;return false};
       useShellStore.setState({plugins:[plugin],removeDevPlugin:async id=>window.calls.push(['remove',id])});

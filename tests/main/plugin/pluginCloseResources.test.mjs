@@ -56,7 +56,6 @@ function fixture({ withEntry = true } = {}) {
     clearQuickInput() {}, forgetQuickEnterInput() {}, destroyDetachedWindow() {}, cancelDevPluginPreparation() {},
     sendShellEvent: event => calls.shell.push(event),
     BEFORE_CLOSE_ACK_TIMEOUT: 1600,
-    permissionService: { cancelFor() {} },
     stopPluginProcesses: (id, version) => gated(version === undefined ? calls.fullStops : calls.instanceStops, { pluginId: id, generation: version }),
     stopDevServerAndWait: id => gated(calls.devStops, { pluginId: id }),
     stopDevWatch() {}, setQuickContentSize() {}, QUICK_HOME_HEIGHT: 400,

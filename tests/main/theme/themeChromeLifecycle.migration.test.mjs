@@ -93,7 +93,7 @@ test('chrome reuses one partition per provider and part instead of one per activ
   } finally { f.close() }
 })
 
-test('retirement removes session closures and retains deny-by-default permissions', async () => {
+test('retirement removes session closures and keeps every browser permission denied', async () => {
   const f = await fixture()
   try {
     const surface = f.open(), contents = surface.view.webContents, isolated = contents.session

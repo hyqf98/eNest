@@ -55,7 +55,8 @@ test('folder installation validates the copied snapshot before publishing or rep
   try{
    await assert.rejects(api.installFromFolder(root,destination,(percent)=>{
     if(percent!==35)return
-    if(change==='manifest')writeFileSync(join(root,'plugin.json'),JSON.stringify({...manifest(),permissions:['fs.read']}))
+    // 权限字段已删除；用仍合法的 description 变动触发「插件包已变化」检查。
+    if(change==='manifest')writeFileSync(join(root,'plugin.json'),JSON.stringify({...manifest(),description:'changed description'}))
     else writeFileSync(join(root,'package.json'),'{}')
    },undefined,()=>{published=true}),change==='manifest'?/plugin.json 已变化/:/非标准发布内容/)
    assert.equal(published,false);assert.equal(replacing,false)

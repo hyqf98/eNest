@@ -17,13 +17,13 @@ import type { HomePageRegistrationInput, HomePageRegistrationResult } from './ho
 import type { ThemePackRegistrationInput } from '@shared/types/appearanceRegistration'
 import type { FloatWindowOptions, PluginPlacementChangeEvent, PluginPlacementKind } from './plugin-window'
 import type { AppLocale } from '@shared/types/locale'
-import type { CaptureDisplay, ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/screen'
+import type { CaptureDisplay, ScreenBounds, ScreenCaptureResult, ScreenWindowCandidate } from '@shared/types/plugin/screen'
 import type { OpenWithContribution, SettingsSectionContribution } from '@shared/types/plugin/contributions'
 import type { PluginLaunchMode } from '@shared/types/plugin/presentation'
 import type { PluginPathResolveInput, PluginPathResolveResult } from '@shared/types/plugin/paths'
 import type { Listener, PluginEnterEvent, PluginOutEvent, PluginBeforeCloseEvent, PluginThemeTokens, PluginThemeChangeEvent, PluginHotkeyEvent, PluginLocaleChangeEvent, PluginQuickQueryEvent, PluginQuickQueryItem, PluginQuickProviderMeta, PluginHotkeyRegisterResult } from '@shared/types/pluginApi/events'
 import type { NetDataEvent, NetCloseEvent, NetChunkEvent, NetSocketHandle, NetWsEndpoint, NetSocketListItem, NetFetchResult } from '@shared/types/pluginApi/network'
-import type { SysProcessInfo, SysPortInfo, Unsubscribe, LauncherTarget } from '@shared/types/pluginApi/system'
+import type { SysProcessInfo, SysPortInfo, Unsubscribe, LauncherTarget, SystemPermissionApi } from '@shared/types/pluginApi/system'
 
 export interface EnestPluginApi {
   launcher: {
@@ -135,7 +135,7 @@ export interface EnestPluginApi {
     register(contribution: OpenWithContribution): Promise<void>
     unregister(id: string): Promise<boolean>
   }
-  /** 全局热键命名空间：enest.hotkey.register/unregister；需 'hotkey' 权限 */
+  /** 全局热键命名空间：enest.hotkey.register/unregister */
   hotkey: {
     /**
      * 注册全局热键。成功 resolve { ok: true }；冲突（含壳子 Quick 热键 /
@@ -167,7 +167,7 @@ export interface EnestPluginApi {
   }
   /**
    * 贡献点命名空间（插槽化架构）：Quick 搜索 provider 运行时注册与查询回传。
-   * 需声明 contribute 并取得授权：注册后会接收 Quick 全局搜索文本。
+   * 注册后会接收 Quick 全局搜索文本。
    */
   contribute: {
     /** Atomically replace this plugin's durable search directory; no global query access. */
@@ -236,6 +236,8 @@ export interface EnestPluginApi {
   screen: {
     capture(opts?: { displayId?: number; bounds?: ScreenBounds }): Promise<ScreenCaptureResult>
     displays(): Promise<CaptureDisplay[]>
+    /** 截图选区的吸附候选（目标屏上各窗口的可见矩形）。不支持枚举的平台返回空数组。 */
+    windows(displayId?: number): Promise<ScreenWindowCandidate[]>
   }
   net: {
     /**
@@ -267,7 +269,7 @@ export interface EnestPluginApi {
     socket: {
       /**
        * 建立出站 TCP / TLS 连接（仅 outgoing）。host 可为 127.0.0.1 衔接
-       * 插件私有后端打开的本地隧道口。需 net.socket 权限。
+       * 插件私有后端打开的本地隧道口。
        */
       connect(input: {
         sessionId?: string
@@ -297,8 +299,8 @@ export interface EnestPluginApi {
     onChunk(cb: (event: NetChunkEvent) => void): Unsubscribe
   }
   /**
-   * 本地文件改名（fs.rename 权限）：仅对 localFiles 句柄白名单内文件做
-   * 同目录改名；newName 必须是纯文件名（禁路径分隔符 / .. / 盘符）。
+   * 本地文件改名：仅对 localFiles 句柄白名单内文件做同目录改名；
+   * newName 必须是纯文件名（禁路径分隔符 / .. / 盘符）。
    */
   fs: {
     /** 单文件改名；返回 { oldName, newName } */
@@ -319,16 +321,21 @@ export interface EnestPluginApi {
     ports(): Promise<SysPortInfo[]>
     cpuUsage(): Promise<number | null>
     /**
-     * 结束进程：需 sys.control 权限与宿主原生确认（保护壳子进程、父进程与 PID 1）。
+     * 结束进程：执行前有宿主原生确认（保护壳子进程、父进程与 PID 1）。
      * signal：TERM（缺省）/ KILL / INT。
      */
     kill(pid: number, opts?: { signal?: 'TERM' | 'KILL' | 'INT'; confirmed?: boolean }): Promise<boolean>
   }
+  /**
+   * 系统权限（屏幕录制、辅助功能、麦克风、摄像头、通知）。
+   * 系统授权由 macOS/Windows 直接管，插件只能查询状态和发起引导，不能代替用户点「允许」。
+   */
+  permission: SystemPermissionApi
   shell: {
     saveFile(input: { defaultName: string; dataUrl: string }): Promise<PluginFileSaveResult | null>
     openExternal(url: string): Promise<boolean>
     /**
-     * 在应用内窗口登录外部站点（需 `web.login` 权限，且站点在 manifest `net.loginOrigins` 里声明）。
+     * 在应用内窗口登录外部站点（站点必须先在清单 `net.loginOrigins` 里声明）。
      * 窗口里加载 `url`，用户登录；主框架到达 `successUrlPrefix` 开头的地址即成功，
      * 这次会话的全部 cookie 交回本页面。用户中途关窗时 `ok` 为 false。
      */

@@ -1,6 +1,5 @@
 import type { PluginContributes } from './contributions'
 import type { PluginFeature } from './features'
-import type { PluginPermission } from './permissions'
 import type { PluginUiConfig, PluginViewsConfig } from './presentation'
 
 export interface PluginManifest {
@@ -32,9 +31,8 @@ export interface PluginManifest {
   }
   main: 'index.html'
   /**
-   * Optional plugin-owned Node utility entry. Requires explicit backend.node consent.
-   * `service` 让同一入口再以常驻服务运行：不依赖页面实例，由宿主按声明启停与开机恢复，
-   * 需要同时取得 backend.node 与 service.listen 的持久授权。
+   * Optional plugin-owned Node utility entry.
+   * `service` 让同一入口再以常驻服务运行：不依赖页面实例，由宿主按声明启停与开机恢复。
    */
   backend?: { entry: string; service?: import('@shared/types/plugin/backend').PluginServiceDeclaration }
   /** Sandboxed, event-driven plugin page; no Node or shell API is exposed. */
@@ -49,7 +47,6 @@ export interface PluginManifest {
    *   只能在这些站点里登录，防止插件把登录窗口指向仿冒站点骗取用户凭据。
    */
   net?: { allowInsecure?: boolean; loginOrigins?: string[] }
-  permissions?: PluginPermission[]
   /** 兼容旧插件的内容尺寸建议（CSS px）；Quick 使用固定视口，仅随屏幕工作区缩小，主窗由用户控制。 */
   window?: { width?: number; height?: number; minWidth?: number; minHeight?: number }
   features?: PluginFeature[]

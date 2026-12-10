@@ -6,6 +6,7 @@ import { buildClipboardHelper } from '../src/native/clipboard/build.mjs'
 import { buildProcessMemoryHelper } from '../src/native/process-memory/build.mjs'
 import { buildOpenWithHelper } from '../src/native/open-with/build.mjs'
 import { buildAccountStorage } from '../src/native/account-storage/build.mjs'
+import { buildWindowListHelper } from '../src/native/window-list/build.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const sourceDir = join(root, 'src/native')
 const outputDir = join(root, '.cache/native/bin')
@@ -17,3 +18,4 @@ await buildOpenWithHelper({ outputDir })
 await cp(join(sourceDir, 'hotkey-hook/hotkey-hook.ps1'), join(outputDir, 'hotkey-hook.ps1'))
 await cp(join(sourceDir, 'icon-extract/icon-extract.ps1'), join(outputDir, 'icon-extract.ps1'))
 await buildClipboardHelper({ outputDir })
+await buildWindowListHelper({ outputDir })

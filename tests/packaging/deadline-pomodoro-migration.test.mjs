@@ -187,6 +187,7 @@ test('shell timer sources contain no pomodoro phase, defaults, history edits, or
   assert.doesNotMatch(read('src/shared/types/deadline-task.ts'), /FocusTimer|focusMin|breakMin|longBreak|counted/)
   assert.doesNotMatch(read('eNest_plugin/plugins/pomodoro/src/jsx/App.jsx'), /api\??\.focusTimer/)
   const manifest = JSON.parse(read('eNest_plugin/plugins/pomodoro/plugin.json'))
+  // 权限询问已删除：番茄钟没有本机后端，清单也不再声明 permissions。
   assert.equal(manifest.backend, undefined)
-  assert.ok(!manifest.permissions.includes('backend.node'))
+  assert.equal(manifest.permissions, undefined)
 })

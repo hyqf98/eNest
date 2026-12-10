@@ -9,9 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
 import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
-import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
 import type { PluginSummary } from '@shared/types/plugin/market'
-import { filterPermissionGrants, requiresUserConsent } from '@shared/pluginPermissionPolicy'
 import { shellApi } from '@renderer/services/shellApi'
 import { notify } from '@renderer/features/notification/notifyService'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
@@ -42,10 +40,6 @@ export function PluginDetailModal({ plugin, origin = null, onClose, onInstall }:
   const [uninstalling, setUninstalling] = useState(false)
   const [installing, setInstalling] = useState(false)
   const [toggling, setToggling] = useState(false)
-  const [resettingPermissions, setResettingPermissions] = useState(false)
-  const [deniedPermissions, setDeniedPermissions] = useState<PluginPermission[]>([])
-  const permissionGrantsRef = useRef<Partial<Record<PluginPermission, PluginPermissionGrant>>>({})
-  const permissionRevisionRef = useRef(0)
   const [actionError, setActionError] = useState<string | null>(null)
   /** 本地可变副本：启用切换后立刻反映，不必等父级刷新 */
   const [enabled, setEnabled] = useState(plugin.enabled !== false)
@@ -58,64 +52,7 @@ export function PluginDetailModal({ plugin, origin = null, onClose, onInstall }:
 
   const disabled = plugin.installed && !enabled
   const updateVersion = plugin.latestVersion
-  const busy = uninstalling || installing || toggling || resettingPermissions
-
-  const applyPermissionGrants = useCallback((value: unknown) => {
-    const grants = filterPermissionGrants(value)
-    permissionGrantsRef.current = grants
-    setDeniedPermissions([...new Set(plugin.permissions)].filter(permission =>
-      requiresUserConsent(permission) && grants[permission] === 'deny'
-    ))
-  }, [plugin.permissions])
-
-  // Keep only a recovery action visible; the native prompt still owns consent.
-  useEffect(() => {
-    let cancelled = false
-    const revision = ++permissionRevisionRef.current
-    applyPermissionGrants({})
-    if (!plugin.installed || !shellApi.getPluginPermissionGrants || !shellApi.setPluginPermissionGrant) return
-    const off = shellApi.onEvent((payload) => {
-      if (payload.type !== 'permission-grants-changed' || payload.pluginId !== plugin.id) return
-      permissionRevisionRef.current += 1
-      applyPermissionGrants(payload.grants)
-    })
-    void shellApi.getPluginPermissionGrants(plugin.id).then(grants => {
-      if (!cancelled && revision === permissionRevisionRef.current) applyPermissionGrants(grants)
-    }).catch(() => {
-      if (!cancelled) setActionError('无法读取授权状态，请关闭详情后重试')
-    })
-    return () => {
-      cancelled = true
-      permissionRevisionRef.current += 1
-      off()
-    }
-  }, [plugin.id, plugin.installed, applyPermissionGrants])
-
-  const handleResetPermissions = async () => {
-    if (busy || !shellApi.getPluginPermissionGrants || !shellApi.setPluginPermissionGrant) return
-    setResettingPermissions(true)
-    setActionError(null)
-    try {
-      const revision = permissionRevisionRef.current
-      const grants = await shellApi.getPluginPermissionGrants(plugin.id)
-      if (revision === permissionRevisionRef.current) applyPermissionGrants(grants)
-      let resetCount = 0
-      for (const permission of [...new Set(plugin.permissions)]) {
-        if (!requiresUserConsent(permission) || permissionGrantsRef.current[permission] !== 'deny') continue
-        await shellApi.setPluginPermissionGrant(plugin.id, permission, 'ask')
-        // The host emits the full current state; this also covers older bridges without that event.
-        if (permissionGrantsRef.current[permission] === 'deny') {
-          applyPermissionGrants({ ...permissionGrantsRef.current, [permission]: 'ask' })
-        }
-        resetCount += 1
-      }
-      notify.success(resetCount ? '已恢复询问，下次使用相关功能时会重新授权' : '授权状态已更新')
-    } catch (error) {
-      setActionError(error instanceof Error ? `重新授权失败：${error.message}` : '重新授权失败，请重试')
-    } finally {
-      setResettingPermissions(false)
-    }
-  }
+  const busy = uninstalling || installing || toggling
 
   // plugin 变更时同步 enabled
   useEffect(() => {
@@ -303,10 +240,9 @@ export function PluginDetailModal({ plugin, origin = null, onClose, onInstall }:
   return <PluginDetailView plugin={plugin} rootRef={rootRef} requestClose={requestClose}
     status={status} readme={readme} busy={busy} disabled={Boolean(disabled)}
     uninstalling={uninstalling} installing={installing} toggling={toggling}
-    resettingPermissions={resettingPermissions} deniedPermissions={deniedPermissions}
     actionLabel={actionLabel} actionError={actionError} handlePrimary={handlePrimary}
     handleUpdate={handleUpdate} handleToggleEnabled={handleToggleEnabled}
-    handleResetPermissions={handleResetPermissions} handleUninstall={handleUninstall}
+    handleUninstall={handleUninstall}
     launchControls={<>
           {plugin.installed && shellApi.setPluginLaunch && (
             <section className="detail-launch" data-detail-launch aria-label="快捷启动设置">

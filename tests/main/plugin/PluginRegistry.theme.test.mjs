@@ -13,7 +13,6 @@ function fixture() {
     electron: { app: {} },
     '@shared/types/plugin/presentation': {}, '@shared/plugin/identity': {}, '@main/paths/pathsService': {},
     '@main/plugin/PluginInstaller': {}, '@main/plugin/market/marketClient': {},
-    '@main/plugin/pluginEnabledStore': {}, '@main/plugin/PermissionService': { permissionService: { cancelFor() {} } },
     '@main/contrib/ContributionRegistry': { contributionRegistry: {
       listSlot: () => [...rows.values()],
       registerManifestContributes(id, contributes) {

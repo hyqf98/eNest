@@ -7,7 +7,6 @@ import type { GeneralSettings } from '@shared/types/generalSettings'
 import type { MarketInstallResult } from '@shared/types/plugin/marketInstall'
 import type { PluginMarketStatus, PluginSummary } from '@shared/types/plugin/market'
 import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
-import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
 import type { ProxyConfig } from '@shared/types/proxy'
 import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
 import type { HardwareAccelSetResult, HardwareAccelState, LoginItemSetResult, LoginItemState, PickFileOptions, PluginLaunchSetResult, ProxySetResult, ShellSettingsSection, ShellThemeResult } from '@shared/types/shell'
@@ -206,6 +205,8 @@ export interface ShellApi {
   /** 将本地文件夹 / .enestplugin 路径入队安装；进度经 onEvent / onInstallProgress 推送 */
   installPlugin(sourcePath: string): Promise<InstallJobInfo>
   getInstallQueue?(): Promise<{ active: InstallJobInfo[]; waiting: InstallJobInfo[] }>
+  /** 展开宿主安装管理面板（进度与安装历史）；面板与任务都归宿主，渲染层只发展开意图 */
+  openInstallPanel?(): void
   /** Electron：File → 绝对路径；浏览器 mock 返回空串 */
   getPathForFile?(file: File): string
   checkForUpdates?(): Promise<UpdateStatePayload>
@@ -243,23 +244,6 @@ export interface ShellApi {
   githubLogout?(): Promise<{ ok: boolean }>
   /** 系统级通知（Electron Notification）；浏览器 mock 用 Web Notification 兜底 */
   systemNotify?(title: string, body?: string): Promise<void>
-  /** Legacy response API; the native host rejects renderer-driven consent. */
-  respondPermissionRequest?(
-    requestId: string,
-    decision: 'once' | 'always' | 'deny'
-  ): Promise<void>
-  /** Read sensitive permission decisions; missing decisions default to ask. */
-  getPluginPermissionGrants?(
-    pluginId: string
-  ): Promise<Partial<Record<PluginPermission, PluginPermissionGrant>>>
-  /** 写单项权限授权（设置页三态分段） */
-  setPluginPermissionGrant?(
-    pluginId: string,
-    permission: PluginPermission,
-    grant: PluginPermissionGrant
-  ): Promise<void>
-  /** 打开 macOS「屏幕录制」系统设置（权限引导） */
-  openScreenCaptureSettings?(): Promise<void>
   /** 仅订阅 install-progress 事件 */
   onInstallProgress?(
     cb: (payload: { jobId: string; name: string; progress: number; step?: string }) => void
@@ -292,7 +276,6 @@ export interface ShellApi {
   quickResize?(height: number, animate?: boolean): void
   quickInput?(message?: import('@shared/types/plugin-tools').QuickInputMessage): Promise<import('@shared/types/plugin-tools').QuickInputState | boolean | null>
   quickInputContext?(request: import('@shared/types/quick').QuickInputContextRequest): Promise<import('@shared/types/quick').QuickInputContextResult>
-  exportLegacyCanvas?(): Promise<boolean>
   onQuickShown?(cb: () => void): () => void
 }
 

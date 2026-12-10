@@ -1,12 +1,9 @@
 /** 为原生壳接入持久化设置、数据根、应用行为及系统设置，业务状态仍由各服务管理。 */
-import { legacyCanvasExport } from '@main/settings/legacyCanvasExport'
 import { getTrustedSurfaceRole, handleShellIpc } from '@main/ipc/ipcSecurity'
 import { configureFileSearch } from '@main/launcher/fileSearchService'
 import { applyPluginMemoryMonitorSetting } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import { applyLogLineLimit, applyLogRetention, logWarn } from '@main/logs/logService'
 import { normalizeLoggingSettings } from '@shared/types/logging'
-import { writeFile } from 'node:fs/promises'
-import { dialog } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { getAppPaths, getAppPathsGeneration } from '@main/paths/pathsService'
 import { openLocalPath } from '@main/paths/openLocalPath'
@@ -45,25 +42,14 @@ const PICK_FILTERS: Record<'image' | 'video' | 'media' | 'font', { name: string;
 type PickFilterKey = keyof typeof PICK_FILTERS
 
 export function registerShellSettingsHandlers(): void {
+  // 只把主进程认可的设置投影回渲染层；会话内部状态和旧面板遗留字段不返回。
   const visibleSettings = (settings: ReturnType<typeof settingsStore.getAll>) => {
-    const { panels, general, ...rest } = settings
+    const { general, ...rest } = settings
     const visibleGeneral = { ...general }
-    for (const key of ['freePanel', 'panelAppearance', 'panelHotkey']) Reflect.deleteProperty(visibleGeneral, key)
-    return { ...rest, general: visibleGeneral, hasLegacyCanvas: !!panels?.length }
+    for (const key of ['sessionTabs', 'sessionActivePluginId', 'mainWindowState']) Reflect.deleteProperty(visibleGeneral, key)
+    return { ...rest, general: visibleGeneral }
   }
   handleShellIpc(IpcChannels.ShellGetSettings, () => visibleSettings(settingsStore.getAll()))
-  handleShellIpc(IpcChannels.ExportLegacyCanvas, async event => {
-    const owner = getMainWindow(), frame = event.senderFrame, rootGeneration = getAppPathsGeneration()
-    const current = () => !!owner && !owner.isDestroyed() && owner.isVisible() && !event.sender.isDestroyed()
-      && event.sender === getShellWebContents() && event.sender.mainFrame === frame && rootGeneration === getAppPathsGeneration()
-    const panels = settingsStore.getAll().panels
-    if (!current() || !owner || !panels?.length) return false
-    const result = await dialog.showSaveDialog(owner, { title: '导出旧画布布局 / Export canvas layout',
-      defaultPath: 'enest-canvas-layout.json', filters: [{ name: 'JSON', extensions: ['json'] }] })
-    if (!current() || result.canceled || !result.filePath) return false
-    await writeFile(result.filePath, JSON.stringify(legacyCanvasExport(panels), null, 2), 'utf8')
-    return true
-  })
   handleShellIpc(IpcChannels.FileSearchPreferences, (event, request) => configureFileSearch(request, () => !event.sender.isDestroyed() && getTrustedSurfaceRole(event.sender.id) === 'shell' && getShellWebContents() === event.sender && event.senderFrame === event.sender.mainFrame))
 
   handleShellIpc(IpcChannels.ShellSetSettings, async (_e, partial) => {
@@ -74,13 +60,8 @@ export function registerShellSettingsHandlers(): void {
       throw new Error('MCP security settings require the dedicated native API')
     }
     // A renderer only sees its own tab projection; it cannot overwrite the global session.
-    if (partial && typeof partial === 'object' && 'panels' in partial) {
-      const { panels: _panels, ...rest } = partial
-      partial = rest
-    }
     if (partial?.general && typeof partial.general === 'object') {
-      const { sessionTabs: _tabs, sessionActivePluginId: _active, mainWindowState: _window,
-        freePanel: _canvas, panelHotkey: _key, panelAppearance: _appearance, ...general } = partial.general
+      const { sessionTabs: _tabs, sessionActivePluginId: _active, mainWindowState: _window, ...general } = partial.general
       if (general.quickLauncher && typeof general.quickLauncher === 'object') {
         const { enabled: _enabled, hotkeys: _hotkeys, activeHotkey: _hotkey, ...preferences } = general.quickLauncher
         general.quickLauncher = { ...settingsStore.getQuickLauncherSettings(), ...preferences }

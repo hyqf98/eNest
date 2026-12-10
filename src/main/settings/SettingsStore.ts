@@ -15,7 +15,6 @@ import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
 import type { PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
 import { normalizeMcpToolSwitch, normalizeMcpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
 import type { McpToolSwitch, McpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
-import type { PluginPermission, PluginPermissionGrant } from '@shared/types/plugin/permissions'
 import type { ProfileSettings, UserProfile } from '@shared/types/accountProfile'
 import type { QuickLauncherSettings } from '@shared/types/quickPreferences'
 import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
@@ -25,7 +24,6 @@ import { isLegacyFullSettings, readAnchorOrLegacy, readSettingsRow, writeAnchor,
 import { resolveLocalUserPath } from '@main/paths/userPath'
 import { kvStore } from '@main/db/sqliteService'
 import { sendShellEvent } from '@main/window/createShellWindow'
-import { filterPermissionGrants, isBuiltinCapability } from '@shared/pluginPermissionPolicy'
 import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import type { PluginShortcutBinding } from '@shared/types/shortcuts'
 import { DEFAULT_PLUGIN_MEMORY_MONITOR, normalizePluginMemoryMonitor } from '@shared/types/pluginMemory'
@@ -64,7 +62,6 @@ export interface SettingsData {
   pluginShortcuts: PluginShortcutBinding[]
   /** 个人资料段（GitHub OAuth 配置 + 已连接账号；token 不在此处） */
   profile: ProfileSettings
-  panels?: unknown[]
   /** 「打开方式」路由表（类型/scheme → pluginId）；只由主进程写。 */
   openWith: OpenWithRoutes
 }
@@ -211,7 +208,6 @@ export class SettingsStore {
       mcpToolSwitches: normalizeMcpToolSwitchSettings(raw.mcpToolSwitches),
       pluginShortcuts: migrated.pluginShortcuts,
       profile: { ...DEFAULTS.profile, ...raw.profile },
-      ...(Array.isArray(raw.panels) ? { panels: raw.panels } : {}),
       openWith: normalizeOpenWithRoutes(raw.openWith)
     }
   }
@@ -255,7 +251,7 @@ export class SettingsStore {
     return structuredClone(this.data.general.fileSearch)
   }
 
-  /** Small appearance snapshot for native plugin documents; excludes history, grants and window state. */
+  /** Small appearance snapshot for native plugin documents; excludes history and window state. */
   getPluginAppearance(): Pick<GeneralSettings, 'fontFamily' | 'fontFamilyEn' | 'fontSizeScale' | 'animationLevel' | 'customFonts'> {
     this.ensureLoaded()
     const { fontFamily, fontFamilyEn, fontSizeScale, animationLevel, customFonts } = this.data.general
@@ -582,13 +578,12 @@ export class SettingsStore {
     for (const listener of this.pluginSettingListeners) { try { listener(pluginId, key) } catch { /* A subscriber cannot revoke a committed setting. */ } }
   }
 
-  /** 卸载时移除插件设置与宿主授权，重装同一 ID 必须重新授权。 */
+  /** 卸载时移除插件设置，重装同一 ID 从干净的设置开始。 */
   async removePluginSettings(pluginId: string): Promise<void> {
     this.ensureLoaded()
     if (!Object.hasOwn(this.data.plugins, pluginId)) return
     delete this.data.plugins[pluginId]
     this.schedulePersist()
-    sendShellEvent({ type: 'permission-grants-changed', pluginId, grants: {} })
   }
 
   // —— 「打开方式」路由表（主进程独占；renderer 只读投影）——
@@ -649,47 +644,7 @@ export class SettingsStore {
     return this.getOpenWithRoutes()
   }
 
-  // —— 运行时权限授权（壳层三态；存 plugins[pluginId].permissionGrants）——
-
-  /** 基础能力始终可用；敏感权限未设置缺省 'ask'。旧基础能力拒绝值不再生效。 */
-  getPermissionGrant(pluginId: string, perm: PluginPermission): PluginPermissionGrant {
-    if (isBuiltinCapability(perm)) return 'allow'
-    this.ensureLoaded()
-    const bag = this.data.plugins[pluginId] as
-      | { permissionGrants?: Partial<Record<PluginPermission, PluginPermissionGrant>> }
-      | undefined
-    const grant = bag?.permissionGrants?.[perm]
-    return grant === 'allow' || grant === 'deny' ? grant : 'ask'
-  }
-
-  /** 写入单项授权并防抖持久化 */
-  async setPermissionGrant(
-    pluginId: string,
-    perm: PluginPermission,
-    grant: PluginPermissionGrant
-  ): Promise<void> {
-    if (isBuiltinCapability(perm)) throw new Error('built-in capabilities do not require user consent')
-    this.ensureLoaded()
-    const bag = (this.data.plugins[pluginId] ??= {}) as {
-      permissionGrants?: Partial<Record<PluginPermission, PluginPermissionGrant>>
-    }
-    bag.permissionGrants = { ...filterPermissionGrants(bag.permissionGrants), [perm]: grant }
-    this.schedulePersist()
-    sendShellEvent({ type: 'permission-grants-changed', pluginId, grants: this.getPermissionGrants(pluginId) })
-  }
-
-  /** 仅返回敏感权限的授权表；未设置的敏感项语义为 'ask'。 */
-  getPermissionGrants(
-    pluginId: string
-  ): Partial<Record<PluginPermission, PluginPermissionGrant>> {
-    this.ensureLoaded()
-    const bag = this.data.plugins[pluginId] as
-      | { permissionGrants?: Partial<Record<PluginPermission, PluginPermissionGrant>> }
-      | undefined
-    return filterPermissionGrants(bag?.permissionGrants)
-  }
-
-  /** 写入单插件快捷启动配置；null = 删除该插件条目 */
+  // —— 「打开方式」路由表（主进程独占；renderer 只读投影）——
   async setPluginLaunch(
     pluginId: string,
     config: PluginLaunchConfig | null

@@ -69,7 +69,6 @@ const adapters = {
   '@main/plugin/PluginInstaller': `import {f} from 'fixture'; export const setPluginInstallLifecycleHooks=hooks=>{f.installHooks=hooks};`,
   '@main/plugin/pluginProtocol': `import {f} from 'fixture'; export const registerPluginProtocolForSession=()=>{}; export const invalidatePluginFileCache=()=>{}; export const invalidatePluginCodeCache=async()=>{f.codeClears++;if(f.codeCacheGate)await f.codeCacheGate;if(f.codeCacheFail)throw Error('cache unavailable')};`,
   '@main/plugin/pluginSessionPolicy': `export const configurePluginSession=()=>{}; export const releasePluginEndpoints=()=>{}; export const allowPluginEndpoint=()=>()=>{};`,
-  '@main/plugin/PermissionService': `export const permissionService={cancelFor(){}};`,
   '@main/proxy/proxyService': `import {f} from 'fixture'; export const applyProxyToPluginPartition=async()=>{if(f.proxyGate)await f.proxyGate}; export const getActiveProxy=()=>({type:'none'});`,
   '@main/db/pluginStorage': `export const releasePluginStorage=()=>true;`,
   '@main/contrib/ContributionRegistry': `export const contributionRegistry={releaseQuickProviders(){}};`,

@@ -73,7 +73,7 @@ async function writeCatalogFixture(dataRoot) {
   await writeFile(join(folder, 'plugin.json'), JSON.stringify({
     id: pluginId, name: 'Workspace acceptance', version: '1.0.0', main: 'index.html',
     description: 'Local catalog and detail fixture; no business engine is started.',
-    category: '其它', author: 'eNest acceptance', permissions: [], icon: 'assets/market/icon.svg',
+    category: '其它', author: 'eNest acceptance', icon: 'assets/market/icon.svg',
     market: { featured: true, readme: 'assets/market/README.md', screenshots: ['assets/market/screenshots/preview.png'] }, ui: { themeAware: true, chrome: 'none', background: 'opaque' },
   }))
   await writeFile(join(folder, 'assets/market/icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="14" fill="#a85532"/><path d="M18 20h28v8H26v8h18v8H18z" fill="#fffdfa"/></svg>')

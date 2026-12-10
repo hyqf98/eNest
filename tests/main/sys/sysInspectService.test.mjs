@@ -15,7 +15,7 @@ const result = await build({
   format: 'esm',
   platform: 'node',
   plugins: [{ name: 'permission', setup(b) {
-    b.onResolve({ filter: /^@main\/plugin\/PluginPermissions$/ }, () => ({ path: 'permission', namespace: 'mock' }))
+    b.onResolve({ filter: /^@main\/plugin\/pluginConfirmation$/ }, () => ({ path: 'permission', namespace: 'mock' }))
     b.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: 'export const confirmPluginOperation = async () => { throw new Error("native confirmation denied") }' }))
     b.onResolve({ filter: /^node:child_process$/ }, () => ({ path: 'exec', namespace: 'exec' }))
     b.onLoad({ filter: /.*/, namespace: 'exec' }, () => ({ contents: 'export const execFile = (_c,_a,_o,cb) => cb(null,"fixture process identity")' }))

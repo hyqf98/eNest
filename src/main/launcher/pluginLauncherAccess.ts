@@ -5,7 +5,6 @@ import { kvGet, kvSet } from '@main/db/sqliteService'
 import { getAppPathsGeneration } from '@main/paths/pathsService'
 import { pluginHost, type McpRuntime } from '@main/plugin/PluginHost'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
-import { permissionService } from '@main/plugin/PermissionService'
 import { getInteractionEpoch, hasNativeInteraction, isNonInteractive, onDocumentRetired, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 import type { PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { settingsStore } from '@main/settings/SettingsStore'
@@ -77,9 +76,8 @@ export function prepareLauncherCall(owner: string, method: string) {
   const needsPicker = method === 'launcher.authorizeSession' || method === 'launcher.pickTarget'
   const gesture = pluginHost.consumeLauncherInput(owner)
   if (!current() || (!gesture && (needsPicker || !delegated()))) throw new Error('请先在插件窗口中点击操作或授权当前启动栏会话')
-  if (!gesture && !permissionService.isGranted(owner, 'launcher.access')) throw new Error('需要重新授权启动栏')
   return async (args: unknown[]) => {
-    const allowed = () => current() && permissionService.isGranted(owner, 'launcher.access') && (gesture || delegated())
+    const allowed = () => current() && (gesture || delegated())
     if (!allowed()) throw new Error('Launcher request is stale')
     if (pending.has(scope)) throw new Error('Another launcher request is in progress')
     pending.add(scope)

@@ -72,14 +72,11 @@ async function inputs(expectedElectron) {
       throw new Error(`Rebuild ${entry.name}: distribution identity/version is stale or contains development configuration`)
     }
     await access(join(distribution, 'index.html'))
-    plugins.push({ id: manifest.id, version: manifest.version, manifestSha256: sha(bytes), distribution,
-      permissions: manifest.permissions || [] })
+    plugins.push({ id: manifest.id, version: manifest.version, manifestSha256: sha(bytes), distribution })
   }
   if (plugins.length !== 32) throw new Error(`This round requires all 32 compiled plugins; found ${plugins.length}`)
   for (const name of samples) if (!plugins.some(plugin => plugin.id === `com.github.eNest.${name}`)) throw new Error(`Missing safe sample ${name}`)
-  const policy = JSON.parse(await readFile(join(root, 'eNest_plugin/docs/plugin-permission-policy.json'), 'utf8'))
-  if (!Array.isArray(policy.builtin)) throw new Error('Generate the canonical permission policy before running this probe')
-  return { appPackage, expectedElectron: expected, executable: require('electron'), artifacts, plugins, builtin: policy.builtin }
+  return { appPackage, expectedElectron: expected, executable: require('electron'), artifacts, plugins }
 }
 
 function bootstrap(config) {
@@ -180,11 +177,10 @@ export async function runRealAppPerformance() {
     metadata = await inputs(option('expected-electron'))
     const env = safeEnvironment(directory)
     for (const path of [env.HOME, env.TMPDIR, env.ENEST_TEST_USER_DATA, env.ENEST_TEST_DATA_ROOT]) await mkdir(path, { recursive: true })
-    const plugins = Object.fromEntries(metadata.plugins.map(plugin => [plugin.id, { permissionGrants:
-      Object.fromEntries(plugin.permissions.filter(permission => !metadata.builtin.includes(permission)).map(permission => [permission, 'deny'])) }]))
+    // 授权体系已删除：隔离的前提只剩独立的数据根与用户目录，不再写入任何 permissionGrants。
     await writeFile(join(env.ENEST_TEST_DATA_ROOT, 'settings.json'), JSON.stringify({
       general: { dataRoot: env.ENEST_TEST_DATA_ROOT, closeBehavior: 'quit', proxy: { type: 'none' },
-        pluginMemoryMonitor: { enabled: true, alertsEnabled: false, warningThresholdMiB: 8192 } }, plugins
+        pluginMemoryMonitor: { enabled: true, alertsEnabled: false, warningThresholdMiB: 8192 } }
     }))
     const config = { repository: root, temporary: directory, home: env.HOME, userData: env.ENEST_TEST_USER_DATA,
       dataRoot: env.ENEST_TEST_DATA_ROOT, report: join(directory, 'report.json'), expectedElectron: metadata.expectedElectron,

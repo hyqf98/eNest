@@ -29,10 +29,11 @@ const { store, PluginSettingsBridge, registry } = await import('data:text/javasc
 await store.load()
 const reserved = ['permissionGrants', '__proto__', 'prototype', 'constructor']
 
-test('registering a business setting cannot grant sensitive permissions or mutate prototypes', async () => {
+test('registering a business setting cannot claim reserved host keys or mutate prototypes', async () => {
   const id = 'com.test.settings-boundary'
   const bridge = new PluginSettingsBridge()
-  await store.setPermissionGrant(id, 'config.agent.read', 'deny')
+  // 授权体系已删除：用一条普通设置写入触发落盘，验证保留键仍拿不到已持久化的宿主字段。
+  await store.setPluginSetting(id, 'seed', 'fixture')
   bridge.register(id, { id: 'business', title: 'Business', items: [
     ...reserved.map(key => ({ key, type: 'text', label: key, default: { 'config.agent.read': 'allow' } })),
     { key: 'density', type: 'text', label: 'Density', default: 'compact' }
@@ -43,11 +44,8 @@ test('registering a business setting cannot grant sensitive permissions or mutat
     assert.throws(() => bridge.set(id, key, { 'config.agent.read': 'allow' }), /reserved plugin settings key/)
     await assert.rejects(store.setPluginSetting(id, key, { 'config.agent.read': 'allow' }), /reserved plugin settings key/)
   }
-  assert.equal(store.getPermissionGrant(id, 'config.agent.read'), 'deny')
-  assert.equal(store.getPermissionGrant(id, 'sys.control'), 'ask')
   await store.setPluginSetting(id, 'density', 'comfortable')
-  assert.deepEqual(store.getPluginSettings(id), { density: 'comfortable' })
-  assert.deepEqual(store.getPermissionGrants(id), { 'config.agent.read': 'deny' })
+  assert.deepEqual(store.getPluginSettings(id), { seed: 'fixture', density: 'comfortable' })
   store.flushNow()
 })
 

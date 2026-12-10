@@ -6,13 +6,12 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { build } from 'esbuild'
 
-const state = { scope: null, manifest: null, root: null, granted: false, devUrl: undefined }
+const state = { scope: null, manifest: null, root: null, devUrl: undefined }
 globalThis.__backendPathFixture = state
 const adapters = {
   electron: `export const app={getVersion:()=> '0.1.0'};`,
   '@main/plugin/PluginRegistry': `const s=globalThis.__backendPathFixture;export const pluginRegistry={getManifest:()=>s.manifest,getRootPath:()=>s.root,get:()=>({devUrl:s.devUrl})};`,
   '@main/plugin/PluginRuntimeScope': `export const getRuntimeScope=()=>globalThis.__backendPathFixture.scope;`,
-  '@main/plugin/PermissionService': `export const permissionService={isGranted:()=>globalThis.__backendPathFixture.granted};`,
   '@main/logs/logService': `export const logInfo=()=>{};export const logWarn=()=>{};`,
   './pluginInstallTasks': `export const extractPluginArchive=()=>{};export const writePluginBuildRevision=()=>{};`
 }
@@ -46,14 +45,15 @@ test('backend entry rejects encoded traversal, absolute paths and every symlink 
   } finally { await rm(root, { recursive: true, force: true }); await rm(outside, { recursive: true, force: true }) }
 })
 
-test('backend launch requires declaration, current live scope and explicit runtime grant; dev entry comes only from dist', async () => {
+test('backend launch requires only the declaration and a current live scope; dev entry comes only from dist', async () => {
   const root = await fixture(), controller = new AbortController()
   try {
-    state.root = root; state.manifest = { ...manifest(), backend: { entry: 'backend/index.cjs' }, permissions: ['backend.node'] }; state.granted = true; state.devUrl = undefined
+    state.root = root; state.manifest = { ...manifest(), backend: { entry: 'backend/index.cjs' } }; state.devUrl = undefined
     state.scope = { isCurrent: () => true, isClosing: false, signal: controller.signal }
+    // 权限询问已删除：声明了 backend 字段就能拿到本机后端入口。
     assert.equal(api.resolvePluginBackendPackage('com.test.backend').entry, await realpath(join(root, 'backend/index.cjs')))
-    state.granted = false; assert.throws(() => api.resolvePluginBackendPackage('com.test.backend'), /permission denied/); state.granted = true
-    state.manifest.permissions = []; assert.throws(() => api.resolvePluginBackendPackage('com.test.backend'), /permission denied/); state.manifest.permissions = ['backend.node']
+    state.manifest = { ...manifest() }; assert.throws(() => api.resolvePluginBackendPackage('com.test.backend'), /本机后端/)
+    state.manifest = { ...manifest(), backend: { entry: 'backend/index.cjs' } }
     state.scope.isCurrent = () => false; assert.throws(() => api.resolvePluginBackendPackage('com.test.backend'), /stale/); state.scope.isCurrent = () => true
     state.scope.isClosing = true; assert.throws(() => api.resolvePluginBackendPackage('com.test.backend'), /closing/); state.scope.isClosing = false
     state.devUrl = 'http://127.0.0.1:5173/'; assert.throws(() => api.resolvePluginBackendPackage('com.test.backend'), /ENOENT/)
@@ -81,8 +81,7 @@ test('published legacy and backend packages retain distinct validated installati
     await writeManifest(manifest()); assert.equal((await api.installFromDirectory(root)).id, 'com.test.backend')
     await mkdir(join(root, 'backend/node_modules/driver'), { recursive: true }); await writeFile(join(root, 'backend/index.cjs'), 'module.exports={}'); await writeFile(join(root, 'backend/node_modules/driver/native.node'), 'fixture')
     await assert.rejects(api.installFromDirectory(root), /非标准发布内容/)
-    const withBackend = { ...manifest(), backend: { entry: 'backend/index.cjs' }, permissions: ['backend.node'] }
-    await writeManifest({ ...withBackend, permissions: [] }); await assert.rejects(api.installFromDirectory(root), /invalid plugin.json/)
+    const withBackend = { ...manifest(), backend: { entry: 'backend/index.cjs' } }
     await writeManifest(withBackend); assert.equal((await api.installFromDirectory(root)).backend.entry, 'backend/index.cjs')
     await writeFile(join(root, 'backend/source.ts'), ''); await assert.rejects(api.installFromDirectory(root), /源码或私有文件/); await rm(join(root, 'backend/source.ts'))
     await rm(join(root, 'backend/index.cjs')); await assert.rejects(api.installFromDirectory(root), /ENOENT/)
