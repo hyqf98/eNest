@@ -109,11 +109,14 @@ jobs:
         # 这套历史迁移用例针对已被重构掉的模块与旧路径，按项目约定不阻断发布；
         # 失败仍会记录到任务摘要。发布所需的类型检查、源码契约、打包校验与校验和
         # 都在其他步骤里强制通过。
+        # 超时同样不阻断：历史用例会挂住不退出，continue-on-error 只放过失败、
+        # 放不过一直不结束的进程，没有 timeout-minutes 会把整条发布卡死。
         continue-on-error: true
+        timeout-minutes: 15
         run: npm run test:packaging
 
       - name: Record historical suite failures
-        if: matrix.platform == 'linux' && steps.historical_packaging.outcome == 'failure'
+        if: matrix.platform == 'linux' && steps.historical_packaging.outcome != 'success'
         shell: bash
         run: |
           echo '::warning::Historical packaging tests failed; see their logs. This is not a passing test result. Native packaging and release integrity checks remain required.'
