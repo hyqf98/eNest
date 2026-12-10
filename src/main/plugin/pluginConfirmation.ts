@@ -1,40 +1,12 @@
 /**
- * 插件权限核对：基础能力按统一策略识别，敏感能力同时核对 manifest 与授权。
+ * pluginConfirmation — 插件破坏性操作的原生确认。
  * 原生确认完成后再验实例和文档代次，不能把旧请求的回执用于新页面。
  */
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
-import { isBuiltinCapability } from '@shared/pluginPermissionPolicy'
-import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, interactionError, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
-import type { PluginManifest } from '@shared/types/plugin/manifest'
-import type { PluginPermission } from '@shared/types/plugin/permissions'
-
-/** 基础能力无需声明；敏感能力必须出现在 manifest 白名单内。 */
-export function hasPermission(manifest: PluginManifest, perm: PluginPermission): boolean {
-  return isBuiltinCapability(perm) || (manifest.permissions?.includes(perm) ?? false)
-}
-
-/** 权限不足时抛出 Error，由 pluginHandlers 捕获后返回给插件 */
-export function assertPermission(manifest: PluginManifest, perm: PluginPermission): void {
-  if (!hasPermission(manifest, perm)) {
-    throw interactionError('permission-denied', `permission denied: ${perm}`)
-  }
-}
-
-/** Secondary capabilities (credentials, local I/O) are checked by the owning host service too. */
-export async function authorizePluginPermission(pluginId: string, permission: PluginPermission, summary: string, signal?: AbortSignal): Promise<void> {
-  const scope = getRuntimeScope(pluginId)
-  const [{ pluginRegistry }, { permissionService }] = await Promise.all([
-    import('@main/plugin/PluginRegistry'), import('@main/plugin/PermissionService')
-  ])
-  const manifest = pluginRegistry.getManifest(pluginId)
-  if (!manifest || !scope?.isCurrent() || scope.isClosing || signal?.aborted) throw new Error('plugin runtime unavailable')
-  assertPermission(manifest, permission)
-  if (!(await permissionService.request(pluginId, permission, summary, undefined, signal))) throw interactionError('permission-denied', `permission denied: ${permission}`)
-  if (!scope.isCurrent() || scope.isClosing || signal?.aborted) throw new Error('plugin runtime is closing or stale')
-}
+import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 
 const confirmationPending = new WeakSet<PluginRuntimeScope>()
-/** Destructive operations require a fresh host confirmation, never a renderer supplied boolean. */
+/** 破坏性操作必须有新鲜的原生确认，不接受渲染端传入的布尔值。 */
 export async function confirmPluginOperation(pluginId: string, message: string, detail: string,
   options: { title?: string; signal?: AbortSignal; requireVisible?: boolean } = {}): Promise<void> {
   const scope = getRuntimeScope(pluginId)
