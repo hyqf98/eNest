@@ -17,12 +17,22 @@ let loading: Promise<void> | undefined
 
 type UpdateState = UpdateStatePayload & { packaged: boolean }
 
+/**
+ * macOS 没有 Apple 开发者证书时只能打 ad-hoc 签名（见 electron-builder.yml 的 mac.identity）。
+ * 系统更新器（Squirrel.Mac）在替换应用前会校验新包签名，ad-hoc 签名没有可信证书链，
+ * 校验必然失败，报「Code signature ... did not pass validation」。这个校验在 Squirrel 内部，
+ * 无法关闭。所以 macOS 上不尝试自动下载安装，只提示新版本并打开发布页让用户手动装。
+ */
+const manualInstall = process.platform === 'darwin'
+const RELEASE_PAGE_URL = 'https://github.com/hyqf98/eNest/releases/latest'
+
 let initialized = false
 let state: UpdateState = {
   status: 'idle',
   currentVersion: app.getVersion(),
   packaged: app.isPackaged,
-  downloaded: false
+  downloaded: false,
+  ...(manualInstall ? { manualInstall: true, releasePageUrl: RELEASE_PAGE_URL } : {})
 }
 
 function setState(partial: Partial<UpdateState>): void {
@@ -49,6 +59,42 @@ function releaseName(info: UpdateInfo): string | undefined {
   return info.releaseName ?? undefined
 }
 
+/** 启动后首次检查的延迟：让主窗先完成首屏，避免和启动资源抢带宽与主线程。 */
+const FIRST_CHECK_DELAY_MS = 8_000
+/** 之后的检查间隔：4 小时。 */
+const RECHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
+
+let autoCheckTimer: ReturnType<typeof setTimeout> | undefined
+let autoCheckStarted = false
+
+/**
+ * 启动时查一次，之后每 4 小时查一次。只检查、不自动下载：
+ * 新版本由通知提示，是否更新由用户决定（macOS 只能手动装，见 manualInstall）。
+ * 已在下载或已下载完成时跳过本轮，避免覆盖用户正在进行的更新状态。
+ */
+function scheduleAutoCheck(delay: number): void {
+  if (autoCheckTimer) clearTimeout(autoCheckTimer)
+  autoCheckTimer = setTimeout(() => {
+    autoCheckTimer = undefined
+    const busy = state.status === 'downloading' || state.status === 'downloaded' || state.status === 'checking'
+    if (busy) scheduleAutoCheck(RECHECK_INTERVAL_MS)
+    else void checkForUpdates().catch(() => undefined).finally(() => scheduleAutoCheck(RECHECK_INTERVAL_MS))
+  }, delay)
+  // 定时器不阻止进程退出。
+  autoCheckTimer.unref?.()
+}
+
+function startAutoCheck(): void {
+  if (autoCheckStarted) return
+  autoCheckStarted = true
+  scheduleAutoCheck(FIRST_CHECK_DELAY_MS)
+}
+
+function stopAutoCheck(): void {
+  autoCheckStarted = false
+  if (autoCheckTimer) { clearTimeout(autoCheckTimer); autoCheckTimer = undefined }
+}
+
 /** 初始化 electron-updater：仅打包环境生效 */
 export function initUpdateService(): void {
   if (initialized) return
@@ -60,6 +106,10 @@ export function initUpdateService(): void {
     logInfo('update', 'skip init — not packaged')
     return
   }
+
+  // 打包环境启用自动检查；退出时停掉定时器，避免在关闭流程里再发请求。
+  startAutoCheck()
+  app.once('will-quit', stopAutoCheck)
 }
 
 /** Checking for updates, not opening the shell, loads the updater and its parser dependencies. */
@@ -171,6 +221,11 @@ export async function checkForUpdates(): Promise<UpdateState> {
 export async function downloadUpdate(): Promise<UpdateState> {
   if (!app.isPackaged) {
     setState({ status: 'error', error: 'download requires packaged build' })
+    return { ...state }
+  }
+  // macOS 无法自动安装：不去下载一个装不上的包，直接让用户走发布页。
+  if (manualInstall) {
+    setState({ error: undefined })
     return { ...state }
   }
   if (state.status === 'downloaded') return { ...state }

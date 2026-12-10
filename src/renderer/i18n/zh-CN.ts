@@ -934,6 +934,7 @@ const zhCN = {
       releaseLink: '查看发布页',
       later: '稍后更新',
       download: '立即更新',
+      openReleasePage: '打开发布页下载',
       downloading: '下载中 {progress}%',
       restart: '立即更新并重启',
       saving: '正在保存插件数据…',

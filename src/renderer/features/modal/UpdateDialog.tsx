@@ -206,7 +206,14 @@ export function UpdateDialog() {
           <button className="btn btn-ghost" type="button" onClick={requestClose} disabled={saving}>
             {t('update.dialog.later')}
           </button>
-          {status === 'available' && (
+          {/* macOS 无法自动安装（无证书签名过不了系统更新器校验），只提供打开发布页。 */}
+          {status === 'available' && updateState?.manualInstall && (
+            <button className="btn btn-primary" type="button"
+              onClick={() => { void shellApi.openExternal(updateState.releasePageUrl ?? 'https://github.com/hyqf98/eNest/releases/latest') }}>
+              {t('update.dialog.openReleasePage')}
+            </button>
+          )}
+          {status === 'available' && !updateState?.manualInstall && (
             <button className="btn btn-primary" type="button" onClick={handleDownload}>
               {t('update.dialog.download')}
             </button>

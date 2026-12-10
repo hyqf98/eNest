@@ -942,6 +942,7 @@ const enUS: EnDict = {
       releaseLink: 'View releases',
       later: 'Later',
       download: 'Update Now',
+      openReleasePage: 'Open release page',
       downloading: 'Downloading {progress}%',
       restart: 'Restart & Update',
       saving: 'Saving plugin data…',
