@@ -21,7 +21,6 @@ export function UpdateDialog() {
   const saving = useUpdateDialogStore((s) => s.saving)
   const dirtyItems = useUpdateDialogStore((s) => s.dirtyItems)
   const setDirtyItems = useUpdateDialogStore((s) => s.setDirtyItems)
-  const restartAfterSave = useUpdateDialogStore((s) => s.restartAfterSave)
   const { t } = useI18n()
 
   const rootRef = useRef<HTMLDivElement>(null)
@@ -116,10 +115,8 @@ export function UpdateDialog() {
     })
   }, [])
 
-  /** 设置页快捷入口与弹框统一走保存协调，避免原生 updater 提前关闭插件。 */
-  const handleRestart = useCallback(() => {
-    void restartAfterSave()
-  }, [restartAfterSave])
+  // 下载完成即由主进程自动保存并重启，界面不再提供第二次点击。
+  const installing = status === 'downloaded'
 
   const handleRetry = useCallback(() => {
     const check = shellApi.checkForUpdates
@@ -203,17 +200,11 @@ export function UpdateDialog() {
         </div>
 
         <footer className="update-actions" data-update-actions>
-          <button className="btn btn-ghost" type="button" onClick={requestClose} disabled={saving}>
+          <button className="btn btn-ghost" type="button" onClick={requestClose} disabled={saving || installing}>
             {t('update.dialog.later')}
           </button>
-          {/* macOS 无法自动安装（无证书签名过不了系统更新器校验），只提供打开发布页。 */}
-          {status === 'available' && updateState?.manualInstall && (
-            <button className="btn btn-primary" type="button"
-              onClick={() => { void shellApi.openExternal(updateState.releasePageUrl ?? 'https://github.com/hyqf98/eNest/releases/latest') }}>
-              {t('update.dialog.openReleasePage')}
-            </button>
-          )}
-          {status === 'available' && !updateState?.manualInstall && (
+          {/* 全程只需点一次「立即更新」：下载、校验、替换都由主进程完成，完成后自动重启。 */}
+          {status === 'available' && (
             <button className="btn btn-primary" type="button" onClick={handleDownload}>
               {t('update.dialog.download')}
             </button>
@@ -224,8 +215,8 @@ export function UpdateDialog() {
             </button>
           )}
           {status === 'downloaded' && (
-            <button className="btn btn-primary" type="button" onClick={handleRestart} disabled={saving}>
-              {saving ? t('update.dialog.saving') : t('update.dialog.restart')}
+            <button className="btn btn-primary" type="button" disabled>
+              {t('update.dialog.restarting')}
             </button>
           )}
           {status === 'error' && (

@@ -11,6 +11,7 @@ import { sendQuickEvent, sendShellEvent } from '@main/window/createShellWindow'
 import { broadcastNotice } from '@main/plugin/shellNotices'
 import { availableUpdateVersion } from '@shared/shell/updateAvailability'
 import type { UpdateStatePayload } from '@shared/types/ipc/update'
+import { compareVersions, fetchMacManifest, installMacUpdate, relaunchAfterUpdate } from './macUpdateInstaller'
 
 let updater: typeof import('electron-updater')['autoUpdater'] | undefined
 let loading: Promise<void> | undefined
@@ -19,20 +20,21 @@ type UpdateState = UpdateStatePayload & { packaged: boolean }
 
 /**
  * macOS 没有 Apple 开发者证书时只能打 ad-hoc 签名（见 electron-builder.yml 的 mac.identity）。
- * 系统更新器（Squirrel.Mac）在替换应用前会校验新包签名，ad-hoc 签名没有可信证书链，
+ * 系统更新器（Squirrel.Mac）在替换应用前会校验新包签名，ad-hoc 没有可信证书链，
  * 校验必然失败，报「Code signature ... did not pass validation」。这个校验在 Squirrel 内部，
- * 无法关闭。所以 macOS 上不尝试自动下载安装，只提示新版本并打开发布页让用户手动装。
+ * 无法关闭。
+ *
+ * 所以 macOS 不用 Squirrel：自己下载官方 zip、校验 sha512、解压并替换应用包，
+ * 全部在进程内完成（见 macUpdateInstaller.ts）。用户仍然只点一次「立即更新」。
  */
-const manualInstall = process.platform === 'darwin'
-const RELEASE_PAGE_URL = 'https://github.com/hyqf98/eNest/releases/latest'
+const useNativeMacInstaller = process.platform === 'darwin'
 
 let initialized = false
 let state: UpdateState = {
   status: 'idle',
   currentVersion: app.getVersion(),
   packaged: app.isPackaged,
-  downloaded: false,
-  ...(manualInstall ? { manualInstall: true, releasePageUrl: RELEASE_PAGE_URL } : {})
+  downloaded: false
 }
 
 function setState(partial: Partial<UpdateState>): void {
@@ -69,7 +71,7 @@ let autoCheckStarted = false
 
 /**
  * 启动时查一次，之后每 4 小时查一次。只检查、不自动下载：
- * 新版本由通知提示，是否更新由用户决定（macOS 只能手动装，见 manualInstall）。
+ * 新版本由通知提示，是否更新由用户决定。下载完成后自动保存并重启，用户全程只点一次。
  * 已在下载或已下载完成时跳过本轮，避免覆盖用户正在进行的更新状态。
  */
 function scheduleAutoCheck(delay: number): void {
@@ -176,6 +178,8 @@ async function ensureUpdater(): Promise<typeof import('electron-updater')['autoU
         error: undefined
       })
       broadcastNotice('update.downloaded', { version: info.version })
+      // 用户点过一次「立即更新」就不再让他点第二次：保存好插件数据后自动重启安装。
+      scheduleAutoInstall()
     })
 
     autoUpdater.on('error', (err: Error) => {
@@ -205,6 +209,18 @@ export async function checkForUpdates(): Promise<UpdateState> {
 
   try {
     setState({ status: 'checking', error: undefined })
+    if (useNativeMacInstaller) {
+      // macOS 走自己的清单：与 Squirrel 读同一份 latest-mac.yml，版本判定逻辑一致。
+      const manifest = await fetchMacManifest()
+      if (compareVersions(manifest.version, app.getVersion()) > 0) {
+        logInfo('update', `available ${manifest.version}`)
+        setState({ status: 'available', latestVersion: manifest.version, downloaded: false, progress: 0, error: undefined })
+        broadcastNotice('update.available', { currentVersion: app.getVersion(), latestVersion: manifest.version })
+      } else {
+        setState({ status: 'not-available', latestVersion: manifest.version, downloaded: false, error: undefined })
+      }
+      return { ...state }
+    }
     const autoUpdater = await ensureUpdater()
     const result = await autoUpdater.checkForUpdates()
     if (!result?.updateInfo) {
@@ -217,18 +233,33 @@ export async function checkForUpdates(): Promise<UpdateState> {
   return { ...state }
 }
 
-/** 开始下载（若已有下载完成则直接返回） */
+/**
+ * 开始下载并准备安装。用户只点一次：
+ * macOS 上这一步就把下载、校验、替换应用包全部做完，随后提示重启。
+ */
 export async function downloadUpdate(): Promise<UpdateState> {
   if (!app.isPackaged) {
     setState({ status: 'error', error: 'download requires packaged build' })
     return { ...state }
   }
-  // macOS 无法自动安装：不去下载一个装不上的包，直接让用户走发布页。
-  if (manualInstall) {
-    setState({ error: undefined })
+  if (state.status === 'downloaded') return { ...state }
+
+  if (useNativeMacInstaller) {
+    try {
+      setState({ status: 'downloading', progress: 0, error: undefined })
+      const version = await installMacUpdate(app.getVersion(), percent => setState({ status: 'downloading', progress: percent }))
+      logInfo('update', `installed ${version}, ready to relaunch`)
+      setState({ status: 'downloaded', latestVersion: version, progress: 100, downloaded: true, error: undefined })
+      broadcastNotice('update.downloaded', { version })
+      scheduleAutoInstall()
+    } catch (err) {
+      const message = (err as Error).message || String(err)
+      logError('update', message)
+      setState({ status: 'error', error: message })
+      broadcastNotice('update.error', { message })
+    }
     return { ...state }
   }
-  if (state.status === 'downloaded') return { ...state }
 
   try {
     setState({ status: 'downloading', progress: 0, error: undefined })
@@ -259,4 +290,37 @@ export function quitAndInstallUpdate(): UpdateState {
 
 export function getUpdateState(): UpdateState {
   return { ...state }
+}
+
+/**
+ * 下载完成后自动安装并重启，用户只需要点一次「立即更新」。
+ *
+ * 重启前先让插件保存数据：直接复用退出流程里那条 requestSaveAll，
+ * 超时也照常继续（与手动点的「立即更新并重启」一致），不让更新卡住。
+ * 留 1.2 秒让界面把「正在重启」画出来，否则窗口会毫无预兆地消失。
+ */
+let autoInstallScheduled = false
+function scheduleAutoInstall(): void {
+  if (autoInstallScheduled) return
+  autoInstallScheduled = true
+  setTimeout(() => {
+    void (async () => {
+      try {
+        const { pluginHost } = await import('@main/plugin/PluginHost')
+        await pluginHost.requestSaveAll('update')
+      } catch (error) {
+        logWarn('update', `保存插件数据失败，继续安装：${String(error)}`)
+      }
+      broadcastNotice('update.installing', { version: state.latestVersion ?? '' })
+      setImmediate(() => {
+        if (useNativeMacInstaller) {
+          // macOS 的包已经替换完，重启即运行新版本。
+          relaunchAfterUpdate()
+          return
+        }
+        // Windows / Linux 交给 electron-updater 自带的安装器（不校验代码签名）。
+        updater?.quitAndInstall(true, true)
+      })
+    })()
+  }, 1200)
 }
