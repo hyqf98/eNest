@@ -26,7 +26,6 @@ import { sendShellEvent } from '@main/window/createShellWindow'
 import { clearPluginSession, deleteSessionSnapshot } from '@main/plugin/PluginSessionStore'
 import { clearPluginDisabled } from '@main/plugin/pluginEnabledStore'
 import { clearPluginSource } from '@main/plugin/pluginSourceStore'
-import { permissionService } from '@main/plugin/PermissionService'
 import { withInstallLock, cancelPluginInstalls } from '@main/plugin/PluginInstaller'
 import { isPackageId, isPackageVersion } from './packageIdentity'
 import { ownedPackageVersion } from './packageOwnership'
@@ -95,6 +94,28 @@ export async function uninstallPlugin(pluginId: string): Promise<UninstallResult
 
 interface OwnedInstallTree { directory: string; versions: string[] }
 
+/**
+ * 删除插件在数据根下自建的目录（`data/<插件短名>/`，如 `data/comic-house/`）。
+ * 插件后端拿到 appDataPath 后会按自己的名字建子目录缓存，卸载时必须一并清掉，
+ * 否则重装会沿用旧缓存。短名可能与其他插件重名：只要还有别的已装插件用同一短名，
+ * 就保留目录，避免误删另一个插件的数据。
+ */
+async function clearPluginOwnDataDir(pluginId: string): Promise<void> {
+  const shortName = pluginId.slice(pluginId.lastIndexOf('.') + 1) || pluginId
+  // 短名不能当路径片段使用（`.`、`..`、分隔符），否则会越出数据根。
+  if (!shortName || shortName === '.' || shortName === '..' || /[\\/]/.test(shortName)) return
+  const shared = pluginRegistry.list().some(item => item.id !== pluginId && item.installed
+    && (item.id.slice(item.id.lastIndexOf('.') + 1) || item.id) === shortName)
+  if (shared) {
+    logInfo('uninstall', `kept shared data dir ${shortName} (used by another installed plugin)`)
+    return
+  }
+  const dir = await existingOwnedDirectory(getAppPaths().root, DATA_SUBDIR, shortName)
+  if (!dir) return
+  await rm(dir, { recursive: true, force: true })
+  logInfo('uninstall', `removed plugin data dir ${dir}`)
+}
+
 async function ownedInstallTree(id: string, activeVersion: string, sources: string[]): Promise<OwnedInstallTree> {
   const paths = getAppPaths()
   const directory = await existingOwnedDirectory(paths.root, PLUGINS_DIR, id)
@@ -119,15 +140,18 @@ async function uninstallLocked(id: string, tree: OwnedInstallTree | null): Promi
 
   const errors: string[] = []
 
-  // 1) 若插件正在运行，以 uninstall 原因关闭（beforeClose → destroy）
+  /*
+   * 1) 若插件正在运行，以 uninstall 原因关闭（beforeClose → destroy）。
+   * 关不掉 Tab 不该中止卸载：用户要的是「删掉这个插件」，卡住的原因往往是插件自己
+   * 的 beforeClose 没回 ACK。这里记下错误继续往下清数据与目录，最后如实报告。
+   */
   try {
     logInfo('uninstall', `closing open tab ${id}`)
     await pluginHost.closePlugin(id, 'uninstall')
   } catch (err) {
     const msg = `close tab failed: ${(err as Error).message}`
     logWarn('uninstall', `${id} ${msg}`)
-    sendShellEvent({ type: 'uninstall-result', pluginId: id, name, ok: false, error: msg })
-    return { ok: false, error: msg }
+    errors.push(msg)
   }
 
   try {
@@ -157,9 +181,6 @@ async function uninstallLocked(id: string, tree: OwnedInstallTree | null): Promi
 
   // 2) 生命周期：任意 → clearing-storage
   pluginHost.beginUninstall(id)
-
-  // 2b) 取消该插件挂起/排队中的权限请求（按拒绝 settle，不持久化）
-  permissionService.cancelFor(id)
 
   // 3) 清空 partition（cookie / localStorage / IndexedDB / cache）
   try {
@@ -206,7 +227,7 @@ async function uninstallLocked(id: string, tree: OwnedInstallTree | null): Promi
     await clearImageInboxGrant(id)
     await settingsStore.removePluginSettings(id)
     refreshPluginBackgrounds()
-    logInfo('uninstall', `cleared plugin settings and permissions ${id}`)
+    logInfo('uninstall', `cleared plugin settings ${id}`)
   } catch (err) {
     const msg = `clear plugin settings failed: ${(err as Error).message}`
     errors.push(msg)
@@ -259,6 +280,7 @@ async function uninstallLocked(id: string, tree: OwnedInstallTree | null): Promi
   try { await clearPrivateDocuments(id) } catch (error) { errors.push(`remove private documents failed: ${String(error)}`) }
   try { await clearPluginFileStreams(id) } catch (error) { errors.push(`remove private outputs failed: ${String(error)}`) }
   try { await clearPluginAssets(id) } catch (error) { errors.push(`remove plugin assets failed: ${String(error)}`) }
+  try { await clearPluginOwnDataDir(id) } catch (error) { errors.push(`remove plugin data dir failed: ${String(error)}`) }
 
   // 7) 开发态一并移除（若曾 addDevPlugin）；清理启用/禁用记录避免重装后仍禁用
   try {

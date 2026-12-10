@@ -133,9 +133,7 @@ export function DevConsoleSection() {
             <IconButton side="left" label={t('devConsole.browse')} icon={<PlusIcon />} disabled={loading} aria-busy={loading} onClick={() => void load()} />
           </div>
         </div>
-        {devPlugins.length === 0 && missingPlugins.length === 0 ? (
-          <p className="desc">{t('devConsole.emptyDesc')}</p>
-        ) : (
+        {(devPlugins.length > 0 || missingPlugins.length > 0) && (
           <>
             {visibleDevPlugins.length === 0 && visibleMissing.length === 0 ? <p className="desc" role="status">{t('devConsole.searchEmpty')}</p> : (
               <div className="dev-plugin-list" data-scrollbar="auto-hide">

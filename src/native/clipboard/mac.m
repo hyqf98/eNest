@@ -8,18 +8,58 @@ static NSString *capturedToken;
 static pid_t capturedPid;
 static NSTimeInterval capturedLaunch;
 
-static id capabilities(void) {
+/* 辅助功能授权提示每个代码签名只会弹一次；用一个小标记记住「已经请求过」，
+ * 这样宿主能区分「首次可以弹系统提示」和「已经拒绝过、再调也不会弹」两种情况。
+ * 标记只记录是否请求过，不含任何用户数据。
+ * 位置由宿主经 ENEST_PERMISSION_MARKER 传入（落在数据根下），
+ * 不再写死到 userData：eNest 的数据根是 ~/.eNest，与 Electron userData 不是同一个目录。 */
+static NSString *permissionMarkerPath(void) {
+  const char *configured = getenv("ENEST_PERMISSION_MARKER");
+  if (configured && configured[0]) return [NSString stringWithUTF8String:configured];
+  return nil;
+}
+static BOOL permissionRequested(void) {
+  NSString *path = permissionMarkerPath();
+  return path != nil && [NSFileManager.defaultManager fileExistsAtPath:path];
+}
+static void markPermissionRequested(void) {
+  NSString *path = permissionMarkerPath();
+  if (path == nil) return;
+  [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
+  [NSData.data writeToFile:path atomically:YES];
+}
+/* 本次 helper 进程里刚弹过系统提示、结果未知：此时不能急着报 denied，
+ * 否则用户还在系统弹窗里做选择，界面就已经改口让他去系统设置了。 */
+static BOOL promptIssuedThisSession = NO;
+/* 只用公开 API：AXIsProcessTrusted 给出当前是否已授权，配合本地标记区分未询问与已拒绝。 */
+static NSString *permissionState(void) {
+  if (AXIsProcessTrusted()) return @"granted";
+  if (promptIssuedThisSession) return @"notDetermined";
+  return permissionRequested() ? @"denied" : @"notDetermined";
+}
+static id capabilitiesWithState(NSString *state) {
   BOOL trusted = AXIsProcessTrusted();
-  return @{ @"files": @YES, @"sourceApp": @NO, @"paste": @(trusted), @"permissionRequired": trusted ? @NO : @YES };
+  return @{ @"files": @YES, @"sourceApp": @NO, @"paste": @(trusted), @"permissionRequired": trusted ? @NO : @YES, @"permissionState": state };
+}
+static id capabilities(void) {
+  return capabilitiesWithState(permissionState());
 }
 static id command(NSDictionary *request) {
   NSString *op = request[@"command"];
   NSPasteboard *board = NSPasteboard.generalPasteboard;
   if ([op isEqual:@"changeCount"]) return @(board.changeCount);
   if ([op isEqual:@"capabilities"]) return capabilities();
+  if ([op isEqual:@"permissionState"]) return permissionState();
   if ([op isEqual:@"requestPermission"]) {
+    // 已经拒绝过时系统不会再弹窗，只返回 denied，由宿主改开系统设置，避免按钮看起来「没反应」。
+    BOOL trusted = AXIsProcessTrusted();
+    if (trusted) return capabilitiesWithState(@"granted");
+    if (permissionRequested()) return capabilitiesWithState(@"denied");
+    markPermissionRequested();
+    promptIssuedThisSession = YES;
     AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES});
-    return capabilities();
+    // 系统提示刚弹出，用户还没做选择；不能立刻当 denied 处理，否则宿主会同时再打开系统设置。
+    return capabilitiesWithState(@"notDetermined");
   }
   if ([op isEqual:@"source"]) return NSNull.null; // 公开 API 不提供可靠的剪贴板来源，不能拿当前前台应用凑数。
   if ([op isEqual:@"target"]) {

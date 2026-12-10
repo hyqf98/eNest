@@ -82,6 +82,10 @@ export function QuickLauncherApp() {
   const nativeCatalog = useRef<NativeCatalog | null>(null)
   const catalogNonce = useRef('')
   const iconRequests = useRef(new Set<string>())
+  /** 每个条目已经补过几轮图标：本轮没拿到就再试一次，之后等下次呼出，不在原地打转。 */
+  const iconAttempts = useRef(new Map<string, number>())
+  const iconRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [iconRevision, setIconRevision] = useState(0)
   const iconController = useRef<AbortController | null>(null)
   const openingRef = useRef(false)
   const escaping = useRef<Promise<boolean> | null>(null)
@@ -421,9 +425,19 @@ export function QuickLauncherApp() {
     const controller = new AbortController()
     iconController.current = controller
     iconRequests.current.clear()
-    return () => { controller.abort(); if (iconController.current === controller) iconController.current = null }
+    iconAttempts.current.clear()
+    return () => {
+      controller.abort()
+      if (iconRetryTimer.current) { clearTimeout(iconRetryTimer.current); iconRetryTimer.current = null }
+      if (iconController.current === controller) iconController.current = null
+    }
   }, [refresh])
-  useEffect(() => { iconRequests.current.clear() }, [shown, refresh])
+  // 呼出时重新给每个条目一次补图机会：上一轮失败的图标不会永远停在名称首字。
+  useEffect(() => {
+    iconRequests.current.clear()
+    iconAttempts.current.clear()
+    return () => { if (iconRetryTimer.current) { clearTimeout(iconRetryTimer.current); iconRetryTimer.current = null } }
+  }, [shown, refresh])
   useEffect(() => {
     const records = items.map(item => index.byId.get(item.id))
       .filter((record): record is QuickCatalogRecord => Boolean(record && !record.icon && !iconRequests.current.has(iconKey(record))))
@@ -445,25 +459,44 @@ export function QuickLauncherApp() {
       const icons = new Map(enriched?.items.map(command => [identity(command), command.icon]))
       const published = records.map(record => {
         const icon = icons.get(identity(record.command)) ?? record.command.icon
-        return [iconKey(record), safeQuickIcon(icon) ? icon : undefined] as const
+        return [record, safeQuickIcon(icon) ? icon : undefined] as const
       })
-      if (signal.aborted || !published.some(([, icon]) => icon)) return
-      const byId = new Map(published)
-      for (const [id, icon] of published) {
+      if (signal.aborted) return
+      const byId = new Map(published.map(([record, icon]) => [iconKey(record), icon]))
+      for (const [id, icon] of byId) {
         if (!icon) continue
         if (catalogIconCache.size >= 256) catalogIconCache.delete(catalogIconCache.keys().next().value!)
         catalogIconCache.set(id, icon)
       }
-      setDirectory(previous => ({ ...previous, records: previous.records.map(record => byId.get(iconKey(record)) ? { ...record, icon: byId.get(iconKey(record)) } : record) }))
-      setItems(previous => {
-        const latest = quickCatalogIndex(current.current.directory.records)
-        return previous.map(item => {
-          const record = latest.byId.get(item.id), icon = record && byId.get(iconKey(record))
-          return icon ? { ...item, icon } : item
+      if (byId.size && published.some(([, icon]) => icon)) {
+        setDirectory(previous => ({ ...previous, records: previous.records.map(record => byId.get(iconKey(record)) ? { ...record, icon: byId.get(iconKey(record)) } : record) }))
+        setItems(previous => {
+          const latest = quickCatalogIndex(current.current.directory.records)
+          return previous.map(item => {
+            const record = latest.byId.get(item.id), icon = record && byId.get(iconKey(record))
+            return icon ? { ...item, icon } : item
+          })
         })
-      })
+      }
+      // 整轮都没拿到图标（宿主那轮还在批量提图，或在等 osascript 冷启动）：
+      // 释放占位并补一次，否则这批条目在本次呼出里就只能停留在名称首字。
+      let retry = false
+      for (const [record] of published) {
+        const key = iconKey(record)
+        if (byId.get(key)) { iconRequests.current.delete(key); iconAttempts.current.delete(key); continue }
+        iconRequests.current.delete(key)
+        const attempts = iconAttempts.current.get(key) ?? 0
+        if (attempts >= 1) continue
+        iconAttempts.current.set(key, attempts + 1)
+        retry = true
+      }
+      if (!retry || signal.aborted || iconRetryTimer.current) return
+      iconRetryTimer.current = setTimeout(() => {
+        iconRetryTimer.current = null
+        if (!signal.aborted) setIconRevision(value => value + 1)
+      }, 600)
     })().catch(() => undefined)
-  }, [items, index])
+  }, [items, index, iconRevision])
 
   const authorized = useCallback(async (trusted: boolean) => trusted || Boolean(themeConfig && await shellApi.quickAuthorizeTheme?.(themeConfig.key)), [themeConfig])
   const pasteFromClipboard = useCallback(() => mutateContext({ operation: 'read-clipboard' }), [mutateContext])
@@ -511,7 +544,17 @@ export function QuickLauncherApp() {
           action: input.key === 'ArrowDown' ? 'next' : input.key === 'ArrowUp' ? 'previous' : 'submit' })
         return { ok: true }
       }
-      if (input.key === 'Tab') { await shellApi.quickOpen?.({ kind: 'plugin-tab', pluginId: mode.pluginId, shift: input.shift }); return { ok: true } }
+      /*
+       * 插件挂载时 Tab 由插件自己消费（如剪贴板在分类间循环），宿主不再把 Tab 解释成
+       * 「把插件分离成独立窗口」——那是拖出抓取标签的动作，和键盘 Tab 不是一回事，
+       * 按一下 Tab 就跳出小窗会让用户以为按键坏了。插件没有 action 回调时 Tab 保持无操作。
+       */
+      if (input.key === 'Tab') {
+        const plugin = inputSession.activeInput
+        if (plugin) await shellApi.quickInput?.({ pluginId: plugin.pluginId, generation: plugin.generation, type: 'action',
+          action: input.shift ? 'tab-previous' : 'tab-next' })
+        return { ok: true }
+      }
       return { ok: false }
     }
     if (!customSearchRef.current && !input.meta && !input.ctrl && !input.alt) {

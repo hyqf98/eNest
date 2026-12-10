@@ -24,17 +24,17 @@
   background: var(--text);
 }
 
-/* 中间弹框：卡片（标题条 + 正文条）居中于视口 */
+/* 顶部居中：卡片（标题条 + 正文条）贴住视口顶部水平居中 */
 .center-icon i:first-child {
   left: 3px;
-  top: 2px;
+  top: 0;
   width: 10px;
   height: 3.5px;
 }
 
 .center-icon i:last-child {
   left: 5px;
-  top: 7px;
+  top: 5px;
   width: 6px;
   height: 2.5px;
   opacity: 0.6;

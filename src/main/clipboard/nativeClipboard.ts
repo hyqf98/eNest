@@ -1,4 +1,4 @@
-/** 独占内置剪贴板原生辅助进程的固定操作协议，负责请求匹配、超时、断线与进程回收。 */
+/** 系统剪贴板辅助程序 */
 import { app, ClipboardItem, clipboard } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -7,13 +7,21 @@ import { createInterface } from 'node:readline'
 import type { ClipboardCapabilities } from '@shared/types/plugin-tools'
 import type { ClipboardNativeSnapshot } from '@shared/types/pluginBackground'
 import { parseFileUris, formatFileUris } from '@main/clipboard/clipboardFormats'
+import { getAppPaths } from '@main/paths/pathsService'
 
 let helper: ChildProcessWithoutNullStreams | null = null, sequence = 0, failedUntil = 0
 const pending = new Map<number, { child: ChildProcessWithoutNullStreams; resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout }>()
 let target: { token: string; name: string; capturedAt: number } | null = null
 let captureRevision = 0
-let permissionRequest: Promise<ClipboardCapabilities> | null = null
+let permissionRequest: Promise<NativeClipboardCapabilities> | null = null
 let changeCountRetryAt = 0
+/**
+ * 辅助功能授权的三态：granted 已授权；notDetermined 从未请求过；denied 已请求过但仍未授权。
+ * 这是操作系统侧（macOS 辅助功能）的状态，由原生 helper 上报，与插件无关，不要按插件权限理解。
+ */
+export type NativePermissionState = 'granted' | 'notDetermined' | 'denied'
+/** 回传能力时附带授权状态，供插件区分「首次请求」与「已拒绝，只能去系统设置」。 */
+export type NativeClipboardCapabilities = ClipboardCapabilities & { permissionState?: NativePermissionState }
 export function isNativeClipboardBusy(): boolean { return permissionRequest !== null }
 export function getNativeClipboardProcessId(): number | undefined {
   return helper?.exitCode === null && helper.signalCode === null ? helper.pid : undefined
@@ -33,7 +41,11 @@ function connect(): ChildProcessWithoutNullStreams {
   if (!existsSync(file)) { failedUntil = Date.now() + 30000; throw new Error('系统剪贴板辅助程序未构建') }
   helper = process.platform === 'win32'
     ? spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', file], { windowsHide: true, stdio: 'pipe' })
-    : spawn(file, [], { stdio: 'pipe' })
+    : spawn(file, [], {
+      stdio: 'pipe',
+      // 辅助功能的「已请求过」标记写在数据根下，不落 Electron userData；老 helper 忽略这个变量。
+      env: { ...process.env, ENEST_PERMISSION_MARKER: join(getAppPaths().data, 'clipboard-permission-requested') }
+    })
   const child = helper
   const lines = createInterface({ input: child.stdout })
   lines.on('line', line => {
@@ -72,13 +84,37 @@ async function request<T>(command: string, values: Record<string, unknown> = {},
     child.stdin.write(JSON.stringify({ id, command, ...values }) + '\n', error => { if (error) finish(error) })
   })
 }
-export async function nativeCapabilities(): Promise<ClipboardCapabilities> {
+export async function nativeCapabilities(): Promise<NativeClipboardCapabilities> {
   if (permissionRequest) return permissionRequest
-  try { return await request<ClipboardCapabilities>('capabilities') }
+  try { return await request<NativeClipboardCapabilities>('capabilities') }
   catch (error) { return { files: process.platform === 'linux', sourceApp: false, paste: false, permissionRequired: false, reason: (error as Error).message } }
 }
-export function requestNativePermission(): Promise<ClipboardCapabilities> {
-  if (!permissionRequest) permissionRequest = request<ClipboardCapabilities>('requestPermission', {}, 15000).finally(() => { permissionRequest = null })
+
+/**
+ * 纯查询辅助功能授权状态，只读、不触发系统提示、不打开设置。
+ * 后台与 MCP 调用只允许用这里；需要用户去授权时由 systemPermissionService 决定怎么引导。
+ */
+export async function nativePermissionState(): Promise<NativePermissionState> {
+  try {
+    const value = await request<string>('permissionState', {}, 1500)
+    return value === 'granted' || value === 'denied' ? value : 'notDetermined'
+  } catch {
+    // 辅助程序不可用时无法判断授权状态。返回 granted 让系统权限层不再拦，
+    // 真正的失败原因（未构建、超时、进程退出）由回贴调用自己报出来，比这里编一个状态准确。
+    return 'granted'
+  }
+}
+/**
+ * 请求回贴授权。macOS 的辅助功能提示每个代码签名只弹一次：
+ * - notDetermined：首次请求，交给原生 helper 弹系统提示；
+ * - denied：之前已经请求过且未授权，再调不会弹任何窗口，只回传 denied；
+ * - granted：直接回传。
+ * 跳系统设置与说明框由 systemPermissionService 统一负责，这里不重复打开，
+ * 否则会和说明框各开一次设置页。调用方已校验用户手势；后台调用不会走到这里。
+ */
+export function requestNativePermission(): Promise<NativeClipboardCapabilities> {
+  if (!permissionRequest) permissionRequest = request<NativeClipboardCapabilities>('requestPermission', {}, 15000)
+    .finally(() => { permissionRequest = null })
   return permissionRequest
 }
 export async function capturePasteTarget(): Promise<void> {
@@ -93,7 +129,15 @@ export async function pasteToOriginal(signal?: AbortSignal, owner?: PasteOwner):
   const captured = target
   if (!captured || Date.now() - captured.capturedAt > 30 * 60000) return { pasted: false, reason: '未找到呼出前的应用，请手动粘贴' }
   const capability = await nativeCapabilities()
-  if (!capability.paste) return { pasted: false, reason: capability.reason || (capability.permissionRequired ? '需要在系统设置中允许辅助功能' : '当前桌面不支持安全回贴') }
+  // 回贴被拒时把缺什么、怎么改说清楚：辅助功能未授权只能去系统设置勾选并重启。
+  if (!capability.paste) return {
+    pasted: false,
+    reason: capability.reason || (capability.permissionRequired
+      ? capability.permissionState === 'denied'
+        ? '需要在「系统设置 → 隐私与安全性 → 辅助功能」中勾选 eNest，授权后重启 eNest'
+        : '需要在系统设置中允许辅助功能'
+      : '当前桌面不支持安全回贴')
+  }
   signal?.throwIfAborted()
   if (owner && !owner.isCurrent()) return { pasted: false, reason: '插件入口已变化，已取消回贴' }
   if (target !== captured) return { pasted: false, reason: '回贴目标已变化，请手动粘贴' }

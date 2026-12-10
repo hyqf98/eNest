@@ -90,7 +90,8 @@ export function notifyIn(el: HTMLElement, position: 'top' | 'center' | 'bottom-r
   gsap.fromTo(el, {
     autoAlpha: 0,
     x: position === 'bottom-right' ? dy(18) : 0,
-    y: position === 'top' ? dy(-12) : position === 'center' ? dy(12) : dy(6),
+    // 顶部弹框从上方落下；右下角从右侧滑入。旧 top 位置同顶部语义。
+    y: position === 'bottom-right' ? dy(6) : dy(-12),
     scale: t.level === 'low' ? 1 : 0.975,
   }, {
     autoAlpha: 1, x: 0, y: 0, scale: 1, duration: d(0.27), ease: t.ease.enter,

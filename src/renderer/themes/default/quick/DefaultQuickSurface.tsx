@@ -148,7 +148,10 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
   const busy = snapshot.loading || policyPending || content.pending
   const showMarketEmpty = searching && !kind && showResults && !busy && !snapshot.composing && !displayError
     && !ranked.some(item => item.kind === 'app' || item.kind === 'plugin')
-  const showMarketSuggestion = showMarketEmpty && !files.pending && !files.items.length
+  // 搜索结果里已经出现「打开市场」入口时不再重复提示：空态按钮和结果项是同一个动作，
+  // 并排出现会让人以为是两个不同入口。
+  const marketEntryVisible = ranked.some(item => item.kind === 'action' && item.action === 'open-market')
+  const showMarketSuggestion = showMarketEmpty && !marketEntryVisible && !files.pending && !files.items.length
 
   useImperativeHandle(ref, () => ({
     focus,
@@ -284,8 +287,14 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
     }
     if (hasSelection && ['Enter', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
     if (plugin) {
-      if (inInput && event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey || event.key === 'Enter' && (event.metaKey || event.ctrlKey)
-        || inInput && plugin.acceptsInput && ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) { event.preventDefault(); void nativeKey(event) }
+      /*
+       * 插件挂载时这些键属于插件：Tab 切换分类、上下键移动选中、Enter 执行。
+       * 不再要求 acceptsInput——它只在插件显式接管输入框时为真，剪贴板这类
+       * 「只管列表键盘导航、搜索仍走宿主输入框」的插件会被漏掉，表现为按键全失效。
+       */
+      if (inInput && event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey
+        || inInput && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); void nativeKey(event) }
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey || inInput && plugin.acceptsInput)) { event.preventDefault(); void nativeKey(event) }
       return
     }
     if (event.target === moreRef.current && event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -319,9 +328,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
           placeholder={plugin ? plugin.placeholder : kind === 'app' ? '搜索软件…' : kind === 'plugin' ? '搜索插件…' : kind === 'action' ? '搜索系统操作…' : snapshot.fileSearchEnabled && !inputItems.length ? english ? 'Search apps, plugins and files…' : '搜索应用、插件与文件…' : '搜索应用、插件与指令…'}
           leading={plugin ? <>
             <button type="button" className="quick-search-leading quick-plugin-back" onClick={() => void dispatch({ type: 'plugin-back' })} title={`返回全局搜索 · ${plugin.title}（Esc）`} aria-label="返回全局搜索"><ChevronLeftIcon size={20} /></button>
-            <QuickPluginGrip className="quick-plugin-grip" plugin={plugin} gripIcon={gripIcon} onDetach={() => void dispatch({ type: 'plugin-detach' })}>
-              <span className="quick-plugin-name">{plugin.title}</span>
-            </QuickPluginGrip>
+            <QuickPluginGrip className="quick-plugin-grip" plugin={plugin} gripIcon={gripIcon} onDetach={() => void dispatch({ type: 'plugin-detach' })} />
           </> : <>
             {inputItems.length > 0 && <span className="quick-input-chips" role="list" aria-label="粘贴内容">
               {inputItems.slice(0, 4).map(chip => <span key={chip.id} className={`quick-input-chip kind-${chip.kind}`} role="listitem" title={chip.name ?? (chip.kind === 'image' ? '图片' : '文件')}>

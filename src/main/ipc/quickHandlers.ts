@@ -326,10 +326,14 @@ export function registerQuickHandlers(): void {
       return { items: kind ? snapshot.items.filter(item => item.kind === kind) : snapshot.items, directoryRevision: snapshot.revision }
     }
     if (!isQuickSessionCurrent(session, event) || pluginHost.getQuickPlugin()) return { items: [] }
-    const revision = payload.phase === 'providers' ? ++session.searchRevision : session.searchRevision
+    // providers 是查询结果，换词后旧结果必须作废；enriched 只按 id 补图标，任何一轮的答复都合用，
+    // 不能被下一次按键引发的 cancel 丢掉——否则图标请求全部落空，界面只能显示名称首字。
+    const providers = payload.phase === 'providers'
+    const revision = providers ? ++session.searchRevision : session.searchRevision
     const items = await searchQuickCommands(String(payload.query ?? ''), payload.limit ?? 20, kind, payload.phase, payload.ids,
       { sessionId: session.id, signal: session.controller.signal })
-    return isQuickSessionCurrent(session, event) && revision === session.searchRevision && !pluginHost.getQuickPlugin() ? { items } : { items: [] }
+    const current = isQuickSessionCurrent(session, event) && !pluginHost.getQuickPlugin()
+    return current && (!providers || revision === session.searchRevision) ? { items } : { items: [] }
   })
 
   handleShellIpc(IpcChannels.QuickOpen, (event, payload: QuickOpenRequest) => {

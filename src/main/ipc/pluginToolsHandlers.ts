@@ -1,4 +1,4 @@
-/** 将剪贴板、屏幕和系统工具调用路由给宿主服务；权限与交互资格按实例核对。 */
+/** 将剪贴板、屏幕和系统工具调用路由给宿主服务；实例身份与交互资格按当前运行代次核对。 */
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { importGrantedFile } from '@main/plugin/importPrivateFile'
 import { manageImageInbox, takeInboxImage } from '@main/plugin/localImageInbox'
@@ -9,30 +9,34 @@ import { getPluginBlob, putPluginBlob, removePluginBlob, putPluginAsset, listPlu
 import { listPluginStoredFiles, getPluginStoredFile, removePluginStoredFile, exportPluginStoredFile } from '@main/plugin/pluginFileStreams'
 import { getMainWindow, sendShellEvent } from '@main/window/createShellWindow'
 import { hideQuickWindow, showQuickWindow, getQuickShowRevision } from '@main/window/createQuickWindow'
-import { nativeCapabilities, requestNativePermission, pasteToOriginal, type PasteOwner } from '@main/clipboard/nativeClipboard'
+import { nativeCapabilities, pasteToOriginal, type PasteOwner } from '@main/clipboard/nativeClipboard'
+import { assertSystemPermission, requestSystemPermission } from '@main/plugin/systemPermissionService'
 import { inspectGrantedFilePaths, localFilesFromDrop, revealLocalFile } from '@main/plugin/localFiles'
 import { resolvePluginPath } from '@main/plugin/pluginPathResolve'
 import { readQuickEnterInput } from '@main/launcher/quickInputContext'
 import { startDeadlineTask, getDeadlineTask, pauseDeadlineTask, resumeDeadlineTask, skipDeadlineTask, cancelDeadlineTask } from '@main/timer/deadlineTaskService'
 import type { PluginPathResolveInput } from '@shared/types/plugin/paths'
-import type { PluginPermission } from '@shared/types/plugin/permissions'
 import type { QuickInputConfig } from '@shared/types/plugin-tools'
 import type { DeadlineTaskStart } from '@shared/types/deadline-task'
 import type { PluginStoredFileReadOptions, PluginStoredFileExportOptions } from '@shared/types/file-stream'
-import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
+import { assertInteractive, assertInteractionEpoch, getInteractionEpoch } from '@main/plugin/pluginInteractionPolicy'
 
-export const PLUGIN_TOOL_PERMISSIONS: Record<string, PluginPermission | null> = {
-  'storage.files.import': 'fs.read', 'localFiles.imageInbox': 'fs.read', 'localFiles.takeInboxImage': 'fs.read',
-  'quickInput.configure': null, 'quickInput.release': null, 'quickInput.escape': null, 'quickInput.readContext': null, 'ui.openSettings': null,
-  'storage.blobs.put': 'storage.local', 'storage.blobs.get': 'storage.local', 'storage.blobs.remove': 'storage.local',
-  'storage.assets.put': 'storage.local', 'storage.assets.list': 'storage.local', 'storage.assets.get': 'storage.local', 'storage.assets.remove': 'storage.local', 'storage.assets.delete': 'storage.local',
-  'storage.files.list': 'storage.local', 'storage.files.get': 'storage.local', 'storage.files.remove': 'storage.local', 'storage.files.export': 'fs.write',
-  'shell.saveFile': 'fs.write', 'shell.saveTextFile': 'fs.write',
-  'shell.resolvePath': null,
-  'clipboard.capabilities': null, 'clipboard.requestPermission': 'clipboard.paste',
-  'clipboard.paste': 'clipboard.paste', 'clipboard.inspectFiles': null, 'clipboard.revealFile': null,
-  'deadlineTasks.start': 'timer.background', 'deadlineTasks.get': null, 'deadlineTasks.pause': 'timer.background',
-  'deadlineTasks.resume': 'timer.background', 'deadlineTasks.skip': 'timer.background', 'deadlineTasks.cancel': 'timer.background'
+/**
+ * 工具方法 → 是否需要用户亲手操作。只对会弹系统窗口或抢焦点的操作标 true，
+ * 其余在后台与 MCP 工具调用中同样可用。
+ */
+export const PLUGIN_TOOL_INTERACTIVE: Record<string, boolean> = {
+  'storage.files.import': false, 'localFiles.imageInbox': false, 'localFiles.takeInboxImage': false,
+  'quickInput.configure': false, 'quickInput.release': false, 'quickInput.escape': false, 'quickInput.readContext': false, 'ui.openSettings': true,
+  'storage.blobs.put': false, 'storage.blobs.get': false, 'storage.blobs.remove': false,
+  'storage.assets.put': false, 'storage.assets.list': false, 'storage.assets.get': false, 'storage.assets.remove': false, 'storage.assets.delete': false,
+  'storage.files.list': false, 'storage.files.get': false, 'storage.files.remove': false, 'storage.files.export': true,
+  'shell.saveFile': true, 'shell.saveTextFile': true,
+  'shell.resolvePath': false,
+  'clipboard.capabilities': false, 'clipboard.requestPermission': true,
+  'clipboard.paste': true, 'clipboard.inspectFiles': false, 'clipboard.revealFile': true,
+  'deadlineTasks.start': false, 'deadlineTasks.get': false, 'deadlineTasks.pause': false,
+  'deadlineTasks.resume': false, 'deadlineTasks.skip': false, 'deadlineTasks.cancel': false
 }
 let bound = false
 export function bindPluginTools(): void {
@@ -109,8 +113,16 @@ export async function dispatchPluginTool(pluginId: string, method: string, args:
     case 'shell.saveFile': case 'shell.saveTextFile': return savePluginFile(pluginId, first)
     case 'shell.resolvePath': return resolvePluginPath(pluginId, first as PluginPathResolveInput)
     case 'clipboard.capabilities': return nativeCapabilities()
-    case 'clipboard.requestPermission': assertInteractive(pluginId); return trackNativeInteraction(requestNativePermission())
-    case 'clipboard.paste': assertInteractive(pluginId); return pasteToOriginal(getRuntimeScope(pluginId)?.signal, pasteOwner(pluginId))
+    // 请求辅助功能授权：统一由系统权限服务弹说明框、跳系统设置，插件只拿最终状态。
+    case 'clipboard.requestPermission': {
+      assertInteractive(pluginId)
+      const snapshot = await requestSystemPermission(pluginId, 'accessibility', '回贴内容到其他程序')
+      return { ...await nativeCapabilities(), permissionState: snapshot.status === 'granted' ? 'granted' as const : snapshot.status === 'denied' ? 'denied' as const : 'notDetermined' as const }
+    }
+    case 'clipboard.paste':
+      assertInteractive(pluginId)
+      await assertSystemPermission(pluginId, 'accessibility', '回贴内容到其他程序')
+      return pasteToOriginal(getRuntimeScope(pluginId)?.signal, pasteOwner(pluginId))
     case 'clipboard.inspectFiles': return inspectGrantedFilePaths(pluginId, first)
     case 'clipboard.revealFile': {
       const scope = getRuntimeScope(pluginId)

@@ -501,6 +501,8 @@ static JsonNode *capabilities(void) {
   json_object_set_boolean_member(object, "sourceApp", !wayland && display != NULL);
   json_object_set_boolean_member(object, "paste", !wayland && display && xtest_available);
   json_object_set_boolean_member(object, "permissionRequired", wayland && portal_available && !portal_clipboard);
+  /* Linux 没有 macOS 那种「每个签名只弹一次」的系统授权，portal 授权与否直接反映在 paste 上。 */
+  json_object_set_string_member(object, "permissionState", ((!wayland && display && xtest_available) || portal_clipboard) ? "granted" : ((wayland && portal_available) ? "notDetermined" : "denied"));
   if (wayland) json_object_set_string_member(object, "reason", portal_reason ? portal_reason : portal_available ? "可授权 Clipboard portal 读取文件；Wayland 不支持通用原窗口恢复，来源未知，请手动粘贴" : "当前桌面未提供 Clipboard portal；来源未知，回贴不可用，普通复制仍可使用");
   else if (!display) json_object_set_string_member(object, "reason", "未连接 X11 显示服务");
   else if (!xtest_available) json_object_set_string_member(object, "reason", "X11 未启用 XTest，回贴不可用");
@@ -510,6 +512,11 @@ static JsonNode *dispatch(JsonObject *request, gchar **error) {
   const gchar *command = string_member(request, "command");
   if (!command) { *error = g_strdup("command must be a string"); return NULL; }
   if (g_str_equal(command, "capabilities")) return capabilities();
+  if (g_str_equal(command, "permissionState")) {
+    JsonNode *node = json_node_new(JSON_NODE_VALUE);
+    json_node_set_string(node, ((!wayland && display && xtest_available) || portal_clipboard) ? "granted" : ((wayland && portal_available) ? "notDetermined" : "denied"));
+    return node;
+  }
   if (g_str_equal(command, "requestPermission")) { if (wayland) authorize_portal(); return capabilities(); }
   if (g_str_equal(command, "target")) return capture_target();
   if (g_str_equal(command, "source")) return source_app();

@@ -37,8 +37,9 @@ while ($null -ne ($line = [Console]::ReadLine())) {
     $result = $null
     switch ($request.command) {
       'changeCount' { $count = [ENestClipboard]::GetClipboardSequenceNumber(); if ($count -ne 0) { $result = $count } }
-      'capabilities' { $result = @{files=$true;sourceApp=$true;paste=$true;permissionRequired=$false} }
-      'requestPermission' { $result = @{files=$true;sourceApp=$true;paste=$true;permissionRequired=$false} }
+      'capabilities' { $result = @{files=$true;sourceApp=$true;paste=$true;permissionRequired=$false;permissionState='granted'} }
+      'requestPermission' { $result = @{files=$true;sourceApp=$true;paste=$true;permissionRequired=$false;permissionState='granted'} }
+      'permissionState' { $result = 'granted' }
       'target' {
         $window = [ENestClipboard]::GetForegroundWindow(); [uint32]$ownerPid = 0
         [void][ENestClipboard]::GetWindowThreadProcessId($window,[ref]$ownerPid)

@@ -275,12 +275,12 @@ export const useShellStore = create<ShellState>((set, get) => ({
 
   loadDevPlugin: async (dirPath, options) => {
     try {
-      // Empty path opens the source picker; successful registration immediately opens the plugin.
+      // 空路径打开系统目录选择器。加载只做登记，不替用户打开插件：
+      // 留在开发者页由用户自己点「启动调试」，避免刚选完目录就被拉走。
       const plugin = await shellApi.loadDevPlugin(dirPath.trim(), options)
       get().appendLog('info', `[dev] loaded ${plugin.id} from ${plugin.rootPath ?? dirPath}`)
       toastStore.getState().push(`已加载本地插件「${plugin.name}」`)
       await get().refreshPlugins()
-      await get().openPlugin(plugin.id)
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       if (msg === 'cancelled') {
