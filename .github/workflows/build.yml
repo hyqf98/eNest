@@ -151,8 +151,14 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
           # 加入搜索列表并置于首位：codesign 按列表顺序找身份，找不到就退回 ad-hoc。
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          rm -f "$RUNNER_TEMP/cert.p12"
-          echo "签名证书已导入临时钥匙串"
+          # 自签证书导入后是「未信任」状态，find-identity -v 不会列出它，codesign 也找不到。
+          # 必须显式标记为代码签名受信任（本地开发机上是同一步，CI 上需要 sudo）。
+          # add-trusted-cert 只接受 PEM/DER 证书文件，所以先从 p12 里解出证书。
+          openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -clcerts -nokeys -passin "pass:$MAC_CERT_PASSWORD" \
+            -out "$RUNNER_TEMP/cert.pem" 2>/dev/null
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k "$KEYCHAIN" "$RUNNER_TEMP/cert.pem"
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/cert.pem"
+          echo "签名证书已导入并标记为受信任"
           security find-identity -v -p codesigning
 
       # macOS 单独一步：走 mac-signing.mjs，由它决定用证书还是退回 ad-hoc，

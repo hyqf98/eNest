@@ -65,10 +65,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const identity = resolveSignIdentity()
   const args = process.argv.slice(2)
   console.log(`[mac-signing] ${identity === '-' ? 'ad-hoc（未提供证书）' : `证书 "${identity}"`}`)
+  // ad-hoc 时不要传 --config.mac.identity：electron-builder 的 CLI 会把单独一个 "-"
+  // 当成未知参数直接退出（Unknown argument: -）。配置文件里本来就是 "-"，
+  // 不覆盖它就是 ad-hoc。只有真要换证书时才追加这一项。
+  const identityArgs = identity === '-' ? [] : ['--config.mac.identity', identity]
   const result = spawnSync('npx', [
     '--no-install', 'electron-builder',
     ...args,
-    '--config.mac.identity', identity,
+    ...identityArgs,
   ], { stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } })
   process.exit(result.status ?? 1)
 }
