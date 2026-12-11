@@ -64,7 +64,13 @@ async function fetchJson(url: string): Promise<unknown> {
     const res = await fetchMarketHttps(url, AbortSignal.timeout(8_000))
     if (!res.ok) {
       await res.body?.cancel()
-      logWarn('registry', `market ${url} → HTTP ${res.status} (proxy=${proxy.type})`)
+      // 按平台的索引只在发布了该平台专属包时才有。没有就是 404，
+      // 属于预期的降级（下一个候选是通用索引），记成信息而不是警告，
+      // 否则每次启动都有一条黄色警告，看起来像市场坏了。
+      const platformVariant = /registry-[a-z0-9]+-[a-z0-9]+\.json$/i.test(url)
+      const detail = `market ${url} → HTTP ${res.status} (proxy=${proxy.type})`
+      if (platformVariant && res.status === 404) logInfo('registry', `${detail}，改用通用索引`)
+      else logWarn('registry', detail)
       return null
     }
     return await res.json()

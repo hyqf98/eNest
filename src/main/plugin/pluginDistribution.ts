@@ -32,6 +32,13 @@ export async function validatePluginDistribution(root: string, platform: string 
   if (target !== 'universal' && target !== `${platform}-${arch}`) throw new Error(`Plugin package targets ${target}; this host requires ${platform}-${arch}`)
 }
 
+/**
+ * 索引候选顺序：按平台的索引在前，通用索引兜底。
+ *
+ * 平台索引在有原生包的插件上会指向专属包，必须优先；没有平台专属包时
+ * 发布页不会生成这个文件，客户端会拿到 404 再降级到通用索引。
+ * 这是预期内的降级，不算故障，调用方据此把这条 404 记成普通信息即可。
+ */
 export function marketRegistryNames(platform: string = process.platform, arch: string = process.arch): string[] {
   const target = `${platform}-${arch}`
   return targets.has(target) ? [`registry-${target}.json`, 'registry.json'] : ['registry.json']
