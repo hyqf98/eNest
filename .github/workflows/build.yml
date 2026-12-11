@@ -115,13 +115,51 @@ jobs:
         if: matrix.platform == 'linux'
         run: npm run audit:source -- --build-output
 
+      # macOS 签名证书：从 Secrets 导入临时钥匙串，打包结束随 runner 一起销毁。
+      #
+      # 为什么 CI 也要用同一张证书：ad-hoc 签名没有开发者身份，macOS 的 TCC 只能按
+      # 「程序指纹」认辅助功能授权，用户每装一个新版本都要重新勾一次。换成固定证书后
+      # 授权要求变成「bundle id + 证书」，版本更新不影响。
+      #
+      # Secrets 缺任意一项时跳过这一步，打包自动退回 ad-hoc（包仍完整可启动，
+      # 只是用户装完要重新授权一次）。没配 Secrets 的分支/PR 也能正常构建。
+      - name: Import macOS signing certificate
+        # if 里只能读 secrets，读不到同一 step 内定义的 env（那时还没赋值）。
+        if: matrix.platform == 'darwin' && secrets.ENEST_MAC_CERT_P12_BASE64 != ''
+        env:
+          MAC_CERT_P12: ${{ secrets.ENEST_MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.ENEST_MAC_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/enest-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          # -T 只授权给 codesign 与 security：证书私钥只能用于签名，不能被其它进程读取。
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$MAC_CERT_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          # 让 codesign 免交互访问私钥（CI 上没有 GUI 可以点「允许」）。
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          # 加入搜索列表并置于首位：codesign 按列表顺序找身份，找不到就退回 ad-hoc。
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+
       - name: Package (${{ matrix.platform }}-${{ matrix.arch }})
         # Explicit targets prevent configured target.arch lists from adding another architecture.
-        run: npx --no-install electron-builder --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }} --config.electronDownload.cache=.cache/electron --publish never
+        # macOS 走 mac-signing.mjs：它按环境决定用证书还是 ad-hoc，并把结论显式交给
+        # electron-builder（配置文件里不写死 mac.identity，否则永远覆盖成 ad-hoc）。
+        # 其它平台直连 electron-builder，签名与它们无关。
+        run: |
+          if [ "${{ matrix.platform }}" = "darwin" ]; then
+            node scripts/packaging/mac-signing.mjs --mac ${{ matrix.targets }} --${{ matrix.arch }} --config.electronDownload.cache=.cache/electron --publish never
+          else
+            npx --no-install electron-builder --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }} --config.electronDownload.cache=.cache/electron --publish never
+          fi
         env:
-          # mac 的签名不靠自动发现：electron-builder.yml 的 mac.identity 显式写成 "-"，
-          # 直接打 ad-hoc 签名（bundle 级资源封印完整，安装后不会报「已损坏」）。
-          # 这里关掉自动发现只影响 Windows/Linux：没有证书可找，少打一堆无用警告。
+          # 证书名来自 Secrets；没配时为空，mac-signing.mjs 会退回 ad-hoc。
+          ENEST_MAC_SIGN_IDENTITY: ${{ secrets.ENEST_MAC_SIGN_IDENTITY }}
+          # 关掉自动发现：身份已显式给出（或明确要求 ad-hoc），不需要它再去钥匙串里猜。
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
