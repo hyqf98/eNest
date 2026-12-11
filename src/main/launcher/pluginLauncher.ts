@@ -73,7 +73,10 @@ export async function executePluginCommand(command: QuickCommand, options: Execu
     const manifest = pluginRegistry.getManifest(pluginId)
     const activation = manifest?.features?.find(feature => feature.code === selected.code)?.activation
     const queryInput = buildPluginTextInput(options.query, selected.aliases ?? [], selected.textInput)
-    const enter: PluginEnterPayload = { code: selected.code, type: selected.type,
+    // reason 说明这次进入来自哪条显式入口。插件据它判断「带 code 的进入」是
+    // 用户刚选的功能（应当直接执行），还是仅仅恢复视图（只切页面）。
+    // 少了它，搜「截图」回车后插件只会停在截图页，还要再点一次才开始。
+    const enter: PluginEnterPayload = { code: selected.code, type: selected.type, reason: options.source,
       ...(selected.payload !== undefined ? { payload: selected.payload } : options.query ? { payload: options.query.slice(0, 4096), type: selected.type ?? 'text' } : {}) }
     // Only a declared text entry can consume its alias. Indexed/provider payloads remain opaque.
     if (queryInput?.query?.trigger) enter.payload = queryInput.text

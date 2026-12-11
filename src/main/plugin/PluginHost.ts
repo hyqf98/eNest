@@ -2508,7 +2508,7 @@ export class PluginHost {
       // 启动方式随 enter 下发：插件可据此（或 getLaunchMode）选择入口样式
       mode: entry.layoutMode,
       ...(isFirst || pending
-        ? { code: pending?.code, type: pending?.type, payload: pending?.payload, input: pending?.input }
+        ? { code: pending?.code, type: pending?.type, payload: pending?.payload, input: pending?.input, reason: pending?.reason }
         : {})
     }
 
