@@ -1,6 +1,6 @@
 {
   "name": "enest",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "eNest — 插件化桌面壳子",
   "desktopName": "com.github.eNest.shell.desktop",
   "main": "./out/main/index.js",
