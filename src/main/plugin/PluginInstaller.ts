@@ -247,6 +247,15 @@ export async function installFromDirectory(dir: string, options: { source?: bool
   } catch {
     throw new Error('invalid plugin.json: not valid JSON')
   }
+  // 旧版清单里的 permissions 字段已被移除（权限改由宿主统一管理）。
+  // 已安装的包要能继续用：扫盘时丢掉这个废弃字段并告警，不让整份清单校验失败。
+  // 新安装的包仍然严格校验，带了就拒，避免新包继续沿用旧字段。
+  if (options.metadataOnly && parsed && typeof parsed === 'object' && 'permissions' in parsed) {
+    const { permissions: retired, ...current } = parsed as Record<string, unknown>
+    logWarn('install', `${String((parsed as Record<string, unknown>).id)} 清单含已废弃字段 permissions，读取时已忽略；请升级插件`)
+    void retired
+    parsed = current
+  }
   if (parsed && typeof parsed === 'object' && 'views' in parsed && parsed.views && typeof parsed.views === 'object') {
     const views = parsed.views as Record<string, unknown>
     if (Array.isArray(views.layouts) && views.layouts.includes('panel')) {

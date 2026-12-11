@@ -1,5 +1,5 @@
 /** 系统剪贴板辅助程序 */
-import { app, ClipboardItem, clipboard } from 'electron'
+import { app, ClipboardItem, clipboard, systemPreferences } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -84,8 +84,23 @@ async function request<T>(command: string, values: Record<string, unknown> = {},
     child.stdin.write(JSON.stringify({ id, command, ...values }) + '\n', error => { if (error) finish(error) })
   })
 }
+/**
+ * eNest.app 自己是否已获辅助功能授权。
+ *
+ * 系统设置「辅助功能」里那一项是 eNest.app（`com.github.eNest.shell`），用户勾的也是它。
+ * Electron 这个接口问的正是 eNest.app 自身，与用户在设置里看到的那一项完全对应；
+ * 原生 helper 是子进程，授权归属要靠 TCC 的「责任进程」推断，不如直接问宿主可靠。
+ */
+function hostTrusted(): boolean {
+  if (process.platform !== 'darwin') return false
+  try { return systemPreferences.isTrustedAccessibilityClient(false) }
+  catch { return false }
+}
+
 export async function nativeCapabilities(): Promise<NativeClipboardCapabilities> {
   if (permissionRequest) return permissionRequest
+  // 宿主已授权时直接回报，不再多绕一次 helper。
+  if (hostTrusted()) return { files: true, sourceApp: false, paste: true, permissionRequired: false, permissionState: 'granted' }
   try { return await request<NativeClipboardCapabilities>('capabilities') }
   catch (error) { return { files: process.platform === 'linux', sourceApp: false, paste: false, permissionRequired: false, reason: (error as Error).message } }
 }
@@ -95,6 +110,8 @@ export async function nativeCapabilities(): Promise<NativeClipboardCapabilities>
  * 后台与 MCP 调用只允许用这里；需要用户去授权时由 systemPermissionService 决定怎么引导。
  */
 export async function nativePermissionState(): Promise<NativePermissionState> {
+  // 宿主已授权就直接回报，不必再问 helper。
+  if (hostTrusted()) return 'granted'
   try {
     const value = await request<string>('permissionState', {}, 1500)
     return value === 'granted' || value === 'denied' ? value : 'notDetermined'
@@ -106,15 +123,30 @@ export async function nativePermissionState(): Promise<NativePermissionState> {
 }
 /**
  * 请求回贴授权。macOS 的辅助功能提示每个代码签名只弹一次：
- * - notDetermined：首次请求，交给原生 helper 弹系统提示；
- * - denied：之前已经请求过且未授权，再调不会弹任何窗口，只回传 denied；
- * - granted：直接回传。
+ * - 已授权：直接回传；
+ * - 未授权：由 eNest.app 自己发起系统提示（`isTrustedAccessibilityClient(true)`）。
+ *   这样被加入「辅助功能」列表、用户之后勾选生效的，都是 eNest.app 这一项，
+ *   与用户在系统设置里看到的名字一致。
  * 跳系统设置与说明框由 systemPermissionService 统一负责，这里不重复打开，
  * 否则会和说明框各开一次设置页。调用方已校验用户手势；后台调用不会走到这里。
  */
 export function requestNativePermission(): Promise<NativeClipboardCapabilities> {
-  if (!permissionRequest) permissionRequest = request<NativeClipboardCapabilities>('requestPermission', {}, 15000)
-    .finally(() => { permissionRequest = null })
+  if (!permissionRequest) permissionRequest = (async () => {
+    if (process.platform === 'darwin') {
+      try {
+        if (systemPreferences.isTrustedAccessibilityClient(true)) {
+          return { files: true, sourceApp: false, paste: true, permissionRequired: false, permissionState: 'granted' as const }
+        }
+        // 提示已弹出（或此前拒绝过、系统不再弹），此刻仍未授权。
+        return { files: true, sourceApp: false, paste: false, permissionRequired: true, permissionState: 'notDetermined' as const }
+      } catch { /* 老系统没有该接口，退回 helper */ }
+    }
+    try {
+      return await request<NativeClipboardCapabilities>('requestPermission', {}, 15000)
+    } catch {
+      return { files: false, sourceApp: false, paste: false, permissionRequired: true, permissionState: 'notDetermined' as const }
+    }
+  })().finally(() => { permissionRequest = null })
   return permissionRequest
 }
 export async function capturePasteTarget(): Promise<void> {

@@ -99,7 +99,7 @@ async function checkSystemPermission(kind: SystemPermissionKind): Promise<System
   }
   if (kind === 'accessibility') {
     if (process.platform !== 'darwin') return 'not-applicable'
-    // 辅助功能由剪贴板原生辅助程序持有，授权记录挂在它身上，必须问它而不是问主进程。
+    // 辅助功能授权问 eNest.app 自己：系统设置里那一项就是它，用户勾的也是它。
     const state = await nativePermissionState()
     return state === 'granted' ? 'granted' : state === 'denied' ? 'denied' : 'not-determined'
   }

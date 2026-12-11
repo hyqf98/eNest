@@ -563,6 +563,7 @@ private removeThemePackContributions(pluginId: string): void {
     this.changed()
     // 内置主题的首页不在 refreshInstalledSource 的刷新范围内（它只处理插件主题），
     // 这里统一发一次目录变更事件，首页据此重新取目录。
+    logInfo('registry', `market changed → ${after.length} plugins, notifying home`)
     sendShellEvent({ type: 'plugins-changed' })
   }
 
