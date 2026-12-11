@@ -147,6 +147,14 @@ function withUpdateHint(summary: PluginSummary, remote: MarketPluginSummary | un
 
 export class PluginRegistry {
   private installed = new Map<string, InstalledPlugin>()
+  /**
+   * 磁盘上有安装目录、但 manifest 校验失败的插件（id → 最高版本号）。
+   *
+   * 典型成因：插件清单里带了新版宿主已不接受的字段（如旧版 `permissions`）。
+   * 这类目录不能当「未安装」处理：用户明明装过，市场却显示「安装」，
+   * 既看不出问题也无法在界面里修复。单独记下来，市场改为显示「升级」。
+   */
+  private brokenInstalls = new Map<string, string>()
   private dev = new Map<string, PluginSummary>()
   private devManifests = new Map<string, PluginManifest>()
   private market = new PluginMarketCatalog()
@@ -359,6 +367,8 @@ private removeThemePackContributions(pluginId: string): void {
           return { manifest, rootPath: pluginDir, version: manifest.version, buildRevision }
         } catch (error) {
           if (!isCurrent()) return undefined
+          // 有目录但读不出合法 manifest：记下最高版本，市场据此显示「升级」而不是「安装」。
+          if (!this.brokenInstalls.has(id)) this.brokenInstalls.set(id, version)
           logWarn('registry', `scan skip ${id}/${version}: ${(error as Error).message}`)
         }
       }
@@ -391,6 +401,9 @@ private removeThemePackContributions(pluginId: string): void {
         const isCurrent = () => pathsGeneration === getAppPathsGeneration() && root === pluginsRoot()
         await loadDisabledIds()
         const next = new Map<string, InstalledPlugin>()
+        // 每轮扫描重建：修好（或重装）后损坏记录必须消失，不能留上一轮的残影。
+        const broken = new Map<string, string>()
+        this.brokenInstalls = broken
         let ids: string[]
         try {
           // 只认目录：plugins/ 下与插件目录平级还有 sources.json（安装来源记录），
@@ -547,6 +560,7 @@ private removeThemePackContributions(pluginId: string): void {
     const ids = new Set([
       ...this.getRemoteMarket().map((entry) => entry.id),
       ...this.installed.keys(),
+      ...this.brokenInstalls.keys(),
       ...this.dev.keys()
     ])
     return [...ids].flatMap((id) => {
@@ -583,6 +597,20 @@ private removeThemePackContributions(pluginId: string): void {
     if (installed) {
       const summary = manifestToSummary(installed.manifest, installed.rootPath)
       return withUpdateHint(mergeMarketMetadata(summary, remote), remote)
+    }
+    // 磁盘上有目录但清单读不出来：当作「已安装、需要修复」。
+    // 否则市场会显示「安装」，用户看不出自己装过的插件为什么不见了。
+    const brokenVersion = this.brokenInstalls.get(id)
+    if (brokenVersion && remote) {
+      const summary = remoteToSummary(remote, isEnabledSync(id))
+      return {
+        ...summary,
+        // 报告磁盘上的真实版本，而不是市场版本；latestVersion 由远程版本提供，
+        // 前端据此显示「升级」，装完即替换掉损坏的目录。
+        version: brokenVersion,
+        installed: true,
+        latestVersion: remote.version
+      }
     }
     if (remote) return remoteToSummary(remote, isEnabledSync(id))
     return null
