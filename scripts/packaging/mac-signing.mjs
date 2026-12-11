@@ -24,21 +24,28 @@ import { execFileSync, spawnSync } from 'node:child_process'
 
 const LOCAL_IDENTITY = 'eNest Local Signing'
 
-/** 钥匙串里是否存在这张可用的签名身份；任何一步失败都当作没有。 */
-function hasLocalIdentity() {
+/** 钥匙串里是否存在某个可用的签名身份；任何一步失败都当作没有。 */
+function hasIdentity(name) {
   try {
     const output = execFileSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' })
-    return output.includes(`"${LOCAL_IDENTITY}"`)
+    return output.includes(`"${name}"`)
   } catch {
     return false
   }
 }
 
-/** 决定签名身份：环境变量优先，其次本地钥匙串，最后退回 ad-hoc。 */
+/**
+ * 决定签名身份：环境变量优先，其次本地钥匙串，最后退回 ad-hoc。
+ *
+ * 环境变量里的名字也要在钥匙串里真实存在才采用。否则证书导入失败时，
+ * electron-builder 会拿着一个不存在的身份去签名，要么直接失败，要么静默跳过签名——
+ * 后者更糟：打出来的包是 linker-signed 的半成品，用户装完看到「已损坏，无法打开」。
+ * 名字不存在就退回 "-"（ad-hoc），至少包是完整签名、能启动。
+ */
 export function resolveSignIdentity(env = process.env) {
   const configured = (env.ENEST_MAC_SIGN_IDENTITY ?? '').trim()
-  if (configured) return configured
-  if (hasLocalIdentity()) return LOCAL_IDENTITY
+  if (configured && hasIdentity(configured)) return configured
+  if (hasIdentity(LOCAL_IDENTITY)) return LOCAL_IDENTITY
   return '-'
 }
 

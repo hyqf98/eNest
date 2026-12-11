@@ -129,20 +129,23 @@ mac:
       filter: [tray-icon.png, tray-icon@2x.png]
   hardenedRuntime: false
   gatekeeperAssess: false
-  # macOS 签名身份不写在这里，由环境变量 CSC_NAME 提供；都没提供时退回 ad-hoc。
+  # macOS 签名身份。这里的 "-" 只是兜底，实际值由 scripts/packaging/mac-signing.mjs
+  # 通过 `--config.mac.identity <证书名>` 覆盖；设了证书就用证书，没设就落回 "-"。
   #
-  # 为什么不写死："-" 是 ad-hoc 签名，没有开发者身份，macOS 的 TCC 只能按「程序指纹」
+  # 为什么必须有一个兜底值，不能空着：完全不写这一项时 electron-builder 会走自动发现，
+  # 找不到证书就整个包不签；而 Electron 自带的二进制是 linker-signed，bundle 级资源
+  # 封印不存在，after-sign 校验会报「code has no resources but signature indicates they
+  # must be present」，安装后用户看到「已损坏，无法打开」。写 "-" 至少保证包完整可启动。
+  #
+  # 为什么要能换成固定证书：ad-hoc 签名没有开发者身份，macOS 的 TCC 只能按「程序指纹」
   # 认辅助功能授权。每次替换 .app 指纹就变，用户之前勾的授权立刻失效，表现为
-  # 「系统设置里明明是打开的，插件却一直说没授权」。用固定证书签名时，签名要求变成
+  # 「系统设置里明明是打开的，插件却一直说没授权」。固定证书的签名要求是
   # 「bundle id + 这张证书」，指纹变了授权仍有效，只需授权一次。
   #
-  # 但证书不能进仓库（私钥泄漏等于任何人能冒充你的签名），所以只能由打包环境注入：
-  #   - 本地：钥匙串里已有 "eNest Local Signing"，打包脚本设 CSC_NAME 即可；
-  #   - CI：从 Secrets 导入证书后设同样的 CSC_NAME。
-  # 都没提供时 scripts/packaging/mac-signing.mjs 会把它落成 "-"，保证包是完整签名、
-  # 安装后能启动（不写任何身份时 electron-builder 会走自动发现，找不到证书就整个包
-  # 不签，而 Electron 自带的 linker-signed 会让 macOS 判成「已损坏，无法打开」）。
-  #
+  # 证书不进仓库（私钥泄漏等于任何人能冒充这个签名），由打包环境注入：
+  #   - 本地：钥匙串里已有 "eNest Local Signing"，脚本自动用上；
+  #   - CI：Secrets 里的证书导入到临时钥匙串，脚本按证书名找它。
+  identity: "-"
   # 插件用到麦克风、摄像头与系统声音采集时，系统授权窗的说明文字取自这里；
   # 缺任何一条，macOS 会在申请对应权限时直接终止进程。
   extendInfo:
