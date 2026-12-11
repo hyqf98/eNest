@@ -123,13 +123,19 @@ jobs:
       #
       # Secrets 缺任意一项时跳过这一步，打包自动退回 ad-hoc（包仍完整可启动，
       # 只是用户装完要重新授权一次）。没配 Secrets 的分支/PR 也能正常构建。
+      #
+      # 判空只能写在 run 里：GitHub Actions 不允许在 if 表达式中比较 secrets，
+      # 那样写会让整个工作流文件被判为无效，连运行都启动不了。
       - name: Import macOS signing certificate
-        # if 里只能读 secrets，读不到同一 step 内定义的 env（那时还没赋值）。
-        if: matrix.platform == 'darwin' && secrets.ENEST_MAC_CERT_P12_BASE64 != ''
+        if: matrix.platform == 'darwin'
         env:
           MAC_CERT_P12: ${{ secrets.ENEST_MAC_CERT_P12_BASE64 }}
           MAC_CERT_PASSWORD: ${{ secrets.ENEST_MAC_CERT_PASSWORD }}
         run: |
+          if [ -z "$MAC_CERT_P12" ]; then
+            echo "未配置签名证书，macOS 安装包将使用 ad-hoc 签名"
+            exit 0
+          fi
           KEYCHAIN="$RUNNER_TEMP/enest-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
           echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
@@ -144,6 +150,7 @@ jobs:
           # 加入搜索列表并置于首位：codesign 按列表顺序找身份，找不到就退回 ad-hoc。
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           rm -f "$RUNNER_TEMP/cert.p12"
+          echo "签名证书已导入临时钥匙串"
 
       - name: Package (${{ matrix.platform }}-${{ matrix.arch }})
         # Explicit targets prevent configured target.arch lists from adding another architecture.
