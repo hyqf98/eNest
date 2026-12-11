@@ -38,10 +38,22 @@ const MANIFEST_MIRRORS = ['https://gh-proxy.com/', 'https://ghproxy.net/']
 export interface MacUpdateFile { url: string; sha512: string; size: number }
 export interface MacManifest { version: string; files: MacUpdateFile[] }
 
-/** 解析 latest-mac.yml 的极小子集：只取 version 与 files 里的 url/sha512/size。 */
-export function parseMacManifest(source: string): MacManifest {
+/**
+ * 解析 latest-mac.yml 的极小子集：只取 version 与 files 里的 url/sha512/size。
+ *
+ * `url` 在 electron-builder 生成的清单里是**相对文件名**（`eNest-0.0.4-mac-arm64.zip`），
+ * 直接 fetch 会报 `Failed to parse URL`。这里用清单所在的 release 目录补成绝对地址；
+ * 清单里本来就是绝对地址时原样保留。镜像前缀是「前缀 + 完整 URL」的形式，不能当 base，
+ * 所以 base 固定取官方清单地址的目录部分。
+ */
+export function parseMacManifest(source: string, baseUrl: string = MAC_MANIFEST_URL): MacManifest {
   const version = /^version:\s*(\S+)\s*$/m.exec(source)?.[1]
   if (!version) throw new Error('更新清单缺少 version')
+  const base = new URL('.', baseUrl).href
+  const absolute = (value: string): string => {
+    try { return new URL(value).href } catch { /* 相对路径，按 release 目录补全 */ }
+    return new URL(value, base).href
+  }
   const files: MacUpdateFile[] = []
   const lines = source.split(/\r?\n/)
   let current: Partial<MacUpdateFile> | null = null
@@ -49,7 +61,7 @@ export function parseMacManifest(source: string): MacManifest {
     const url = /^\s*-\s*url:\s*(\S+)\s*$/.exec(line) ?? /^\s*url:\s*(\S+)\s*$/.exec(line)
     if (url) {
       if (current?.url && current.sha512) files.push(current as MacUpdateFile)
-      current = { url: url[1] }
+      current = { url: absolute(url[1]) }
       continue
     }
     const sha = /^\s*sha512:\s*(\S+)\s*$/.exec(line)
