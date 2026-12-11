@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import type { WebContents, WebContentsView } from 'electron'
 import { SAVE_REQUEST_ACK_TIMEOUT_MS } from '@shared/plugin/lifecycle'
-import { createShellNotice } from '@shared/notifications/notice'
+import { createShellNotice } from '@main/plugin/shellNotices'
 import type { PluginEventPayload } from '@shared/types/ipc/pluginEvents'
 import type { PluginSaveSummary } from '@shared/types/ipc/pluginSave'
 import type { ShellSaveReason } from '@shared/types/notice'

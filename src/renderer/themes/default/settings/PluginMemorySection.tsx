@@ -15,7 +15,7 @@ import {
   type PluginMemoryProcess,
   type PluginMemorySnapshot
 } from '@shared/types/pluginMemory'
-import { formatMemoryThreshold, parseMemoryThreshold } from '@shared/types/memoryThreshold'
+import { formatMemoryThreshold, parseMemoryThreshold } from './memoryThreshold'
 import './pluginMemory.css'
 
 const REFRESH_INTERVAL_MS = 5000
