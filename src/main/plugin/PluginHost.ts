@@ -2354,8 +2354,15 @@ export class PluginHost {
     })
   }
 
-  /** 把键盘焦点还给 Quick 渲染层（挂载/退场后输入条立即可输入） */
+  /**
+   * 把键盘焦点还给 Quick 渲染层（挂载/退场后输入条立即可输入）。
+   *
+   * 小窗已隐藏时什么都不做：退场与回贴共用这条路径，回贴会先把小窗收起来
+   * 再让原应用接回焦点。此时若把焦点塞回一个不可见的 webContents，
+   * 原应用就再也拿不回输入位置，粘贴按键会落在空处。
+   */
   private focusQuickShell(): void {
+    if (!isQuickVisible()) return
     const wc = getQuickWebContents()
     if (wc && !wc.isDestroyed()) {
       try {

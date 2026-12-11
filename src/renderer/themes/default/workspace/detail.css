@@ -152,11 +152,15 @@
   padding-top: 2px;
 }
 
+/* 详情页操作按钮与市场卡片主操作同款：同样高度、字号、字重和胶囊圆角。
+   同一个插件在不同位置出现，按钮不该看起来是两个东西。 */
 .detail-actions .btn {
   min-height: 34px;
   height: auto;
   max-width: 100%;
   padding: 6px 16px;
+  border-radius: 999px;
+  font-weight: 600;
   white-space: normal;
   overflow-wrap: anywhere;
   font-size: calc(13px * var(--appearance-font-scale, 1));
@@ -280,10 +284,12 @@
     flex-wrap: wrap;
   }
 
+  /* 窄屏只收紧左右留白，高度和字号与卡片主操作保持一致：
+     同一个插件在不同位置出现时，按钮大小不该跟着窗口宽度变。 */
   .detail-actions .btn {
-    min-height: 32px;
-    padding: 5px 12px;
-    font-size: calc(12px * var(--appearance-font-scale, 1));
+    min-height: 34px;
+    padding: 6px 14px;
+    font-size: calc(13px * var(--appearance-font-scale, 1));
   }
 
   .detail-body {
