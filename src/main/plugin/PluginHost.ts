@@ -832,6 +832,21 @@ export class PluginHost {
     return this.entries.has(pluginId) && this.isPresented(pluginId) && !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()
   }
 
+  /**
+   * 采集窗口的归属判定：插件仍是用户当前的前台挂载者，不要求容器窗口此刻可见。
+   * 截图/录屏类插件要先收起小窗或让出桌面才能框选屏幕，之后才开采集窗口；
+   * 那时容器已经不可见，但挂载关系还在（Quick 只在显式退出时释放会话）。
+   * 仅此而已：不是挂载者的实例（从未打开、仅由后台或 MCP 拉起）仍返回 false，
+   * 后台与 MCP 调用另由交互资格拦截。
+   */
+  isPluginForeground(pluginId: string): boolean {
+    const entry = this.entries.get(pluginId)
+    if (!entry || entry.scope.isClosing || entry.presentationPending) return false
+    const placement = this.getPlacement(pluginId)
+    if (placement.kind === 'quick') return this.quickSession.retains(pluginId)
+    return this.isPluginVisible(pluginId)
+  }
+
   /** quick 容器当前挂载的 mini 插件 id（无 = 列表态）；quickHandlers 交互用 */
   getQuickPlugin(): string | null {
     return this.quickPluginId

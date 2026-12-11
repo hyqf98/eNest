@@ -26,7 +26,7 @@ import { localFilesFromDrop } from '@main/plugin/localFiles'
 import { onDocumentRetired, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 import { attachTopEdge, topEdgeBounds } from './auxiliaryTopEdge'
 import { createAuxiliaryResources } from './auxiliaryResources'
-import { assertInteractive, assertInteractionEpoch, claimWidgetOpen, getInteractionEpoch, hasNonInteractiveLease, interactionErrorCode, isIndexSyncActivation, isNonInteractive, isResidentActivation, grantAuxiliaryInteraction } from '@main/plugin/pluginInteractionPolicy'
+import { assertInteractive, assertInteractionEpoch, claimWidgetOpen, getInteractionEpoch, hasNonInteractiveLease, isIndexSyncActivation, isNonInteractive, isResidentActivation, grantAuxiliaryInteraction } from '@main/plugin/pluginInteractionPolicy'
 
 interface Surface {
   id: string
@@ -325,7 +325,9 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
   const ownSlots = slots.get(pluginId) ?? new Map<number, string>()
   if ([...slots.values()].reduce((sum, value) => sum + value.size, 0) >= 24 || ownSlots.size >= 8 || own.reduce((sum, value) => sum + value.initialBytes, 0) + initialBytes > 64 * 1024 * 1024
     || [...surfaces.values()].reduce((sum, value) => sum + value.initialBytes, 0) + initialBytes > 128 * 1024 * 1024) throw new Error('Auxiliary window resource limit reached')
-  if (input.capture && !pluginHost.isPluginVisible(pluginId)) throw new Error('Capture requires a visible plugin')
+  // 采集窗口只能由用户当前挂载着的插件打开。插件发起截图/录屏前会先收起小窗，
+  // 所以这里不要求容器此刻可见；后台与 MCP 调用已在上游由交互资格拦截。
+  if (input.capture && !pluginHost.isPluginForeground(pluginId)) throw new Error('Capture requires a foreground plugin')
   if (input.interaction !== undefined && !['capture', 'passthrough'].includes(input.interaction)) throw new Error('Invalid auxiliary interaction')
   if (input.capture && input.interaction === 'passthrough') throw new Error('Capture surfaces must be interactive')
   if (input.placement === 'top-edge' && (input.capture || input.alwaysOnTop !== true || input.interaction === 'passthrough')) throw new Error('顶部表面必须置顶且不能捕获屏幕')
@@ -382,24 +384,34 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
       // 自动开录的窗口由打开它的那次点击带动：只要窗口刚创建完、用户还没有按键或点击，
       // 就把它当作同一手势的延续。仍要求 capture 表面、可见、聚焦、会话当前有效。
       const freshAutoStart = surface.autoStartCapture && !surface.captureUsed && Date.now() - openedAt < AUTO_START_WINDOW_MS
-      if (!captureAllowed() || surface.captureUsed || surface.capturing || (!request.userGesture && !freshAutoStart) || request.frame !== surface.win?.webContents.mainFrame || request.frame?.url !== surface.url || !request.videoRequested) { callback({}); return }
+      // 拒绝一律回 null：getDisplayMedia 以 AbortError 结束。回 {} 会被 Electron 当成
+      // 「要了视频却没给视频」，页面只看到一句 TypeError「Invalid capture constraints」，看不出原因。
+      const deny = (reason?: string): void => {
+        if (reason) {
+          const win = surface.win
+          // getDisplayMedia 只会把失败折叠成 AbortError/NotAllowedError，缺哪项条件看不出来；
+          // 能说明原因的拒绝额外回一条消息，页面据此提示用户。
+          if (win && !win.isDestroyed()) win.webContents.send(IpcChannels.AuxiliaryMessage, { type: 'enest:capture-failed', message: reason })
+        }
+        callback(null)
+      }
+      if (!captureAllowed() || surface.captureUsed || surface.capturing || (!request.userGesture && !freshAutoStart) || request.frame !== surface.win?.webContents.mainFrame || request.frame?.url !== surface.url || !request.videoRequested) {
+        deny(!captureAllowed() ? '采集窗口未获得前台焦点，请重新开始' : undefined); return
+      }
       surface.capturing = true
       void captureDisplaySource(pluginId, surface.capture!.displayId).then(source => {
         surface.capturing = false
-        if (!captureAllowed() || surface.captureUsed || request.frame !== surface.win?.webContents.mainFrame) { callback({}); return }
+        if (!captureAllowed() || surface.captureUsed || request.frame !== surface.win?.webContents.mainFrame) { deny(); return }
         surface.captureUsed = true
         if (surface.timer) { clearTimeout(surface.timer); surface.timer = undefined }
         callback({ video: source, ...(surface.capture!.withAudio && request.audioRequested ? { audio: 'loopback' as const } : {}) })
       }, (error: unknown) => {
         surface.capturing = false
-        // getDisplayMedia 只会把失败折叠成 NotAllowedError，缺哪项系统权限看不出来；
-        // 权限与交互类错误额外回一条消息，页面据此提示用户去系统设置。
-        const code = interactionErrorCode(error)
         const win = surface.win
-        if ((code === 'permission-denied' || code === 'interaction-required') && win && !win.isDestroyed()) {
+        if (win && !win.isDestroyed()) {
           win.webContents.send(IpcChannels.AuxiliaryMessage, { type: 'enest:capture-failed', message: (error as Error).message })
         }
-        callback({})
+        deny()
       })
     }, { useSystemPicker: false })
     isolated.on('will-download', event => event.preventDefault())
