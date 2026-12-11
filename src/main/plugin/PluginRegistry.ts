@@ -392,7 +392,15 @@ private removeThemePackContributions(pluginId: string): void {
         await loadDisabledIds()
         const next = new Map<string, InstalledPlugin>()
         let ids: string[]
-        try { ids = await existingOwnedDirectory(dirname(root), basename(root)) ? await readdir(root) : [] } catch (error) {
+        try {
+          // 只认目录：plugins/ 下与插件目录平级还有 sources.json（安装来源记录），
+          // 它的名字恰好也符合包 ID 格式，不先判类型会在所有权校验里被当成
+          // 非目录而报 Unsafe directory，并让整次扫描带一条误导性的警告。
+          const entries = await existingOwnedDirectory(dirname(root), basename(root))
+            ? await readdir(root, { withFileTypes: true })
+            : []
+          ids = entries.filter(entry => entry.isDirectory()).map(entry => entry.name)
+        } catch (error) {
           if (isCurrent() && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
           ids = []
         }
