@@ -44,6 +44,14 @@ export function ArrowUpFromLineIcon(props: IconProps) {
   </svg>
 }
 
+/** Lucide arrow-up：插件卡片右上角的「有新版本」标记。 */
+export function ArrowUpIcon(props: IconProps) {
+  return <svg {...baseProps(props)}>
+    <path d="m5 12 7-7 7 7" />
+    <path d="M12 19V5" />
+  </svg>
+}
+
 /** Lucide chevron-right */
 export function ChevronRightIcon(props: IconProps) {
   return (

@@ -500,6 +500,33 @@
   border-radius: 50%;
   animation: card-busy-spin 0.7s linear infinite;
 }
+/* 升级入口：与卸载同尺寸，排在它左边。绿色系表示「有更新可用」，
+   不占主按钮位置——「打开」始终可用。 */
+.card-update-corner {
+  position: absolute;
+  top: 5px;
+  right: 35px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--success, #16a34a);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.card-update-corner:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--success, #16a34a) 14%, transparent);
+}
+.card-update-corner:disabled { opacity: 0.6; cursor: default; }
+.card-update-corner:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success, #16a34a) 35%, transparent);
+}
 @keyframes card-busy-spin { to { transform: rotate(360deg); } }
 
 /* 插件扩展、加载与空状态。 */

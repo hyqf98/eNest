@@ -2,7 +2,7 @@
 import { memo, useRef, useState } from 'react'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
-import { ICON_STROKE_WIDTH, Trash2Icon } from '@renderer/components/icons'
+import { ArrowUpIcon, ICON_STROKE_WIDTH, Trash2Icon } from '@renderer/components/icons'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { Button } from '@renderer/components/ui/Button'
 import { Switch } from '@renderer/components/ui/Switch'
@@ -30,9 +30,8 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
   const packageSize = formatPluginPackageSize(plugin.packageSize)
   const tags = plugin.tags?.slice(0, 3) ?? []
   /**
-   * 已安装且远程有更高版本时，主操作换成「升级」。
-   * 这个判断之前只在精选轮播和详情页里有，普通卡片一直显示「打开」，
-   * 用户装了旧版却看不到任何升级入口。
+   * 已安装且远程有更高版本时，在右上角显示一个升级入口。
+   * 升级不占用主操作：主按钮始终是「打开」，用户想先用插件也不受影响。
    */
   const canUpdate = plugin.installed && Boolean(plugin.latestVersion) && plugin.latestVersion !== plugin.version && Boolean(onUpdate)
 
@@ -45,8 +44,6 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
 
   const handleAction = () => {
     if (busy) return
-    // 有更高版本时主操作是升级，不是打开——否则用户永远升不上去。
-    if (canUpdate && onUpdate) { onUpdate(plugin.id); return }
     // 已安装的主操作是打开；未安装（含已停用）一律进详情，安装只由详情页发起。
     if (plugin.installed && !disabled) onOpen(plugin.id)
     else handleDetail()
@@ -70,17 +67,10 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
     finally { setToggling(false) }
   }
 
-  /**
-   * 已安装且远程有更高版本时，主操作换成「升级」。
-   * 之前的判断只在精选轮播和详情页里，普通卡片一直显示「打开」，
-   * 用户装了旧版却看不到任何升级入口。
-   */
   const actionLabel = plugin.installed
     ? disabled
       ? t('plugin.detail')
-      : canUpdate
-        ? t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })
-        : t('plugin.open')
+      : t('plugin.open')
     : t('plugin.install')
 
   return (
@@ -112,6 +102,20 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
           ) : (
             <Trash2Icon size={13} />
           )}
+        </button>
+      ) : null}
+      {/* 升级入口放右上角、删除图标左边：主按钮始终是「打开」，
+          想继续用旧版或想升级都由用户自己选，不互相顶掉。 */}
+      {canUpdate ? (
+        <button
+          type="button"
+          className="card-update-corner"
+          disabled={busy}
+          title={t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })}
+          aria-label={`${plugin.name} · ${t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })}`}
+          onClick={() => onUpdate?.(plugin.id)}
+        >
+          <ArrowUpIcon size={13} />
         </button>
       ) : null}
 

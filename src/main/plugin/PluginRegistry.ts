@@ -547,7 +547,24 @@ private removeThemePackContributions(pluginId: string): void {
     return remote ? remoteCatalogResources(remote) : { screenshots: [] }
   }
 
-  refreshRemoteMarket(force = false): Promise<void> { return this.market.refreshRemoteMarket(force) }
+  /**
+   * 拉取远程市场。成功后要同时通知订阅者与首页：
+   * 启动路径是「先显示本地、不等网络」，远程结果晚几秒才回来；
+   * 以前这里只写日志，首页拿到空列表后一直不重画，
+   * 用户得手动刷新一次才能看到插件列表。
+   */
+  async refreshRemoteMarket(force = false): Promise<void> {
+    const before = this.market.getRemoteMarket()
+    const signature = (list: MarketPluginSummary[]): string => list.map(item => `${item.id}@${item.version}`).join(',')
+    const beforeSignature = signature(before)
+    await this.market.refreshRemoteMarket(force)
+    const after = this.market.getRemoteMarket()
+    if (after.length === 0 || signature(after) === beforeSignature) return
+    this.changed()
+    // 内置主题的首页不在 refreshInstalledSource 的刷新范围内（它只处理插件主题），
+    // 这里统一发一次目录变更事件，首页据此重新取目录。
+    sendShellEvent({ type: 'plugins-changed' })
+  }
 
   getRemoteMarket(): MarketPluginSummary[] { return this.market.getRemoteMarket() }
 
