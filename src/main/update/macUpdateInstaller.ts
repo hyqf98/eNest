@@ -29,6 +29,12 @@ const run = promisify(execFile)
 /** GitHub Release 里与更新器同源的清单；zip 的 sha512 以此为准。 */
 export const MAC_MANIFEST_URL = 'https://github.com/hyqf98/eNest/releases/latest/download/latest-mac.yml'
 
+/**
+ * 清单与更新包的镜像前缀，与插件市场用同一批（实测国内直连可用）。
+ * 只镜像 GitHub 地址；下载到的内容仍按清单里的 sha512 校验，镜像被篡改会导致校验失败。
+ */
+const MANIFEST_MIRRORS = ['https://gh-proxy.com/', 'https://ghproxy.net/']
+
 export interface MacUpdateFile { url: string; sha512: string; size: number }
 export interface MacManifest { version: string; files: MacUpdateFile[] }
 
@@ -65,8 +71,9 @@ export function pickMacFile(manifest: MacManifest, arch = process.arch): MacUpda
 }
 
 /** 下载到目标路径，边下边算 sha512；大小不符或摘要不符都拒绝。 */
-export async function downloadZip(url: string, dest: string, expected: MacUpdateFile, onProgress?: (percent: number) => void): Promise<void> {
-  const response = await fetch(url, { redirect: 'follow' })
+/** 单个来源的下载尝试：边写边算 sha512，大小或摘要不符都算失败。 */
+async function downloadFrom(url: string, dest: string, expected: MacUpdateFile, onProgress?: (percent: number) => void): Promise<void> {
+  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10 * 60_000) })
   if (!response.ok || !response.body) throw new Error(`下载失败：HTTP ${response.status}`)
   const total = expected.size || Number(response.headers.get('content-length') ?? 0)
   const hash = createHash('sha512')
@@ -85,7 +92,28 @@ export async function downloadZip(url: string, dest: string, expected: MacUpdate
   if (expected.size && received !== expected.size) throw new Error(`下载大小不符：期望 ${expected.size}，实际 ${received}`)
   const digest = hash.digest('base64')
   if (digest !== expected.sha512) throw new Error('下载内容校验失败，已放弃本次更新')
-  if (onProgress) onProgress(100)
+}
+
+/**
+ * 下载更新包。直连 GitHub 失败时按序试镜像；每个来源都要过 size + sha512 校验，
+ * 镜像返回错误内容会被拒绝，不会拿去替换应用。
+ */
+export async function downloadZip(url: string, dest: string, expected: MacUpdateFile, onProgress?: (percent: number) => void): Promise<void> {
+  const sources = [url, ...MANIFEST_MIRRORS.map(prefix => `${prefix}${url}`)]
+  let lastError: unknown = null
+  for (const [index, source] of sources.entries()) {
+    try {
+      await downloadFrom(source, dest, expected, onProgress)
+      if (onProgress) onProgress(100)
+      return
+    } catch (error) {
+      lastError = error
+      // 摘要不符说明内容有问题，换镜像重下；半截文件要先删掉再重写。
+      await rm(dest, { force: true }).catch(() => undefined)
+      if (index < sources.length - 1) logWarn('update', `download from ${source} failed: ${(error as Error).message}; trying mirror`)
+    }
+  }
+  throw lastError ?? new Error('下载失败')
 }
 
 /**
@@ -140,11 +168,21 @@ export async function replaceRunningApp(zipPath: string): Promise<void> {
   logInfo('update', `replaced running app at ${target}`)
 }
 
-/** 拉取清单。走系统代理由 fetch 的默认行为决定；失败如实抛出。 */
+/** 拉取清单。直连失败时按序试镜像；全部失败如实抛出最后一个错误。 */
 export async function fetchMacManifest(): Promise<MacManifest> {
-  const response = await fetch(MAC_MANIFEST_URL, { redirect: 'follow' })
-  if (!response.ok) throw new Error(`获取更新清单失败：HTTP ${response.status}`)
-  return parseMacManifest(await response.text())
+  const sources = [MAC_MANIFEST_URL, ...MANIFEST_MIRRORS.map(prefix => `${prefix}${MAC_MANIFEST_URL}`)]
+  let lastError: unknown = null
+  for (const [index, source] of sources.entries()) {
+    try {
+      const response = await fetch(source, { redirect: 'follow', signal: AbortSignal.timeout(20_000) })
+      if (!response.ok) throw new Error(`获取更新清单失败：HTTP ${response.status}`)
+      return parseMacManifest(await response.text())
+    } catch (error) {
+      lastError = error
+      if (index < sources.length - 1) logWarn('update', `manifest from ${source} failed: ${(error as Error).message}; trying mirror`)
+    }
+  }
+  throw lastError ?? new Error('获取更新清单失败')
 }
 
 /** 完整流程：拉清单 → 比对版本 → 下载 → 校验 → 替换。返回安装后的版本号。 */
