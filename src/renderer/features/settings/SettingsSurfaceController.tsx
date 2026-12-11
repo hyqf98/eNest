@@ -92,7 +92,13 @@ function SettingsFrame({ config, snapshot, onNative, refresh, onFailure, onPaint
         send({ type: 'action-result', id, result })
         if (result.ok && result.nativeSection) latest.current.onNative(result.nativeSection)
         else if (result.ok) await latest.current.refresh()
-      } catch { if (!disposed) send({ type: 'action-result', id, result: { ok: false, error: 'Settings action failed' } }) }
+      } catch (error) {
+        // IPC 失败（通道未注册、序列化错误、主进程已退出）要能看到原因；
+        // 以前连 console 都没有，界面只显示一句通用文案。
+        const detail = (error instanceof Error ? error.message : String(error)).trim().slice(0, 300)
+        console.warn('[settings] theme action failed:', detail || error)
+        if (!disposed) send({ type: 'action-result', id, result: { ok: false, error: detail || 'Settings action failed' } })
+      }
       finally { requests.delete(id); calls-- }
     }
     function receive(event: MessageEvent): void {

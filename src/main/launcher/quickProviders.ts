@@ -106,7 +106,12 @@ export async function queryQuickProviders(
       signal?.addEventListener('abort', abort, { once: true })
       pending.set(reqId, { pluginId: provider.pluginId, providerId: provider.id, scope, finish })
       try { if (!sendPluginEvent(provider.pluginId, { type: 'quick-query', reqId, query })) finish([]) }
-      catch { finish([]) }
+      catch (error) {
+        // 单个 provider 失败不该拖垮整体搜索，但必须留痕：否则「搜不到」
+        // 和「provider 崩了」在用户和日志里完全一样。
+        logWarn('quick', `provider ${provider.pluginId}/${provider.id} dispatch failed: ${(error as Error).message}`)
+        finish([])
+      }
     })
     return { pluginId: provider.pluginId, providerId: provider.id, items }
   }
@@ -115,7 +120,11 @@ export async function queryQuickProviders(
   await Promise.all(Array.from({ length: Math.min(4, providers.length) }, async () => {
     while (cursor < providers.length && !signal?.aborted && Date.now() < deadline) {
       const provider = providers[cursor++]
-      try { results.push(await queryProvider(provider)) } catch { /* Other sources remain available. */ }
+      try { results.push(await queryProvider(provider)) }
+      catch (error) {
+        // 其它来源仍然可用，但失败的 provider 要留一条记录，否则无从排查。
+        logWarn('quick', `provider ${provider.pluginId}/${provider.id} query failed: ${(error as Error).message}`)
+      }
     }
   }))
   return results

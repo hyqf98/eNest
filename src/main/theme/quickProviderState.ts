@@ -168,7 +168,7 @@ export class QuickProviderStateStore {
       throw new RangeError('Quick provider state exceeds the JSON byte limit')
     }
     const snapshot: QuickStateSnapshot = { revision, value: JSON.parse(json) }
-    try { this.#storage.set(key, record) } catch { throw new Error('Quick provider state could not be written') }
+    try { this.#storage.set(key, record) } catch (error) { throw new Error('Quick provider state could not be written', { cause: error }) }
     return snapshot
   }
 
@@ -190,25 +190,25 @@ export class QuickProviderStateStore {
   removeSource(source: string): void {
     const prefix = sourcePrefix(source)
     if (!this.#storage.deletePrefix) throw new Error('Quick provider state removal is unavailable')
-    try { this.#storage.deletePrefix(prefix) } catch { throw new Error('Quick provider state could not be removed') }
+    try { this.#storage.deletePrefix(prefix) } catch (error) { throw new Error('Quick provider state could not be removed', { cause: error }) }
   }
 
   #readKey(key: string): QuickStateSnapshot {
     let raw: string | null
-    try { raw = this.#storage.get(key) } catch { throw new Error('Quick provider state could not be read') }
+    try { raw = this.#storage.get(key) } catch (error) { throw new Error('Quick provider state could not be read', { cause: error }) }
     return decodeState(raw)
   }
 
   #getIdentitySecret(): Buffer {
     if (this.#identitySecret) return this.#identitySecret
     let stored: string | null
-    try { stored = this.#storage.get(SECRET_KEY) } catch { throw new Error('Quick identity secret could not be read') }
+    try { stored = this.#storage.get(SECRET_KEY) } catch (error) { throw new Error('Quick identity secret could not be read', { cause: error }) }
     if (stored !== null) {
       if (typeof stored !== 'string' || !/^[a-f0-9]{64}$/.test(stored)) throw new Error('Quick identity secret is invalid')
       this.#identitySecret = Buffer.from(stored, 'hex')
     } else {
       const secret = randomBytes(32)
-      try { this.#storage.set(SECRET_KEY, secret.toString('hex')) } catch { throw new Error('Quick identity secret could not be written') }
+      try { this.#storage.set(SECRET_KEY, secret.toString('hex')) } catch (error) { throw new Error('Quick identity secret could not be written', { cause: error }) }
       this.#identitySecret = secret
     }
     return this.#identitySecret

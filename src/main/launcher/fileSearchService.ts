@@ -8,6 +8,7 @@ import { trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 import { openDialogWithMemory } from '@main/settings/dialogMemory'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { getAppPathsGeneration } from '@main/paths/pathsService'
+import { logWarn } from '@main/logs/logService'
 import type { FileSearchItem, FileSearchPreferenceRequest, FileSearchPreferences, FileSearchRequest, FileSearchResult } from '@shared/types/fileSearch'
 import { getCachedApps } from './appScanner'
 import { acceptedRoot, clearFileNameCache, localPath, pathKey, searchFileNames, within } from './fileNameProviders'
@@ -91,7 +92,11 @@ export async function handleFileSearch(owner: number, request: FileSearchRequest
         if (await shell.openPath(target.canonical)) return { status: 'failed' }
       }
       return { status: 'ready' }
-    } catch { return { status: 'failed' } }
+    } catch (error) {
+      // 打开失败要留痕：界面只能显示「失败」，区分不了权限、目标被删、被系统拦截。
+      logWarn('file-search', `open failed: ${(error as Error).message}`)
+      return { status: 'failed' }
+    }
   }
   cancelFileSearch(owner)
   if (request?.operation !== 'query' || typeof request.query !== 'string' || request.scope !== 'mixed' && request.scope !== 'files') return { status: 'failed' }
@@ -120,5 +125,9 @@ export async function handleFileSearch(owner: number, request: FileSearchRequest
       flight.targets.set(id, target)
     }
     return valid() ? { status: 'ready', provider, items, more, limited } : { status: 'stale' }
-  } catch { return valid() ? { status: 'unavailable', items: [] } : { status: 'stale' } }
+  } catch (error) {
+    // 检索失败时记下原因，界面只拿到 unavailable/stale，排查全看这条日志。
+    logWarn('file-search', `query failed: ${(error as Error).message}`)
+    return valid() ? { status: 'unavailable', items: [] } : { status: 'stale' }
+  }
 }

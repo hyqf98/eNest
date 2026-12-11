@@ -24,8 +24,10 @@ export function registerPluginHomeContributionHandler(): void {
       const result = await registerDeclaredHomeContribution(source, contribution)
       return allowed() ? result : { ok: false, error: 'plugin runtime is closing or stale' }
     } catch (error) {
-      logWarn('home', `registration failed for ${source}: ${(error as Error).message}`)
-      return { ok: false, error: 'home registration failed' }
+      // 真实原因回给插件作者：上一行已经取到 message，这里再压成通用文案就白取了。
+      const detail = (error instanceof Error ? error.message : String(error)).trim().slice(0, 500)
+      logWarn('home', `registration failed for ${source}: ${detail}`)
+      return { ok: false, error: detail || 'home registration failed' }
     }
   })
 }

@@ -92,12 +92,15 @@ function homeInstallCommand(payload: ShellEventPayload): import('@shared/types/h
   }
   if (payload.type === 'install-result') {
     if (!payload.ok && payload.error) logWarn('home', `installation failed: ${payload.error}`)
+    // 失败原因原样交给首页：installQueue 已经带上了真实 message，
+    // 以前这里换成「请在宿主查看详情」，用户被迫切换界面才能看到原因。
+    const detail = payload.ok ? undefined : ((payload.error ?? '').trim().slice(0, 500) || '安装失败')
     return {
       type: 'install',
       jobId: publicIdentity(payload.jobId),
       name: publicName(payload.name),
       status: payload.ok ? 'done' : 'error',
-      error: payload.ok ? undefined : '安装失败，请在宿主查看详情'
+      error: detail
     }
   }
   if (payload.type === 'plugins-changed' || payload.type === 'uninstall-result') {

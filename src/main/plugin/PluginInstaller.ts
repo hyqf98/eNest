@@ -229,10 +229,17 @@ export async function installFromDirectory(dir: string, options: { source?: bool
   let raw: string
   try {
     const info = await lstat(manifestPath)
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 256 * 1024) throw new Error('invalid manifest file')
+    // 分开报错：权限不足、包格式不对、文件过大需要完全不同的排查方向。
+    // 以前一律报「找不到 plugin.json」，用户去确认文件是否存在，方向就错了。
+    if (!info.isFile()) throw new Error(`plugin.json 不是普通文件：${manifestPath}`)
+    if (info.isSymbolicLink()) throw new Error(`plugin.json 不能是符号链接：${manifestPath}`)
+    if (info.size > 256 * 1024) throw new Error(`plugin.json 超过 256KB 上限（${info.size} 字节）：${manifestPath}`)
     raw = await readFile(manifestPath, 'utf-8')
-  } catch {
-    throw new Error(`plugin.json not found in ${dir}`)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    // 只有真的不存在才报 not found；权限与 I/O 错误带上 errno。
+    if (code === 'ENOENT') throw new Error(`plugin.json not found in ${dir}`)
+    throw new Error(`读取 plugin.json 失败（${code ?? (error as Error).message}）：${manifestPath}`)
   }
   let parsed: unknown
   try {

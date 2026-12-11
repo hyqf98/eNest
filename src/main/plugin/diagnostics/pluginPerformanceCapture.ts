@@ -115,7 +115,13 @@ export async function exportPerformanceCapture(en = false): Promise<PerformanceC
     const result = await trackNativeInteraction(window && !window.isDestroyed() ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options))
     if (result.canceled || !result.filePath) return { exported: false, sampleCount: report.samples.length }
     try { await writeFile(result.filePath, formatPerformanceReport(report, en), { encoding: 'utf8', mode: 0o600 }) }
-    catch { throw new Error(en ? 'Could not write the performance recording; choose a writable location' : '性能诊断记录写入失败，请换一个可写的位置') }
+    catch (error) {
+      // 写入失败最常见的原因是磁盘满或目录只读，原始 errno 比通用文案有用得多。
+      const reason = (error as NodeJS.ErrnoException).code ?? (error as Error).message
+      throw new Error(en
+        ? `Could not write the performance recording (${reason}); choose a writable location`
+        : `性能诊断记录写入失败（${reason}），请换一个可写的位置`)
+    }
     logInfo('performance-capture', `export capture=${report.state.captureId} samples=${report.samples.length}`)
     return { exported: true, sampleCount: report.samples.length }
   } finally { exporting = false }

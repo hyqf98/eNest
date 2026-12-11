@@ -384,7 +384,12 @@ export async function searchAll(query: string, limit = 20, signal?: AbortSignal)
       if (signal?.aborted || !Array.isArray(result)) return { pluginId: item.id, items: [] }
       return { pluginId: item.id, items: result.slice(0, maximum).filter(value => value && typeof value === 'object'
         && typeof value.id === 'string' && value.id.length <= 256 && typeof value.title === 'string' && value.title.length <= 1000) as PluginBackgroundSearchItem[] }
-    } catch { return { pluginId: item.id, items: [] } }
+    } catch (error) {
+      // 一个插件的搜索失败不该影响其它插件的结果，但必须留痕，
+      // 否则「没有匹配」和「插件搜索崩了」在界面上完全一样。
+      logWarn('search', `plugin ${item.id} background search failed: ${(error as Error).message}`)
+      return { pluginId: item.id, items: [] }
+    }
   }))
 }
 export function refreshPluginBackgrounds(): void {

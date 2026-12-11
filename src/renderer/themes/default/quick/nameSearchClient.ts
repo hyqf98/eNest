@@ -55,7 +55,7 @@ export function createNameSearch() {
     clearTimeout(timer)
     const work = active; active = undefined
     work.detach(); work.resolve(data.hits)
-    try { pump() } catch { dispose(new Error('Name search unavailable')) }
+    try { pump() } catch (error) { console.warn('[quick] name search pump failed:', error); dispose(new Error('Name search unavailable')) }
   }
   worker.onerror = () => dispose(new Error('Name search unavailable'))
   worker.onmessageerror = () => dispose(new Error('Invalid name search response'))
@@ -69,7 +69,7 @@ export function createNameSearch() {
           detach: () => signal.removeEventListener('abort', abort) }
         const abort = () => { if (queued === work) queued = undefined; retire(work, abortError()) }
         signal.addEventListener('abort', abort, { once: true }); queued = work
-        try { pump() } catch { dispose(new Error('Name search unavailable')) }
+        try { pump() } catch (error) { console.warn('[quick] name search pump failed:', error); dispose(new Error('Name search unavailable')) }
       })
     },
     dispose

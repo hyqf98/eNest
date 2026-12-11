@@ -595,8 +595,12 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
     return { ok: false, error: 'unsupported action' }
   }
   catch (error) {
-    logWarn('home', `action failed: ${error instanceof Error ? error.message : String(error)}`)
-    return { ok: false, error: 'home operation failed' }
+    // 与 publicHostResult 保持一致：真实原因原样带回界面。
+    // 以前这里统一压成「home operation failed」，用户只看到一句空话——
+    // 而这条 catch 覆盖了卸载、安装、启停等所有首页动作，是失败信息丢失的主要出口。
+    const detail = error instanceof Error ? error.message : String(error)
+    logWarn('home', `action failed: ${detail}`)
+    return { ok: false, error: detail.trim() ? detail.slice(0, 500) : 'home operation failed' }
   }
 }
 
