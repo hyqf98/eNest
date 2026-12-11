@@ -20,8 +20,23 @@ export type { MarketPluginSummary } from '@main/plugin/market/marketMetadata'
 /** GitHub Release latest 下载基址（registry.json 与 .enestplugin 资产同源） */
 const RELEASE_BASE = `https://github.com/${MARKET_REPO_OWNER}/${MARKET_REPO_NAME}/releases/latest/download/`
 
+/**
+ * 市场索引的候选地址，按可用性排序。
+ *
+ * 顺序按「不开代理也能通」实测确定（2026-12-11，本机直连）：
+ * - `raw.githubusercontent.com` 直连 5/5 失败，放到最后；
+ * - `cdn.jsdelivr.net` 直连也失败，故用 fastly / gcore / testingcf 三个节点；
+ * - GitHub Release 直链直连可通（跳转终点 release-assets 偶发超时），保留作首选项，
+ *   因为它和插件包同源，拿到索引后下载插件包不必再换通道。
+ *
+ * jsDelivr 读的是仓库文件，`registry.json` 在仓库里有，插件包（.enestplugin）只在
+ * Release 上，所以 jsDelivr 只能救索引，救不了插件包下载。
+ */
+const JSDELIVR_NODES = ['fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'testingcf.jsdelivr.net']
+
 const REGISTRY_URLS = [
   ...marketRegistryNames().map(name => `${RELEASE_BASE}${name}`),
+  ...JSDELIVR_NODES.map(node => `https://${node}/gh/${MARKET_REPO_OWNER}/${MARKET_REPO_NAME}@main/registry.json`),
   `https://raw.githubusercontent.com/${MARKET_REPO_OWNER}/${MARKET_REPO_NAME}/main/registry.json`
 ]
 
@@ -42,9 +57,11 @@ async function fetchMarketHttps(url: string, signal: AbortSignal): Promise<Respo
 async function fetchJson(url: string): Promise<unknown> {
   try {
     // Node undici fetch（不走 Chromium net/c-ares）：主进程外部请求须避开内置解析器，
-    // 见 index.ts host-resolver-rules 注释；沿用 proxyService 配置的全局 undici dispatcher
+    // 见 index.ts host-resolver-rules 注释；沿用 proxyService 配置的全局 undici dispatcher。
+    // 单地址超时压到 8 秒：候选有 5 个，直连时首个 GitHub 地址常整段超时，
+    // 等满 15 秒再切下一个用户要干等，宁可早点放弃换下一个节点。
     const proxy = getActiveProxy()
-    const res = await fetchMarketHttps(url, AbortSignal.timeout(15_000))
+    const res = await fetchMarketHttps(url, AbortSignal.timeout(8_000))
     if (!res.ok) {
       await res.body?.cancel()
       logWarn('registry', `market ${url} → HTTP ${res.status} (proxy=${proxy.type})`)
@@ -99,6 +116,24 @@ export interface DownloadedPackage {
 }
 
 /**
+ * 插件包的镜像前缀，按实测可用性排序（2026-12-11 直连测试）。
+ * 只在直连 GitHub 失败时使用；下载内容仍按 registry 里的 sha256 校验，
+ * 镜像返回错误内容会被拒绝，不会装进坏包。
+ */
+const PACKAGE_MIRRORS = ['https://gh-proxy.com/', 'https://ghproxy.net/']
+
+/** 把 GitHub 原始地址套到镜像前缀上；非 GitHub 地址不镜像。 */
+function mirrorCandidates(url: string): string[] {
+  try {
+    const parsed = new URL(url)
+    if (parsed.hostname !== 'github.com') return []
+  } catch {
+    return []
+  }
+  return PACKAGE_MIRRORS.map(prefix => `${prefix}${url}`)
+}
+
+/**
  * 下载 .enestplugin 到系统临时目录。
  * - 初始地址与重定向均要求 HTTPS。
  * - 走 Node fetch，沿用 proxyService 设置的环境代理。
@@ -140,11 +175,13 @@ export async function downloadPluginPackage(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS)
 
-  try {
-    logInfo('market', `download ← ${url}`)
+  /** 从单个地址取流、边写边校验；镜像和直连共用同一套校验。 */
+  const attempt = async (source: string): Promise<void> => {
+    logInfo('market', `download ← ${source}`)
     // 同 fetchJson：Node undici fetch，避开 Chromium c-ares（见 index.ts host-resolver-rules）
-    const res = await fetchMarketHttps(url, controller.signal)
+    const res = await fetchMarketHttps(source, controller.signal)
     if (!res.ok) {
+      await res.body?.cancel()
       throw new Error(`download failed: HTTP ${res.status}`)
     }
     const lengthHeader = res.headers.get('content-length')
@@ -196,7 +233,24 @@ export async function downloadPluginPackage(
 
     opts.onProgress?.({ percent: 100, received, total: total ?? received })
     logInfo('market', `download ok → ${dest} (${received} bytes)`)
-    return { path: dest, cleanup }
+  }
+
+  try {
+    // 直连优先，失败后按序试镜像。已下载的半个文件要先删掉，否则 wx 会因文件已存在失败。
+    const sources = [url, ...mirrorCandidates(url)]
+    let lastError: unknown = null
+    for (const [index, source] of sources.entries()) {
+      try {
+        await attempt(source)
+        return { path: dest, cleanup }
+      } catch (err) {
+        lastError = err
+        if ((err as Error).name === 'AbortError') break
+        await rm(dest, { force: true }).catch(() => {})
+        if (index < sources.length - 1) logWarn('market', `download from ${source} failed: ${(err as Error).message}; trying next source`)
+      }
+    }
+    throw lastError ?? new Error('download failed')
   } catch (err) {
     await cleanup()
     if ((err as Error).name === 'AbortError') {
