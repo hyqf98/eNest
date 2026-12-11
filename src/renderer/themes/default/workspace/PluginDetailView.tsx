@@ -5,7 +5,8 @@ import { useI18n } from '@renderer/hooks/useI18n'
 import { MarkdownView } from '@renderer/components/MarkdownView'
 import { PluginScreenshotGallery } from './PluginScreenshotGallery'
 import { PluginIcon } from '@renderer/components/PluginIcon'
-import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
+import { ArrowUpIcon, DownloadCloudIcon, ExternalLinkIcon, EyeIcon, Trash2Icon, UnplugIcon, PlugIcon, XIcon } from '@renderer/components/icons'
 
 export interface PluginDetailViewProps {
   plugin: PluginPresentation
@@ -72,44 +73,50 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
             </div>
           </div>
           <div className="detail-actions" data-detail-actions>
-            <Button
-              variant={disabled ? 'ghost' : 'primary'}
-              onClick={() => void handlePrimary()}
+            {/* 操作全部图标化：功能名走悬停提示和无障碍名称，头部不再被文字按钮撑宽。 */}
+            <IconButton
+              className="detail-action-icon"
+              label={actionLabel}
+              icon={plugin.installed ? (disabled ? <EyeIcon /> : <ExternalLinkIcon />) : <DownloadCloudIcon />}
               disabled={busy || disabled}
-            >
-              {actionLabel}
-            </Button>
+              onClick={() => void handlePrimary()}
+            />
             {plugin.installed && updateVersion && (
-              <Button
-                variant="ghost"
+              <IconButton
+                className="detail-action-icon detail-action-update"
+                label={installing ? t('plugin.updating') : t('plugin.update')}
+                icon={<ArrowUpIcon />}
+                disabled={busy}
                 onClick={() => void handleUpdate()}
-                disabled={busy}
-              >
-                {installing ? t('plugin.updating') : t('plugin.update')}
-              </Button>
+              />
             )}
             {plugin.installed && (
-              <Button
-                variant={disabled ? 'primary' : 'ghost'}
+              <IconButton
+                className="detail-action-icon"
+                label={toggling ? t('common.loading') : enabled ? t('plugin.disable') : t('plugin.enable')}
+                icon={enabled ? <UnplugIcon /> : <PlugIcon />}
+                disabled={busy}
                 onClick={() => void handleToggleEnabled()}
-                disabled={busy}
-              >
-                {toggling ? t('common.loading') : enabled ? t('plugin.disable') : t('plugin.enable')}
-              </Button>
+              />
             )}
             {plugin.installed && (
-              <button
-                type="button"
-                className="btn btn-danger"
-                onClick={() => void handleUninstall()}
+              <IconButton
+                className="detail-action-icon"
+                tone="danger"
+                label={uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}
+                icon={<Trash2Icon />}
                 disabled={busy}
-              >
-                {uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}
-              </button>
+                onClick={() => void handleUninstall()}
+              />
             )}
-            <button type="button" className="btn btn-ghost" data-detail-close onClick={requestClose} disabled={uninstalling}>
-              {t('plugin.close')}
-            </button>
+            <IconButton
+              className="detail-action-icon detail-action-close"
+              label={t('plugin.close')}
+              icon={<XIcon />}
+              data-detail-close
+              disabled={uninstalling}
+              onClick={requestClose}
+            />
           </div>
         </header>
 

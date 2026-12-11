@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { PRODUCT_DWELL_MS, useProductCarousel } from '@renderer/themes/default/workspace/useProductCarousel'
-import { ChevronLeftIcon, ChevronRightIcon, ICON_STROKE_WIDTH } from '@renderer/components/icons'
+import { ChevronLeftIcon, ChevronRightIcon, DownloadCloudIcon, ExternalLinkIcon, EyeIcon, ICON_STROKE_WIDTH } from '@renderer/components/icons'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { ProductVisual } from '@renderer/themes/default/workspace/ProductVisual'
 import { formatPluginPackageSize } from './pluginPresentation'
@@ -85,6 +85,10 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
           const cta = plugin.installed
             ? plugin.enabled === false ? t('plugin.detail') : t('plugin.open')
             : t('plugin.install')
+          /** 主操作图标：打开 / 安装 / 停用时退回详情。 */
+          const ctaIcon = plugin.installed
+            ? plugin.enabled === false ? <EyeIcon size={18} /> : <ExternalLinkIcon size={18} />
+            : <DownloadCloudIcon size={18} />
           const packageSize = formatPluginPackageSize(plugin.packageSize)
           return (
             <article
@@ -135,9 +139,10 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
                 </div>
                 <p className="product-description" title={plugin.description}>{plugin.description}</p>
                 <div className="product-actions">
-                  {clone ? <span className="product-cta">{cta}</span> : (
+                  {clone ? <span className="product-cta">{ctaIcon}</span> : (
                     <button type="button" className="product-cta" tabIndex={interactive ? 0 : -1}
-                      onClick={(event) => { if (interactive) openPlugin(plugin, event.currentTarget.closest<HTMLElement>('.product-slide')) }}>{cta}</button>
+                      title={cta} aria-label={`${plugin.name} · ${cta}`}
+                      onClick={(event) => { if (interactive) openPlugin(plugin, event.currentTarget.closest<HTMLElement>('.product-slide')) }}>{ctaIcon}</button>
                   )}
                   {/* 升级角标：市场里有更高版本时出现，点击直接走宿主的 updatePlugin 标准流程。
                       只有已安装且 latestVersion 高于当前 version 才显示——未安装的走「安装」CTA。 */}

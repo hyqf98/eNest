@@ -193,9 +193,12 @@
 }
 
 .product-cta {
-  min-width: 96px;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
   min-height: 40px;
-  padding: 9px 22px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: 14px;
   background: var(--accent);
@@ -207,6 +210,8 @@
   cursor: pointer;
   transition: filter var(--product-duration) ease, transform var(--product-duration) ease;
 }
+/* 主操作只放图标，功能名走悬停提示；图标随圆角一起居中。 */
+.product-cta svg { width: 18px; height: 18px; }
 
 .product-cta:hover { filter: brightness(1.07); }
 .product-cta:active { transform: translateY(1px); }

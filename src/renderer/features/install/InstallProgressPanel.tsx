@@ -37,8 +37,8 @@ function InstallCard({ job, text, onDismiss, onCancel }: {
   const progress = Math.max(0, Math.min(100, job.progress))
   const log = job.log ?? []
   const [expanded, setExpanded] = useState(false)
-  // 日志只在用户展开或任务结束时显示；进行中默认收起，保持面板紧凑。
-  const showLog = log.length > 0 && (expanded || terminal)
+  // 日志默认全部收起，包括已结束的任务：卡片保持紧凑，想看过程再点开。
+  const showLog = log.length > 0 && expanded
   const logRef = useLogFollow<HTMLPreElement>(showLog)
   const phase = job.phase ? text(...PHASE_TEXT[job.phase]) : text('正在安装插件', 'Installing')
   // 阶段名只在宿主没有给出更具体的步骤时兜底：步骤文字本身就是阶段描述，两者并列会读成「拉取代码拉取仓库」。
@@ -48,7 +48,15 @@ function InstallCard({ job, text, onDismiss, onCancel }: {
     : job.status === 'queued' ? text('等待前面的任务完成', 'Waiting for earlier tasks')
       : job.step || phase
   return <article key={job.id} className={`install-card is-${job.status}`}>
-    <div className="install-card-head"><span className="install-card-name" title={job.name}>{job.name}</span>
+    <div className="install-card-head">
+      {/* 有图标就显示图标，没有就留出同样大小的空位，卡片左侧始终对齐。 */}
+      <span className="install-card-icon" aria-hidden="true">
+        {job.icon ? <img src={job.icon} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} /> : null}
+      </span>
+      <span className="install-card-body">
+        <span className="install-card-name" title={job.name}>{job.name}</span>
+        <span className="install-card-step" role={job.status === 'failed' ? 'alert' : 'status'}>{step}</span>
+      </span>
       <span className="install-card-tools">
         {terminal
           ? <button className="install-dismiss" type="button" aria-label={text(`从历史中移除 ${job.name}`, `Remove ${job.name} from history`)} onClick={() => onDismiss(job.id)}>×</button>
@@ -57,7 +65,6 @@ function InstallCard({ job, text, onDismiss, onCancel }: {
             {job.cancellable && onCancel && <button className="install-cancel" type="button" onClick={() => onCancel(job.id)}>{text('取消', 'Cancel')}</button>}</>}
       </span>
     </div>
-    <p className="install-card-step" role={job.status === 'failed' ? 'alert' : 'status'}>{step}</p>
     {!terminal && <div className="install-bar" role="progressbar" aria-label={text(`${job.name} 安装进度`, `${job.name} installation progress`)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
       <div className="install-bar-fill" style={{ transform: `scaleX(${progress / 100})` }} />
     </div>}
@@ -83,11 +90,23 @@ export function InstallProgressList({ jobs, text, onDismiss, onCancel, onClear, 
   const clearLabel = text('清除已结束', 'Clear finished')
   const closeLabel = text('关闭安装管理', 'Close installation manager')
   return <section className="install-panel" aria-label={text('插件安装管理', 'Plugin installations')}>
-    <header className="install-panel-heading"><span className="install-panel-symbol" aria-hidden="true">↧</span>
+    <header className="install-panel-heading">
+      <span className="install-panel-symbol" aria-hidden="true">↧</span>
       <strong>{active ? text('正在安装插件', 'Installing plugins') : text('安装管理', 'Installations')}</strong>
       <span className="install-panel-count">{active ? text(`${active} 个任务`, `${active} task${active > 1 ? 's' : ''}`) : text(`${ended} 条记录`, `${ended} record${ended === 1 ? '' : 's'}`)}</span>
-      {ended > 0 && onClear && <button type="button" className="install-clear" onClick={onClear}>{clearLabel}</button>}
-      {onHide && <button type="button" className="install-close" aria-label={closeLabel} title={closeLabel} onClick={onHide}><XIcon size={14} /></button>}
+      {/* 标题行操作全部图标化：文字按钮在小面板里抢宽度，功能名交给悬停提示。 */}
+      {ended > 0 && onClear && (
+        <button type="button" className="install-icon-btn" aria-label={clearLabel} title={clearLabel} onClick={onClear}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          </svg>
+        </button>
+      )}
+      {onHide && (
+        <button type="button" className="install-icon-btn" aria-label={closeLabel} title={closeLabel} onClick={onHide}>
+          <XIcon size={14} />
+        </button>
+      )}
     </header>
     <div className="install-panel-jobs">
       {jobs.length === 0
@@ -125,7 +144,9 @@ export function InstallProgressPanel() {
         revision++
         // 与宿主浮层同一口径：已结束任务作为历史保留，只按条数上限丢弃最早的记录。
         setJobs(previous => [{ id: payload.jobId, name: payload.name, status: payload.ok ? 'done' as const : 'failed' as const,
-          progress: payload.ok ? 100 : previous.find(item => item.id === payload.jobId)?.progress ?? 0, error: payload.error, ...(payload.log ? { log: payload.log } : {}) },
+          progress: payload.ok ? 100 : previous.find(item => item.id === payload.jobId)?.progress ?? 0, error: payload.error,
+          ...(payload.pluginId ? { pluginId: payload.pluginId } : {}),
+          ...(payload.log ? { log: payload.log } : {}) },
         ...previous.filter(item => item.id !== payload.jobId)].slice(0, 20))
       }
     })

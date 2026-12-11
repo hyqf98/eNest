@@ -147,16 +147,16 @@ export async function loadDevPlugin(dirPath: string, options: DevPluginLoadOptio
       const registration = registerDevPluginSource(source, true)
       const current = () => isCurrent() && isDevPluginSourceCurrent(manifest.id, registration)
       const { summary, outputPath } = describeDevPlugin(sourcePath, devRegistrationEntry(source))
-      let registered = pluginRegistry.addDevPlugin(summary, manifest)
+      const registered = pluginRegistry.addDevPlugin(summary, manifest)
       if (persist) await upsertDevPluginRecord(manifest.id, sourcePath, options)
       if (!current()) throw new Error('开发插件加载已取消')
       watchRegistration(summary, outputPath)
       await publishDevSource(manifest.id, current)
       if (!current()) throw new Error('开发插件加载已取消')
-      if (!registrationOnly && pluginRegistry.isEnabled(manifest.id)) {
-        registered = await prepareDevPluginRuntime(manifest.id, current, 'load')
-      }
-      logInfo('dev', `${registrationOnly ? 'registered' : 'loaded'} ${manifest.id}: ${registered.devUrl ?? sourcePath} (${registered.devKind ?? 'static'}${registrationOnly && source.declaredUrl ? ', on-demand' : ''})`)
+      // 加载只做登记：开发服务、依赖安装与构建在用户点「启动调试」时才准备。
+      // 原来在这里顺带准备运行入口，会让「＋」一直转到服务就绪甚至依赖装完（最长 10 分钟），
+      // 与「加载后停留本页、点启动调试再运行」的约定相反。
+      logInfo('dev', `${registrationOnly ? 'registered' : 'loaded'} ${manifest.id}: ${summary.rootPath} (${summary.devKind ?? 'static'}${registrationOnly && source.declaredUrl ? ', on-demand' : ''})`)
       return registered
     } finally { unblock() }
   })

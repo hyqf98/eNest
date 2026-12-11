@@ -427,24 +427,21 @@
 .card-switch-slot { display: grid; place-items: center; width: 34px; }
 .card-switch-slot:empty { display: none; }
 .card-actions:has(.card-switch) { grid-template-columns: minmax(0, 1fr) 34px auto; }
-/* 卡片主操作与详情页操作按钮（打开/安装/禁用）保持同一尺寸：
-   高度、字号、内边距一致，只保留卡片的胶囊圆角。 */
-.page-home .card-actions .btn-ghost {
-  border-radius: 999px;
-  padding: 0 16px;
-  min-height: 34px;
-  height: 34px;
-  min-width: 62px;
-  max-width: 100%;
-  font-size: calc(13px * var(--appearance-font-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  flex-shrink: 0;
+/* 卡片主操作：图标按钮，与详情页操作栏里的图标同尺寸。
+   固定 30px 方框，悬停才浮出底色，跟右上角的卸载/升级角标是同一套语言。 */
+.page-home .card-actions .card-action-slot { display: grid; place-items: center; }
+.page-home .card-actions .card-action-icon.ui-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--text-2);
 }
-.page-home .card-actions .btn:focus-visible,
+.page-home .card-actions .card-action-icon.ui-icon-btn:hover:not(:disabled) { color: var(--accent); }
 .page-home .card-switch:focus-visible,
 .page-home .card-detail-trigger:focus-visible,
-.page-home .card-uninstall-corner:focus-visible {
+.page-home .card-action-icon:focus-visible,
+.page-home .card-uninstall-corner:focus-visible,
+.page-home .card-update-corner:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
 }
@@ -650,21 +647,21 @@
   box-shadow: var(--shadow-soft);
   border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
 }
-:root[data-anim='low'] .page-home .card-actions .btn:active:not(:disabled) { transform: scale(0.985); }
+:root[data-anim='low'] .page-home .card-action-icon:active:not(:disabled) { transform: scale(0.985); }
 :root[data-anim='medium'] .page-home .card { --card-duration: 0.26s; }
 :root[data-anim='medium'] .market-category-toggle { transition-duration: 0.22s; }
 :root[data-anim='medium'] .search-box { transition-duration: 0.22s; }
 :root[data-anim='medium'] .search-box:focus-within {
   border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
 }
-:root[data-anim='medium'] .page-home .card-actions .btn:active:not(:disabled) { transform: scale(0.96); }
+:root[data-anim='medium'] .page-home .card-action-icon:active:not(:disabled) { transform: scale(0.96); }
 :root[data-anim='high'] .page-home .card { --card-duration: 0.32s; }
 :root[data-anim='high'] .market-category-toggle { transition-duration: 0.26s; }
 :root[data-anim='high'] .page-home .card:hover {
   transform: translateY(-3px);
   border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
 }
-:root[data-anim='high'] .page-home .card-actions .btn:active:not(:disabled) { transform: scale(0.94); }
+:root[data-anim='high'] .page-home .card-action-icon:active:not(:disabled) { transform: scale(0.94); }
 :root[data-anim='high'] .page-home .card-switch:active:not(:disabled) { transform: scale(0.96); }
 :root[data-anim] .page-home .card:active:not(.is-disabled) { transform: translateY(0); }
 :root[data-anim] .page-home .card:focus-within {
@@ -873,7 +870,7 @@
   .market-category-toggle { transition: none; }
   :root[data-anim] .page-home .card,
   :root[data-anim] .page-home .card:hover,
-  :root[data-anim] .page-home .card-actions .btn:active:not(:disabled),
+  :root[data-anim] .page-home .card-action-icon:active:not(:disabled),
   :root[data-anim] .page-home .card-switch:active:not(:disabled) {
     transform: none;
     transition: none;

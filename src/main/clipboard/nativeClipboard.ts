@@ -8,6 +8,7 @@ import type { ClipboardCapabilities } from '@shared/types/plugin-tools'
 import type { ClipboardNativeSnapshot } from '@shared/types/pluginBackground'
 import { parseFileUris, formatFileUris } from '@main/clipboard/clipboardFormats'
 import { getAppPaths } from '@main/paths/pathsService'
+import { logInfo, logWarn } from '@main/logs/logService'
 
 let helper: ChildProcessWithoutNullStreams | null = null, sequence = 0, failedUntil = 0
 const pending = new Map<number, { child: ChildProcessWithoutNullStreams; resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout }>()
@@ -93,16 +94,39 @@ async function request<T>(command: string, values: Record<string, unknown> = {},
  */
 function hostTrusted(): boolean {
   if (process.platform !== 'darwin') return false
-  try { return systemPreferences.isTrustedAccessibilityClient(false) }
-  catch { return false }
+  try {
+    const trusted = systemPreferences.isTrustedAccessibilityClient(false)
+    // ad-hoc 签名的程序在系统授权表里按「程序指纹」逐条匹配，指纹一变授权就失效。
+    // 这条日志把宿主自己的结论和身份一起记下来，排查时不必再从命令行跑子进程
+    // （子进程的授权归属随父进程变，测出来的结果不可信）。
+    logInfo('permission', `accessibility self-check trusted=${trusted} bundle=${app.getAppPath()} exe=${process.execPath}`)
+    return trusted
+  } catch (error) {
+    logWarn('permission', `accessibility self-check failed: ${(error as Error).message}`)
+    return false
+  }
 }
 
 export async function nativeCapabilities(): Promise<NativeClipboardCapabilities> {
   if (permissionRequest) return permissionRequest
-  // 宿主已授权时直接回报，不再多绕一次 helper。
-  if (hostTrusted()) return { files: true, sourceApp: false, paste: true, permissionRequired: false, permissionState: 'granted' }
-  try { return await request<NativeClipboardCapabilities>('capabilities') }
-  catch (error) { return { files: process.platform === 'linux', sourceApp: false, paste: false, permissionRequired: false, reason: (error as Error).message } }
+  try {
+    // 宿主自己的授权结论一并交给 helper：它认不出 eNest.app 的授权，
+    // 只看它会一律报「未授权」，界面就永远显示「开启权限」。
+    const value = await request<NativeClipboardCapabilities>('capabilities', { hostTrusted: hostTrusted() })
+    if (!value.paste && hostTrusted()) return { ...value, paste: true, permissionRequired: false, permissionState: 'granted' }
+    return value
+  } catch (error) {
+    // helper 不可用时按宿主自己的结论回报；宿主也没授权就报「需要授权 + 未确定」。
+    const trusted = hostTrusted()
+    return {
+      files: process.platform === 'linux',
+      sourceApp: false,
+      paste: trusted,
+      permissionRequired: process.platform === 'darwin' && !trusted,
+      permissionState: process.platform === 'darwin' ? (trusted ? 'granted' : 'notDetermined') : undefined,
+      reason: (error as Error).message
+    }
+  }
 }
 
 /**
@@ -116,9 +140,14 @@ export async function nativePermissionState(): Promise<NativePermissionState> {
     const value = await request<string>('permissionState', {}, 1500)
     return value === 'granted' || value === 'denied' ? value : 'notDetermined'
   } catch {
-    // 辅助程序不可用时无法判断授权状态。返回 granted 让系统权限层不再拦，
-    // 真正的失败原因（未构建、超时、进程退出）由回贴调用自己报出来，比这里编一个状态准确。
-    return 'granted'
+    // 辅助程序不可用时无法判断授权状态。
+    //
+    // 这里必须报 notDetermined，不能报 granted：报 granted 会让系统权限层以为
+    // 「已经授权」，于是跳过整个授权申请流程——用户点「开启权限」什么都不发生，
+    // 系统设置里也始终不出现 eNest 这一项。真到回贴那一刻才失败，而那时已经没有
+    // 机会把用户引到系统设置了。报 notDetermined 则照常走申请流程，
+    // 该弹的提示会弹、该写的授权记录会写。
+    return 'notDetermined'
   }
 }
 /**
@@ -134,6 +163,9 @@ export function requestNativePermission(): Promise<NativeClipboardCapabilities> 
   if (!permissionRequest) permissionRequest = (async () => {
     if (process.platform === 'darwin') {
       try {
+        // 带 prompt 的这一下同时做两件事：把 eNest 写进「辅助功能」列表，
+        // 并在首次调用时弹一次系统提示。少了它，后面跳系统设置里根本找不到 eNest，
+        // 用户只能看到一堆别的应用，无处可勾。
         if (systemPreferences.isTrustedAccessibilityClient(true)) {
           return { files: true, sourceApp: false, paste: true, permissionRequired: false, permissionState: 'granted' as const }
         }
@@ -153,7 +185,12 @@ export async function capturePasteTarget(): Promise<void> {
   const revision = ++captureRevision
   target = null
   if (permissionRequest) return
-  try { const value = await request<{ token: string; name: string } | null>('target', {}, 900); if (revision === captureRevision && value?.token && !/^(enest|electron)$/i.test(value.name)) target = { ...value, capturedAt: Date.now() } } catch { /* copying remains available */ }
+  // hostTrusted 必须带上：原生 helper 是独立签名的单独程序，系统「辅助功能」里
+  // 授权的对象是 eNest.app，它自己查永远是未授权，会把抓取目标这一步直接放弃。
+  try {
+    const value = await request<{ token: string; name: string } | null>('target', { hostTrusted: hostTrusted() }, 900)
+    if (revision === captureRevision && value?.token && !/^(enest|electron)$/i.test(value.name)) target = { ...value, capturedAt: Date.now() }
+  } catch { /* copying remains available */ }
 }
 export async function pasteToOriginal(signal?: AbortSignal, owner?: PasteOwner): Promise<{ pasted: boolean; reason?: string }> {
   signal?.throwIfAborted()
@@ -177,7 +214,7 @@ export async function pasteToOriginal(signal?: AbortSignal, owner?: PasteOwner):
   signal?.throwIfAborted()
   if (owner && !owner.isCurrent()) return { pasted: false, reason: '插件入口已变化，已取消回贴' }
   let result: { pasted: boolean; reason?: string }
-  try { result = await request('paste', { target: token }, 3000, signal) }
+  try { result = await request('paste', { target: token, hostTrusted: hostTrusted() }, 3000, signal) }
   catch (error) { result = { pasted: false, reason: (error as Error).message } }
   if (!signal?.aborted && (!owner || owner.isCurrent()) && !result.pasted && restore) await Promise.resolve(restore()).catch(() => {})
   return result

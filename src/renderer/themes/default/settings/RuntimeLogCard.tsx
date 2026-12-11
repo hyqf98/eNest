@@ -10,7 +10,7 @@ import { useI18n } from '@renderer/hooks/useI18n'
 import { notify } from '@renderer/features/notification/notifyService'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
-import { CopyIcon, FolderOpenIcon, Trash2Icon, DownloadIcon } from '@renderer/components/icons'
+import { CopyIcon, FolderOpenIcon, Trash2Icon, DownloadIcon, XIcon } from '@renderer/components/icons'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Select } from '@renderer/components/ui/Select'
 import { Input } from '@renderer/components/ui/Input'
@@ -68,6 +68,13 @@ export function RuntimeLogCard() {
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [logsDir, setLogsDir] = useState<string | null>(null)
   const [visible, setVisible] = useState(false)
+  /**
+   * 多选复制：点一行选中，Shift 点选范围，⌘/Ctrl 点加减单条。
+   * 用 seq 而不是数组下标当键，新日志追加时已选中的行不会错位。
+   */
+  const [selected, setSelected] = useState<Set<number>>(() => new Set())
+  /** 上一次点选的行，Shift 范围从这里算起。 */
+  const anchorRef = useRef<number | null>(null)
   /** 当前显示行数；初始取设置里的值，改了下拉立即保存并裁掉多余记录。 */
   const [lines, setLines] = useState(FALLBACK_LINES)
   /** 手填行数的草稿；失焦或 Enter 时才提交，输入过程中不触发清理。 */
@@ -198,6 +205,17 @@ export function RuntimeLogCard() {
 
   const keyword = search.trim().toLowerCase()
   const rows = useMemo(() => records.filter(record => accepts(record, kind, minLevel, keyword)), [records, kind, minLevel, keyword])
+
+  // 选中项随筛选和裁剪失效：行已经不显示时计数不能还挂着它。
+  useEffect(() => {
+    setSelected(previous => {
+      if (!previous.size) return previous
+      const alive = new Set(rows.map(record => record.seq))
+      const next = new Set([...previous].filter(seq => alive.has(seq)))
+      return next.size === previous.size ? previous : next
+    })
+  }, [rows])
+
   const summary = useMemo(() => {
     const counts = { runtime: 0, plugin: 0, performance: 0, crash: 0 } as Record<LogKind, number>
     for (const record of records) counts[record.kind]++
@@ -222,6 +240,117 @@ export function RuntimeLogCard() {
   const copyOne = async (record: LogRecord) => {
     if (await copyText(formatForClipboard(record))) notify.success(t('devConsole.log.copiedOne'))
   }
+
+  /** 复制选中的若干条，按界面上的先后顺序拼成多行。 */
+  const copySelected = async () => {
+    const picked = rows.filter(record => selected.has(record.seq))
+    if (!picked.length) { notify.info(t('devConsole.log.copyEmpty')); return }
+    if (await copyText(picked.map(formatForClipboard).join('\n'))) {
+      notify.success(t('devConsole.log.copiedSelected', { count: String(picked.length) }))
+    }
+  }
+
+  /**
+   * 点一行切换选中：普通点击只选这一行（再点取消），
+   * Shift 选中从锚点到这一行的整段，⌘/Ctrl 在已有选择上加减单条。
+   */
+  const selectRow = (record: LogRecord, modifiers: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean }) => {
+    const seq = record.seq
+    const anchor = anchorRef.current
+    const additive = Boolean(modifiers.metaKey || modifiers.ctrlKey)
+    if (modifiers.shiftKey && anchor !== null) {
+      const from = rows.findIndex(item => item.seq === anchor)
+      const to = rows.findIndex(item => item.seq === seq)
+      if (from >= 0 && to >= 0) {
+        const [start, end] = from <= to ? [from, to] : [to, from]
+        const range = rows.slice(start, end + 1).map(item => item.seq)
+        setSelected(previous => {
+          const next = additive ? new Set(previous) : new Set<number>()
+          for (const id of range) next.add(id)
+          return next
+        })
+        return
+      }
+    }
+    setSelected(previous => {
+      const next = new Set(previous)
+      if (additive) {
+        if (next.has(seq)) next.delete(seq)
+        else next.add(seq)
+      } else if (next.size === 1 && next.has(seq)) {
+        next.clear()
+      } else {
+        next.clear()
+        next.add(seq)
+      }
+      return next
+    })
+    anchorRef.current = seq
+  }
+
+  /**
+   * 按住拖动跨行选择：从按下的那一行起，鼠标划过哪行就选到哪行。
+   * 用容器上的指针事件而不是每行的 onMouseEnter，这样拖出窗口再回来也能连续选中。
+   */
+  const dragging = useRef<{ startSeq: number; moved: boolean } | null>(null)
+  /** 拖选结束后浏览器还会派发一次 click，用它跳过那次点击的单选收窄。 */
+  const suppressClick = useRef(false)
+
+  const seqAtPoint = (x: number, y: number): number | null => {
+    const element = document.elementFromPoint(x, y) as HTMLElement | null
+    const row = element?.closest<HTMLElement>('.runtime-log-row')
+    if (!row) return null
+    const seq = Number(row.dataset.seq)
+    return Number.isFinite(seq) ? seq : null
+  }
+
+  const extendTo = (seq: number) => {
+    const start = dragging.current?.startSeq
+    if (start === undefined) return
+    const from = rows.findIndex(item => item.seq === start)
+    const to = rows.findIndex(item => item.seq === seq)
+    if (from < 0 || to < 0) return
+    const [begin, finish] = from <= to ? [from, to] : [to, from]
+    const range = rows.slice(begin, finish + 1).map(item => item.seq)
+    if (dragging.current) dragging.current.moved = true
+    setSelected(new Set(range))
+    anchorRef.current = start
+  }
+
+  /**
+   * 按下即开始拖选：鼠标划过哪行就选到哪行，从按下的那一行起算连续区间。
+   * 单击的加减/范围语义留给 click 处理，拖选只走「连续区间」。
+   */
+  const beginDrag = (event: ReactMouseEvent, record: LogRecord) => {
+    if (event.button !== 0) return
+    // 按住 ⌘/Ctrl 或 Shift 时沿用点选语义（加减/范围），不做拖选。
+    if (event.metaKey || event.ctrlKey || event.shiftKey) { dragging.current = null; return }
+    dragging.current = { startSeq: record.seq, moved: false }
+  }
+
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      if (!dragging.current) return
+      const seq = seqAtPoint(event.clientX, event.clientY)
+      if (seq !== null) extendTo(seq)
+    }
+    const onUp = () => {
+      if (dragging.current?.moved) {
+        suppressClick.current = true
+        // click 在同一轮事件循环末尾派发，下一帧再解除即可。
+        setTimeout(() => { suppressClick.current = false }, 0)
+      }
+      dragging.current = null
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+    }
+  }, [rows])
 
   /** 右键落在日志行上才开菜单；点在行外（空白、滚动条）不弹，避免遮住列表。 */
   const openRowMenu = (event: ReactMouseEvent, record: LogRecord) => {
@@ -306,7 +435,18 @@ export function RuntimeLogCard() {
       </div>
       <div className="dev-card-head-actions">
         {isMockShell && <span className="tag">预览</span>}
-        <IconButton label={t('devConsole.log.copyAll')} icon={<CopyIcon />} disabled={!rows.length} onClick={() => void copyAll()} />
+        {/* 有选中时把「复制全部」换成「复制选中 N 条」，避免两个复制按钮同时占位。 */}
+        {selected.size > 0 ? (
+          <>
+            <span className="runtime-log-selection-count" aria-live="polite">
+              {t('devConsole.log.selectedCount', { count: String(selected.size) })}
+            </span>
+            <IconButton label={t('devConsole.log.copySelected', { count: String(selected.size) })} icon={<CopyIcon />} onClick={() => void copySelected()} />
+            <IconButton label={t('devConsole.log.clearSelection')} icon={<XIcon />} onClick={() => { setSelected(new Set()); anchorRef.current = null }} />
+          </>
+        ) : (
+          <IconButton label={t('devConsole.log.copyAll')} icon={<CopyIcon />} disabled={!rows.length} onClick={() => void copyAll()} />
+        )}
         <IconButton label={t('devConsole.log.openFolder')} icon={<FolderOpenIcon />} disabled={!logsDir} onClick={() => void openFolder()} />
         <IconButton label={t('devConsole.log.export')} icon={<DownloadIcon />} disabled={busy !== null} aria-busy={busy === 'preview'} onClick={() => void startExport()} />
         <IconButton tone="danger" label={t('devConsole.log.clear')} icon={<Trash2Icon />} disabled={busy !== null} onClick={() => void clear()} />
@@ -386,14 +526,25 @@ export function RuntimeLogCard() {
     <div className="runtime-log-view" ref={scrollRef} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions" tabIndex={0}>
       {rows.length === 0
         ? <p className="runtime-log-empty">{t('devConsole.log.empty')}</p>
-        : rows.map(record => <div key={record.seq} className="runtime-log-row" data-level={record.level} data-kind={record.kind}
-            onContextMenu={event => openRowMenu(event, record)}>
-            <span className="runtime-log-time">{formatTime(record.time)}</span>
-            <span className="runtime-log-level">{record.level.toUpperCase()}</span>
-            <span className="runtime-log-kind">{t(`devConsole.log.kind.${record.kind}`)}</span>
-            <span className="runtime-log-source">{record.pluginId ? `${record.pluginId} · ` : ''}{record.source}</span>
-            <span className="runtime-log-message">{record.message}</span>
-          </div>)}
+        : rows.map(record => {
+            const isSelected = selected.has(record.seq)
+            return <div key={record.seq} className={`runtime-log-row${isSelected ? ' is-selected' : ''}`} data-level={record.level} data-kind={record.kind}
+              data-selected={isSelected || undefined} data-seq={record.seq} tabIndex={0}
+              onPointerDown={event => beginDrag(event, record)}
+              onClick={event => { if (suppressClick.current) { event.preventDefault(); return } selectRow(record, event) }}
+              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectRow(record, event) } }}
+              onContextMenu={event => {
+                // 右键先落在未选中的行上：把选择切到这一行，菜单里的「复制选中」才符合直觉。
+                if (!isSelected) setSelected(new Set([record.seq]))
+                openRowMenu(event, record)
+              }}>
+              <span className="runtime-log-time">{formatTime(record.time)}</span>
+              <span className="runtime-log-level">{record.level.toUpperCase()}</span>
+              <span className="runtime-log-kind">{t(`devConsole.log.kind.${record.kind}`)}</span>
+              <span className="runtime-log-source">{record.pluginId ? `${record.pluginId} · ` : ''}{record.source}</span>
+              <span className="runtime-log-message">{record.message}</span>
+            </div>
+          })}
     </div>
 
     {menu && createPortal(
@@ -407,9 +558,15 @@ export function RuntimeLogCard() {
         <button type="button" role="menuitem" onClick={() => { setMenu(null); void copyOne(menu.record) }}>
           <CopyIcon />{t('devConsole.log.copyLine')}
         </button>
-        <button type="button" role="menuitem" onClick={() => { setMenu(null); void copyAll() }}>
-          <CopyIcon />{t('devConsole.log.copyAll')}
-        </button>
+        {selected.size > 0 ? (
+          <button type="button" role="menuitem" onClick={() => { setMenu(null); void copySelected() }}>
+            <CopyIcon />{t('devConsole.log.copySelected', { count: String(selected.size) })}
+          </button>
+        ) : (
+          <button type="button" role="menuitem" onClick={() => { setMenu(null); void copyAll() }}>
+            <CopyIcon />{t('devConsole.log.copyAll')}
+          </button>
+        )}
       </div>,
       document.body
     )}

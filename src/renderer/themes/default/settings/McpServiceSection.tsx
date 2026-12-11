@@ -136,8 +136,8 @@ export function McpServiceSection() {
 
   useEffect(() => {
     setToolsError(null)
-    // 开关是本地配置，服务没开也要能配置：否则用户得先启动服务才能决定开放哪些工具。
-    if (!visible) return
+    // 工具目录只在服务启动后展示，也就只在启动后读取；关闭状态下不必拉整份目录。
+    if (!visible || !running) return
     let current = true
     setToolsLoading(true)
     void (async () => {
@@ -323,9 +323,10 @@ export function McpServiceSection() {
               aria-label={t('mcp.enable')}
               title={t('mcp.enable')}
             />
-            {stateMeta ? (
-              <span className={`mcp-state ${stateMeta.cls}`}>{t(stateMeta.key)}</span>
-            ) : <span className="desc">…</span>}
+            {/* 关闭时不显示状态文字：开关本身已经说明服务没开，再挂一个「未启用」是重复。 */}
+            {stateMeta && status?.state !== 'disabled'
+              ? <span className={`mcp-state ${stateMeta.cls}`}>{t(stateMeta.key)}</span>
+              : null}
           </div>
         </div>
 
@@ -364,28 +365,29 @@ export function McpServiceSection() {
         ) : null}
         {!status && loadError ? <p className="mcp-error">{loadError}</p> : null}
 
-        <div className="mcp-tools-block" aria-busy={toolsLoading}>
-          <div className="dev-card-head">
-            <h3 className="mcp-tools-title">{t('mcp.toolsTitle')}</h3>
-            {toolsLoading ? <span className="desc">{t('common.loading')}</span> : null}
-          </div>
-          {/* 服务未启动也能配置：开关只决定「开放哪些」，与 HTTP 服务是否在监听无关。 */}
-          {!running && <p className="desc mcp-tools-hint">{t('mcp.toolsHintServiceOff')}</p>}
-          {toolsError ? <p className="mcp-error" role="alert">{toolsError}</p> : groupedTools.length > 0 ? (
-            <div className="dev-plugin-list" data-scrollbar="auto-hide">
-              {groupedTools.map(group => (
-                <McpPluginTools
-                  key={group.pluginId}
-                  {...group}
-                  switches={toolSwitches}
-                  busy={switchBusy}
-                  onTogglePlugin={handleTogglePluginTools}
-                  onToggleTool={handleToggleSingleTool}
-                />
-              ))}
+        {/* 工具目录只在服务启动后出现：关闭时开关与「已注册工具」一起藏起来，页面上只留服务开关。 */}
+        {running && (
+          <div className="mcp-tools-block" aria-busy={toolsLoading}>
+            <div className="dev-card-head">
+              <h3 className="mcp-tools-title">{t('mcp.toolsTitle')}</h3>
+              {toolsLoading ? <span className="desc">{t('common.loading')}</span> : null}
             </div>
-          ) : tools !== null && !toolsLoading && <p className="desc" role="status">{t('mcp.toolsEmpty')}</p>}
-        </div>
+            {toolsError ? <p className="mcp-error" role="alert">{toolsError}</p> : groupedTools.length > 0 ? (
+              <div className="dev-plugin-list" data-scrollbar="auto-hide">
+                {groupedTools.map(group => (
+                  <McpPluginTools
+                    key={group.pluginId}
+                    {...group}
+                    switches={toolSwitches}
+                    busy={switchBusy}
+                    onTogglePlugin={handleTogglePluginTools}
+                    onToggleTool={handleToggleSingleTool}
+                  />
+                ))}
+              </div>
+            ) : tools !== null && !toolsLoading && <p className="desc" role="status">{t('mcp.toolsEmpty')}</p>}
+          </div>
+        )}
       </div>
 
       {status && status.recentCalls.length > 0 ? (

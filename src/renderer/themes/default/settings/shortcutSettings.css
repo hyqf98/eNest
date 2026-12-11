@@ -24,10 +24,16 @@
 /* 加号菜单里的插件图标与名称等高对齐；菜单项沿用 .ui-menu-item 的内边距。 */
 .shortcut-add-menu .ui-menu-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .shortcut-add-menu { max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; }
-/* 列表限高 + 内部滚动；滚动条走 scrollbar.css 的「只在滚动时出现」约定。 */
+/* 列表限高，超过就在列表内部滚动；高度随视口走，矮窗口里也不会把整页顶得很长。
+   上限 = min(视口高度 - 上方预留, 640px)：
+   - 上方预留（标题、分页、卡片上下留白）按 300px 估，保证列表底边落在视口内；
+   - 640px 是大窗口下的封顶，避免一屏塞太多组、需要来回找。
+   scrollbar-gutter 定为 stable：滚动条出现/消失时行宽不跳。 */
 .shortcut-plugin-groups {
   display: grid; gap: 12px;
-  max-height: 520px; overflow-y: auto; overscroll-behavior: contain;
+  max-height: min(calc(100dvh - 300px), 640px);
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .shortcut-plugin-group { min-width: 0; padding: 16px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 14px; background: var(--settings-inset-raised); scroll-margin-block: 16px; }
 .shortcut-plugin-group.is-located { border-color: var(--accent); }
@@ -40,35 +46,45 @@
 .shortcut-plugin-actions .shortcut-add { border: var(--appearance-border-width, 1px) solid var(--border); background: var(--settings-inset-surface); }
 .shortcut-add > span { font-size: calc(14px * var(--appearance-font-scale, 1)); }
 .shortcut-bindings { list-style: none; padding: 0; margin: 14px 0 0; }
-.shortcut-binding { padding: 12px 0; border-top: 1px solid var(--border); }
+/* 每条绑定一行：组合键 | 启动位置 | 状态 | 开关 | 编辑/删除，全部垂直居中对齐。 */
+.shortcut-binding { padding: 10px 0; border-top: 1px solid var(--border); }
 .shortcut-binding:last-child { padding-bottom: 0; }
-.shortcut-binding-main { display: grid; grid-template-columns: minmax(100px, 1fr) auto minmax(90px, 1fr) auto; gap: 14px; align-items: center; }
-.shortcut-binding-mode { color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
-.shortcut-keys { justify-self: start; padding: 6px 9px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 6px; background: var(--settings-inset-surface); font-size: calc(12px * var(--appearance-font-scale, 1)); overflow-wrap: anywhere; }
+.shortcut-binding-line { display: flex; align-items: center; gap: 12px; min-width: 0; }
+/* 组合键本身是按钮：点一下就在原位开始录制。 */
+.shortcut-keys-btn { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; max-width: 200px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.shortcut-keys-btn:disabled { cursor: default; opacity: .6; }
+.shortcut-keys-btn:hover .shortcut-keys,
+.shortcut-keys-btn:focus-visible .shortcut-keys { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, var(--settings-inset-surface)); }
+.shortcut-keys-btn:focus-visible { outline: none; }
+.shortcut-binding-mode { flex: 0 0 auto; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); white-space: nowrap; }
+.shortcut-keys { justify-self: start; padding: 6px 9px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 6px; background: var(--settings-inset-surface); font-size: calc(12px * var(--appearance-font-scale, 1)); white-space: nowrap; }
 /* 强制接管 tag：与小窗口卡片的警告色徽标同一语义、同一颜色。
    底色用 --warning、字色用 --bg：浅色主题下是深底浅字，深色主题下是浅底深字，
    两个方向都靠主题自己的对比关系保证可读，不再写死 #d97706 / #fff。 */
-.shortcut-binding-keys { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; justify-self: start; }
 .shortcut-badge { flex-shrink: 0; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--warning); color: var(--bg); font-size: calc(10px * var(--appearance-font-scale, 1)); font-weight: 700; white-space: nowrap; }
 .shortcut-binding.is-forced .shortcut-keys { border-color: color-mix(in srgb, var(--warning) 55%, var(--border)); }
+/* 状态吃掉中间剩余宽度；过长时省略，右侧开关和图标操作不被挤走。 */
+.shortcut-binding-state { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1 1 auto; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+.shortcut-binding-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shortcut-binding-state[data-status='forced'] { color: var(--warning); }
-.shortcut-binding-state { display: grid; gap: 4px; color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .shortcut-binding-state[data-status='registered'] { color: var(--accent); }
 .shortcut-binding-state[data-status='conflict'] { color: var(--danger); }
 /* 插件运行时注册的键：只读展示，不提供开关/编辑/删除（生命周期归插件）。 */
 .shortcut-binding-state[data-status='runtime'] { color: var(--text-2); }
 .shortcut-bindings-runtime { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
-.shortcut-binding-runtime .shortcut-binding-main { grid-template-columns: minmax(100px, 1fr) auto minmax(90px, 1.4fr); }
-.shortcut-binding-state small { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); overflow-wrap: anywhere; }
-.shortcut-binding-actions { display: flex; gap: 4px; margin-top: 8px; justify-content: flex-end; }
-.shortcut-editor { margin: 14px 0 0; padding: 14px; background: var(--settings-inset-surface); border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 10px; }
-.shortcut-editor-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
-.shortcut-editor-fields > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: calc(12px * var(--appearance-font-scale, 1)); color: var(--text-2); }
-.shortcut-mode { min-height: 36px; }
-.shortcut-mode button { min-width: 64px; }
-.shortcut-editor-actions { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
-.shortcut-enabled-label { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: calc(12px * var(--appearance-font-scale, 1)); color: var(--text-2); }
-.shortcut-enabled-label input { accent-color: var(--accent); }
+.shortcut-binding-state small { min-width: 0; color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-binding-line > .switch { flex: 0 0 auto; }
+.shortcut-binding-line-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+/* 原位编辑：录制框占主体，位置与开关、保存/取消都在同一行；冲突提示跟在下面。 */
+.shortcut-binding-editor { display: grid; gap: 8px; min-width: 0; }
+.shortcut-binding-editor .shortcut-binding-line { gap: 10px; }
+.shortcut-binding-editor .shortcut-recorder { flex: 1 1 auto; min-width: 0; }
+.shortcut-binding-editor .shortcut-recorder-input input { min-height: 32px; padding: 6px 10px; padding-right: 34px; }
+.shortcut-mode-inline { flex: 0 0 auto; min-height: 32px; }
+.shortcut-mode-inline button { height: 32px; min-width: 0; padding: 0 12px; font-size: calc(12px * var(--appearance-font-scale, 1)); }
+/* 保存图标用强调色，和小窗口的「已生效」同语义；禁用时自然变淡。 */
+.shortcut-save-btn.ui-icon-btn { color: var(--accent); }
+.shortcut-save-btn.ui-icon-btn:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
 .shortcut-error { color: var(--danger); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; overflow-wrap: anywhere; margin: 10px 0 0; }
 .shortcut-empty { padding: 26px 0; color: var(--text-3); font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 .shortcut-empty strong { color: var(--text-2); font-weight: 550; }
@@ -76,13 +92,13 @@
 @media (max-width: 850px) {
   .shortcut-settings .hotkey-card { padding: 12px 10px; }
   .shortcut-settings .hotkey-card-top { flex-wrap: wrap; gap: 4px; }
-  .shortcut-editor-fields { grid-template-columns: minmax(0, 1fr); }
-  .shortcut-mode { align-self: start; }
-  .shortcut-binding-main { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
-  .shortcut-binding-state { grid-column: 1; grid-row: 2; }
-  .shortcut-binding-main > .switch { grid-column: 2; grid-row: 2; }
   .shortcut-plugin-head { flex-wrap: wrap; }
   .shortcut-plugin-actions { margin-left: auto; }
+  /* 窄容器里一行放不下：状态退到下一行，组合键与开关、图标操作仍居首行。 */
+  .shortcut-binding-line { flex-wrap: wrap; row-gap: 6px; }
+  .shortcut-binding-state { order: 5; flex-basis: 100%; }
+  .shortcut-binding-editor .shortcut-binding-line { flex-wrap: wrap; }
+  .shortcut-mode-inline { order: 6; }
 }
 .shortcut-recorder-input { position: relative; }
 .shortcut-recorder-input input { padding-right: 38px; cursor: pointer; }

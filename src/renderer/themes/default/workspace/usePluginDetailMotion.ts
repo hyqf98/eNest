@@ -101,7 +101,12 @@ export function usePluginDetailMotion(rootRef: RefObject<HTMLDivElement | null>,
     const setPhase = (next: Phase) => { phase = next; root.dataset.detailPhase = next }
     const focusables = () => Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(element =>
       element.getClientRects().length > 0 && !element.closest('[hidden],[inert]') && getComputedStyle(element).visibility !== 'hidden')
-    const focusInitial = () => (modal.querySelector<HTMLElement>('[data-detail-close]') ?? modal).focus({ preventScroll: true })
+    /**
+     * 初始焦点给弹层本身，不给任何按钮：
+     * 原来落在关闭按钮上，一打开就在「关闭」上浮出聚焦环，看着像默认选中了关闭。
+     * 弹层带 tabIndex=-1，键盘用户按 Tab 即可进入第一个可操作项，Esc 也照常关闭。
+     */
+    const focusInitial = () => modal.focus({ preventScroll: true })
     const hasTopDialog = () => document.querySelector('dialog[open]') !== null
     const stop = () => { timeline?.kill(); timeline = null }
     const done = () => {

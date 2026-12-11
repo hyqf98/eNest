@@ -439,3 +439,34 @@ export function ExternalLinkIcon(props: IconProps) {
   )
 }
 
+/** Lucide eye（查看详情） */
+export function EyeIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+/** Lucide download（安装） */
+export function DownloadCloudIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M12 13v8l-4-4" />
+      <path d="m12 21 4-4" />
+      <path d="M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284" />
+    </svg>
+  )
+}
+
+/** Lucide pencil（编辑） */
+export function PencilIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+      <path d="m15 5 4 4" />
+    </svg>
+  )
+}
+

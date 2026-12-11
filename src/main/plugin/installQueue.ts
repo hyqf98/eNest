@@ -48,6 +48,8 @@ interface InstallJob extends InstallJobInfo {
   repository?: Extract<InstallSource, { kind: 'repository' }>
   /** 仓库来源任务的取消句柄；拖入安装包的任务没有可取消的外部进程，不持有 */
   controller?: AbortController
+  /** 安装完成后回填的插件 ID；本地来源入队时不知道是哪个插件。 */
+  pluginId?: string
 }
 
 /** FIFO 等待 + 运行中任务；done/failed 会立刻出队（结果由安装面板保留）。 */
@@ -62,6 +64,13 @@ function publicView(job: InstallJob): InstallJobInfo {
   if (job.controller) view.cancellable = true
   // 日志只在有内容时携带；没有日志的任务（拖入的安装包）保持与引入日志前完全相同的载荷。
   if (job.log?.length) view.log = job.log
+  // 图标只在知道插件 ID 时补：本地来源在读完清单前不知道是哪个插件。
+  const pluginId = job.expectedIdentity?.id ?? job.pluginId
+  if (pluginId) {
+    view.pluginId = pluginId
+    const icon = pluginRegistry.get(pluginId)?.icon
+    if (icon) view.icon = icon
+  }
   return view
 }
 
@@ -177,6 +186,8 @@ async function runJob(job: InstallJob): Promise<void> {
     const result = job.repository ? await runRepositoryJob(job) : job.sourceUrl ? await runRemoteJob(job) : await runLocalJob(job)
     // The installer has released its same-id lock; reconcile retained versions without scanning other plugins.
     await pluginRegistry.refreshInstalledPlugin(result.manifest.id)
+    // 记下真实插件 ID：本地来源入队时不知道，结果事件与后续队列快照都靠它补图标。
+    job.pluginId = result.manifest.id
     job.status = 'done'
     job.progress = 100
     job.phase = undefined
@@ -189,6 +200,7 @@ async function runJob(job: InstallJob): Promise<void> {
       jobId: job.id,
       name: result.manifest.name,
       ok: true,
+      pluginId: result.manifest.id,
       ...(job.log?.length ? { log: [...job.log] } : {})
     })
     sendShellEvent({ type: 'plugins-changed' })
@@ -206,6 +218,7 @@ async function runJob(job: InstallJob): Promise<void> {
       name: job.name,
       ok: false,
       error: message,
+      ...(job.pluginId ? { pluginId: job.pluginId } : {}),
       log: job.log ? [...job.log] : []
     })
   } finally {

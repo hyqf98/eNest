@@ -2,9 +2,9 @@
 import { memo, useRef, useState } from 'react'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
-import { ArrowUpIcon, ICON_STROKE_WIDTH, Trash2Icon } from '@renderer/components/icons'
+import { ArrowUpIcon, DownloadCloudIcon, ExternalLinkIcon, EyeIcon, ICON_STROKE_WIDTH, Trash2Icon } from '@renderer/components/icons'
 import { PluginIcon } from '@renderer/components/PluginIcon'
-import { Button } from '@renderer/components/ui/Button'
+import { IconButton } from '@renderer/components/ui/IconButton'
 import { Switch } from '@renderer/components/ui/Switch'
 import { formatPluginPackageSize } from './pluginPresentation'
 
@@ -72,6 +72,10 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
       ? t('plugin.detail')
       : t('plugin.open')
     : t('plugin.install')
+  /** 主操作用图标：已安装是打开，未安装是安装；停用时退回详情。 */
+  const actionIcon = plugin.installed
+    ? disabled ? <EyeIcon /> : <ExternalLinkIcon />
+    : <DownloadCloudIcon />
 
   return (
     <article
@@ -180,10 +184,16 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
               />
             )}
           </span>
-          <Button variant="ghost" size="sm"
-            disabled={busy || (disabled && !onDetail)} onClick={handleAction}>
-            {actionLabel}
-          </Button>
+          {/* 主操作只留图标：文字按钮在重复卡片里占宽，功能名交给悬停提示和无障碍名称。 */}
+          <span className="card-action-slot">
+            <IconButton
+              className="card-action-icon"
+              label={`${plugin.name} · ${actionLabel}`}
+              icon={actionIcon}
+              disabled={busy || (disabled && !onDetail)}
+              onClick={handleAction}
+            />
+          </span>
         </div>
       </div>
     </article>

@@ -173,8 +173,24 @@
 .runtime-log-view:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .runtime-log-empty { margin: 0; color: var(--text-3); font-family: inherit; }
 /* 一行一条：时间、级别、类别、来源固定列宽，正文吃掉剩余并允许换行。 */
-.runtime-log-row { display: flex; align-items: baseline; gap: 8px; padding: 1px 0; }
+.runtime-log-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 1px 6px;
+  margin: 0 -6px;
+  border-radius: 5px;
+  cursor: default;
+  /* 点选与框选是这一列的主要交互，行内文字本身不再允许拖选，避免两个选区打架。 */
+  user-select: none;
+}
 .runtime-log-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.runtime-log-row:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+/* 选中的行：强调色底 + 左侧竖条，在长列表里一眼能看出选了哪几段。 */
+.runtime-log-row.is-selected { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
+.runtime-log-row.is-selected:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+/* 选中计数：跟在一排图标前面，用弱一档的字，避免和卡片标题抢注意力。 */
+.runtime-log-selection-count { flex: 0 0 auto; color: var(--text-2); font-size: calc(11.5px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .runtime-log-time { flex: 0 0 auto; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .runtime-log-level { flex: 0 0 42px; font-weight: 600; text-transform: uppercase; }
 .runtime-log-kind { flex: 0 0 auto; color: var(--text-3); }

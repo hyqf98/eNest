@@ -44,6 +44,16 @@ static id capabilitiesWithState(NSString *state) {
 static id capabilities(void) {
   return capabilitiesWithState(permissionState());
 }
+/* 是否具备「操作其他应用」的资格。
+ *
+ * 本程序是独立签名的单独可执行文件，系统「辅助功能」里授权的对象是 eNest.app，
+ * 不是它。所以它自己调 AXIsProcessTrusted() 永远是 false，哪怕用户已经勾选。
+ * 宿主确认自己有权限时会随请求带上 hostTrusted=YES，这里据此放行。
+ * 真正的失败（目标应用拒绝、跨进程 AX 调用被拒）仍由各命令自己报出来。 */
+static BOOL permitted(NSDictionary *request) {
+  if ([request[@"hostTrusted"] boolValue]) return YES;
+  return AXIsProcessTrusted();
+}
 static id command(NSDictionary *request) {
   NSString *op = request[@"command"];
   NSPasteboard *board = NSPasteboard.generalPasteboard;
@@ -68,7 +78,7 @@ static id command(NSDictionary *request) {
     if (capturedElement) { CFRelease(capturedElement); capturedElement = NULL; }
     NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
     if (!app || [app.bundleIdentifier isEqual:@"com.github.eNest.shell"] || [app.bundleIdentifier hasPrefix:@"com.github.Electron"]) return NSNull.null;
-    if (!AXIsProcessTrusted()) return NSNull.null;
+    if (!permitted(request)) return NSNull.null;
     AXUIElementRef axApp = AXUIElementCreateApplication(app.processIdentifier);
     AXError windowResult = AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute, (CFTypeRef *)&capturedWindow);
     AXUIElementCopyAttributeValue(axApp, kAXFocusedUIElementAttribute, (CFTypeRef *)&capturedElement);
@@ -95,7 +105,7 @@ static id command(NSDictionary *request) {
     [board clearContents]; return @([board writeObjects:urls]);
   }
   if ([op isEqual:@"paste"]) {
-    if (!AXIsProcessTrusted()) return @{ @"pasted": @NO, @"reason": @"需要在系统设置中允许辅助功能" };
+    if (!permitted(request)) return @{ @"pasted": @NO, @"reason": @"需要在系统设置中允许辅助功能" };
     if (!capturedToken || ![capturedToken isEqual:request[@"target"]] || !capturedWindow) return @{ @"pasted": @NO, @"reason": @"回贴目标无效，请重新呼出 Quick" };
     pid_t pid = capturedPid;
     NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];

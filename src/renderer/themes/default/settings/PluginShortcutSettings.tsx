@@ -1,4 +1,6 @@
 // 按插件及入口管理快捷键；冲突、录制和注册结果交给统一快捷键链路。
+// 每条绑定压成一行：组合键、启动位置、状态、开关、图标操作。
+// 点组合键就在原位录制（与小窗口的「自定义组合键」一致），不再展开一张表单。
 import { useEffect, useRef, useState } from 'react'
 import type { PluginShortcutBinding, PluginShortcutInput, PluginShortcutState, PluginShortcutsSnapshot } from '@shared/types/shortcuts'
 import { shellApi } from '@renderer/services/shellApi'
@@ -11,12 +13,11 @@ import { formatAccelerator } from './shortcutCapture'
 import { useShortcutProbe } from './useShortcutProbe'
 import { ShortcutProbeFeedback, useDescribeShortcutProbe } from './ShortcutProbeFeedback'
 import { Switch } from '@renderer/components/ui/Switch'
-import { Checkbox } from '@renderer/components/ui/Checkbox'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { ExpandSearch } from '@renderer/components/ui/ExpandSearch'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@renderer/components/ui/DropdownMenu'
-import { PlusIcon } from '@renderer/components/icons'
+import { PencilIcon, PlusIcon, Trash2Icon, XIcon, CheckIcon } from '@renderer/components/icons'
 
 /**
  * `forced` is a host-granted authorization and never travels back from the page.
@@ -45,6 +46,8 @@ export function PluginShortcutSettings() {
   const [draftError, setDraftError] = useState('')
   const [recording, setRecording] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  /** 进入原位编辑时是否立刻开始录制：点组合键为真，点键盘图标为假。 */
+  const [autoRecord, setAutoRecord] = useState(false)
   const [query, setQuery] = useState('')
   const busy = useRef(false)
   const request = useRef(0)
@@ -133,28 +136,49 @@ export function PluginShortcutSettings() {
 
   const newBinding = (pluginId: string): void => {
     setDraftError('')
+    setAutoRecord(true)
     setDraft({ pluginId, accelerator: '', mode: 'quick', enabled: true })
   }
-  const editor = draft && <form className="shortcut-editor" aria-label={draft.id ? t('settings.pluginShortcut.editorEditAria') : t('settings.pluginShortcut.editorNewAria')} onSubmit={event => { event.preventDefault(); if (!recording && canSaveDraft) void save(draft, true) }}>
-    <div className="shortcut-editor-fields">
-      <div><span>{t('settings.pluginShortcut.editorKeys')}</span><ShortcutRecorder value={draft.accelerator} onChange={accelerator => { setDraftError(''); setDraft({ ...draft, accelerator }) }}
-        disabled={!!busyId} label={t('settings.pluginShortcut.editorKeysAria')} onRecordingChange={setRecording} /></div>
-      <div><span>{t('settings.pluginShortcut.editorMode')}</span><Segmented className="shortcut-mode" role="radiogroup" ariaLabel={t('settings.pluginShortcut.editorMode')} value={draft.mode}
-        disabled={!!busyId || recording} onChange={mode => setDraft({ ...draft, mode })}
-        options={[{ value: 'quick' as const, label: t('settings.pluginShortcut.editorModeQuick') }, { value: 'shell' as const, label: t('settings.pluginShortcut.editorModeShell') }]} /></div>
+  /**
+   * 原位编辑：点组合键直接开始录制（与小窗口的自定义组合键同一手势），
+   * 点键盘图标只进入编辑态、不改键，方便只调启动位置或开关。
+   */
+  const enterEdit = (binding: PluginShortcutBinding, record: boolean): void => {
+    if (busyId || draft) return
+    setDraftError('')
+    setAutoRecord(record)
+    setDraft({ ...toInput(binding) })
+  }
+  const saveDraft = (): void => { if (!recording && canSaveDraft && draft) void save(draft, true) }
+
+  /** 一行内的编辑态：录制框 + 启动位置 + 开关 + 保存/取消图标；冲突提示跟在下一行。 */
+  const inlineEditor = (pluginId: string): JSX.Element | null => {
+    if (!draft || draft.pluginId !== pluginId) return null
+    return <div className="shortcut-binding-editor">
+      <div className="shortcut-binding-line">
+        <ShortcutRecorder value={draft.accelerator} onChange={accelerator => { setDraftError(''); setDraft({ ...draft, accelerator }) }}
+          disabled={!!busyId} label={t('settings.pluginShortcut.editorKeysAria')} onRecordingChange={setRecording}
+          autoStart={autoRecord} compact />
+        <Segmented className="shortcut-mode shortcut-mode-inline" role="radiogroup" ariaLabel={t('settings.pluginShortcut.editorMode')} value={draft.mode}
+          disabled={!!busyId || recording} onChange={mode => setDraft({ ...draft, mode })}
+          options={[{ value: 'quick' as const, label: t('settings.pluginShortcut.editorModeQuick') }, { value: 'shell' as const, label: t('settings.pluginShortcut.editorModeShell') }]} />
+        <Switch checked={draft.enabled} className="switch" aria-label={t('settings.pluginShortcut.editorEnable')}
+          disabled={!!busyId || recording} onCheckedChange={enabled => setDraft({ ...draft, enabled: enabled === true })} />
+        <span className="shortcut-binding-line-actions">
+          <IconButton label={t('settings.pluginShortcut.editorCancel')} icon={<XIcon />} disabled={!!busyId}
+            onClick={() => { setDraft(null); setDraftError('') }} />
+          <IconButton className="shortcut-save-btn" label={busyId ? t('settings.pluginShortcut.editorSaving') : t('settings.pluginShortcut.editorSave')}
+            icon={<CheckIcon />} disabled={!!busyId || recording || !draft.pluginId || !canSaveDraft}
+            onClick={saveDraft} />
+        </span>
+      </div>
+      <ShortcutProbeFeedback {...draftProbe} inactive={!draft.enabled} disabled={!!busyId || recording}
+        forceExplain={t('settings.pluginShortcut.forceExplain')}
+        onRetry={draftProbe.recheck} onConfirm={overrideToken => void save({ ...draft, overrideToken }, true)}
+        onForce={() => void save({ ...draft, force: true }, true)} />
+      {draftError && <p className="shortcut-error" role="alert">{draftError}</p>}
     </div>
-    <div className="shortcut-editor-actions">
-      <label className="shortcut-enabled-label"><Checkbox checked={draft.enabled} disabled={!!busyId || recording}
-        onCheckedChange={enabled => setDraft({ ...draft, enabled: enabled === true })} />{t('settings.pluginShortcut.editorEnable')}</label>
-      <button type="button" className="btn btn-ghost" disabled={!!busyId} onClick={() => { setDraft(null); setDraftError('') }}>{t('settings.pluginShortcut.editorCancel')}</button>
-      <button type="submit" className="btn btn-primary" disabled={!!busyId || recording || !draft.pluginId || !canSaveDraft}>{busyId ? t('settings.pluginShortcut.editorSaving') : t('settings.pluginShortcut.editorSave')}</button>
-    </div>
-    <ShortcutProbeFeedback {...draftProbe} inactive={!draft.enabled} disabled={!!busyId || recording}
-      forceExplain={t('settings.pluginShortcut.forceExplain')}
-      onRetry={draftProbe.recheck} onConfirm={overrideToken => void save({ ...draft, overrideToken }, true)}
-      onForce={() => void save({ ...draft, force: true }, true)} />
-    {draftError && <p className="shortcut-error" role="alert">{draftError}</p>}
-  </form>
+  }
   const states = new Map(snapshot.states.map(state => [state.id, state]))
   const renderRow = (binding: PluginShortcutBinding): JSX.Element => {
     const plugin = installed.find(item => item.id === binding.pluginId)
@@ -163,25 +187,31 @@ export function PluginShortcutSettings() {
     // The amber tag mirrors the Quick card: this chord is being intercepted, not registered normally.
     // Only the host's own status counts; an authorization alone says nothing about what is held.
     const forced = state?.status === 'forced'
+    const editing = draft?.id === binding.id
+    if (editing) return <li key={binding.id} className="shortcut-binding is-editing">{inlineEditor(binding.pluginId)}</li>
     return <li key={binding.id} className={`shortcut-binding${forced ? ' is-forced' : ''}`}>
-      <div className="shortcut-binding-main">
-        <span className="shortcut-binding-keys">
+      {/* 一行排完：组合键、启动位置、状态、开关、编辑/删除。 */}
+      <div className="shortcut-binding-line">
+        <button type="button" className="shortcut-keys-btn" disabled={!!busyId || !plugin}
+          title={t('settings.pluginShortcut.clickToRecord')} aria-label={t('settings.pluginShortcut.editKeysAria', { keys })}
+          onClick={() => enterEdit(binding, true)}>
+          {/* 组合键本身就是编辑入口：点一下原地开始录制，与小窗口的自定义组合键同一套手势。 */}
           <kbd className="shortcut-keys">{keys}</kbd>
           {forced && <span className="shortcut-badge" title={t('settings.pluginShortcut.forcedTagTitle')}>{t('settings.hotkeyCards.badgeForced')}</span>}
-        </span>
+        </button>
         <span className="shortcut-binding-mode">{binding.mode === 'quick' ? t('settings.pluginShortcut.modeQuick') : t('settings.pluginShortcut.modeShell')}</span>
         <div className="shortcut-binding-state" data-status={state?.status ?? 'conflict'}>
           <span>{state ? statusLabels[state.status] : t('settings.pluginShortcut.statusChecking')}</span>{state?.error && <small title={state.error}>{state.error}</small>}
         </div>
         <Switch checked={binding.enabled} className="switch" aria-label={t(binding.enabled ? 'settings.pluginShortcut.toggleOffAria' : 'settings.pluginShortcut.toggleOnAria', { name: plugin?.name ?? binding.pluginId, keys })}
           disabled={!!busyId || !!draft} onCheckedChange={() => void save(toggleEnabled(binding, !binding.enabled))} />
+        <span className="shortcut-binding-line-actions">
+          <IconButton label={t('settings.pluginShortcut.edit')} icon={<PencilIcon />} disabled={!!busyId || !!draft || !plugin} onClick={() => enterEdit(binding, false)} />
+          {/* 声明来源由插件拥有：关掉即可，删掉也会在下次扫描被重新播种。 */}
+          {binding.origin !== 'manifest' && <IconButton tone="danger" label={t('settings.pluginShortcut.remove')} icon={<Trash2Icon />}
+            disabled={!!busyId || !!draft} onClick={() => void remove(binding.id)} />}
+        </span>
       </div>
-      <div className="shortcut-binding-actions">
-        <button type="button" className="btn btn-ghost" disabled={!!busyId || !!draft || !plugin} onClick={() => { setDraft({ ...toInput(binding) }); setDraftError('') }}>{t('settings.pluginShortcut.edit')}</button>
-        {/* 声明来源由插件拥有：关掉即可，删掉也会在下次扫描被重新播种。 */}
-        {binding.origin !== 'manifest' && <button type="button" className="btn btn-ghost" disabled={!!busyId || !!draft} onClick={() => void remove(binding.id)}>{t('settings.pluginShortcut.remove')}</button>}
-      </div>
-      {draft?.id === binding.id && editor}
     </li>
   }
   const missingIds = [...new Set(snapshot.bindings.filter(binding => !installed.some(plugin => plugin.id === binding.pluginId)).map(binding => binding.pluginId))]
@@ -254,7 +284,7 @@ export function PluginShortcutSettings() {
           {bindings.length > 0 && <ul className="shortcut-bindings">{bindings.map(renderRow)}</ul>}
           {runtime.length > 0 && <ul className="shortcut-bindings shortcut-bindings-runtime" aria-label={t('settings.pluginShortcut.runtimeAria')}>
             {runtime.map(entry => <li key={entry.accelerator} className="shortcut-binding shortcut-binding-runtime" data-source="runtime">
-              <div className="shortcut-binding-main">
+              <div className="shortcut-binding-line">
                 <kbd className="shortcut-keys">{formatAccelerator(entry.accelerator)}</kbd>
                 <span className="shortcut-binding-mode">{t('settings.pluginShortcut.runtimeSource')}</span>
                 <div className="shortcut-binding-state" data-status="runtime">
@@ -264,7 +294,8 @@ export function PluginShortcutSettings() {
               </div>
             </li>)}
           </ul>}
-          {draft?.pluginId === id && !draft.id && editor}
+          {/* 新增绑定也在分组末尾原位录制，不再是独立的一张表单。 */}
+          {draft?.pluginId === id && !draft.id && <div className="shortcut-binding is-editing">{inlineEditor(id)}</div>}
         </section>
       })}
     </div> : (() => {

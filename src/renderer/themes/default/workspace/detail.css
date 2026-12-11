@@ -145,33 +145,50 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
   margin-left: auto;
   padding-top: 2px;
 }
 
-/* 详情页操作按钮与市场卡片主操作同款：同样高度、字号、字重和胶囊圆角。
-   同一个插件在不同位置出现，按钮不该看起来是两个东西。 */
-.detail-actions .btn {
-  min-height: 34px;
-  height: auto;
-  max-width: 100%;
-  padding: 6px 16px;
-  border-radius: 999px;
-  font-weight: 600;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: calc(13px * var(--appearance-font-scale, 1));
+/* 详情页操作栏全部是图标按钮：和卡片主操作、右上角角标同一套尺寸语言。
+   全部只画图标、不铺底块——主操作只靠强调色区分，升级靠成功色，关闭弱一档。
+   之前主图标带一块 accent-soft 圆角底，看起来像多出来一个奇怪的矩形边框。 */
+.detail-actions .detail-action-icon.ui-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
 }
+.detail-actions .detail-action-icon.ui-icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+/* 主操作：第一枚图标（打开/安装）用强调色，和列表里的主按钮地位一致。 */
+.detail-actions .detail-action-icon:first-child.ui-icon-btn { color: var(--accent); }
+.detail-actions .detail-action-icon:first-child.ui-icon-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* 升级：成功色，和卡片右上角的升级角标对应。 */
+.detail-actions .detail-action-update.ui-icon-btn { color: var(--success, #16a34a); }
+.detail-actions .detail-action-update.ui-icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--success, #16a34a) 14%, transparent); color: var(--success, #16a34a); }
+/* 关闭：弱一档，和前面的业务操作区分开。 */
+.detail-actions .detail-action-close.ui-icon-btn { color: var(--text-3); }
 
 /* ========== Body ========== */
 .detail-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 20px 24px 28px;
+  /* 左右留白写成变量：截图要铺到弹层两边，需要用它做负边距。
+     scrollbar-gutter 双向留白：右边给滚动条、左边对称留白，正文两侧才等宽，
+     否则截图右侧永远差一个滚动条宽度，看起来仍是偏左。 */
+  --detail-body-pad-x: 24px;
+  padding: 20px var(--detail-body-pad-x) 28px;
+  scrollbar-gutter: stable both-edges;
   overscroll-behavior: contain;
 }
 
@@ -240,7 +257,8 @@
   }
 
   .detail-body {
-    padding: 16px 18px 24px;
+    --detail-body-pad-x: 18px;
+    padding: 16px var(--detail-body-pad-x) 24px;
   }
 }
 
@@ -284,16 +302,10 @@
     flex-wrap: wrap;
   }
 
-  /* 窄屏只收紧左右留白，高度和字号与卡片主操作保持一致：
-     同一个插件在不同位置出现时，按钮大小不该跟着窗口宽度变。 */
-  .detail-actions .btn {
-    min-height: 34px;
-    padding: 6px 14px;
-    font-size: calc(13px * var(--appearance-font-scale, 1));
-  }
-
+  /* 窄屏只收紧左右留白；图标按钮尺寸不随窗口宽度变。 */
   .detail-body {
-    padding: 14px;
+    --detail-body-pad-x: 14px;
+    padding: 14px var(--detail-body-pad-x);
   }
 
 }
@@ -315,7 +327,7 @@
     justify-content: stretch;
   }
 
-  .detail-actions .btn {
+  .detail-actions .detail-action-icon.ui-icon-btn {
     flex: 1;
   }
 }
@@ -412,10 +424,19 @@
   color: var(--text);
 }
 
+/* 截图区铺满弹层两边：用正文左右留白的负边距把图片拉到边沿。
+   高度不写 aspect-ratio：容器宽度已经确定（撑满弹层），再由 max-height 限高时，
+   aspect-ratio 会反过来按高度压缩宽度，图片变成窄条贴在左侧——这正是「图片偏左」的成因。
+   改成固定高度 + contain：图片按可用区域等比居中，左右多出的部分用底色填，不裁切内容。
+   标题行、缩略图和提示仍缩在正文宽度内，与说明文字对齐。 */
 .detail-gallery {
-  margin-bottom: 24px;
-  padding-bottom: 22px;
+  margin: 0 calc(-1 * var(--detail-body-pad-x)) 24px;
+  padding: 0 var(--detail-body-pad-x) 22px;
   border-bottom: 1px solid var(--border);
+}
+/* 只有舞台真正贴到弹层边沿；其它子元素靠父级 padding 回到正文宽度。 */
+.detail-gallery-stage {
+  margin: 0 calc(-1 * var(--detail-body-pad-x));
 }
 
 .detail-gallery-header,
@@ -460,13 +481,27 @@
   overflow: hidden;
 }
 .detail-gallery-stage {
+  /* 宽度用 auto：块级元素配合上下 -pad 的负边距才会真正撑到弹层左右两沿；
+     写 width:100% 只按父级内容盒解析，负边距白加，盒子仍缩在正文宽度里。
+     高度交给图片自己撑开（图宽 100%、高度比例），容器本身不写 height / aspect-ratio / max-height：
+     容器一旦限高，contain 就会把图缩成一条，两侧空出一大半；aspect-ratio 会在限高时反推宽度，
+     把盒子压窄——两者都会让图看起来「偏小、偏左」。 */
+  width: auto;
+  height: auto;
+  display: grid;
+  justify-items: stretch;
+  background: var(--surface);
+  border: 0;
+  border-block: 1px solid var(--border);
+  border-radius: 0;
+}
+/* 列表里的截图：宽度铺满弹层，高度按图自身比例自然长高，正文区滚动查看。
+   不在图片上再限高——限高会让 contain 把图缩窄、两侧留白，就退回「图偏小」的样子。 */
+.detail-gallery-stage .detail-gallery-open { height: auto; }
+.detail-gallery-stage .detail-gallery-image {
   width: 100%;
-  /* 官方截图标准比例（1200×800）。max-height 触发时容器比素材更扁，
-     由 cover 铺满而不露底色。 */
-  aspect-ratio: 3 / 2;
-  max-height: min(360px, 40dvh);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  height: auto;
+  object-fit: contain;
 }
 .detail-gallery-open {
   display: block;
@@ -480,9 +515,6 @@
   cursor: zoom-in;
 }
 .detail-gallery-open:disabled { cursor: progress; }
-.detail-gallery-stage .detail-gallery-image {
-  object-fit: cover;
-}
 /* 大图预览用于看清完整界面：等比完整显示，不裁切。 */
 .detail-gallery-preview-stage .detail-gallery-image {
   object-fit: contain;
