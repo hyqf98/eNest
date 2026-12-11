@@ -122,17 +122,25 @@ function applyEnv(proxyUrl: string): void {
     restoreEnv()
     return
   }
-  // Node 侧 undici / electron-updater 部分路径会读环境变量
+  // Node 侧 undici / electron-updater 部分路径会读环境变量。
+  // NO_PROXY 补上内网段与本机回环：这些地址不该绕代理（Clash 的例外列表也是这套）。
   process.env.HTTP_PROXY = proxyUrl
   process.env.HTTPS_PROXY = proxyUrl
   process.env.ALL_PROXY = proxyUrl
-  process.env.NO_PROXY = process.env.NO_PROXY ?? 'localhost,127.0.0.1'
+  process.env.NO_PROXY = process.env.NO_PROXY
+    ?? 'localhost,127.0.0.1,::1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,*.local'
 }
 
 /**
  * Node global fetch does not consume proxy environment variables by default.
  * Keep a normal system/direct dispatcher for those modes and install an explicit
  * undici proxy dispatcher for a configured HTTP endpoint.
+ *
+ * system 模式必须自己解析出代理地址：`EnvHttpProxyAgent` 只在构造那一刻读环境变量，
+ * 而从 Dock/Finder 启动的 Electron 不继承终端的环境变量，结果是 Node 侧一直直连——
+ * 表现就是 Chromium 能打开网页、主进程 fetch 却报 `fetch failed`。
+ * 调用方（applyProxy）已用 resolveEffectiveProxyUrl() 把地址写进环境变量，
+ * 这里统一用 EnvHttpProxyAgent 构造，NO_PROXY 的本机回环与内网例外才会生效。
  */
 async function applyNodeDispatcher(config: ProxyConfig): Promise<void> {
   const c = normalizeProxy(config)
@@ -171,9 +179,18 @@ export async function applyProxy(config: ProxyConfig): Promise<ProxyConfig> {
   const next = normalizeProxy(config)
   current = next
   const rules = buildProxyRules(next)
-  // 自动模式保留宿主/系统代理环境；直连恢复继承值；指定代理只接受 HTTP。
-  applyEnv(next.type === 'http' ? buildProxyEnvUrl(next) : '')
+  // Node 侧环境变量只在这里设一次，供 undici / electron-updater / 子进程继承：
+  // - http：配置里的显式地址
+  // - system：解析出的系统代理地址（scutil / 继承来的环境变量），解析不到就恢复继承值
+  // - none：恢复继承值（等于直连）
+  const envUrl = next.type === 'http' ? buildProxyEnvUrl(next) : next.type === 'system' ? resolveEffectiveProxyUrl() : ''
+  applyEnv(envUrl)
   await applyNodeDispatcher(next)
+  if (next.type === 'system') {
+    logInfo('proxy', envUrl ? `applied mode=system via ${envUrl}` : 'applied mode=system (no system proxy detected)')
+  } else {
+    logInfo('proxy', rules ? `applied rules=${rules}` : 'cleared (direct)')
+  }
 
   const targets: Electron.Session[] = [session.defaultSession, session.fromPartition(SHELL_PARTITION)]
   // 已安装插件 partition（含尚未创建 session 的，fromPartition 会惰性创建）
@@ -186,7 +203,6 @@ export async function applyProxy(config: ProxyConfig): Promise<ProxyConfig> {
   }
 
   await Promise.all(targets.map((ses) => applyProxyToSession(ses, next)))
-  logInfo('proxy', next.type === 'system' ? 'applied mode=system' : rules ? `applied rules=${rules}` : 'cleared (direct)')
   return next
 }
 
