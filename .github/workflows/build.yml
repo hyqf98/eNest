@@ -127,7 +127,9 @@ jobs:
       # 判空只能写在 run 里：GitHub Actions 不允许在 if 表达式中比较 secrets，
       # 那样写会让整个工作流文件被判为无效，连运行都启动不了。
       - name: Import macOS signing certificate
-        if: matrix.platform == 'darwin'
+        # 条件是 platform == 'mac'（不是 'darwin'）：matrix 里这一列用的是打包平台名，
+        # 写成 'darwin' 会让整步永远 skipped，证书进不来，只能默默退回 ad-hoc。
+        if: matrix.platform == 'mac'
         env:
           MAC_CERT_P12: ${{ secrets.ENEST_MAC_CERT_P12_BASE64 }}
           MAC_CERT_PASSWORD: ${{ secrets.ENEST_MAC_CERT_PASSWORD }}
@@ -151,22 +153,28 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           rm -f "$RUNNER_TEMP/cert.p12"
           echo "签名证书已导入临时钥匙串"
+          security find-identity -v -p codesigning
 
-      - name: Package (${{ matrix.platform }}-${{ matrix.arch }})
-        # Explicit targets prevent configured target.arch lists from adding another architecture.
-        # macOS 走 mac-signing.mjs：它按环境决定用证书还是 ad-hoc，并把结论显式交给
-        # electron-builder（配置文件里不写死 mac.identity，否则永远覆盖成 ad-hoc）。
-        # 其它平台直连 electron-builder，签名与它们无关。
-        run: |
-          if [ "${{ matrix.platform }}" = "darwin" ]; then
-            node scripts/packaging/mac-signing.mjs --mac ${{ matrix.targets }} --${{ matrix.arch }} --config.electronDownload.cache=.cache/electron --publish never
-          else
-            npx --no-install electron-builder --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }} --config.electronDownload.cache=.cache/electron --publish never
-          fi
+      # macOS 单独一步：走 mac-signing.mjs，由它决定用证书还是退回 ad-hoc，
+      # 并把结论通过 --config.mac.identity 显式交给 electron-builder
+      # （配置文件里写死了 "-"，不用这一项覆盖就永远是 ad-hoc）。
+      - name: Package (mac-${{ matrix.arch }})
+        if: matrix.platform == 'mac'
+        run: node scripts/packaging/mac-signing.mjs --mac ${{ matrix.targets }} --${{ matrix.arch }} --config.electronDownload.cache=.cache/electron --publish never
         env:
-          # 证书名来自 Secrets；没配时为空，mac-signing.mjs 会退回 ad-hoc。
+          # 证书名来自 Secrets；没配时为空，脚本会退回 ad-hoc。
           ENEST_MAC_SIGN_IDENTITY: ${{ secrets.ENEST_MAC_SIGN_IDENTITY }}
           # 关掉自动发现：身份已显式给出（或明确要求 ad-hoc），不需要它再去钥匙串里猜。
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Windows / Linux 直连 electron-builder：签名与它们无关，也不必经过 macOS 脚本。
+      # 分开写而不是在 run 里 if/else：Windows runner 的默认 shell 是 PowerShell，不认 bash 语法。
+      - name: Package (${{ matrix.platform }}-${{ matrix.arch }})
+        if: matrix.platform != 'mac'
+        # Explicit targets prevent configured target.arch lists from adding another architecture.
+        run: npx --no-install electron-builder --${{ matrix.platform }} ${{ matrix.targets }} --${{ matrix.arch }} --config.electronDownload.cache=.cache/electron --publish never
+        env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
