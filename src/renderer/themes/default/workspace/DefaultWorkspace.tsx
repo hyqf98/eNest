@@ -108,7 +108,7 @@ const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins,
   // 精选卡片的升级角标与详情页「升级」共用同一个宿主 manage 流程，没有第二条安装路径。
   const onUpdate = useCallback((pluginId: string) => controller.manage({ type: 'updatePlugin', pluginId }, pluginId), [controller])
   const renderPlugin = useCallback((plugin: PluginPresentation) => <PluginCardView plugin={plugin} onOpen={onOpen} onDetail={onDetail}
-    onUninstall={onUninstall} onSetEnabled={onSetEnabled} />, [onOpen, onDetail, onUninstall, onSetEnabled])
+    onUninstall={onUninstall} onSetEnabled={onSetEnabled} onUpdate={onUpdate} />, [onOpen, onDetail, onUninstall, onSetEnabled, onUpdate])
   return <>
     {seg === 'browse' && category === '全部' && carouselItems.length > 0 && <section className="market-featured" aria-label={english ? 'Recommended by the plugin repository' : '插件仓库推荐'}><div className="market-featured-heading"><h2>{english ? 'Featured plugins' : '精选推荐'}</h2><span>{english ? 'From the plugin repository' : '来自插件仓库'}</span></div><FeaturedCarousel items={carouselItems} onOpen={onOpen} onDetail={onDetail} onUpdate={onUpdate}
       paused={detailOpen || !visible} continuous={continuous} mediaVisible={visible} /></section>}

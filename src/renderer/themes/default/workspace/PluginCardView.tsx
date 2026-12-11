@@ -14,9 +14,10 @@ export interface PluginCardViewProps {
   onDetail?: (id: string, origin?: HTMLElement | null) => void
   onUninstall?: (id: string) => Promise<void>
   onSetEnabled?: (id: string, enabled: boolean) => Promise<void>
+  onUpdate?: (id: string) => void
 }
 
-export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onDetail, onUninstall, onSetEnabled }: PluginCardViewProps) {
+export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onDetail, onUninstall, onSetEnabled, onUpdate }: PluginCardViewProps) {
   const cardRef = useRef<HTMLElement>(null)
   const { t, locale } = useI18n()
   const [uninstalling, setUninstalling] = useState(false)
@@ -28,6 +29,12 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
   const detailsLabel = `${plugin.name} · ${t('plugin.detail')}`
   const packageSize = formatPluginPackageSize(plugin.packageSize)
   const tags = plugin.tags?.slice(0, 3) ?? []
+  /**
+   * 已安装且远程有更高版本时，主操作换成「升级」。
+   * 这个判断之前只在精选轮播和详情页里有，普通卡片一直显示「打开」，
+   * 用户装了旧版却看不到任何升级入口。
+   */
+  const canUpdate = plugin.installed && Boolean(plugin.latestVersion) && plugin.latestVersion !== plugin.version && Boolean(onUpdate)
 
   const handleDetail = () => {
     if (busy) return
@@ -38,6 +45,8 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
 
   const handleAction = () => {
     if (busy) return
+    // 有更高版本时主操作是升级，不是打开——否则用户永远升不上去。
+    if (canUpdate && onUpdate) { onUpdate(plugin.id); return }
     // 已安装的主操作是打开；未安装（含已停用）一律进详情，安装只由详情页发起。
     if (plugin.installed && !disabled) onOpen(plugin.id)
     else handleDetail()
@@ -61,10 +70,17 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
     finally { setToggling(false) }
   }
 
+  /**
+   * 已安装且远程有更高版本时，主操作换成「升级」。
+   * 之前的判断只在精选轮播和详情页里，普通卡片一直显示「打开」，
+   * 用户装了旧版却看不到任何升级入口。
+   */
   const actionLabel = plugin.installed
     ? disabled
       ? t('plugin.detail')
-      : t('plugin.open')
+      : canUpdate
+        ? t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })
+        : t('plugin.open')
     : t('plugin.install')
 
   return (
