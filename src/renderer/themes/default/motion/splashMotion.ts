@@ -24,6 +24,58 @@ export interface SplashChoreographyOptions {
   exitStyle?: 'fade' | 'wipe' | 'scale'
   /** 整段编排时长倍率；1 为内置节奏。 */
   tempo?: number
+  prepareExit?: (signal: AbortSignal) => Promise<boolean>
+}
+
+function splashGate(ready: boolean, onDone: () => void, prepare?: SplashChoreographyOptions['prepareExit']) {
+  const controller = new AbortController()
+  let timeline: gsap.core.Timeline | undefined
+  let waiting = false
+  let pending = false
+  let completed = false
+  let prepared = prepare ? undefined : true
+  const complete = () => {
+    if (controller.signal.aborted || completed) return
+    completed = true
+    onDone()
+  }
+  const release = () => {
+    if (controller.signal.aborted || !waiting || !ready || document.hidden) return
+    if (prepared === undefined && prepare) {
+      if (pending) return
+      pending = true
+      void prepare(controller.signal).catch(() => false).then(result => { prepared = result; release() })
+      return
+    }
+    waiting = false
+    if (prepared) timeline?.resume()
+    else complete()
+  }
+  const onVisibility = () => {
+    if (completed) return
+    if (document.hidden) timeline?.pause()
+    else if (waiting) release()
+    else timeline?.resume()
+  }
+  const onResize = () => {
+    if (!completed && prepare && prepared && !waiting) complete()
+  }
+  return {
+    complete,
+    wait: () => { waiting = true; release() },
+    setReady: (value: boolean) => { ready = value; release() },
+    attach(playback: gsap.core.Timeline) {
+      timeline = playback
+      document.addEventListener('visibilitychange', onVisibility)
+      window.addEventListener('resize', onResize)
+      onVisibility()
+    },
+    dispose() {
+      controller.abort()
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('resize', onResize)
+    },
+  }
 }
 
 /** tempo 只缩放时长，不改变位移与缓动性格，避免主题把编排改成另一种动作语汇。 */
@@ -51,25 +103,12 @@ export function playSplash(
   ready = true,
   choreography: SplashChoreographyOptions = {},
 ): SplashPlayback {
-  let timeline: gsap.core.Timeline | undefined
-  let waitingForReady = false
-  let disposed = false
+  const gate = splashGate(ready, onDone, choreography.prepareExit)
   const tempo = tempoScale(choreography.tempo)
-  const release = () => {
-    if (disposed || !waitingForReady || !ready || document.hidden) return
-    waitingForReady = false
-    timeline?.resume()
-  }
-  const waitForReady = () => {
-    waitingForReady = true
-    release()
-  }
   const mark = h.root.querySelector<SVGSVGElement>('.splash-mark')
   const assembly = mark ? createLogoAssembly(mark, style) : null
   const context = gsap.context(() => {
-    timeline = gsap.timeline({ defaults: { ease: ease('power3.out') }, onComplete: () => {
-      if (!disposed) onDone()
-    } })
+    const timeline = gsap.timeline({ defaults: { ease: ease('power3.out') }, onComplete: gate.complete })
 
     const labels = [...h.wordChars, ...(h.sub ? [h.sub] : [])]
     if (level === 'low') {
@@ -83,8 +122,9 @@ export function playSplash(
         onUpdate: () => assembly?.render(clock.age),
       }, 0)
         .to(labels, { autoAlpha: 1, y: 0, duration: d(0.24), stagger: d(0.1) / 8 }, duration * 0.6)
-        .addPause(`+=${d(0.04)}`, waitForReady)
+        .addPause(`+=${d(0.04)}`, gate.wait)
         .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.18) * tempo, ease('power1.out')))
+      gate.attach(timeline)
       return
     }
 
@@ -103,30 +143,21 @@ export function playSplash(
       timeline.to(h.sub, { autoAlpha: 1, y: 0, duration: d(0.28) }, duration * .72)
     }
     // The original completed logo remains visible until the workspace can take over.
-    timeline.addPause(`+=${d(0.15)}`, waitForReady)
-      .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.24) * tempo, ease('power2.in')))
+    const stage = h.root.querySelector('.splash-stage')
+    timeline.addPause(`+=${d(0.15)}`, gate.wait)
+      .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.38) * tempo, ease('sine.inOut')))
+    if (stage && (!choreography.exitStyle || choreography.exitStyle === 'fade')) {
+      timeline.to(stage, { scale: 0.97, y: dy(-5), opacity: 0, duration: d(0.31) * tempo, ease: ease('sine.inOut') }, '<')
+    }
+    gate.attach(timeline)
   }, h.root)
 
-  const onVisibility = () => {
-    if (disposed) return
-    if (document.hidden) timeline?.pause()
-    else if (waitingForReady) release()
-    else timeline?.resume()
-  }
-  document.addEventListener('visibilitychange', onVisibility)
-  onVisibility()
-
   const dispose = () => {
-    if (disposed) return
-    disposed = true
-    document.removeEventListener('visibilitychange', onVisibility)
+    gate.dispose()
     context.revert()
     assembly?.dispose()
   }
-  return Object.assign(dispose, { setReady(value: boolean) {
-    ready = value
-    release()
-  } })
+  return Object.assign(dispose, { setReady: gate.setReady })
 }
 
 export interface PaperSplashHandles {
@@ -139,41 +170,25 @@ export interface PaperSplashHandles {
 
 /** A declarative paper preset shares the same ready gate as the brand launch. */
 export function playPaperSplash(h: PaperSplashHandles, onDone: () => void, ready = true, choreography: SplashChoreographyOptions = {}): SplashPlayback {
-  let timeline: gsap.core.Timeline | undefined
-  let waitingForReady = false
-  let disposed = false
+  const gate = splashGate(ready, onDone, choreography.prepareExit)
   const tempo = tempoScale(choreography.tempo)
-  const release = () => {
-    if (disposed || !waitingForReady || !ready || document.hidden) return
-    waitingForReady = false
-    timeline?.resume()
-  }
   const context = gsap.context(() => {
     gsap.set(h.sheet, { autoAlpha: 0, y: dy(12), rotation: -1.5 })
     gsap.set(h.tabs, { autoAlpha: 0, x: dy(-10) })
     gsap.set(h.strokes, { strokeDasharray: 1, strokeDashoffset: 1 })
     gsap.set(h.labels, { autoAlpha: 0, y: dy(5) })
-    timeline = gsap.timeline({ onComplete: () => { if (!disposed) onDone() } })
+    const timeline = gsap.timeline({ onComplete: gate.complete })
       .to(h.sheet, { autoAlpha: 1, y: 0, rotation: 0, duration: d(0.4) * tempo, ease: ease('power3.out') })
       .to(h.tabs, { autoAlpha: 1, x: 0, duration: d(0.26) * tempo, stagger: d(0.18) / 3, ease: ease('power2.out') }, '<')
       .to(h.strokes, { strokeDashoffset: 0, duration: d(0.4) * 2 * tempo, stagger: d(0.2) / 3, ease: ease('none') }, `-=${d(0.12)}`)
       .to(h.labels, { autoAlpha: 1, y: 0, duration: d(0.28) * tempo, stagger: d(0.16) / 6, ease: ease('power2.out') }, `-=${d(0.24)}`)
-      .addPause(`+=${d(0.15)}`, () => { waitingForReady = true; release() })
-      .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.24) * tempo, ease('power1.out')))
+      .addPause(`+=${d(0.15)}`, gate.wait)
+      .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.38) * tempo, ease('sine.inOut')))
+    gate.attach(timeline)
   }, h.root)
-  const onVisibility = () => {
-    if (disposed) return
-    if (document.hidden) timeline?.pause()
-    else if (waitingForReady) release()
-    else timeline?.resume()
-  }
-  document.addEventListener('visibilitychange', onVisibility)
-  onVisibility()
   const dispose = () => {
-    if (disposed) return
-    disposed = true
-    document.removeEventListener('visibilitychange', onVisibility)
+    gate.dispose()
     context.revert()
   }
-  return Object.assign(dispose, { setReady(value: boolean) { ready = value; release() } })
+  return Object.assign(dispose, { setReady: gate.setReady })
 }

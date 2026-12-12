@@ -1,5 +1,5 @@
 // 画景只用 CSS；需要画布的预设按可见性申请资源，不跨实例复用 WebGL 上下文。
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ResolvedBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { startBackgroundEffect, type BackgroundReferenceSize } from '@renderer/background/backgroundEffect'
 import { bindBackgroundVideoPlayback } from '@renderer/background/videoPlayback'
@@ -17,11 +17,12 @@ interface Props {
   className?: string
   launch?: boolean
   paused?: boolean
+  prepaint?: boolean
   continuous?: boolean
   referenceSize?: BackgroundReferenceSize
 }
 
-export function DefaultBackgroundEffect({ effect, level, background, className = '', launch = false, paused = false, continuous = true, referenceSize }: Props) {
+export function DefaultBackgroundEffect({ effect, level, background, className = '', launch = false, paused = false, prepaint = false, continuous = true, referenceSize }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const posterRef = useRef<HTMLImageElement>(null)
@@ -40,7 +41,7 @@ export function DefaultBackgroundEffect({ effect, level, background, className =
   const videoPoster = effect.renderer === 'video' ? effect.poster : undefined
   useEffect(() => { setFailed(false) }, [videoSource, videoPoster])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = containerRef.current
     if (!container || !scenery) return
     const motion = bindSceneryLayer(container, scenery, !staticMotion, pausedRef.current, launch)
@@ -101,7 +102,7 @@ export function DefaultBackgroundEffect({ effect, level, background, className =
     return () => { resourceRef.current = null; lifetime.dispose() }
   }, [videoSource, videoPoster, staticMotion, launch])
 
-  useEffect(() => { resourceRef.current?.setPaused(paused) }, [paused])
+  useLayoutEffect(() => { resourceRef.current?.setPaused(paused) }, [paused])
 
   /*
    * paused 只停动画循环，不再整体隐藏这一层。
@@ -110,7 +111,7 @@ export function DefaultBackgroundEffect({ effect, level, background, className =
    * 看起来就像"透明没生效"。canvas 侧已改为暂停时保留静态首帧。
    */
   return <div ref={containerRef} className={`background-effect ${className}${scenery ? ' scenic-effect' : ''}${failed ? ' background-effect--fallback' : ''}`}
-    data-background-effect={effect.id} aria-hidden>
+    data-background-effect={effect.id} data-scenery-base={scenery && prepaint ? '' : undefined} aria-hidden>
     {effect.renderer === 'video' && (staticMotion
       ? effect.poster && <img ref={posterRef} className="background-effect-poster" alt="" draggable={false}
           onError={() => setFailed(true)} />

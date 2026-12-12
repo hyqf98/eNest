@@ -19,10 +19,14 @@ export interface PickFileOptions {
   filters?: 'image' | 'video' | 'media' | 'font'
 }
 
+export type HardwareRenderMode = 'gpu' | 'software' | 'unknown'
+
 export interface HardwareAccelState {
   enabled: boolean
   /** 与本次启动采用的偏好比较，不受 Chromium 自动回退到软件渲染的影响。 */
   needRestart: boolean
+  /** 当前进程实际使用的渲染方式，图形信息未就绪时缺省。 */
+  rendering?: { compositing: HardwareRenderMode; rasterization: HardwareRenderMode }
 }
 
 export interface HardwareAccelSetResult extends HardwareAccelState {

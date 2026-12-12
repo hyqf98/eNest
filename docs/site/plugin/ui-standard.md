@@ -233,7 +233,7 @@ const off = enest.ui.onThemeChange(({ mode, tokens }) => {
 
 ### 主题变量完整列表
 
-下表是宿主与 SDK 的基础兜底，不是内置主题的最终取色。内置主题的主按钮在浅色模式用品牌墨绿（`#122420`），深色模式用雾白（`#e8f3ed`）；切换土星、水墨或柔光方格不改按钮色。实心按钮的底色取 `--accent`，文字和图标取 `--accent-contrast`，不要固定为白色。次要操作用表面色与边框，危险操作仍用 `--danger`。
+下表是基础兜底色。默认主题的「烟江行舟」和「晴空海岸」各有浅色、深色配色，用户手动选色优先。插件直接使用宿主给出的颜色，不按画景名称写死色值。实心按钮的底色取 `--accent`，文字和图标取 `--accent-contrast`，不要固定为白色。次要操作用表面色与边框，危险操作仍用 `--danger`。见[画景与配色](themes.md#画景与配色)。
 
 | 变量 | 含义 | light 兜底 | dark 兜底 |
 |------|------|-----------|-----------|
@@ -247,6 +247,7 @@ const off = enest.ui.onThemeChange(({ mode, tokens }) => {
 | `--text-2` | 次级文字 | `#666c70` | `#adb3b8` |
 | `--text-3` | 弱化文字 | `#82888b` | `#7e878f` |
 | `--accent` | 强调色 | `#bd542b` | `#e98654` |
+| `--accent-contrast` | 实心主按钮的文字与图标色 | 按最终底色计算 | 按最终底色计算 |
 | `--ok` | 成功色 | `#318469` | `#77bfa4` |
 | `--ok-soft` | 成功色淡底（自动派生） | `color-mix(in srgb, --ok 12%, transparent)` | `color-mix(in srgb, --ok 16%, transparent)` |
 | `--warning` | 警告色（需注意但不阻断） | `#a86a12` | `#e0b25f` |
@@ -346,9 +347,11 @@ api?.ui.onThemeChange(({ tokens }) => {
 ```text
 宿主 light/dark 基础值
         ↓
-活动主题 variants[mode]
+活动主题 variants[mode] 与字段默认值
         ↓
-Schema 默认值 + 当前 Profile 参数与分模式颜色
+生效画景的配色（仅默认主题的 ink-ferry / summer-coast）
+        ↓
+用户保存的颜色字段 → 当前模式的颜色微调
         ↓
 ResolvedAppearance（含派生色与动态效果约束）
         ↓
@@ -612,7 +615,7 @@ const api = window.enest // zapi 仅作 deprecated 兼容别名
 
 > 注入时还会同步设置 `document.documentElement.dataset.theme` 与 `color-scheme`，便于第三方样式库自适应。
 
-运行时动态取色（Canvas / WebGL / 无 CSS 变量环境）走 `enest.theme.getTokens()` 与 `enest.ui.onThemeChange`，变量名与上表一致（含 `var(--xxx)` 形式的键）。
+自绘界面通过 `enest.theme.getTokens()` 与 `enest.ui.onThemeChange` 读取颜色，键名用 `tokens['--accent']`，不要写成 `tokens['var(--accent)']`。布局、字体和背景参数见[主题包与动态设置标准](themes.md#控件与绑定)。
 
 ### 设计语言：简约现代化
 

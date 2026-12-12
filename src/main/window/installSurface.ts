@@ -1,5 +1,5 @@
 /** 在发起窗口上呈现原生插件安装拖放和进度；状态仅发给持有相应安装任务的表面。 */
-import { app, BaseWindow, ipcMain, WebContentsView, type IpcMainEvent, type View, type WebContents } from 'electron'
+import { app, BaseWindow, ipcMain, WebContentsView, type IpcMainEvent, type View, type WebContents, type WebPreferences } from 'electron'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { IpcChannels } from '@shared/types/ipc'
@@ -18,7 +18,7 @@ interface Surface {
   win: BaseWindow
   view: WebContentsView
   dragging: boolean
-  /** 用户点「安装管理」打开面板；关闭只把视图藏起来，任务与历史继续保留。 */
+  /** 用户点「下载与安装管理」打开面板；关闭只把视图藏起来，任务与历史继续保留。 */
   open: boolean
   /** 这次展开是用户手动打开的：不参与任务结束后的自动收起。 */
   manual: boolean
@@ -28,11 +28,16 @@ interface Surface {
   idle?: ReturnType<typeof setTimeout>
   /**
    * 自动收起：任务从「进行中」变成全部结束后，留一段可读时间再自动隐藏面板。
-   * 用户手动打开（点「安装管理」）时不启动，避免刚点开就被收起。
+   * 用户手动打开时不启动，避免刚点开就被收起。
    */
   autoHide?: ReturnType<typeof setTimeout>
+  phase: 'hidden' | 'opening' | 'visible' | 'closing'
+  presentationId: number
+  panelHeight: number
+  closeFallback?: ReturnType<typeof setTimeout>
   release: () => void
   ready: boolean
+  layout: () => void
   closed: () => void
 }
 const surfaces = new Map<number, Surface>()
@@ -64,6 +69,7 @@ function destroy(surface: Surface): void {
   clearTimeout(surface.leave)
   clearTimeout(surface.idle)
   clearTimeout(surface.autoHide)
+  clearTimeout(surface.closeFallback)
   // A renderer failure retires only the view; pending installs still belong to
   // their live Quick/detached window when the next progress event rebuilds it.
   for (const [id, owner] of owners) {
@@ -71,19 +77,53 @@ function destroy(surface: Surface): void {
     const status = surface.jobs.get(id)?.status
     if (surface.win.isDestroyed() || status !== 'queued' && status !== 'active') owners.delete(id)
   }
-  surface.win.removeListener('resize', surfaceLayout)
+  surface.win.removeListener('resize', surface.layout)
+  surface.win.removeListener('hide', surface.layout)
+  surface.win.removeListener('minimize', surface.layout)
+  surface.win.removeListener('show', surface.layout)
+  surface.win.removeListener('restore', surface.layout)
   surface.win.removeListener('closed', surface.closed)
   surface.release()
-  if (!surface.win.isDestroyed()) surface.win.contentView.removeChildView(surface.view)
+  if (!surface.win.isDestroyed() && surface.win.contentView.children.includes(surface.view)) surface.win.contentView.removeChildView(surface.view)
   if (!surface.view.webContents.isDestroyed()) surface.view.webContents.close({ waitForBeforeUnload: false })
 }
 function surfaceLayout(): void { for (const surface of surfaces.values()) publish(surface) }
-/** 单个任务卡片的高度预算：紧凑卡片（图标 + 名称/步骤两行 + 进度条）约 76px。
- *  日志默认收起，只多一行「查看日志」开关，按卡片顶部 4 个任务各自是否带日志累加。 */
-const CARD_HEIGHT = 76
-const CARD_HEIGHT_WITH_LOG = 100
-/** 空态面板（标题行 + 一句说明）的高度：紧凑面板约 76px，加视图上下各 8px 留白取 92。 */
-const EMPTY_PANEL_HEIGHT = 92
+
+function hideView(surface: Surface): void {
+  clearTimeout(surface.closeFallback)
+  if (surface.phase === 'hidden') return
+  surface.phase = 'hidden'
+  surface.view.setVisible(false)
+}
+
+function closePanel(surface: Surface): void {
+  if (!surface.open || surface.win.isDestroyed() || surface.view.webContents.isDestroyed()) return
+  surface.open = false
+  surface.manual = false
+  if (surface.phase === 'visible' && !surface.dragging) {
+    surface.phase = 'closing'
+    const id = ++surface.presentationId
+    // 页面暂停或动画被打断时，透明视图也必须尽快释放鼠标命中区。
+    surface.closeFallback = setTimeout(() => {
+      if (surfaces.get(surface.win.id) === surface && surface.phase === 'closing' && surface.presentationId === id) hideView(surface)
+    }, 260)
+  }
+  publish(surface)
+}
+
+const INITIAL_PANEL_HEIGHT = 92
+const MAX_PANEL_HEIGHT = 480
+
+function layoutView(surface: Surface): boolean {
+  const bounds = surface.win.getContentBounds()
+  const top = surface.dragging ? 0 : TITLEBAR_HEIGHT + 4
+  if (bounds.width <= 0 || bounds.height <= top) return false
+  const width = surface.dragging ? bounds.width : Math.min(340, bounds.width)
+  const height = surface.dragging ? bounds.height : Math.min(surface.panelHeight, bounds.height - top)
+  surface.view.setBounds({ x: Math.max(0, bounds.width - width - 8), y: top, width, height })
+  return true
+}
+
 function publish(surface: Surface): void {
   if (surface.win.isDestroyed() || surface.view.webContents.isDestroyed()) return
   /*
@@ -95,47 +135,36 @@ function publish(surface: Surface): void {
   const ordered = [...pending, ...ended]
   /*
    * 自动收起：任务由「进行中」全部结束、且面板是随任务自动展开的时候，
-   * 留几秒让用户看到结果，再收起面板。用户手动点「安装管理」打开时不动它。
+   * 留几秒让用户看到结果，再收起面板。用户手动打开时不动它。
    * 有任务进行中或面板已手动展开时，清掉待执行的收起计时器。
    */
-  clearTimeout(surface.autoHide)
   if (pending.length === 0 && surface.open && !surface.manual) {
-    surface.autoHide = setTimeout(() => {
-      if (surface.win.isDestroyed()) return
-      const stillPending = [...surface.jobs.values()].some(job => job.status === 'active' || job.status === 'queued')
-      if (stillPending) return
-      surface.open = false
-      publish(surface)
-    }, INSTALL_AUTO_HIDE_MS)
+    surface.autoHide ??= setTimeout(() => closePanel(surface), INSTALL_AUTO_HIDE_MS)
+  } else {
+    clearTimeout(surface.autoHide)
+    surface.autoHide = undefined
   }
   const shown = surface.dragging || surface.open
-  surface.view.setVisible(shown)
+  if (shown && surface.phase === 'closing') {
+    clearTimeout(surface.closeFallback)
+    surface.phase = 'visible'
+  }
   /*
    * 没有任务、面板也关着时才允许销毁视图；安装历史就存在这份视图的内存里，
    * 一销毁就等于丢掉记录。销毁只为回收长期闲置的原生视图。
    */
-  clearTimeout(surface.idle)
-  if (!shown && !ordered.length) surface.idle = setTimeout(() => destroy(surface), 8000)
-  if (!shown) return
-  const bounds = surface.win.getContentBounds()
-  if (surface.dragging) {
-    surface.view.setBounds({ x: 0, y: 0, width: bounds.width, height: bounds.height })
-  } else {
-    const width = Math.min(340, bounds.width)
-    // 带日志的任务需要更多高度；前 4 个任务按各自类型累加，上限仍由窗口高度约束。
-    const cardsHeight = ordered.slice(0, 4).reduce((sum, job) => sum + (job.log?.length ? CARD_HEIGHT_WITH_LOG : CARD_HEIGHT), 0)
-    /*
-     * 高度按内容算，不兜 180：原生视图是全透明表面，超出面板的那段没有任何绘制，
-     * 在窗口里合成时会形成一块比背景更亮的矩形（用户看到的「灰色底」）。
-     * 空态与单条记录都按实际内容收缩，只有多任务才需要累加出的更大高度。
-     */
-    const contentHeight = ordered.length ? 44 + cardsHeight : EMPTY_PANEL_HEIGHT
-    const height = Math.min(contentHeight, bounds.height - TITLEBAR_HEIGHT)
-    surface.view.setBounds({ x: Math.max(0, bounds.width - width - 8), y: TITLEBAR_HEIGHT + 4, width, height })
-  }
+  if (!shown && !ordered.length) surface.idle ??= setTimeout(() => destroy(surface), 8000)
+  else { clearTimeout(surface.idle); surface.idle = undefined }
+  if ((!shown && surface.phase !== 'closing') || !surface.win.isVisible() || surface.win.isMinimized()) return hideView(surface)
+  if (!layoutView(surface)) return hideView(surface)
   if (surface.ready) {
+    if (surface.phase === 'hidden') {
+      surface.phase = 'opening'
+      surface.presentationId++
+    }
     const { mode, tokens, appearance } = resolveThemeTokens()
     const state: InstallSurfaceState = { dragging: surface.dragging, jobs: ordered, theme: mode, tokens,
+      presentation: { id: surface.presentationId, closing: surface.phase === 'closing' },
       locale: settingsStore.getAll().general.locale === 'en-US' ? 'en-US' : 'zh-CN',
       animation: appearance?.animation.effective ?? settingsStore.getPluginAppearance().animationLevel ?? 'medium', appearance }
     surface.view.webContents.send(IpcChannels.InstallSurfaceState, state)
@@ -145,27 +174,34 @@ function publish(surface: Surface): void {
 function ensure(win: BaseWindow): Surface {
   const current = surfaces.get(win.id)
   if (current) return current
-  const view = new WebContentsView({ webPreferences: { preload: resolvePreload('installPreload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
+  const webPreferences: WebPreferences & { backgroundColor: string } = {
+    backgroundColor: '#00000000', preload: resolvePreload('installPreload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false
+  }
+  const view = new WebContentsView({ webPreferences })
   view.setBackgroundColor('#00000000')
   view.setVisible(false)
-  const surface: Surface = { win, view, dragging: false, open: false, manual: false, jobs: new Map(), ready: false, closed: () => {},
-    release: registerTransientView(win, view, 200) }
+  const surface: Surface = { win, view, dragging: false, open: false, manual: false, jobs: new Map(), ready: false,
+    phase: 'hidden', presentationId: 0, panelHeight: INITIAL_PANEL_HEIGHT, layout: () => publish(surface), closed: () => destroy(surface), release: registerTransientView(win, view, 200) }
   surfaces.set(win.id, surface)
   win.contentView.addChildView(view)
-  win.on('resize', surfaceLayout)
-  surface.closed = () => destroy(surface)
+  win.on('resize', surface.layout)
+  win.on('hide', surface.layout)
+  win.on('minimize', surface.layout)
+  win.on('show', surface.layout)
+  win.on('restore', surface.layout)
   win.once('closed', surface.closed)
   const dev = process.env.ELECTRON_RENDERER_URL
   const file = join(app.getAppPath(), 'out', 'renderer', 'install-overlay.html')
   // app path is independent of the terminal working directory in packaged builds.
   const target = dev ? `${dev.replace(/\/$/, '')}/install-overlay.html` : pathToFileURL(file).href
   registerTrustedSurface(view.webContents, 'install', target)
-  view.webContents.on('render-process-gone', () => destroy(surface))
+  view.webContents.once('render-process-gone', surface.closed)
+  view.webContents.once('destroyed', surface.closed)
   void view.webContents.loadURL(target).catch(() => destroy(surface))
   return surface
 }
 /**
- * 打开安装管理面板。壳经 install:surface-open 通道进入这里（工作区首页用同一通道），
+ * 打开下载与安装管理面板。壳经 install:surface-open 通道进入这里（工作区首页用同一通道），
  * 两者都只拿到自己窗口上的面板。
  */
 export function showInstallPanel(owner: WebContents): void {
@@ -255,9 +291,27 @@ export function registerInstallSurfaceHandlers(): void {
     }
     publish(surface)
   })
-  ipcMain.on(IpcChannels.InstallSurfaceReady, event => {
+  ipcMain.on(IpcChannels.InstallSurfaceReady, (event, presentationId: unknown, measuredHeight: unknown) => {
+    try { assertSurfaceSender(event, IpcChannels.InstallSurfaceReady) } catch { return }
     const surface = [...surfaces.values()].find(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)
-    if (surface) { surface.ready = true; publish(surface) }
+    if (!surface || surface.win.isDestroyed()) return
+    if (presentationId === undefined) { surface.ready = true; publish(surface); return }
+    if (presentationId !== surface.presentationId) return
+    if (measuredHeight !== undefined) {
+      if (!surface.open || surface.dragging || surface.phase === 'hidden' || surface.phase === 'closing') return
+      if (typeof measuredHeight !== 'number' || !Number.isSafeInteger(measuredHeight) || measuredHeight < 64 || measuredHeight > 4096) return
+      const height = Math.min(measuredHeight, MAX_PANEL_HEIGHT)
+      if (surface.panelHeight === height) return
+      surface.panelHeight = height
+      if (!layoutView(surface)) hideView(surface)
+      return
+    }
+    if (surface.phase === 'closing') return hideView(surface)
+    if (surface.phase !== 'opening') return
+    if (!surface.win.isVisible() || surface.win.isMinimized()) return hideView(surface)
+    surface.phase = 'visible'
+    surface.view.setVisible(true)
+    raiseTransientViews(surface.win)
   })
   ipcMain.on(IpcChannels.InstallSurfaceDismiss, (event, id: unknown) => {
     const surface = [...surfaces.values()].find(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)
@@ -271,13 +325,10 @@ export function registerInstallSurfaceHandlers(): void {
     if (![...surfaces.values()].some(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)) return
     if (typeof id === 'string') cancelInstallJob(id)
   })
-  // 面板自己的关闭只隐藏视图；任务与历史留在主进程，下次点「安装管理」原样展开。
+  // 面板自己的关闭只隐藏视图；任务与历史留在主进程，下次打开时原样展开。
   ipcMain.on(IpcChannels.InstallSurfaceHide, event => {
     const surface = [...surfaces.values()].find(item => item.view.webContents === event.sender && event.senderFrame === event.sender.mainFrame)
-    if (!surface) return
-    surface.open = false
-    surface.manual = false
-    publish(surface)
+    if (surface) closePanel(surface)
   })
   // 清除已结束历史：只删终态任务，进行中的任务照常继续。
   ipcMain.on(IpcChannels.InstallSurfaceClear, event => {

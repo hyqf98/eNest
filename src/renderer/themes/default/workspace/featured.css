@@ -59,29 +59,24 @@
   min-width: 0;
   overflow: hidden;
   border-radius: 18px;
-  /* 边框与背景随 reveal 变化：侧卡几乎透明，中间卡清晰有实体感。 */
-  border: 1px solid color-mix(in srgb, var(--border-strong) calc(40% + var(--product-reveal) * 60%), transparent);
-  background: color-mix(in srgb, var(--surface) calc(35% + var(--product-reveal) * 55%), var(--bg));
+  border: 1px solid var(--catalog-edge);
+  background: var(--catalog-paint);
+  box-shadow: inset 0 1px var(--catalog-gleam), 0 4px 10px var(--catalog-shadow);
   scroll-snap-align: center;
   scroll-snap-stop: always;
-  /* 侧卡：缩小 + 模糊 + 降透明；中间卡完全清晰。
-     全部由 --product-reveal（0=完全离开，1=居中）连续驱动，滑动时平滑过渡。
-     侧卡不能压得太狠（初版 opacity 0.42 + blur 3.2px 几乎看不出是什么），
-     用户需要能从两侧认出"旁边是哪几个插件"。 */
   transform: scale(calc(0.92 + var(--product-reveal) * 0.08));
-  filter: blur(calc((1 - var(--product-reveal)) * 2.4px)) saturate(calc(0.88 + var(--product-reveal) * 0.12));
-  opacity: calc(0.62 + var(--product-reveal) * 0.38);
-  transition: border-color var(--product-duration) ease;
+  transition: border-color var(--product-duration) ease, box-shadow var(--product-duration) ease;
 }
 
-/* 悬停侧卡时把它提升为完整呈现（鼠标指向哪张就看清哪张）。 */
 .product-slide:not(.is-current):not(.is-loop-current):hover {
-  filter: blur(0.6px) saturate(0.96);
-  opacity: 0.92;
-  transform: scale(0.96);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--catalog-edge));
+  box-shadow: inset 0 1px var(--catalog-gleam), 0 5px 12px var(--catalog-shadow);
 }
 
 .product-slide:not(.is-current):not(.is-loop-current) { cursor: pointer; }
+.product-slide > .product-visual { opacity: clamp(0, calc((var(--product-reveal) - .38) * 1.8), 1); }
+.product-slide:not(.is-current) > .product-visual { pointer-events: none; }
+:root[data-home-visible='false'] .product-visual .product-gallery-image { transition: none; }
 
 .product-copy {
   display: flex;
@@ -360,6 +355,14 @@
   height: 64px;
   border-radius: 20px;
 }
+@media (prefers-reduced-motion: no-preference) {
+  :root:is([data-anim='medium'], [data-anim='high']) .product-side .product-icon {
+    transition: transform var(--product-duration) ease-out;
+  }
+  :root:is([data-anim='medium'], [data-anim='high']) .product-slide:hover .product-side .product-icon {
+    transform: translateY(-3px) scale(1.035);
+  }
+}
 .product-side strong {
   font-size: clamp(15px, 1.3vw, 18px);
   font-weight: 600;
@@ -391,7 +394,8 @@
 }
 /* 侧卡只露出约 side 宽，内容限制在该宽度内。 */
 .product-slide[data-side] .product-side strong {
-  max-width: min(100%, var(--product-side-w));
+  max-width: max(54px, calc(var(--product-side-w) - 52px));
+  text-wrap: balance;
 }
 :root[data-anim='high'] .product-copy { transform: translateY(calc((1 - var(--product-reveal)) * 8px)); }
 
@@ -418,6 +422,8 @@
   .product-icon { width: 46px; height: 46px; border-radius: 15px; }
   .product-title { font-size: 26px; }
   .product-side .product-icon { width: 54px; height: 54px; }
+  .product-slide[data-side='left'] .product-side { padding-right: 12px; }
+  .product-slide[data-side='right'] .product-side { padding-left: 12px; }
 }
 
 @media (max-width: 860px) {

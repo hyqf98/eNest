@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { CustomFontMeta, ThemeMode } from '@shared/types/appearanceRegistration'
 import type { ResolvedAppearance, ThemeIdentity, ThemeProfilePatch, ThemeSettingValue, ThemeSettingsField } from '@shared/types/appearance'
 import { appearanceStyleProperties, composeFontStacks, themeProfileKey } from '@shared/theme/appearance'
+import { LAYOUT_OPACITY, LAYOUT_OPACITY_KEYS } from '@shared/theme/layoutOpacity'
 import { themePackName } from '@shared/theme/themeLabels'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useI18n } from '@renderer/hooks/useI18n'
@@ -21,7 +22,8 @@ import './appearanceSettings.css'
  * 归属壳的布局键：由「标签栏」「背景透明度」两个固定分区渲染。
  * 主题参数卡里要排除它们，否则第三方主题重复声明同名字段会出现第二套控件。
  */
-const HOST_LAYOUT_FIELDS = new Set(['tabStyle', 'tabOpacity', 'tabAutoHide', 'cardOpacity'])
+const HOST_LAYOUT_FIELDS = new Set<string>(['tabStyle', 'tabAutoHide', ...LAYOUT_OPACITY_KEYS])
+const OPACITY_PROPERTIES = new Set<string>(LAYOUT_OPACITY_KEYS.map(key => LAYOUT_OPACITY[key].property))
 
 function previewField(appearance: ResolvedAppearance, field: ThemeSettingsField, value: ThemeSettingValue): void {
   const binding = field.binding
@@ -63,8 +65,6 @@ export function AppearanceSettingsSection() {
     ...activePack.settings,
     groups: activePack.settings.groups.map(group => ({
       ...group,
-      // tabStyle / tabAutoHide 由「标签栏」分区渲染，tabOpacity / cardOpacity 由「背景透明度」分区渲染：
-      // 这些布局键归属壳，第三方主题若也声明了同名字段，不能在「主题参数」里出现第二个滑块。
       fields: group.fields.filter(field => field.binding.target !== 'layout' || !HOST_LAYOUT_FIELDS.has(field.binding.key)),
     })).filter(group => group.fields.length > 0),
   } : undefined
@@ -123,7 +123,9 @@ export function AppearanceSettingsSection() {
       preview.fonts.body = composeFontStacks(preview.fonts.latin || modeFonts?.latin || '', preview.fonts.cjk || modeFonts?.cjk || '') || originalBody
       if (!preview.fonts.heading || preview.fonts.heading === originalBody) preview.fonts.heading = preview.fonts.body
     }
-    for (const [property, value] of Object.entries(appearanceStyleProperties(preview))) document.documentElement.style.setProperty(property, value)
+    for (const [property, value] of Object.entries(appearanceStyleProperties(preview))) {
+      if (!OPACITY_PROPERTIES.has(property)) document.documentElement.style.setProperty(property, value)
+    }
     document.documentElement.dataset.notificationLayout = preview.notifications.layout
     document.documentElement.dataset.notificationAccent = preview.notifications.accent
     document.documentElement.dataset.notificationShadow = preview.notifications.shadow
@@ -231,7 +233,6 @@ export function AppearanceSettingsSection() {
               <IconButton label={t('settings.appearance.reload')} icon={<RotateCwIcon />} onClick={reload} />
             </div>}
 
-        {/* 壳级材质浓度：标题栏与设置卡片的透明度。归属壳，但与主题呈现放在一起更好找。 */}
         <div className="appearance-section appearance-section-transparency" role="group" aria-label={t('settings.transparency.sectionAria')}>
           <div className="appearance-section-head">
             <div className="appearance-section-head-row">

@@ -47,8 +47,9 @@ export interface DefaultWorkspaceState {
 
 interface Callbacks {
   searchFiles?: import('@shared/types/fileSearch').SearchFiles
-  applyAppearance?: (snapshot: HomeAppearanceSnapshot) => void
+  applyAppearance?: (snapshot: HomeAppearanceSnapshot) => void | Promise<void>
   applyConfig?: (config: HomeRuntimeConfig) => void
+  prepareFrame?: () => void
   afterPaint?: () => Promise<void>
 }
 
@@ -146,14 +147,18 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     updateUsageCatalog()
     if (!disposed && state.visible && (state.query.trim() || state.input.length)) queueSearch(state.query, state.scope, composing)
   })
-  const afterPaint = () => paintBarrier(callbacks.afterPaint)
+  let preparedAppearance: void | Promise<void>
+  const afterPaint = async () => {
+    await preparedAppearance
+    await paintBarrier(callbacks.afterPaint)
+  }
   const acceptAppearance = (snapshot: HomeAppearanceSnapshot) => {
     if (disposed || !snapshot?.appearance) return false
     const generation = snapshot.generation ?? state.runtimeGeneration
     if (!Number.isSafeInteger(generation) || generation < state.runtimeGeneration ||
       !Number.isFinite(snapshot.appearance.revision) || snapshot.appearance.revision < (state.appearance?.appearance.revision ?? -1)) return false
     patch({ appearance: snapshot, runtimeGeneration: generation })
-    callbacks.applyAppearance?.(snapshot)
+    preparedAppearance = callbacks.applyAppearance?.(snapshot)
     return true
   }
   const acceptCatalog = (catalog: HomeCatalog) => {
@@ -492,6 +497,10 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
 
   function handleCommand(command: HomeCommand) {
     if (disposed) return
+    if (command.type === 'prepareFrame') {
+      if (!state.visible && command.generation === state.runtimeGeneration && command.revision === state.appearance?.appearance.revision) callbacks.prepareFrame?.()
+      return
+    }
     if (command.type === 'visibility') {
       patch({ visible: command.visible })
       if (!command.visible) {

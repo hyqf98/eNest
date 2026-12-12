@@ -59,6 +59,14 @@ if (!result.ok) console.error(result.error)
 
 `action` 支持 `navigate`、`activateSearchResult`、`searchInput`、`searchState`、`cancelSearch`、`openPlugin`、`openHomeCard`、`openMarket`、`openSettings`、`refreshApps`、`installPlugin`、`updatePlugin`、`setPluginEnabled`、`uninstallPlugin`、`refreshCatalog`、`setHomeVisible`。启动搜索结果提交 `handle`，可附带最多 4096 字符的 `query` 和本表面的不透明 `input` 选择，不能提供磁盘路径、图片字节或任意启动 payload。静态句柄随目录缓存复用，仅变更/删除的条目重签或撤销；动态来源句柄只用于本查询、一次性使用、最多两分钟到期。全部句柄绑定首页 WebContents 与运行代次，销毁后全部撤销，执行前重新校验来源构建、条目版本和插件启用状态。`openPlugin` 仅打开当前已安装且启用的插件，不能通过启动接口绕过安装确认。
 
+### 首页外观快照
+
+独立首页通过 `window.enestWorkspace.getAppearance()` 和 `onAppearance()` 接收 `HomeAppearanceSnapshot`。从 `snapshot.appearance.tokens` 读取已合并用户选色的颜色，从 `snapshot.appearance.background` 读取生效动效与背景不透明度。首页不需要按画景名称重新配色。
+
+`snapshot.appearance.layout` 中的 `tabOpacity`、`marketCardOpacity`、`downloadOpacity` 分别控制标题栏、首页插件卡片和右上角下载管理入口的底色。它们是不透明度，旧快照缺少这些可选字段时分别按 `0`、`0.82`、`0.92` 处理。不要把 `0` 当成缺失值。范围和样式变量见[背景透明度](themes.md#背景透明度)。
+
+首页只接收绘制所需字段，不接收完整主题档案、设置页过渡偏好或本地媒体路径。下载与安装管理面板是独立的宿主视图，由宿主直接同步 `downloadOpacity`，无需首页转发或自行绘制面板。
+
 ### 给主题注入市场数据
 
 市场源由壳统一读取。SDK 的 `WorkspaceCatalogReader` 是 `window.enestWorkspace` 已有的三个方法：`getCatalog`、`getDetail`、`refresh`，不需要另注册服务。默认主题和「素描本」使用同一份目录与详情；主题自己决定卡片、排序、分类和已安装筛选。新增市场源也应在宿主接入，主题不依赖仓库地址、`registry.json` 格式或代理设置。
@@ -184,6 +192,8 @@ addEventListener('pagehide', () => { offAppearance(); offCommand() }, { once: tr
 ```
 
 示例在隐藏时暂停媒体；页面自己的连续动画还应接入相同可见性信号。实际应用应同时按 `generation/revision` 丢弃过期消息，不能让晚到的初始读取覆盖更新的推送。`HomeEvent` 的宿主信封是 `{ appearance?: HomeAppearanceSnapshot, command?: HomeCommand }`，preload 已拆分为两个订阅；不要再手工订阅完整 IPC。
+
+`prepareFrame` 只在宿主给内置首页取交接帧前发送一次。它携带运行代次 `generation` 和外观版本 `revision`，用于校准暂停中的画景，不授予输入资格，不需要回执，也不能替代 `visibility`。第三方工作区不依赖这条命令。
 
 同一提供者切换已声明布局、模式或参数时复用页面，不刷新连接、不清空搜索或草稿。当前已显示的工作区在目录与详情路由确认期间保持画面，不先隐藏整张原生视图；管理操作暂时拒绝，只有匹配当前 requestId/generation 的成功 ACK 才恢复操作资格，旧确认请求不能借导航结束重新生效。初次加载、不同提供者切换、主动隐藏和故障恢复仍须遵守原有可见性门禁。
 

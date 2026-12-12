@@ -13,22 +13,52 @@ export function GpuRenderingSetting() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
+    if (saving) return
+    let active = false
     let revision = 0
-    const refresh = async () => {
-      const current = ++revision
+    let retry: number | undefined
+    const cancel = () => {
+      revision++
+      window.clearTimeout(retry)
+    }
+    const refresh = async (attempt = 0) => {
+      if (!active) return
+      cancel()
+      const current = revision
       try {
         const state = await shellApi.getHardwareAcceleration()
-        if (current === revision) setPreference(state)
+        if (current !== revision) return
+        setPreference(state)
+        const { rendering } = state
+        if (attempt < 4 && (!rendering || rendering.compositing === 'unknown' || rendering.rasterization === 'unknown')) {
+          retry = window.setTimeout(() => void refresh(attempt + 1), 250 * 2 ** attempt)
+        }
       } catch {
         if (current === revision) notify.error(t('settings.general.hardwareAccelReadFailed'))
       }
     }
+    const syncActivity = () => {
+      const next = !document.hidden && document.hasFocus()
+      if (active === next) return
+      active = next
+      if (active) void refresh()
+      else cancel()
+    }
     const off = shellApi.onEvent(event => {
       if (event.type === 'settings-changed' && event.generalKeys.includes('hardwareAcceleration')) void refresh()
     })
-    void refresh()
-    return () => { revision++; off() }
-  }, [t])
+    document.addEventListener('visibilitychange', syncActivity)
+    window.addEventListener('focus', syncActivity)
+    window.addEventListener('blur', syncActivity)
+    syncActivity()
+    return () => {
+      cancel()
+      off()
+      document.removeEventListener('visibilitychange', syncActivity)
+      window.removeEventListener('focus', syncActivity)
+      window.removeEventListener('blur', syncActivity)
+    }
+  }, [saving, t])
 
   async function change(next: boolean) {
     if (!preference || next === preference.enabled || saving) return
@@ -43,12 +73,17 @@ export function GpuRenderingSetting() {
     } finally { setSaving(false) }
   }
 
+  const rendering = preference?.rendering
   return <div className="field gpu-rendering-setting">
     <div>
       <label className="label" htmlFor={id}>{t('settings.general.hardwareAccel')}</label>
+      <p className="desc" id={`${id}-rendering`}>{t('settings.general.hardwareAccelCurrent', {
+        compositing: t(`settings.general.hardwareAccelCompositing.${rendering?.compositing ?? 'unknown'}`),
+        rasterization: t(`settings.general.hardwareAccelRasterization.${rendering?.rasterization ?? 'unknown'}`),
+      })}</p>
       {preference?.needRestart && <p className="desc" role="status" id={`${id}-pending`}>{t('settings.general.hardwareAccelPending')}</p>}
     </div>
     <Switch id={id} checked={preference?.enabled ?? true} disabled={!preference || saving} onCheckedChange={change}
-      aria-describedby={preference?.needRestart ? `${id}-pending` : undefined} title={t('settings.general.hardwareAccelDesc')} />
+      aria-describedby={preference?.needRestart ? `${id}-rendering ${id}-pending` : `${id}-rendering`} title={t('settings.general.hardwareAccelDesc')} />
   </div>
 }

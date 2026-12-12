@@ -59,7 +59,7 @@ test('one immutable installed default package contributes both appearance and th
     assert.equal(pack.home.source, 'enest.builtin')
     assert.equal(pack.home.id, 'home')
     assert.equal(pack.home.variant, pack.id)
-    assert.equal(pack.settings.version, 7)
+    assert.equal(pack.settings.version, 8)
   }
 })
 
@@ -79,6 +79,11 @@ test('built-in packs resolve through the shared semantic appearance pipeline', (
       assert.equal(appearance.theme.name, pack.name)
       assert.equal(appearance.mode, mode)
       assert.equal(appearance.layout.variant, pack.id)
+      assert.equal(appearance.layout.marketCardOpacity, 0.82)
+      assert.equal(appearance.layout.downloadOpacity, 0.92)
+      const properties = appearanceStyleProperties(appearance)
+      assert.equal(properties['--market-card-opacity'], '0.82')
+      assert.equal(properties['--download-opacity'], '0.92')
       assert.equal(appearance.home.variant, pack.id)
       assert.equal(appearance.animation.effective, pack.variants[mode].animation)
       assert.match(appearance.tokens['--accent'], /^#/)
@@ -87,7 +92,16 @@ test('built-in packs resolve through the shared semantic appearance pipeline', (
   }
 })
 
-test('the Saturn default preserves Daymist, the other palettes, font stacks, radii and appearance controls', () => {
+function resolveDefault(mode, values, colors) {
+  const pack = BUILTIN_THEME_PACKS[0]
+  const theme = DEFAULT_THEME_IDENTITY
+  const settings = migrateAppearanceSettings({ version: 2, active: theme, mode }, legacy)
+  const key = themeProfileKey(theme)
+  settings.profiles[key] = patchThemeProfile(pack, settings.profiles[key], { theme, values, colors })
+  return resolveAppearance({ settings, pack })
+}
+
+test('the default theme preserves Daymist without scenery, the other palettes, font stacks, radii and appearance controls', () => {
   const required = ['backgroundType', 'backgroundPalette', 'backgroundColor', 'backgroundOpacity', 'backgroundFit', 'backgroundEffect', 'media', 'fontFamily', 'fontFamilyEn', 'monoFont', 'fontScale', 'splashType', 'splashMedia', 'splashOpacity', 'contentWidth', 'density', 'radius', 'cardRadius', 'panelRadius', 'borderWidth', 'motion', 'tabStyle', 'gap', 'columns', 'notificationLayout', 'notificationAccent', 'notificationRadius', 'notificationBorderWidth', 'notificationDensity', 'notificationShadow']
   const expected = {
     light: { '--bg': '#fbfafc', '--surface': '#ffffff', '--surface-2': '#f2f0f6', '--surface-3': '#e9e6ef', '--border': 'rgba(41,32,58,0.10)', '--border-strong': 'rgba(41,32,58,0.21)', '--text': '#211e2b', '--text-2': '#544e61', '--text-3': '#696273', '--accent': '#122420', '--accent-contrast': '#ffffff', '--ok': '#318469', '--warning': '#a86a12', '--danger': '#c54f46', '--link': '#122420' },
@@ -103,7 +117,9 @@ test('the Saturn default preserves Daymist, the other palettes, font stacks, rad
     for (const mode of ['light', 'dark']) {
       const settings = migrateAppearanceSettings({ version: 2, active: { source: pack.source, id: pack.id }, mode }, legacy)
       const appearance = resolveAppearance({ settings, pack, systemDark: mode === 'dark' })
-      for (const [token, value] of Object.entries(expected[mode])) assert.equal(appearance.tokens[token], value, `${mode}/${token}`)
+      const plain = resolveDefault(mode, { backgroundEffect: 'none' })
+      assert.equal(plain.background.effect, 'none')
+      for (const [token, value] of Object.entries(expected[mode])) assert.equal(plain.tokens[token], value, `${mode}/${token}`)
       assert.equal(appearance.fonts.body, DEFAULT_BODY_FONT)
       assert.equal(appearance.fonts.heading, DEFAULT_BODY_FONT)
       assert.equal(appearance.fonts.mono, DEFAULT_MONO_FONT)
@@ -119,7 +135,7 @@ test('the Saturn default preserves Daymist, the other palettes, font stacks, rad
     }
     assert.notEqual(pack.variants.light.tokens['--bg'], pack.variants.dark.tokens['--bg'])
     assert.notEqual(pack.variants.light.tokens['--accent'], pack.variants.dark.tokens['--accent'])
-    assert.deepEqual(fields.find(field => field.key === 'backgroundEffect').options.map(option => option.value), ['none', 'ink-ferry', 'fold', 'aurora', 'orbit', 'ripple'])
+    assert.deepEqual(fields.find(field => field.key === 'backgroundEffect').options.map(option => option.value), ['none', 'ink-ferry', 'summer-coast', 'fold', 'aurora', 'orbit', 'ripple'])
     assert.deepEqual(fields.find(field => field.key === 'backgroundPalette').options.map(option => option.value), ['theme', 'dawn', 'mint', 'linen', 'peach', 'ocean', 'forest', 'ink', 'daymist'])
     assert.deepEqual(fields.find(field => field.key === 'tabStyle').options.map(option => option.value), ['classic', 'orb'])
     assert.deepEqual(pack.settings.groups.map(group => group.id), ['colors', 'background', 'typography', 'layout', 'surfaces'])
@@ -127,6 +143,48 @@ test('the Saturn default preserves Daymist, the other palettes, font stacks, rad
     assert.deepEqual(backgroundGroup.fields.map(field => field.key), ['backgroundType', 'backgroundPalette', 'backgroundColor', 'media', 'backgroundOpacity', 'backgroundFit', 'backgroundEffect', 'splashType', 'splashMedia', 'splashOpacity'])
     const surfacesGroup = pack.settings.groups.find(group => group.id === 'surfaces')
     assert.deepEqual(surfacesGroup.fields.map(field => field.key), ['radius', 'cardRadius', 'panelRadius', 'borderWidth', 'notificationLayout', 'notificationAccent', 'notificationShadow', 'notificationRadius', 'notificationBorderWidth', 'notificationDensity'])
+  }
+})
+
+test('Ink River and Summer Coast adapt surfaces, text and derived link colors to the current mode', () => {
+  for (const [effect, mode, background, surface, text, accent] of [
+    ['ink-ferry', 'light', '#f2efe5', '#fffef8', '#172c29', '#122420'],
+    ['ink-ferry', 'dark', '#112128', '#1a3036', '#f4f5ed', '#e8f3ed'],
+    ['summer-coast', 'light', '#e2f2ff', '#f9fcff', '#0b2748', '#095ca7'],
+    ['summer-coast', 'dark', '#0a1934', '#102342', '#f5faff', '#93d2ff'],
+  ]) {
+    const appearance = resolveDefault(mode, { backgroundEffect: effect })
+    assert.equal(appearance.background.effect, effect)
+    const tokens = appearance.tokens
+    assert.deepEqual([tokens['--bg'], tokens['--surface'], tokens['--text'], tokens['--accent'], tokens['--link']],
+      [background, surface, text, accent, accent], `${effect}/${mode}`)
+  }
+})
+
+test('explicit color fields override scenery and mode-specific adjustments take priority', () => {
+  const values = { backgroundEffect: 'summer-coast', colorAccent: '#573264', colorBg: '#f7eec8' }
+  const colors = { dark: { '--accent': '#ffc574', '--bg': '#291e26' } }
+  const light = resolveDefault('light', values, colors).tokens
+  assert.equal(light['--bg'], values.colorBg)
+  assert.equal(light['--accent'], values.colorAccent)
+  assert.equal(light['--link'], values.colorAccent)
+  const dark = resolveDefault('dark', values, colors).tokens
+  assert.equal(dark['--bg'], colors.dark['--bg'])
+  assert.equal(dark['--accent'], colors.dark['--accent'])
+  assert.equal(dark['--link'], colors.dark['--accent'])
+  assert.equal(dark['--surface'], '#102342')
+})
+
+test('an image background suppresses the stored scenery and its palette together', () => {
+  const media = { type: 'image', value: `enest://appearance/media/${'a'.repeat(64)}.png`, opacity: 0.85, fit: 'cover' }
+  for (const mode of ['light', 'dark']) {
+    const plain = resolveDefault(mode, { backgroundEffect: 'none' })
+    for (const backgroundEffect of ['ink-ferry', 'summer-coast']) {
+      const image = resolveDefault(mode, { backgroundEffect, backgroundType: 'image', media })
+      assert.equal(image.background.effect, 'none')
+      assert.deepEqual(image.background.media, media)
+      assert.deepEqual(image.tokens, plain.tokens, `${backgroundEffect}/${mode}`)
+    }
   }
 })
 

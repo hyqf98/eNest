@@ -53,7 +53,7 @@ const zhCN = {
     installLocalHint: '填写路径，或点右侧文件夹按钮从本机选择。',
     installBrowse: '从本机选择',
     installAction: '安装',
-    installManager: '安装管理',
+    installManager: '下载与安装管理',
   },
   settings: {
     profile: {
@@ -126,6 +126,9 @@ const zhCN = {
       languageDesc: '界面显示语言',
       hardwareAccel: '开启 GPU 渲染',
       hardwareAccelDesc: '更改后需重启 eNest 生效',
+      hardwareAccelCurrent: '当前：{compositing} · {rasterization}',
+      hardwareAccelCompositing: { gpu: 'GPU 合成', software: '软件合成', unknown: '合成方式未知' },
+      hardwareAccelRasterization: { gpu: 'GPU 绘制', software: '软件绘制', unknown: '绘制方式未知' },
       hardwareAccelPending: '已保存，下次启动 eNest 时生效。',
       hardwareAccelPluginsUnsaved: '部分插件未确认保存，eNest 没有重启。请先保存工作；GPU 渲染设置已保留。',
       hardwareAccelManualRestart: 'GPU 渲染设置已保存。请手动退出并重新打开 eNest 使其生效。',
@@ -619,11 +622,7 @@ const zhCN = {
     },
     transparency: {
       sectionAria: '背景透明度',
-      sectionHint: '控制标题栏与设置卡片的材质浓度；越透明越能看到页面背景动效，文字与控件始终清晰。',
-      titlebar: '标题栏透明度',
-      titlebarDesc: '越往右越透明，可透出窗口背景动效；标签与窗口按钮始终清晰。',
-      card: '卡片透明度',
-      cardDesc: '越往右越透明，可让页面背景动效透进设置卡片；文字与控件保持清晰。',
+      sectionHint: '向右拖动增加透明度。各区域单独保存，文字和图标保持清晰。',
     },
     tabbar: {
       sectionAria: '标签栏',

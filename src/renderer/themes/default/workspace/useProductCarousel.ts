@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react'
 import gsap from 'gsap'
 import type { PluginPresentation } from '@renderer/themes/default/workspace/pluginPresentation'
-import { d, ease } from '@renderer/gsap/marketMotion'
+import { d, ease, getEffectiveMotionTokens } from '@renderer/gsap/marketMotion'
 import { useReducedMotion } from '@renderer/hooks/useAnimationLevel'
 
 export const PRODUCT_DWELL_MS = 6500
@@ -171,7 +171,7 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
     viewport.querySelectorAll<HTMLElement>('[data-product-position]').forEach((slide) => {
       const candidate = Number(slide.dataset.productPosition)
       if (((candidate % count) + count) % count !== target) return
-      const offset = slide.offsetLeft - 4 - viewport.scrollLeft
+      const offset = centerLeft(viewport, slide) - viewport.scrollLeft
       const delta = Math.abs(offset)
       // 两项轮播的前后镜像等距，保留 Next/Previous 请求的方向。
       if (delta < distance - 1 || (Math.abs(delta - distance) <= 1 && Math.sign(offset) === direction)) {
@@ -190,7 +190,7 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
       setMoving(false)
     }
     viewport.style.scrollSnapType = 'none'
-    if (reducedMotion || distance < 1) {
+    if (reducedMotion || getEffectiveMotionTokens().level === 'low' || distance < 1) {
       viewport.scrollTo({ left, behavior: 'instant' })
       finish()
       return

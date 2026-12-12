@@ -26,6 +26,9 @@ export interface HomeResolvedAppearance {
     contentWidth: number
     columns: number
     tabStyle?: 'classic' | 'orb'
+    tabOpacity?: number
+    marketCardOpacity?: number
+    downloadOpacity?: number
     detailTransition?: PluginDetailTransition
   }
   animation: { requested: AnimationLevel; effective: AnimationLevel; continuous: boolean }
@@ -243,6 +246,7 @@ export type HomeCommand =
   | { type: 'settingsChanged' }
   | { type: 'searchDirectoryChanged' }
   | { type: 'navigate'; route: WorkspaceRoute; requestId: string; generation: number; revision: number }
+  | { type: 'prepareFrame'; generation: number; revision: number }
   | { type: 'visibility'; visible: boolean; revision: number }
   | { type: 'refresh'; reason: 'manual' | 'boot'; revision: number }
   | { type: 'openMarket'; pluginId?: string; revision: number; generation: number }

@@ -1,10 +1,11 @@
 import type { AppearanceBackground, AppearanceComponents, AppearanceFonts, AppearanceLayout, AppearanceSplash, PluginDetailTransition, SettingsPageTransition, SplashChoreography, ThemeColorToken, ThemeNotificationKey, ThemeNotificationStyle, ThemeVariant } from '@shared/types/appearance'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
+import { LAYOUT_OPACITY, LAYOUT_OPACITY_KEYS, type LayoutOpacityKey } from '@shared/theme/layoutOpacity'
 import { ANIMATION_LEVELS, color, exactObject, fail, fontStack, HOST_BASE, MEDIA_EFFECT, numberInRange, object, optionalBackground, safeVariantId, SPLASH_EXIT_STYLES, SPLASH_MARK_STYLES, SPLASH_SUBTITLE_MAX, SPLASH_TEMPO_RANGE, SPLASH_TYPES, text, TOKEN_KEYS, validTabStyle } from '@shared/theme/appearanceValues'
 
 export const BACKGROUND_KEYS = new Set<string>(['texture', 'intensity', 'speed', 'direction', 'effect', 'media', 'warmth', 'grain', 'scale', 'wash', 'kind', 'palette', 'color', 'opacity', 'fit'])
 export const FONT_KEYS = new Set<string>(['body', 'heading', 'mono', 'scale', 'cjk', 'latin'])
-export const LAYOUT_KEYS = new Set<string>(['density', 'gap', 'sidebarWidth', 'contentWidth', 'columns', 'tabStyle', 'tabOpacity', 'cardOpacity', 'tabAutoHide', 'orbDock', 'settingsTransition', 'detailTransition'])
+export const LAYOUT_KEYS = new Set<string>(['density', 'gap', 'sidebarWidth', 'contentWidth', 'columns', 'tabStyle', ...LAYOUT_OPACITY_KEYS, 'tabAutoHide', 'orbDock', 'settingsTransition', 'detailTransition'])
 
 export function validSettingsTransition(value: unknown): value is SettingsPageTransition {
   return value === 'slide' || value === 'fade' || value === 'none'
@@ -97,16 +98,20 @@ export function validateThemeVariant(value: unknown, path: string, source: strin
     ...(backgroundBag.fit === undefined ? {} : { fit: backgroundBag.fit === 'cover' || backgroundBag.fit === 'contain' ? backgroundBag.fit : fail(`${path}.background.fit is invalid`) }),
   }
   const layoutBag = exactObject(bag.layout, `${path}.layout`, new Set(['variant', ...LAYOUT_KEYS]))
+  const opacity = (key: LayoutOpacityKey) => {
+    const { slider } = LAYOUT_OPACITY[key]
+    return layoutBag[key] === undefined ? slider.default : numberInRange(layoutBag[key], `${path}.layout.${key}`, slider.min, slider.max)
+  }
   const layout: AppearanceLayout = {
     variant: safeVariantId(layoutBag.variant, `${path}.layout.variant`),
     tabStyle: layoutBag.tabStyle === undefined ? 'classic'
       : validTabStyle(layoutBag.tabStyle) ? layoutBag.tabStyle : fail(`${path}.layout.tabStyle is invalid`),
     ...(layoutBag.settingsTransition === undefined ? {} : { settingsTransition: validSettingsTransition(layoutBag.settingsTransition) ? layoutBag.settingsTransition : fail(`${path}.layout.settingsTransition is invalid`) }),
     ...(layoutBag.detailTransition === undefined ? {} : { detailTransition: validDetailTransition(layoutBag.detailTransition) ? layoutBag.detailTransition : fail(`${path}.layout.detailTransition is invalid`) }),
-    tabOpacity: layoutBag.tabOpacity === undefined ? 0 : numberInRange(layoutBag.tabOpacity, `${path}.layout.tabOpacity`, 0, 1),
-    cardOpacity: layoutBag.cardOpacity === undefined
-      ? HOST_BASE.light.layout.cardOpacity
-      : numberInRange(layoutBag.cardOpacity, `${path}.layout.cardOpacity`, 0, 1),
+    tabOpacity: opacity('tabOpacity'),
+    cardOpacity: layoutBag.cardOpacity === undefined ? HOST_BASE.light.layout.cardOpacity : opacity('cardOpacity'),
+    marketCardOpacity: opacity('marketCardOpacity'),
+    downloadOpacity: opacity('downloadOpacity'),
     tabAutoHide: layoutBag.tabAutoHide === undefined ? false
       : typeof layoutBag.tabAutoHide === 'boolean' ? layoutBag.tabAutoHide : fail(`${path}.layout.tabAutoHide must be boolean`),
     orbDock: layoutBag.orbDock === undefined ? 'left'

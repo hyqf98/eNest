@@ -7,9 +7,31 @@ import { existsSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { app } from 'electron'
 import { defaultDataRoot, getAppPaths, getDefaultSettingsPath } from '@main/paths/pathsService'
+import type { HardwareAccelState, HardwareRenderMode } from '@shared/types/shell'
 
 /** 默认开启硬件加速 */
 const DEFAULT_ENABLED = true
+const ACCELERATED = new Set(['enabled', 'enabled_on', 'enabled_force', 'enabled_force_on', 'enabled_readback'])
+let graphicsInfoReady = false
+
+function renderingMode(status: string, accelerated: boolean): HardwareRenderMode {
+  if (status === 'disabled_software' || status === 'unavailable_software') return 'software'
+  if (accelerated && ACCELERATED.has(status)) return 'gpu'
+  return 'unknown'
+}
+
+/** 首次图形信息更新后按需读取，不用保存的偏好推测实际渲染方式。 */
+export function readHardwareRendering(): HardwareAccelState['rendering'] {
+  if (!graphicsInfoReady) return undefined
+  try {
+    const accelerated = app.isHardwareAccelerationEnabled()
+    const features = app.getGPUFeatureStatus()
+    return {
+      compositing: renderingMode(features.gpu_compositing, accelerated),
+      rasterization: renderingMode(features.rasterization, accelerated),
+    }
+  } catch { return undefined }
+}
 
 /**
  * 同步读取硬件加速偏好。
@@ -54,6 +76,7 @@ export function readHardwareAccelPreferenceSync(): boolean {
  * @returns 本次启动是否允许 GPU 渲染；具体后端和软件回退由 Chromium 选择。
  */
 export function applyHardwareAccelerationBeforeReady(): boolean {
+  app.once('gpu-info-update', () => { graphicsInfoReady = true })
   const enabled = readHardwareAccelPreferenceSync()
   if (!enabled) {
     app.disableHardwareAcceleration()

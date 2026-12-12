@@ -1515,6 +1515,10 @@ export type HomeCommand = {
     generation: number;
     revision: number;
 } | {
+    type: 'prepareFrame';
+    generation: number;
+    revision: number;
+} | {
     type: 'visibility';
     visible: boolean;
     revision: number;
@@ -2045,6 +2049,10 @@ export interface AppearanceLayout {
     tabOpacity?: number;
     /** Setting-card background opacity, 0–1; text and controls stay opaque. */
     cardOpacity?: number;
+    /** 首页插件卡片的背景不透明度，0.6–1，默认 0.82。 */
+    marketCardOpacity?: number;
+    /** 下载管理面板的背景不透明度，0.8–1，默认 0.92。 */
+    downloadOpacity?: number;
     /** Classic titlebar collapses to an 8px host-owned reveal strip. */
     tabAutoHide?: boolean;
     /** Window edge the orb rail docks to; the native overlay view mirrors this side. */
@@ -2485,6 +2493,9 @@ export interface HomeResolvedAppearance {
         contentWidth: number;
         columns: number;
         tabStyle?: 'classic' | 'orb';
+        tabOpacity?: number;
+        marketCardOpacity?: number;
+        downloadOpacity?: number;
         detailTransition?: PluginDetailTransition;
     };
     animation: {
@@ -3116,7 +3127,7 @@ export interface McpContentAnnotations {
     lastModified?: string;
 }
 
-export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey;
+export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'marketCardOpacity' | 'downloadOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey;
 
 export type ThemeBackgroundKey = 'texture' | 'intensity' | 'speed' | 'direction' | 'effect' | 'media' | 'warmth' | 'grain' | 'scale' | 'wash' | 'kind' | 'palette' | 'color' | 'opacity' | 'fit';
 

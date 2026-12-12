@@ -12,7 +12,7 @@ export type ThemeTabStripKey = 'tabOpacity' | 'tabAutoHide'
 export type ThemeOrbKey = 'orbDock'
 export type SettingsPageTransition = 'slide' | 'fade' | 'none'
 export type PluginDetailTransition = 'pop' | 'card' | 'fade' | 'none'
-export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey
+export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'marketCardOpacity' | 'downloadOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey
 export type ThemeBackgroundKind = 'none' | 'gradient' | 'color' | 'image' | 'video'
 export type ThemeBackgroundPalette = 'theme' | 'dawn' | 'mint' | 'linen' | 'peach' | 'ocean' | 'forest' | 'ink'
 /** A pack-declared atmosphere preset; both paints are validated before the pack is accepted. */
@@ -156,6 +156,10 @@ export interface AppearanceLayout {
   tabOpacity?: number
   /** Setting-card background opacity, 0–1; text and controls stay opaque. */
   cardOpacity?: number
+  /** 首页插件卡片的背景不透明度，0.6–1，默认 0.82。 */
+  marketCardOpacity?: number
+  /** 下载管理面板的背景不透明度，0.8–1，默认 0.92。 */
+  downloadOpacity?: number
   /** Classic titlebar collapses to an 8px host-owned reveal strip. */
   tabAutoHide?: boolean
   /** Window edge the orb rail docks to; the native overlay view mirrors this side. */

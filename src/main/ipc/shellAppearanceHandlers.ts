@@ -84,22 +84,48 @@ export function registerShellAppearanceHandlers(): void {
   async function flushShellPaint(): Promise<void> {
     const contents = getShellWebContents()
     if (!contents || contents.isDestroyed()) return
-    await contents.capturePage().catch(() => undefined)
-    // 主壳被盖住时帧回调可能被推迟：另设截止时间，超时照常撤走首页，不让设置页卡在半透明状态。
-    await Promise.race([
-      contents.executeJavaScript('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))', true).catch(() => undefined),
-      new Promise<void>(resolve => { const timer = setTimeout(resolve, 120); timer.unref?.() }),
-    ])
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        contents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).then(() => {
+          if (!contents.isDestroyed()) return contents.executeJavaScript('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        }).catch(() => undefined),
+        new Promise<void>(resolve => { timer = setTimeout(resolve, 120); timer.unref?.() }),
+      ])
+    } finally { clearTimeout(timer) }
   }
-  handleShellIpc(IpcChannels.ShellSetHomeVisible, async (_e, visible: unknown) => {
+  let presentation = 0
+  handleShellIpc(IpcChannels.ShellSetHomeVisible, async (event, visible: unknown) => {
     if (typeof visible !== 'boolean') throw new Error('Invalid home visibility')
-    if (!visible) await flushShellPaint()
-    setHomeSurfaceVisible(visible)
+    if (event.sender !== getShellWebContents()) throw new Error('Main shell required')
+    const request = ++presentation
+    const current = () => {
+      if (request !== presentation || event.sender !== getShellWebContents()) return false
+      assertSurfaceSender(event, IpcChannels.ShellSetHomeVisible)
+      return true
+    }
+    if (!visible && homeSurfaceManager.isPresented) {
+      await flushShellPaint()
+      if (!current()) return
+    }
+    const preparation = setHomeSurfaceVisible(visible)
+    if (!visible) return
+    if (preparation) {
+      await preparation
+      if (!current()) throw new Error('Home presentation was replaced')
+    }
+    await homeSurfaceManager.confirmPresentation(current)
+    if (!current()) throw new Error('Home presentation was replaced')
   })
-  handleShellIpc(IpcChannels.ShellGetHomeTransitionFrame, async event => {
-    const frame = await homeSurfaceManager.getTransitionFrame()
+  handleShellIpc(IpcChannels.ShellGetHomeTransitionFrame, async (event, direction: unknown) => {
+    if (direction !== undefined && direction !== 'incoming') throw new Error('Invalid home transition')
+    if (event.sender !== getShellWebContents()) throw new Error('Main shell required')
+    const incoming = direction === 'incoming'
+    const request = incoming ? ++presentation : presentation
+    const current = () => request === presentation && event.sender === getShellWebContents()
+    const frame = await homeSurfaceManager.getTransitionFrame(incoming, current)
     assertSurfaceSender(event, IpcChannels.ShellGetHomeTransitionFrame)
-    return frame
+    return current() ? frame : null
   })
   // 渲染层画完首帧：显示主窗。只认当前壳表面，避免其它表面误触发。
   onShellIpc(IpcChannels.ShellFirstPaint, event => {

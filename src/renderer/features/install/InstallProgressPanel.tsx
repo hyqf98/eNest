@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { InstallProgressItem } from '@shared/types/install'
 import type { InstallPhase } from '@shared/types/ipc/install'
-import { XIcon } from '@renderer/components/icons'
+import { DownloadIcon, XIcon } from '@renderer/components/icons'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { shellApi } from '@renderer/services/shellApi'
 import './install.css'
@@ -41,6 +41,7 @@ function InstallCard({ job, text, onDismiss, onCancel }: {
   const showLog = log.length > 0 && expanded
   const logRef = useLogFollow<HTMLPreElement>(showLog)
   const phase = job.phase ? text(...PHASE_TEXT[job.phase]) : text('正在安装插件', 'Installing')
+  const dismissLabel = text(`从历史中移除 ${job.name}`, `Remove ${job.name} from history`)
   // 阶段名只在宿主没有给出更具体的步骤时兜底：步骤文字本身就是阶段描述，两者并列会读成「拉取代码拉取仓库」。
   const step = terminal
     ? job.status === 'done' ? text('安装完成，可以开始使用', 'Installed and ready to use')
@@ -59,27 +60,27 @@ function InstallCard({ job, text, onDismiss, onCancel }: {
       </span>
       <span className="install-card-tools">
         {terminal
-          ? <button className="install-dismiss" type="button" aria-label={text(`从历史中移除 ${job.name}`, `Remove ${job.name} from history`)} onClick={() => onDismiss(job.id)}>×</button>
+          ? <button className="install-dismiss" type="button" aria-label={dismissLabel} title={dismissLabel} onClick={() => onDismiss(job.id)}>×</button>
           : <><span className="install-card-pct">{job.status === 'queued' ? text('等待中', 'Queued') : `${progress}%`}</span>
             {/* 只有宿主声明可中止的任务才显示取消：拖入的安装包一旦开始解压无法中止，给了按钮只会误导。 */}
             {job.cancellable && onCancel && <button className="install-cancel" type="button" onClick={() => onCancel(job.id)}>{text('取消', 'Cancel')}</button>}</>}
       </span>
     </div>
-    {!terminal && <div className="install-bar" role="progressbar" aria-label={text(`${job.name} 安装进度`, `${job.name} installation progress`)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+    {!terminal && <div className="install-bar" role="progressbar" aria-label={text(`${job.name} 下载与安装进度`, `${job.name} download and install progress`)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
       <div className="install-bar-fill" style={{ transform: `scaleX(${progress / 100})` }} />
     </div>}
     {log.length > 0 && <div className="install-card-logwrap">
       <button className="install-card-toggle" type="button" aria-expanded={showLog} onClick={() => setExpanded(value => !value)}>
         {showLog ? text('收起日志', 'Hide log') : text('查看日志', 'Show log')}
       </button>
-      {showLog && <pre className="install-card-log" ref={logRef} aria-label={text('安装日志', 'Installation log')}>{log.join('\n')}</pre>}
+      {showLog && <pre className="install-card-log" ref={logRef} aria-label={text('下载与安装日志', 'Download and install log')}>{log.join('\n')}</pre>}
     </div>}
   </article>
 }
 
 /**
- * 安装管理面板：始终是展开面板，进行中的任务显示进度与日志，已结束的任务作为安装历史保留。
- * 面板自己的关闭只隐藏视图，任务与历史由宿主继续持有，下次从「安装管理」入口原样打开。
+ * 下载与安装管理面板：进行中的任务显示进度与日志，已结束的任务作为历史保留。
+ * 关闭只隐藏视图，任务与历史由宿主继续持有。
  */
 export function InstallProgressList({ jobs, text, onDismiss, onCancel, onClear, onHide }: {
   jobs: InstallProgressItem[]; text: InstallText; onDismiss: (id: string) => void; onCancel?: (id: string) => void
@@ -87,12 +88,13 @@ export function InstallProgressList({ jobs, text, onDismiss, onCancel, onClear, 
 }) {
   const active = jobs.filter(job => job.status === 'active' || job.status === 'queued').length
   const ended = jobs.filter(job => job.status === 'done' || job.status === 'failed').length
-  const clearLabel = text('清除已结束', 'Clear finished')
-  const closeLabel = text('关闭安装管理', 'Close installation manager')
-  return <section className="install-panel" aria-label={text('插件安装管理', 'Plugin installations')}>
+  const heading = text('下载与安装管理', 'Downloads & installs')
+  const clearLabel = text('清除已结束的记录', 'Clear finished downloads and installs')
+  const closeLabel = text('关闭下载与安装管理', 'Close downloads & installs')
+  return <section className="install-panel" aria-label={heading}>
     <header className="install-panel-heading">
-      <span className="install-panel-symbol" aria-hidden="true">↧</span>
-      <strong>{active ? text('正在安装插件', 'Installing plugins') : text('安装管理', 'Installations')}</strong>
+      <DownloadIcon className="install-panel-symbol" size={16} />
+      <strong title={heading}>{heading}</strong>
       <span className="install-panel-count">{active ? text(`${active} 个任务`, `${active} task${active > 1 ? 's' : ''}`) : text(`${ended} 条记录`, `${ended} record${ended === 1 ? '' : 's'}`)}</span>
       {/* 标题行操作全部图标化：文字按钮在小面板里抢宽度，功能名交给悬停提示。 */}
       {ended > 0 && onClear && (
@@ -110,7 +112,7 @@ export function InstallProgressList({ jobs, text, onDismiss, onCancel, onClear, 
     </header>
     <div className="install-panel-jobs">
       {jobs.length === 0
-        ? <p className="install-empty">{text('还没有安装记录。从插件市场或本地安装包安装后，进度与历史会出现在这里。', 'No installations yet. Progress and history appear here after you install from the marketplace or a local package.')}</p>
+        ? <p className="install-empty">{text('暂无下载或安装记录。', 'No downloads or installs yet.')}</p>
         : jobs.map(job => <InstallCard key={job.id} job={job} text={text} onDismiss={onDismiss}
           onCancel={id => onCancel?.(id)} />)}
     </div>

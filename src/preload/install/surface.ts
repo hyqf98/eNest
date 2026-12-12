@@ -3,11 +3,12 @@ import * as IpcChannels from '@shared/types/ipc'
 import type { InstallSurfaceState } from '@shared/types/install'
 import { bindNativeInstallDrop } from './drop'
 
-/** 安装浮层只暴露就绪、状态、关闭结果、关闭面板、清除历史与中止任务；提交文件通过隔离环境中的原生拖放。 */
+/** 安装浮层只回报就绪、内容高度和任务操作；提交文件通过隔离环境中的原生拖放。 */
 export function exposeInstallSurfaceBridge(): void {
   bindNativeInstallDrop()
   contextBridge.exposeInMainWorld('enestInstall', {
-    ready: () => ipcRenderer.send(IpcChannels.InstallSurfaceReady),
+    ready: (presentationId?: number) => ipcRenderer.send(IpcChannels.InstallSurfaceReady, presentationId),
+    measure: (presentationId: number, height: number) => ipcRenderer.send(IpcChannels.InstallSurfaceReady, presentationId, height),
     dismiss: (jobId: string) => ipcRenderer.send(IpcChannels.InstallSurfaceDismiss, jobId),
     cancel: (jobId: string) => ipcRenderer.send(IpcChannels.InstallSurfaceCancel, jobId),
     hide: () => ipcRenderer.send(IpcChannels.InstallSurfaceHide),

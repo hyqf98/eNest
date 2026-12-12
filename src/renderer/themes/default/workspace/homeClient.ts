@@ -7,6 +7,7 @@ import { useI18nStore } from '@renderer/i18n'
 import { applyAppearanceToDom, releaseAppearanceResources } from '@renderer/services/appearanceDom'
 import { installScrollActivity } from '@renderer/services/scrollActivity'
 import { DefaultWorkspace } from '@renderer/themes/default/workspace/DefaultWorkspace'
+import { alignScenery, visibleScenery, warmScenery } from '@renderer/themes/default/scenery/sceneryLayer'
 import { createDefaultWorkspaceController } from '@renderer/themes/default/workspace/WorkspaceController'
 import '@renderer/styles/tokens.css'
 import '@renderer/styles/base.css'
@@ -27,15 +28,24 @@ if (!bridge) {
   container.textContent = 'Workspace bridge is unavailable. Open eNest to use the default theme.'
 } else {
   const view = createRoot(container)
-  const afterPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  let scene: string | undefined
+  let prepared: Promise<void> | undefined
   const controller = createDefaultWorkspaceController(bridge, {
     searchFiles: (window as Window & { enestWorkspaceFiles?: { searchFiles: SearchFiles } }).enestWorkspaceFiles?.searchFiles,
-    applyAppearance: snapshot => applyAppearanceToDom({ ...snapshot.appearance, resources: snapshot.resources }),
+    applyAppearance: snapshot => {
+      const effect = visibleScenery(snapshot.appearance.background)
+      if (effect !== scene) { scene = effect; prepared = warmScenery(effect) }
+      applyAppearanceToDom({ ...snapshot.appearance, resources: snapshot.resources })
+      return prepared
+    },
+    prepareFrame: () => {
+      const layer = container.querySelector<HTMLElement>('.scenic-effect[data-scenery-base][data-backdrop-motion]')
+      if (layer) alignScenery(layer)
+    },
     applyConfig: config => {
       root.lang = config.locale
       useI18nStore.setState({ locale: config.locale, hydrated: true })
     },
-    afterPaint,
   })
   const syncVisibility = controller.subscribe(() => {
     const state = controller.getState()

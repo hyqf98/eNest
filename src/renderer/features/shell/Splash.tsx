@@ -4,7 +4,7 @@ import { DefaultThemeSplash } from '@renderer/themes/default/DefaultThemeSplash'
 import { PaperSplash } from '@renderer/themes/default/PaperSplash'
 
 /** Themes select host-rendered launch presets without taking over startup readiness. */
-export function Splash(props: { onDone: () => void; preview?: boolean; ready?: boolean }) {
+export function Splash(props: { onDone: () => void; preview?: boolean; ready?: boolean; prepareExit?: (signal: AbortSignal) => Promise<boolean> }) {
   const appearance = useAppearanceStore(state => state.presentation)
   const hydrated = useAppearanceStore(state => state.hydrated)
   if (!hydrated) return <div className="splash splash--pending" data-ready="false" aria-hidden />

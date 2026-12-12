@@ -2,7 +2,7 @@
  * 编排主窗标签、宿主视图和覆盖层，DOM 高度变化时同步原生插件视图的边界。
  * Classic 使用顶部标签和左下角头像入口；Orb 用左侧圆轨承载首页、插件和设置导航。
  */
-import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { TitleBar } from './TitleBar'
 import { AppBackground } from './AppBackground'
 import { HomeRecovery } from './HomeRecovery'
@@ -19,6 +19,7 @@ import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { SettingsSurfaceController } from '@renderer/features/settings/SettingsSurfaceController'
 import { useSettingsExitMotion } from '@renderer/themes/default/settings/settingsMotion'
+import { prepareIncomingHome } from './homeTransitionFrame'
 
 /** 按窗口宽度写入 --shell-scale（0.85–1.1）；标题栏 36px 固定不缩放。 */
 function useShellScale(): void {
@@ -41,14 +42,25 @@ function useShellScale(): void {
   }, [])
 }
 
-export function ShellLayout({ onSettingsPainted }: { onSettingsPainted: () => Promise<void> }) {
+export function ShellLayout({ onSettingsPainted, onSettingsExited }: {
+  onSettingsPainted: () => Promise<void>
+  onSettingsExited: (signal: AbortSignal) => Promise<void>
+}) {
   useShellEvents()
   useShellScale()
   const { t } = useI18n()
-  const view = useShellStore((s) => s.view)
-  const settingsLeaving = useShellStore((s) => s.settingsLeaving)
+  const requestedView = useShellStore((s) => s.view)
+  const settingsLeaving = useShellStore((s) => s.settingsLeaving && s.view === 'home')
+  const view = settingsLeaving ? 'settings' : requestedView
+  const stageRef = useRef<HTMLDivElement>(null)
   const settingsTransition = useAppearanceStore((s) => s.appearance.layout.settingsTransition ?? 'slide')
-  useSettingsExitMotion(settingsLeaving, settingsTransition)
+  useSettingsExitMotion(stageRef, settingsLeaving ? 'leaving' : view === 'settings' ? 'active' : 'idle', settingsTransition, prepareIncomingHome, onSettingsExited)
+  useLayoutEffect(() => {
+    if (!settingsLeaving) return
+    return () => {
+      if (useShellStore.getState().view === 'settings') void shellApi.setHomeVisible?.(false).catch(() => undefined)
+    }
+  }, [settingsLeaving])
   const tabStyle = useShellStore((s) => s.tabStyle)
   const appearanceTabStyle = useAppearanceStore((s) => s.appearance.layout.tabStyle)
   const appearanceTabAutoHide = useAppearanceStore((s) => s.appearance.layout.tabAutoHide)
@@ -137,12 +149,10 @@ export function ShellLayout({ onSettingsPainted }: { onSettingsPainted: () => Pr
           onMotionStart={onTitlebarMotionStart}
           onMotionComplete={onTitlebarMotionComplete}
         />
-        <div className="stage">
+        <div className="stage" ref={stageRef}>
           <Suspense fallback={<div className="page" role="status" aria-busy="true"><div className="empty">{t('common.loading')}</div></div>}>
             {view === 'home' && <HomeRecovery />}
-            {/* 设置由原生壳渲染层独占；主题 Workspace 不再提供设置页。
-                退场期间保留同一实例：原生首页先在下方显示，设置页再沿入场反方向擦走。 */}
-            {(view === 'settings' || settingsLeaving) && <SettingsSurfaceController onPainted={onSettingsPainted} />}
+            {view === 'settings' && <SettingsSurfaceController onPainted={onSettingsPainted} />}
           </Suspense>
           {view === 'plugin' && <PluginHostChrome />}
         </div>

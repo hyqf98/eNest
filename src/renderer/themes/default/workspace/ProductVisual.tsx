@@ -10,6 +10,7 @@ import '@renderer/themes/default/workspace/productVisual.css'
 interface Props {
   plugin: PluginPresentation
   active: boolean
+  autoRotate?: boolean
   mediaVisible?: boolean
   screenshot?: string
   onScreenshotChange?: (url: string) => void
@@ -58,15 +59,15 @@ function GalleryImage({ url, visible, requested, label, eager, onReady, onFailed
 }
 
 /** 真实截图图库；失效图片自动跳过，没有截图时只展示插件身份。 */
-export function ProductVisual({ plugin, active, mediaVisible = true, screenshot, onScreenshotChange, onPreviewChange }: Props) {
+export function ProductVisual({ plugin, active, autoRotate, mediaVisible = true, screenshot, onScreenshotChange, onPreviewChange }: Props) {
   const sources = [...new Set(plugin.screenshots?.map(source => source.trim()).filter(Boolean))].slice(0, 8)
   // Keep slide geometry and selection in the parent, not hidden decoded images/dialogs.
   if (!mediaVisible) return <figure className={`product-visual ${sources.length ? 'product-screenshot' : 'product-identity'}`}
     data-product-gallery data-media-resident="false" aria-hidden="true" />
-  return <ProductGallery key={`${plugin.id}\u0000${sources.join('\u0000')}`} plugin={plugin} active={active} sources={sources} screenshot={screenshot} onScreenshotChange={onScreenshotChange} onPreviewChange={onPreviewChange} />
+  return <ProductGallery key={`${plugin.id}\u0000${sources.join('\u0000')}`} plugin={plugin} active={active} autoRotate={autoRotate} sources={sources} screenshot={screenshot} onScreenshotChange={onScreenshotChange} onPreviewChange={onPreviewChange} />
 }
 
-function ProductGallery({ plugin, active, sources, screenshot, onScreenshotChange, onPreviewChange }: Props & { sources: string[] }) {
+function ProductGallery({ plugin, active, autoRotate = true, sources, screenshot, onScreenshotChange, onPreviewChange }: Props & { sources: string[] }) {
   const { locale } = useI18n()
   const english = locale === 'en-US'
   const [selected, setSelected] = useState<string | undefined>(sources[0])
@@ -142,7 +143,7 @@ function ProductGallery({ plugin, active, sources, screenshot, onScreenshotChang
    * 这时继续跑定时器只是空转，没有意义。
    */
   useEffect(() => {
-    if (!active || available.length < 2 || previewOpen) return
+    if (!active || !autoRotate || available.length < 2 || previewOpen) return
     if (typeof document !== 'undefined' && document.hidden) return
     const timer = window.setTimeout(() => {
       const current = available.indexOf(sourceRef.current ?? '')
@@ -152,7 +153,7 @@ function ProductGallery({ plugin, active, sources, screenshot, onScreenshotChang
       onScreenshotChange?.(next)
     }, GALLERY_ROTATE_MS)
     return () => window.clearTimeout(timer)
-  }, [active, available.join('\u0000'), source, previewOpen, onScreenshotChange])
+  }, [active, autoRotate, available.join('\u0000'), source, previewOpen, onScreenshotChange])
 
   useEffect(() => {
     const dialog = dialogRef.current

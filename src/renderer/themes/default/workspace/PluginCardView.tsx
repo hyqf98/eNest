@@ -14,18 +14,19 @@ export interface PluginCardViewProps {
   onDetail?: (id: string, origin?: HTMLElement | null) => void
   onUninstall?: (id: string) => Promise<void>
   onSetEnabled?: (id: string, enabled: boolean) => Promise<void>
-  onUpdate?: (id: string) => void
+  onUpdate?: (id: string) => void | Promise<void>
 }
 
 export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onDetail, onUninstall, onSetEnabled, onUpdate }: PluginCardViewProps) {
   const cardRef = useRef<HTMLElement>(null)
   const { t, locale } = useI18n()
   const [uninstalling, setUninstalling] = useState(false)
+  const [updating, setUpdating] = useState(false)
   const [toggling, setToggling] = useState(false)
   const [error, setError] = useState('')
   const disabled = plugin.installed && plugin.enabled === false
   const enabled = plugin.installed && !disabled
-  const busy = uninstalling || toggling
+  const busy = uninstalling || toggling || updating
   const detailsLabel = `${plugin.name} · ${t('plugin.detail')}`
   const packageSize = formatPluginPackageSize(plugin.packageSize)
   const tags = plugin.tags?.slice(0, 3) ?? []
@@ -58,6 +59,15 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
     finally { setUninstalling(false) }
   }
 
+  const handleUpdate = async () => {
+    if (busy || !onUpdate) return
+    setUpdating(true)
+    setError('')
+    try { await onUpdate(plugin.id) }
+    catch (error) { setError(error instanceof Error ? error.message : t('plugin.update')) }
+    finally { setUpdating(false) }
+  }
+
   const handleToggleEnabled = async () => {
     if (busy || !onSetEnabled) return
     setToggling(true)
@@ -85,7 +95,7 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
       data-plugin-id={plugin.id}
       aria-busy={busy}
       /* 安装/卸载时卡片自己给反馈（转圈换成卡片动效），操作类型写在属性上供样式区分。 */
-      data-busy={uninstalling ? 'uninstall' : toggling ? 'toggle' : undefined}
+      data-busy={uninstalling ? 'uninstall' : updating ? 'update' : toggling ? 'toggle' : undefined}
       onClick={(event) => {
         // 内部控件各自处理动作；卡片留白和描述遵循主操作。
         if ((event.target as HTMLElement).closest('button, a, input, select, textarea')) return
@@ -117,7 +127,7 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
           disabled={busy}
           title={t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })}
           aria-label={`${plugin.name} · ${t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })}`}
-          onClick={() => onUpdate?.(plugin.id)}
+          onClick={() => void handleUpdate()}
         >
           <ArrowUpIcon size={13} />
         </button>

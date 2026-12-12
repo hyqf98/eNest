@@ -61,7 +61,7 @@ const enUS: EnDict = {
     installLocalHint: 'Type a path, or use the folder button to pick one.',
     installBrowse: 'Browse this computer',
     installAction: 'Install',
-    installManager: 'Installation manager',
+    installManager: 'Downloads & installs',
   },
   settings: {
     profile: {
@@ -134,6 +134,9 @@ const enUS: EnDict = {
       languageDesc: 'Interface language',
       hardwareAccel: 'Enable GPU rendering',
       hardwareAccelDesc: 'Restart eNest to apply this change',
+      hardwareAccelCurrent: 'Current: {compositing} · {rasterization}',
+      hardwareAccelCompositing: { gpu: 'GPU compositing', software: 'Software compositing', unknown: 'Compositing unknown' },
+      hardwareAccelRasterization: { gpu: 'GPU rasterization', software: 'Software rasterization', unknown: 'Rasterization unknown' },
       hardwareAccelPending: 'Saved. Takes effect the next time you start eNest.',
       hardwareAccelPluginsUnsaved: 'Some plugins did not confirm saving, so eNest stayed open. Save your work before restarting. Your GPU rendering setting is saved.',
       hardwareAccelManualRestart: 'Your GPU rendering setting is saved. Quit and reopen eNest to apply it.',
@@ -628,11 +631,7 @@ const enUS: EnDict = {
     },
     transparency: {
       sectionAria: 'Background transparency',
-      sectionHint: 'Controls the material intensity of the titlebar and settings cards; more transparency reveals the page background while text and controls stay clear.',
-      titlebar: 'Titlebar transparency',
-      titlebarDesc: 'Further right is more transparent, revealing window background effects; labels and window buttons stay clear.',
-      card: 'Card transparency',
-      cardDesc: 'Further right is more transparent, letting page background effects show through; text and controls stay readable.',
+      sectionHint: 'Drag right to increase transparency. Each area is saved separately. Text and icons stay clear.',
     },
     tabbar: {
       sectionAria: 'Tab bar',

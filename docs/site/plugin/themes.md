@@ -5,8 +5,8 @@
 ## 宿主与主题的边界
 
 - 宿主提供主题选择、浅色/深色/跟随系统、恢复默认、持久化、资源导入、校验和跨窗口同步。
-- 默认设置界面的设置 → 主题分为两张卡：上方「切换主题」列出全部已安装主题（内置与插件安装的主题同一列表，选中即切换，预览按当前模式渲染）；下方「主题参数」按当前主题的 `settings.groups[].fields` 动态渲染。切换主题后，参数卡片整体换成新主题支持的字段，不保留上一主题的控件。
-- 主题通过 `settings.groups[].fields` 声明内容区域的外观设置。通用设置保留主窗全局导航偏好；宿主拥有会话、窗口几何、受控动作与安全入口，主题可通过 [chrome](chrome.md) 标准替换允许的导航呈现；顶部标签与悬浮圆轨按用户全局选择互斥显示。默认圆轨模式的设置并入末项，左下角头像入口仅默认经典模式显示。主题、字体、背景和动画参数仍在主题 Tab。分组建议收敛到 4–6 组，同类数值微调（圆角、间距、通知尺寸）放在同一组，宿主会把同组连续滑杆合并成一个紧凑调节块。
+- 「设置 → 主题」上方的「主题配置」用于切换已安装主题、调整[背景透明度](#背景透明度)和设置标签栏。下方的「主题参数」按当前主题的 `settings.groups[].fields` 渲染。切换主题后，参数随主题更换，标题栏、设置卡片、首页插件卡片和下载管理的透明度偏好保留。
+- 宿主管理会话、窗口几何、受控动作与安全入口。主题可通过 [chrome](chrome.md) 标准替换允许的导航呈现。顶部标签与悬浮圆轨按用户选择互斥显示。主题参数建议分为 4–6 组，同类数值微调（圆角、间距、通知尺寸）放在同一组，宿主会把同组连续滑杆合并成一个紧凑调节块。
 - 字段类型决定默认表单控件，`binding` 决定语义目标。宿主不按主题 ID 写 `if/switch`，也不将主题脚本或 CSS 选择器注入可信表单；需要不同设置 DOM 时使用可选的隔离 `settingsPage`。
 - 字体导入属于 `font` 字段；图片/视频导入属于 `media` 字段。只有声明了字段才显示对应控件。
 - 启动画面仍由同一主题 Profile 管理；默认主题恢复品牌背景、主题底色、自定义图片和透明度，不再读取另一套可写的通用外观设置。
@@ -29,10 +29,8 @@
 `src/shared/theme/defaultTheme/package.ts` 使用标准 `contributes.themePacks / homePages` 同时声明默认主题与配套 Workspace，并受公共 manifest 类型和 canonical schema 约束；`builtinThemes.ts` 只把该声明提供给注册表。内置包由宿主编译和加载，不在插件仓发布，也不从可写的 `themes/registry.json` 读取；该文件只保存第三方主题注册数据。随宿主编译的 UI 位于 `src/renderer/themes/default/`：Workspace 通过独立 `home.html` 和受限 `enestWorkspace` 运行，Quick 通过同一可切换提供者契约接入，设置呈现位于 `settings/` 并使用可信默认适配器。这个源码内置适配器不向第三方页面开放主壳 `shellApi`。内置包是安装包内的保底主题贡献，不是需要用户安装或授权的业务插件，也不需要改动现有业务插件。
 
 - 布局恢复原插件市场、搜索、精选轮播、分类目录、已安装卡片、来源卡片展开详情和顶部 Tab 设置页；卡片与详情继续使用原 GSAP 动画。
-- 默认氛围使用「随主题」（`theme`），避免搜索框和卡片的彩色色带盖过水墨；浅色主按钮仍用品牌墨绿，深色用雾白。目录卡片的重复操作用表面色和细边框，详情页把实心按钮留给安装、打开或启用。想恢复天蓝、淡紫、粉色与杏橙交叠的旧效果，可选「晴雾」（`daymist`）。用户显式选择的氛围配色不变。
-- 默认动效「烟江行舟」（`ink-ferry`）是水墨画景：远山不动，船夫落篙、行舟，水圈随之展开。素材随壳打包，使用时不联网，画景不把氛围色覆盖在原画上。
-- 在「设置 → 主题 → 背景动效」切换。低动画档、系统减少动态效果或关闭持续动画时保留静态画面。`fold / aurora / orbit / ripple` 仍可选；`none` 只关闭动效，不清除氛围色。已有明确选择优先，不因默认值改变而覆盖；选择已移除的内置动效时回落到默认，保存的原值进档案隔离区而不丢失。第三方 `backgroundEffects` 仍只接受 `preset` 或 `video`，不能提供画景图层或脚本。
-- `background.kind` 可选无、渐变、纯色、图片、视频。默认主题通过 `palettes` 声明「晴雾」，其它主题也可声明自己的配色；所有主题均可使用宿主的 `theme / dawn / mint / linen / peach / ocean / forest / ink` 八种色板。图片或视频生效时不叠加动效，不必清除已选动效；`opacity` 为 0–1，`fit` 为 `cover / contain`。见下文「自定义氛围配色」。
+- 默认氛围配色为「随主题」（`theme`）。默认主题另通过 `palettes` 声明「晴雾」（`daymist`）。所有主题均可使用宿主的 `theme / dawn / mint / linen / peach / ocean / forest / ink` 共 8 种色板，见[自定义氛围配色](#自定义氛围配色)。
+- `background.kind` 可选无、渐变、纯色、图片、视频。选择图片或视频时，当前动效暂停生效，保存的动效选择不变；切回其它背景类型后恢复。媒体填充方式 `fit` 为 `cover / contain`。
 - `fonts.latin / cjk` 使用中英双槽，单独修改一槽时保留另一槽的主题默认字体；英文预设不夹带中文兜底。支持字体导入、删除和 0.9–1.3 字号比例；宿主固定字号通过 `--appearance-font-scale` 跟随比例，Quick 使用根字号对应的 rem，均不缩放窗口几何；普通插件仍使用 13px 基准。
 - `splash.type` 支持 `brand`（品牌）、`none`（主题底色）、`image`（自定义图片）及 `paper`（纸页描线）。`paper` 是宿主提供的声明式预设，使用当前主题的颜色和标题字体，播放纸页、索引彩条和铅笔描线动画；无需也不允许主题脚本接管启动门禁。其它预设继续沿用统一背景动效编排；关闭动效后，显式启动图片优先于静态氛围色。所有预设都在首页 ready 与路由 ACK 完成后才交接，尊重系统减少动态效果；设置页可重播预览，预览期间隐藏原生 Workspace 和全局导航浮层。
 - `splash.choreography` 让主题调整开屏的编排，不改渲染器、也不加载外部页面：`markStyle`（`inherit / fold / aurora / orbit / ripple / tunnel / none`，`inherit` 表示沿用背景效果声明的 logoStyle）、`exitStyle`（`fade` 退场淡出、`wipe` 向下擦出、`scale` 轻微缩小后淡出）、`subtitle`（标题下一行说明，≤40 字，缺省显示内置文案）、`tempo`（整段编排时长倍率，0.6–1.6，缺省 1）。开屏是启动第一屏，因此不允许声明 HTML 入口：额外加载会让首屏变慢，风险直接转成白屏。`choreography` 是整块对象，不能作为主题设置的 `binding` 目标。
@@ -40,6 +38,25 @@
 Quick 小窗使用同一 `appearance-changed` 权威快照，隐藏时仍接收更新，首次懒加载先订阅再水合；不能在显示/复开时把旧 `general.animationLevel` 再写入 DOM。配色、字体、背景和内部圆角跟随主题，Quick 外框与输入条几何以及主窗专属 Tab 样式不互相套用。
 
 这些设置都进入同一主题 Profile；`general.fontFamily`、`general.splashBackground` 等旧键仅作为迁移输入，不重新成为另一套实时设置权威。旧本地媒体经宿主转换为受控资源句柄，Workspace 只读句柄，不读取绝对路径。清除字体会同时复位引用该字体的 Profile 项，保留其它主题数据与不可变迁移备份。
+
+### 画景与配色
+
+在「设置 → 主题 → 背景动效」切换画景。画景素材随宿主提供，无需联网。画面上不再叠加氛围色。低动画档、系统减少动态效果或关闭持续动画时保留静态画面和对应配色。
+
+| 动效 | 画面 | 默认主题的强调色（浅色 / 深色） |
+| --- | --- | --- |
+| 烟江行舟 `ink-ferry`（默认） | 远山、行舟与落篙时泛起的水圈 | `#122420` / `#e8f3ed` |
+| 晴空海岸 `summer-coast` | 双色流星划过云峰，海鸟滑翔，近浪和远浪交错推进 | `#095ca7` / `#93d2ff` |
+
+默认主题按以下顺序取色。同一颜色有多个来源时，右侧优先：
+
+```text
+当前模式的基础色 → 生效画景的配色 → 用户保存的颜色字段 → 当前模式的颜色微调
+```
+
+画景只替换页面、卡片、文字、边框和强调色。切换画景不会覆盖用户手动选色。例如，用户在浅色模式指定了 `--accent`，换到「晴空海岸」后仍用指定颜色；深色模式未指定时用海岸的深色强调色。宿主按最终取色计算按钮文字对比色 `--accent-contrast`。第三方主题不套用默认主题的画景配色。
+
+`fold / aurora / orbit / ripple` 仍可选。切到这些动效、关闭动效（`none`）或使用图片、视频背景时，不使用画景配色，也不清除保存的氛围配色。已保存的有效选择优先；已移除的内置动效回退到默认值，原值保留在档案隔离区。第三方 `backgroundEffects` 仍只接受 `preset` 或 `video`，不能提供画景图层或脚本。
 
 ## 主题样式台与主题切换
 
@@ -266,7 +283,7 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 | binding.target | 允许的 key |
 | --- | --- |
 | `token` | `--bg`、`--surface`、`--surface-2`、`--surface-3`、`--text`、`--text-2`、`--text-3`、`--accent`、`--ok`、`--warning`、`--danger`、`--border`、`--border-strong`、`--link` |
-| `layout` | `density`、`gap`、`sidebarWidth`、`contentWidth`、`columns`、`tabStyle`、`tabOpacity`、`cardOpacity`、`tabAutoHide`、`orbDock`、`settingsTransition`、`detailTransition` |
+| `layout` | `density`、`gap`、`sidebarWidth`、`contentWidth`、`columns`、`tabStyle`、`tabOpacity`、`cardOpacity`、`marketCardOpacity`、`downloadOpacity`、`tabAutoHide`、`orbDock`、`settingsTransition`、`detailTransition` |
 | `component` | `controlRadius`、`cardRadius`、`panelRadius`、`borderWidth` |
 | `font` | `body`、`heading`、`mono`、`cjk`、`latin`、`scale` |
 | `background` | `texture`、`intensity`、`speed`、`direction`、`effect`、`media`、`warmth`、`grain`、`scale`、`wash`、`kind`、`palette`、`color`、`opacity`、`fit` |
@@ -276,11 +293,11 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 
 `sidebarWidth` 以 `--appearance-sidebar-width` 下发并进入首页面快照，默认主题的目录页没有侧栏、不读它；第三方 `home` 提供者可以用它决定自己的侧栏宽度。`layout.variant` 是主题自定义的版式标识，宿主只负责透传（`data-appearance-layout` 与首页快照 `layout`），不解释含义。
 
-字段最终落到哪些 CSS 变量、影响哪些表面，下表是完整对应关系。主题改这些字段就等于改宿主各处的外观，不需要也不允许通过注入 CSS 选择器来覆盖。
+下表列出主要样式变量，透明度字段见[背景透明度](#背景透明度)。主题只声明字段，不向宿主注入样式选择器。
 
 | 字段 | 注入的 CSS 变量 | 影响的表面 |
 | --- | --- | --- |
-| `tokens.*` | 同名变量（`--bg`、`--accent` 等），另派生 `--accent-soft` / `--ok-soft` / `--warning-soft` / `--danger-soft` / `--link` / `--glow-color` / `--bg-dot` / `--border-dashed` | 全壳：卡片、文字、边框、按钮、图标 |
+| `tokens.*` | 同名变量（`--bg`、`--accent` 等），另派生 `--accent-contrast` / `--accent-soft` / `--ok-soft` / `--warning-soft` / `--danger-soft` / `--link` / `--glow-color` / `--bg-dot` / `--border-dashed` | 全壳：卡片、文字、边框、按钮、图标 |
 | `fonts.body / heading / mono` | `--font` / `--font-heading` / `--font-mono` / `--mono` | 正文、标题、代码与数字 |
 | `fonts.scale` | `--appearance-font-scale`、`--font-size-base` | 全壳字号；设置页所有 `font-size` 都乘这个比例 |
 | `components.controlRadius` | `--appearance-control-radius`，并重映射 `--radius-sm` | 输入框、下拉、按钮、分段控件 |
@@ -289,19 +306,34 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 | `components.borderWidth` | `--appearance-border-width` | 控件与卡片的描边宽度（设置页的输入框、日志面板等同样跟随） |
 | `layout.density` | `--appearance-density` | 目录页留白，以及设置页的控件高度、卡片内距、字段间距 |
 | `layout.gap` | `--appearance-gap` | 目录页与首页的栅格间距 |
-| `layout.cardOpacity` | `--appearance-card-opacity` | 卡片与设置页所有嵌套控件表面的不透明度（标签栏、下拉、路径框等同步变淡） |
-| `layout.tabOpacity` | `--appearance-tab-opacity` | 标题栏背景材质 |
 | `layout.contentWidth` / `columns` / `sidebarWidth` | `--appearance-content-width` / `--appearance-columns` / `--appearance-sidebar-width` | 目录页容器宽度、列数与侧栏宽度 |
 | `background.*` | `--appearance-bg-effect` / `-texture` / `-intensity` / `-speed` / `-duration` / `-direction` / `-warmth` / `-grain` / `-scale` / `-wash` | 背景层与背景动效 |
 | `notifications.*` | `--appearance-notification-radius` / `-border-width` / `-density` | 通知卡 |
 
-设置页的控件底色由 `layout.cardOpacity` 驱动：它换算成 `--settings-inset-surface` 等嵌套表面变量，标签栏、下拉、输入框、日志面板、外观卡片都跟同一条曲线变淡，不会出现卡片透明了而控件还是白块。想单独调控件底色，改 `--surface-2`（浅色下的控件基色）或 `cardOpacity`，没有第二个开关。
+### 背景透明度
 
-`layout.settingsTransition`（`slide / fade / none`）和 `layout.detailTransition`（`pop / card / fade / none`）是可选的呈现参数，可在 variant 中声明，也可绑定为 `select`。内置默认主题的 `slide` 从窗口右边缘逐渐显现设置，背景不随页面横移；切换标签时标题和标签栏保持原位，正文按标签顺序从对应方向交接。插件详情默认轻弹；选择 `card` 时从触发卡片展开，无来源时改为轻弹。独立首页只收到 `layout.detailTransition`，不接收设置页偏好或原始 Profile。这些值不改变路由、窗口或动画强度；默认主题在系统开启「减少动态效果」时直接切换。
+「设置 → 主题 → 背景透明度」的 4 个滑块向右增加透明度。档案、外观快照和样式变量存的都是**不透明度**，计算方式为 `1 − 透明度`。例如首页插件卡片的滑块显示 18%，对应 `marketCardOpacity: 0.82`。这些设置只改变底色，文字和图标保持清晰。
 
-`layout.tabStyle / tabOpacity / tabAutoHide` 保留兼容声明，但主窗实际值以宿主默认 Profile 中用户保存的全局偏好为准，第三方主题不能覆盖。classic 显示顶部会话标签；orb 改用左侧悬浮圆轨并隐藏顶部会话标签，窗口控制与拖拽区仍保留。两种导航共享同一会话状态和全局设置入口，不同时显示两套会话导航。全局偏好只在通用设置中修改，主题参数不再提供第二套控制器。
+| 调整区域 | 布局字段 | 样式变量 | 不透明度范围（默认值） | 滑块范围（默认值） |
+| --- | --- | --- | --- | --- |
+| 标题栏 | `layout.tabOpacity` | `--appearance-tab-opacity` | 0–1（0） | 0%–100%（100%） |
+| 设置卡片及内部控件 | `layout.cardOpacity` | `--appearance-card-opacity` | 0–1（0.2） | 0%–100%（80%） |
+| 首页插件卡片 | `layout.marketCardOpacity` | `--market-card-opacity` | 0.6–1（0.82） | 0%–40%（18%） |
+| 右上角下载与安装管理入口及面板 | `layout.downloadOpacity` | `--download-opacity` | 0.8–1（0.92） | 0%–20%（8%） |
 
-同一 Schema 中字段 key 和语义目标不能重复。最多 12 组、总计 50 字段，每个 select 最多 12 项。`visibleWhen: { field, equals }` 只能引用已声明字段，不能使用表达式或循环依赖；引用与声明顺序无关，可以引用排在后面的字段。`help` 提供字段说明。
+首页插件卡片和下载管理不能完全透明。设置卡片内的下拉框、输入框和日志面板通过 `--settings-inset-surface` 等变量跟随 `cardOpacity`，不改变首页插件卡片或下载管理的透明度。系统要求减少透明度或增强对比度时，默认主题可改用实色，不改写保存值。
+
+4 项偏好分别保存在宿主默认主题档案中。拖动仅在当前页面预览；松开后宿主保存并向各窗口同步。保存失败时恢复宿主确认的值。第三方主题可以省略这些字段；声明同名布局绑定不能覆盖用户偏好，也不会在默认设置页生成第二组滑块。
+
+「主题参数」里的「背景不透明度」单独调整画景、氛围色或媒体本身。`background.opacity` 对应 `--appearance-bg-opacity`，范围为 0–1，默认主题取 0.85。这个滑块直接显示不透明度，调到 0 不会把卡片或下载管理一并隐藏。
+
+### 导航与字段约束
+
+`layout.settingsTransition`（`slide / fade / none`）和 `layout.detailTransition`（`pop / card / fade / none`）是可选的呈现参数，可在 variant 中声明，也可绑定为 `select`。内置默认主题的 `slide` 从窗口右边缘逐渐显现设置，背景不随页面横移；切换标签时标题和标签栏保持原位，正文按标签顺序从对应方向交接。插件详情默认轻弹；选择 `card` 时从触发卡片展开，无来源时改为轻弹。两种过渡中，[独立首页](home.md#首页外观快照)只收到 `layout.detailTransition`。这些值不改变路由、窗口或动画强度；默认主题在系统开启「减少动态效果」时直接切换。
+
+`layout.tabStyle / tabAutoHide` 保留兼容声明，但主窗实际值以宿主默认主题档案中用户保存的全局偏好为准，第三方主题不能覆盖。用户在「设置 → 主题 → 标签栏」选择顶部会话标签（`classic`）或悬浮圆轨（`orb`）。两者共享会话和设置入口，不同时显示。圆轨模式仍保留窗口控制与拖拽区。
+
+同一设置声明中，字段 `key` 和绑定目标都不能重复。最多 12 组，所有组共用 52 个字段的上限，每个 `select` 最多 12 项。`visibleWhen: { field, equals }` 只能引用已声明字段，不能使用表达式或循环依赖；引用与声明顺序无关，可以引用排在后面的字段。`help` 提供字段说明。
 
 `disabledWhen` 声明互斥：字段保持可见但不可编辑，已保存的值原样保留，条件解除后自动恢复。取值为单个条件或条件数组（1–8 条，任一成立即禁用），每条为 `{ field, equals, not? }`，`not: true` 表示取反。条件同样只能引用已声明字段，且不能引用自己。渲染层由命中的条件推导出提示文案（「与「X」不能同时设置；请先修改「X」」），主题不需要为互斥另写说明。例如让背景媒体与背景动效二选一：
 
@@ -312,7 +344,7 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 { key: 'backgroundEffect', /* … */ disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] }
 ```
 
-`disabledWhen` 只约束表单。存量的矛盾配置（例如历史数据里同时选了图片和动效）需要主题在解析时自己决定优先级；源码内置的默认主题让媒体生效，并在背景类型切回其它选项时恢复动效。
+`disabledWhen` 只约束表单。如果存量配置同时选了图片或视频和动效，宿主按 `background.kind` 解析，优先使用媒体。切回其它背景类型后恢复原动效。
 
 默认表单中，参数卡片的渲染顺序就是分组和字段的声明顺序。全部为 `token` / `color` 的组渲染成色板网格；同一组内相邻的 `slider`（语义目标为 `layout`、`component`、`notification`）合并为一个紧凑调节块，因此把圆角、间距、通知尺寸这类微调排在一起即可获得两列布局，无需额外声明。氛围配色与背景动效按选项数分列，卡片高 100px、静态预览高 60px。预览不播放循环动画。窄屏保留最小可读宽度并允许组内横向滚动，不把名称挤成多行。隔离设置页面可用自己的布局呈现已发布描述符，不因此扩大字段范围。
 
@@ -364,7 +396,7 @@ const pack = {
 - `id` 不能与内置的 `theme / dawn / mint / linen / peach / ocean / forest / ink` 重名，也不能在同一 pack 内重复。
 - 只有声明过的 id 才能出现在 `variants[].background.palette`、字段默认值、`options` 和 profile 补丁中；未声明会被拒绝，避免存下一个渲染不出来的值。
 
-数字的宿主边界：density 0.8–1.2，gap 0–32，sidebarWidth 220–440，contentWidth 640–1920，columns 1–6；font.scale 0.9–1.3；control/card/panel 圆角上限分别 24/32/40，borderWidth 0–6；强度、warmth、grain、wash 为 0–1，speed/背景 scale 为 0.25–2，direction 0–360。字段自己的范围必须在这些边界内。`tabStyle` 只接受 `classic / orb`；`tabOpacity` 为 0–1，只控制标题栏背景材质的不透明度，0 为完全透明，文字、图标和窗口按钮保持清晰；`tabAutoHide` 必须是布尔值，开启后整条标题栏收起到宿主保留的 8px 顶部唤出区，指针移入即恢复 36px 标题栏。插件和首页原生视图随之重排，但不得覆盖这 8px 热区。通用设置提供同一主题 Profile 的快捷入口：拖动仅本地预览，松开才提交，失败恢复宿主确认值，不写入另一份通用外观状态。`animation.level` 只接受 `low / medium / high`。默认工作区的内容宽度直接对应容器最大宽度，默认 1520px，与原页面一致，不加隐藏偏移。
+数字的宿主边界：density 0.8–1.2，gap 0–32，sidebarWidth 220–440，contentWidth 640–1920，columns 1–6；font.scale 0.9–1.3；control/card/panel 圆角上限分别 24/32/40，borderWidth 0–6；强度、warmth、grain、wash 为 0–1，speed/背景 scale 为 0.25–2，direction 0–360。字段自己的范围必须在这些边界内，透明度字段按[对应区域](#背景透明度)校验。`tabStyle` 只接受 `classic / orb`；`tabAutoHide` 必须是布尔值，开启后整条标题栏收起到宿主保留的 8px 顶部唤出区，指针移入即恢复 36px 标题栏。插件和首页原生视图随之重排，但不得覆盖这 8px 热区。`animation.level` 只接受 `low / medium / high`。默认工作区的内容宽度直接对应容器最大宽度，默认 1520px，与原页面一致，不加隐藏偏移。
 
 背景材质名称和布局标记是描述数据，不是执行任意 shader、CSS 或脚本的入口。默认首页渲染默认材质及通用参数；自定义首页可在自己的隔离页面实现新的材质。保留的 V1 `backgroundEffects` 是兼容协议，不再对应一套独立的设置选项卡。
 

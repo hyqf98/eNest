@@ -15,65 +15,123 @@
 .install-drop-plus span:last-child { transform: rotate(90deg); }
 .install-drop-hint { color: var(--text); font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .install-drop-detail { color: var(--text-2); font-size: 13px; }
-/* 面板本身：更窄、更紧凑，标题行和卡片都收一档留白。 */
-.install-panel { position: fixed; top: calc(var(--titlebar-h, 36px) + 12px); right: 16px; z-index: 250; width: min(320px, calc(100vw - 32px)); max-height: min(480px, calc(100vh - 64px)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; animation: install-panel-enter .18s ease both; }
-.install-panel-heading { display: flex; align-items: center; gap: 7px; padding: 11px 12px 9px; }
-.install-panel-heading strong { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.install-panel-symbol { color: var(--accent); font-size: 16px; line-height: 1; }
-.install-panel-jobs { overflow: auto; padding: 0 6px 6px; }
-.install-card { padding: 8px 8px 9px; border-radius: 10px; }
-.install-card + .install-card { border-top: 1px solid var(--border); border-radius: 0; }
+/* 下载面板只调整底色的透明度，独立于首页卡片。原生视图无法用网页滤镜采样下方窗口。 */
+.install-panel {
+  --install-opacity: clamp(.8, var(--download-opacity, .92), 1);
+  --install-surface: rgb(from var(--surface) r g b / var(--install-opacity));
+  --install-tint: color-mix(in srgb, var(--surface) 95%, var(--accent));
+  --install-muted: color-mix(in srgb, var(--text) 62%, var(--text-2));
+  --install-accent: color-mix(in srgb, var(--accent) 68%, var(--text));
+  --install-edge: color-mix(in srgb, var(--border) 74%, var(--border-strong));
+  --install-inset: color-mix(in srgb, var(--surface-2) 68%, transparent);
+  --install-hover: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --install-shadow: color-mix(in srgb, var(--text) 12%, transparent);
+  --install-enter: 200ms;
+  --install-feedback: 140ms;
+  position: fixed; top: calc(var(--titlebar-h, 36px) + 12px); right: 16px; z-index: 250;
+  width: min(320px, calc(100vw - 32px)); max-height: min(480px, calc(100vh - 64px));
+  display: flex; flex-direction: column; overflow: hidden; padding-bottom: 6px;
+  border: 1px solid var(--install-edge); border-radius: 14px;
+  background-color: var(--install-surface);
+  background-image: linear-gradient(155deg, color-mix(in srgb, var(--accent) 4%, transparent), transparent 58%);
+  color: var(--text);
+  box-shadow: 0 2px 5px var(--install-shadow), inset 0 1px color-mix(in srgb, var(--surface) 55%, transparent);
+  transform-origin: top right;
+  transition: opacity var(--install-enter) ease-out, transform var(--install-enter) cubic-bezier(.2,.76,.32,1);
+}
+:root[data-theme='dark'] .install-panel { --install-shadow: rgb(0 0 0 / .32); }
+:root:not(.native-install) .install-panel { backdrop-filter: blur(14px) saturate(112%); }
+.install-panel-heading { flex: none; display: flex; align-items: center; gap: 7px; padding: 11px 12px 9px; }
+.install-panel-heading strong { flex: 1; min-width: 0; font-size: 13px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.install-panel-symbol { flex: none; color: var(--install-accent); }
+.install-panel-jobs { position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 6px; }
+.install-card {
+  --install-status: var(--install-accent);
+  padding: 8px 8px 9px; border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 30%, transparent);
+  transition: background-color var(--install-feedback) ease;
+}
+.install-card + .install-card { border-top: 1px solid var(--install-edge); }
+.install-card.is-active { background: color-mix(in srgb, var(--install-tint) 55%, transparent); }
+.install-card.is-queued { --install-status: var(--install-muted); }
+.install-card.is-failed { --install-status: color-mix(in srgb, var(--danger) 58%, var(--text)); }
+.install-card.is-done { --install-status: color-mix(in srgb, var(--ok) 58%, var(--text)); }
 .install-card-head { display: flex; align-items: flex-start; gap: 9px; min-height: 22px; }
 /* 插件图标：没有图标时保留同尺寸空位，卡片左缘始终对齐。 */
-.install-card-icon { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); color: var(--text-3); }
+.install-card-icon { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--install-inset); box-shadow: inset 0 0 0 1px var(--install-edge); color: var(--install-muted); }
 .install-card-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .install-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .install-card-tools { display: inline-flex; align-items: center; flex-shrink: 0; gap: 6px; }
 .install-card-name { min-width: 0; font-size: calc(12.5px * var(--appearance-font-scale, 1)); font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.install-card-pct { font-size: calc(11px * var(--appearance-font-scale, 1)); color: var(--text-2); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.install-card-pct { font-size: calc(11px * var(--appearance-font-scale, 1)); color: var(--install-status); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 /* 步骤文字挪进名字下面一行，卡片变矮；行高收紧、最多两行，超长省略。 */
-.install-card-step { margin: 0; font-size: calc(11.5px * var(--appearance-font-scale, 1)); line-height: 1.45; color: var(--text-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.install-card.is-failed .install-card-step { color: var(--danger); }
-.install-card.is-done .install-card-step { color: var(--ok); }
-.install-bar { height: 3px; margin-top: 7px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
-.install-bar-fill { height: 100%; background: var(--accent); border-radius: inherit; transform-origin: left; transition: transform .18s ease; }
-.install-card.is-queued .install-bar { opacity: .55; }
-.install-dismiss { flex: 0 0 20px; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer; font: 15px/1 system-ui; }
-.install-dismiss:hover { color: var(--text); background: var(--surface-2); }
-.install-dismiss:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.install-card-step { margin: 0; font-size: calc(11.5px * var(--appearance-font-scale, 1)); line-height: 1.45; color: var(--install-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.install-card:is(.is-failed, .is-done) .install-card-step { color: var(--install-status); }
+.install-bar { height: 3px; margin-top: 7px; border-radius: 4px; background: color-mix(in srgb, var(--text) 12%, var(--surface)); overflow: hidden; }
+.install-bar-fill { height: 100%; background: var(--install-status); border-radius: inherit; transform-origin: left; transition: transform .18s cubic-bezier(.2,.72,.32,1); }
+.install-dismiss { flex: 0 0 20px; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; font: 15px/1 system-ui; }
 
 /* 中止进行中的任务：轻量文字操作，悬停才显出边界。 */
-.install-cancel { height: 20px; padding: 0 7px; border: 1px solid transparent; border-radius: var(--radius-sm, 8px); background: transparent; color: var(--text-3); cursor: pointer; font-size: calc(11px * var(--appearance-font-scale, 1)); transition: color .15s ease, background .15s ease, border-color .15s ease; }
-.install-cancel:hover:not(:disabled) { color: var(--text); border-color: var(--border); background: var(--surface-2); }
-.install-cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.install-cancel { height: 20px; padding: 0 7px; border: 1px solid transparent; border-radius: var(--radius-sm, 8px); font-size: calc(11px * var(--appearance-font-scale, 1)); }
+.install-cancel:hover:not(:disabled) { border-color: var(--install-edge); }
 
 /* 任务日志：默认收起，只留一个文字开关；展开后是有界的滚动区，不把面板撑出窗口。 */
 .install-card-logwrap { margin-top: 6px; }
-.install-card-toggle { height: 20px; padding: 0; border: 0; background: transparent; color: var(--text-3); cursor: pointer; font-size: calc(11px * var(--appearance-font-scale, 1)); transition: color .15s ease; }
-.install-card-toggle:hover { color: var(--link); }
-.install-card-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.install-card-log { max-height: 150px; margin: 5px 0 0; padding: 7px 9px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-family: var(--mono, ui-monospace, monospace); font-size: calc(10.5px * var(--appearance-font-scale, 1)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.install-card-toggle { height: 20px; padding: 0; border: 0; font-size: calc(11px * var(--appearance-font-scale, 1)); }
+.install-card-log { max-height: 150px; margin: 5px 0 0; padding: 7px 9px; overflow: auto; border: 1px solid var(--install-edge); border-radius: 8px; background: var(--install-inset); color: var(--text); font-family: var(--mono, ui-monospace, monospace); font-size: calc(10.5px * var(--appearance-font-scale, 1)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
 /* 面板标题行的计数与操作：图标按钮，和卡片内的行内操作同一套轻量样式。 */
-.install-panel-count { color: var(--text-3); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.install-icon-btn { flex: 0 0 22px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer; transition: color .15s ease, background .15s ease; }
-.install-icon-btn:hover { color: var(--text); background: var(--surface-2); }
-.install-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.install-panel-count { color: var(--install-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.install-icon-btn { flex: 0 0 22px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; }
+.install-panel button {
+  color: var(--install-muted); background: transparent; cursor: pointer;
+  transition: color var(--install-feedback) ease, background-color var(--install-feedback) ease,
+    border-color var(--install-feedback) ease, transform var(--install-feedback) ease;
+}
+.install-panel button:is(:hover, :focus-visible):not(:disabled) { color: var(--text); background: var(--install-hover); }
+.install-panel button.install-card-toggle:is(:hover, [aria-expanded='true']) { color: var(--install-accent); background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.install-panel button:focus-visible { outline: 2px solid var(--install-accent); outline-offset: 2px; }
+.install-panel button:active:not(:disabled) { transform: scale(.96); }
 
 /* 安装历史为空时的说明：面板仍可打开，告诉用户记录会出现在哪里。 */
-.install-empty { margin: 4px 8px 12px; color: var(--text-3); font-size: calc(11.5px * var(--appearance-font-scale, 1)); line-height: 1.6; }
+.install-empty { margin: 0; padding: 3px 8px 4px; color: var(--install-muted); font-size: calc(11.5px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 
-@keyframes install-panel-enter { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-:root[data-anim='medium'] .install-panel { animation-duration: .24s; }
-:root[data-anim='high'] .install-panel { animation-duration: .3s; }
-:root[data-anim='medium'] :is(.install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-icon-btn) { transition-duration: .24s; }
-:root[data-anim='high'] :is(.install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-icon-btn) { transition-duration: .3s; }
+/* 只在初次挂载和从收起状态返回时过渡；替换主题或动画档位不会重新进场。 */
+@starting-style {
+  .install-panel { opacity: .72; transform: translateY(-4px) scale(.99); }
+}
+:root[data-anim='high'] .install-panel { --install-enter: 240ms; --install-feedback: 165ms; }
+.native-install.is-closing .install-panel {
+  opacity: 0; transform: translateY(-3px) scale(.992); pointer-events: none;
+  transition-duration: 130ms; transition-timing-function: ease-in;
+}
+:root[data-anim='medium'] :is(.install-drop-overlay, .install-drop-inner) { transition-duration: .24s; }
+:root[data-anim='high'] :is(.install-drop-overlay, .install-drop-inner) { transition-duration: .3s; }
 :root.native-install, .native-install body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 .native-install * { box-sizing: border-box; }
 /* 原生视图只占面板尺寸，渲染层撑满视图；面板在视图内贴边铺开，拖放层仍是 fixed 覆盖。 */
 .native-install #root { width: 100%; height: 100%; }
 .native-install:not(.is-dragging) .install-drop-overlay { transition: none; }
 .native-install .install-panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 16px); }
-@media (prefers-reduced-motion: reduce) {
-  :root[data-anim] :is(.install-panel, .install-drop-overlay, .install-drop-inner, .install-bar-fill, .install-cancel, .install-card-toggle, .install-icon-btn) { animation: none; transition: none; transform: none; }
+:root[data-anim='low'] :is(.install-panel, .install-card, .install-panel button, .install-bar-fill, .install-drop-overlay, .install-drop-inner) {
+  animation: none; transition: none;
+}
+:root[data-anim='low'] .install-panel button:active { transform: none; }
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-anim] :is(.install-panel, .install-card, .install-panel button, .install-bar-fill, .install-drop-overlay, .install-drop-inner) {
+    animation: none; transition: none;
+  }
+  :root[data-anim] .install-panel button:active { transform: none; }
+  .install-panel {
+    --install-muted: var(--text); --install-inset: var(--surface-2); --install-hover: var(--surface-3);
+    background: rgb(from var(--surface) r g b / 1); border-color: var(--border-strong); box-shadow: none;
+  }
+  .install-card, .install-card.is-active { background: var(--surface); }
+  :root:not(.native-install) .install-panel { backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+  .install-panel, .install-card, .install-card.is-active { background: Canvas; color: CanvasText; border-color: CanvasText; }
+  .install-bar { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; }
+  .install-bar-fill { background: Highlight; }
+  .install-panel button:focus-visible { outline-color: Highlight; }
 }

@@ -14,7 +14,8 @@ function EffectThumbnail({ effect }: { effect: ResolvedBackgroundEffect }) {
   const id = useId().replace(/:/g, '')
   if (effect.renderer === 'scenery') {
     return <span className="bg-effect-thumbnail scenic-effect" data-background-effect={effect.id} aria-hidden="true">
-      <span className="ink-skiff" />
+      {effect.id === 'ink-ferry' && <span className="ink-skiff" />}
+      {effect.id === 'summer-coast' && <><span className="coast-orbit" /><span className="coast-glints" /></>}
     </span>
   }
   if (effect.renderer === 'video') {

@@ -85,6 +85,7 @@ export function createShellWindow(): BaseWindow {
     minWidth: 900,
     minHeight: 600,
     show: false,
+    opacity: 0,
     backgroundColor: resolveWindowBackgroundColor(),
     icon: resolveWindowIcon(),
     title: APP_NAME
@@ -104,6 +105,7 @@ export function createShellWindow(): BaseWindow {
   const contents = view.webContents
   win.contentView.addChildView(view)
   applyShellBounds(win, view)
+  pendingShellShow = win
   loadRenderer(view)
   registerThemeSettingsPolicy(contents)
   // 主壳界面进程崩溃后窗口仍在但内容已死，此前没有任何记录；先落盘原因与退出码，供事后定位。
@@ -147,17 +149,14 @@ export function createShellWindow(): BaseWindow {
   contents.once('did-finish-load', () => {
     if (win.isDestroyed()) return
     markStartupPhase('shell-did-finish-load')
+    // 恢复最大化本身就会显示窗口。创建时已透明，首帧也可能早于加载完成回报。
+    if (pendingShellShow === win) {
+      shellShowTimer = setTimeout(showShellAfterPaint, FIRST_PAINT_FALLBACK_MS)
+      shellShowTimer.unref?.()
+    }
     if (restored?.maximized) win.maximize()
     trackMainWindowState(win)
-    // 先以完全透明显示窗口，等渲染层开屏画好再亮出来。
-    // 只 show 不透明会露出 React 挂载前的底色（浅色主题下就是白屏）；
-    // 完全不 show 又会让隐藏页面被 Chromium 节流，开屏动画迟迟不动。
-    // 透明显示两者都避开：页面按前台节奏绘制，用户看到的却是上一帧桌面。
-    try { win.setOpacity(0) } catch { /* 个别平台不支持透明度，退回直接显示 */ }
     win.show()
-    pendingShellShow = win
-    shellShowTimer = setTimeout(showShellAfterPaint, FIRST_PAINT_FALLBACK_MS)
-    shellShowTimer.unref?.()
   })
 
   win.on('closed', () => {
@@ -188,13 +187,14 @@ export function showShellAfterPaint(): void {
   const win = pendingShellShow
   pendingShellShow = null
   if (!win || win.isDestroyed()) return
-  try {
-    win.setOpacity(1)
-    if (!win.isVisible()) win.show()
-  } catch {
-    // 不支持透明度的平台：此时窗口已可见，只需要保证它真的显示出来。
-    if (!win.isVisible()) win.show()
-  }
+  try { win.setOpacity(1) } catch { /* 不支持透明度的平台已直接显示，不唤醒用户刚隐藏的主窗。 */ }
+}
+
+export function isViewAboveShell(view: WebContentsView): boolean {
+  if (!mainWindow || mainWindow.isDestroyed() || !shellView) return false
+  const children = mainWindow.contentView.children
+  const shellIndex = children.indexOf(shellView)
+  return shellIndex >= 0 && children.indexOf(view) > shellIndex
 }
 
 export function getShellWebContents(): WebContents | null {

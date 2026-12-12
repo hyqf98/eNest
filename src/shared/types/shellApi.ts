@@ -125,7 +125,7 @@ export interface ShellApi {
   activateTheme(identity: { source: string; id: string }): Promise<AppearanceSnapshot>
   setAppearanceMode(mode: ThemeMode): Promise<AppearanceSnapshot>
   setHomeVisible?(visible: boolean): Promise<void>
-  getHomeTransitionFrame?(): Promise<string | null>
+  getHomeTransitionFrame?(direction?: 'incoming'): Promise<string | null>
   /** 主壳画完第一帧后调用一次；主进程据此显示窗口，避免先显示后绘制的空白。 */
   reportFirstPaint?(): void
   navigateWorkspace?(route: WorkspaceRoute): Promise<void>

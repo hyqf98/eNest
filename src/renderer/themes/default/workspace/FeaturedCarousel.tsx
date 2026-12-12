@@ -19,9 +19,10 @@ interface Props {
   paused?: boolean
   continuous?: boolean
   mediaVisible?: boolean
+  prepaint?: boolean
 }
 
-export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, onDetail, onUpdate, paused = false, continuous = true, mediaVisible = true }: Props) {
+export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, onDetail, onUpdate, paused = false, continuous = true, mediaVisible = true, prepaint = false }: Props) {
   const { locale, t } = useI18n()
   const english = locale === 'en-US'
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -81,7 +82,7 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
           const interactive = active && !clone
           const distance = Math.abs(itemIndex - index)
           // A direct swipe can cross several slides before the target commits.
-          const retainMedia = mediaVisible && carousel.mediaVisible && (carousel.mediaInteracting || Math.min(distance, items.length - distance) <= 1)
+          const retainMedia = prepaint ? interactive : mediaVisible && carousel.mediaVisible && (carousel.mediaInteracting || Math.min(distance, items.length - distance) <= 1)
           const cta = plugin.installed
             ? plugin.enabled === false ? t('plugin.detail') : t('plugin.open')
             : t('plugin.install')
@@ -181,7 +182,7 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
                   {plugin.installed && <span className="product-state">{plugin.enabled === false ? t('plugin.disabled') : t('plugin.installed')}</span>}
                 </div>
               </div>
-              <ProductVisual plugin={plugin} active={interactive} mediaVisible={retainMedia} screenshot={screenshots[plugin.id]}
+              <ProductVisual plugin={plugin} active={interactive} autoRotate={continuous && !paused} mediaVisible={retainMedia} screenshot={screenshots[plugin.id]}
                 onScreenshotChange={clone ? undefined : (source) => setScreenshots(current =>
                   current[plugin.id] === source ? current : { ...current, [plugin.id]: source })}
                 onPreviewChange={clone ? undefined : setPreviewOpen} />

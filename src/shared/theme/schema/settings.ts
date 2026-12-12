@@ -5,6 +5,7 @@ import { backgroundPalette, isSafePalettePaint } from '@shared/theme/defaultThem
 import { isPluginAssetPath } from '@shared/plugin/contract'
 import { parseThemeColor } from '@shared/theme/colors'
 import { BUILTIN_THEME_SOURCE } from '@shared/theme/builtinThemes'
+import { LAYOUT_OPACITY, type LayoutOpacityKey } from '@shared/theme/layoutOpacity'
 import { ANIMATION_LEVELS, backgroundConfig, color, exactObject, fail, FONT_STACK, MEDIA_EFFECT, numberInRange, optionalText, SAFE_ID, safeVariantId, SPLASH_TYPES, text, TOKEN_KEYS, validTabStyle } from '@shared/theme/appearanceValues'
 import { BACKGROUND_KEYS, FONT_KEYS, LAYOUT_KEYS, SPLASH_KEYS, BACKGROUND_KINDS, NOTIFICATION_KEYS, notificationValueAllowed, validSettingsTransition, validDetailTransition } from '@shared/theme/schema/variant'
 
@@ -133,7 +134,10 @@ function numericBindingRange(binding: ThemeSettingBinding): [number, number] | u
   }
   if (binding.target === 'font' && binding.key === 'scale') return [0.9, 1.3]
   if (binding.target === 'layout') {
-    if (binding.key === 'tabOpacity' || binding.key === 'cardOpacity') return [0, 1]
+    if (Object.hasOwn(LAYOUT_OPACITY, binding.key)) {
+      const { slider } = LAYOUT_OPACITY[binding.key as LayoutOpacityKey]
+      return [slider.min, slider.max]
+    }
     return ({ density: [0.8, 1.2], gap: [0, 32], sidebarWidth: [220, 440], contentWidth: [640, 1920], columns: [1, 6] } as Record<string, [number, number]>)[binding.key]
   }
   if (binding.target === 'component') {
@@ -214,7 +218,7 @@ export function validateThemeSettingsSchema(value: unknown, path: string, source
     const id = safeVariantId(groupBag.id, `${groupPath}.id`)
     if (groupIds.has(id)) fail(`${groupPath}.id is duplicate`)
     groupIds.add(id)
-    if (!Array.isArray(groupBag.fields) || fieldCount + groupBag.fields.length > 50) {
+    if (!Array.isArray(groupBag.fields) || fieldCount + groupBag.fields.length > 52) {
       fail(`${groupPath}.fields exceeds the schema field limit`)
     }
     fieldCount += groupBag.fields.length

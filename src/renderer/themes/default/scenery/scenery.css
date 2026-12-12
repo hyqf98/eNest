@@ -1,4 +1,5 @@
 @import './inkFerry.css';
+@import './summerCoast.css';
 
 /* 装裱层只管画和阅读区的明暗，不改变控件材质。不可见窗口不挂图，也不预解码。 */
 .background-effect.scenic-effect, .bg-effect-thumbnail.scenic-effect {
@@ -6,18 +7,20 @@
   isolation: isolate;
   background: var(--bg);
 }
-.scenic-effect:is([data-scenery-ready], .bg-effect-thumbnail) { background-color: var(--scene-ground); }
+.background-effect.scenic-effect { opacity: var(--appearance-bg-opacity, 1); }
+.scenic-effect:is([data-scenery-ready], [data-scenery-base], .bg-effect-thumbnail) { background-color: var(--scene-ground); }
 .scenic-effect::before, .scenic-effect::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
 .scenic-effect::before {
   background: var(--scene-ground) var(--scene-image) var(--scene-focus, center) / cover no-repeat;
   transform-origin: var(--scene-origin, center);
 }
 .scenic-effect::after { background-image: var(--scene-veil, none); }
-.background-effect.scenic-effect:not([data-scenery-ready])::before,
-.background-effect.scenic-effect:not([data-scenery-ready])::after { content: none; }
+.background-effect.scenic-effect:not([data-scenery-ready], [data-scenery-base])::before,
+.background-effect.scenic-effect:not([data-scenery-ready], [data-scenery-base])::after { content: none; }
 
 /* 选择卡用小图保留当前日夜的明暗关系；不套用为首页正文让位的大幅横移。 */
 .bg-effect-thumbnail.scenic-effect[data-background-effect='ink-ferry'] { --scene-image: url('./river-thumb.webp'); }
+.bg-effect-thumbnail.scenic-effect[data-background-effect='summer-coast'] { --scene-image: url('./coast-thumb.webp'); }
 .bg-effect-thumbnail.scenic-effect::before { inset: 0; mask-image: none; }
 .bg-effect-thumbnail.scenic-effect::after { opacity: .7; }
 
@@ -56,12 +59,15 @@
   min-width: 0; min-height: 0;
   width: min(23%, 200px); top: calc(var(--quick-home-h) * .64); bottom: auto;
 }
-.scenic-effect[data-backdrop-motion='paused'] { --scene-play: paused; }
+.scenic-effect[data-backdrop-motion='paused'],
+.scenic-effect[data-scenery-base],
+body:has(> .home-transition-frame) .scenic-effect { --scene-play: paused; }
 
 /*
- * 设置页入场期间收起主壳的小船：设置页透明，底下是主壳这份画景，而入场静帧拍的是首页那份，
- * 两份小船位置不同，会在半透明的设置页后显形成一只错位的幽灵船。标记期间只留与静帧一致的山水底图，
- * 过渡结束移除标记后小船淡入回位。不改变播放进度，只切换可见性，动画相位不受影响。
+ * 设置页入场时只显示首页交接帧中的主体，避免同时看见两组船、鸟或流星。
+ * 回首页时预画层停在取帧位置，等原生首页可见再继续播放。
  */
-.app-bg.scenic-effect .ink-skiff { transition: opacity .5s ease; }
-:root[data-settings-handoff] .app-bg.scenic-effect .ink-skiff { opacity: 0; transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-bg.scenic-effect[data-backdrop-motion] :is(.ink-skiff, .coast-orbit, .coast-flock) { transition: opacity .36s ease; }
+  :root[data-settings-handoff] .app-bg.scenic-effect[data-backdrop-motion] :is(.ink-skiff, .coast-orbit, .coast-flock) { opacity: 0; transition: none; }
+}

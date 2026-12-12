@@ -5,6 +5,7 @@ import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { THEME_TOKEN_PRESETS } from '@shared/theme/presets'
 import { BUILTIN_BACKGROUND_EFFECTS, DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
 import { DEFAULT_BACKGROUND_PALETTES } from '@shared/theme/defaultTheme/backgroundPalettes'
+import { LAYOUT_OPACITY } from '@shared/theme/layoutOpacity'
 import { DAYMIST_PALETTE, DAYMIST_SOLID_COLOR, DAYMIST_TOKENS } from './daymist'
 
 export const DEFAULT_THEME_IDENTITY = Object.freeze({ source: 'enest.builtin', id: 'default' } as const)
@@ -42,8 +43,8 @@ function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
 const lightTokens = defaultTokens('light')
 const pack: ThemePackV2 = {
   id: 'default', name: 'eNest 默认主题', nameEn: 'eNest Default', source: DEFAULT_THEME_IDENTITY.source, mode: 'system', version: 5,
-  description: '默认以水墨行舟为背景。控件配色不随画景改变。',
-  descriptionEn: 'An ink-wash river scene is the default backdrop; switching scenes leaves control colors unchanged.',
+  description: '烟江行舟配暖纸墨绿，晴空海岸配云白海蓝。手动微调的颜色优先。',
+  descriptionEn: 'Ink River pairs warm paper with ink green. Summer Coast pairs cloud white with sea blue. Custom colors take priority.',
   schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE],
   /*
    * 内置主题不声明 quick / settingsPage / chrome.classic：
@@ -56,7 +57,7 @@ const pack: ThemePackV2 = {
     dark: { tokens: defaultTokens('dark'), fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: 'medium' },
   },
   settings: {
-    version: 7,
+    version: 8,
     groups: [
       {
         id: 'colors', title: '色彩微调', titleEn: 'Color tuning',
@@ -79,9 +80,9 @@ const pack: ThemePackV2 = {
           // 图片/视频与背景动效互斥：动效开启时媒体层画不出来，媒体生效时动效被跳过。
           // 两边都只禁用不清空，用户切回另一侧时原配置还在。
           { key: 'media', label: '背景图片或视频', labelEn: 'Background image or video', type: 'media', default: null, binding: { target: 'background', key: 'media' }, disabledWhen: { field: 'backgroundEffect', equals: 'none', not: true } },
-          { key: 'backgroundOpacity', label: '氛围 / 媒体不透明度', labelEn: 'Atmosphere / media opacity', type: 'slider', default: 0.85, min: 0, max: 1, step: 0.01, binding: { target: 'background', key: 'opacity' } },
+          { key: 'backgroundOpacity', label: '背景不透明度', labelEn: 'Background opacity', type: 'slider', default: 0.85, min: 0, max: 1, step: 0.01, binding: { target: 'background', key: 'opacity' } },
           { key: 'backgroundFit', label: '媒体填充方式', labelEn: 'Media fit', type: 'select', default: 'cover', help: '仅控制图片和视频，不改变氛围配色与背景动效。', helpEn: 'Only affects images and videos; it does not change the atmosphere palette or background effect.', options: [{ label: '填满', labelEn: 'Fill', value: 'cover' }, { label: '完整显示', labelEn: 'Fit whole', value: 'contain' }], binding: { target: 'background', key: 'fit' } },
-          { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: background.effect, help: '水墨画景保留原画色彩；低动画档或系统减少动态效果时，画面保留，动作停止。', helpEn: 'The ink-wash scene keeps its own colors. Low or reduced motion keeps the scene still.', options: [{ label: '关闭', labelEn: 'Off', value: 'none' }, ...BUILTIN_BACKGROUND_EFFECTS.map(effect => ({ label: effect.name, labelEn: effect.nameEn, value: effect.id }))], binding: { target: 'background', key: 'effect' }, disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] },
+          { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: background.effect, help: '画景自带深浅两套配色。动画设为低档或系统开启减少动态效果时，画面保持静止。', helpEn: 'Scenic backgrounds include light and dark palettes. Low or reduced motion keeps the scene still.', options: [{ label: '关闭', labelEn: 'Off', value: 'none' }, ...BUILTIN_BACKGROUND_EFFECTS.map(effect => ({ label: effect.name, labelEn: effect.nameEn, value: effect.id }))], binding: { target: 'background', key: 'effect' }, disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] },
           { key: 'splashType', label: '启动画面', labelEn: 'Splash screen', type: 'select', default: 'brand', options: [
             { label: '品牌色', labelEn: 'Brand color', value: 'brand', description: '墨绿底色配浅鼠尾草色标志，与当前主题配色无关，深色界面下也不会变成深底。', descriptionEn: 'Deep green ground with a pale sage mark. It is independent of the current theme palette and never turns into a dark ground in dark mode.' },
             { label: '主题色', labelEn: 'Theme color', value: 'none', description: '跟随当前主题的页面背景与强调色，切换深浅模式或修改配色后一起变化。', descriptionEn: 'Follows the current theme page background and accent, updating together when you switch light/dark or change colors.' },
@@ -118,10 +119,10 @@ const pack: ThemePackV2 = {
           { key: 'orbDock', label: '圆轨停靠', labelEn: 'Orb rail dock', type: 'select', default: 'left', options: [{ label: '左侧', labelEn: 'Left', value: 'left' }, { label: '右侧', labelEn: 'Right', value: 'right' }], help: '圆轨吸附在窗口左边或右边；也可直接拖动把手换边', helpEn: 'Docks the orb rail to the left or right edge; you can also drag the handle to switch sides.', binding: { target: 'layout', key: 'orbDock' }, visibleWhen: { field: 'tabStyle', equals: 'orb' } },
           { key: 'tabAutoHide', label: '标题栏自动隐藏', labelEn: 'Auto-hide titlebar', type: 'switch', default: false, help: '指针离开后整条标题栏收起，移到窗口顶部即展开', helpEn: 'Collapses the whole titlebar when the pointer leaves; move to the top edge to reveal it.', binding: { target: 'layout', key: 'tabAutoHide' }, visibleWhen: { field: 'tabStyle', equals: 'classic' } },
           // tabOpacity 不挂 visibleWhen：标题栏（红绿灯 + 插件名/Tab 条）两种样式都存在，背景不透明度都要可调。
-          { key: 'tabOpacity', label: '标题栏透明度', labelEn: 'Titlebar transparency', type: 'slider', default: 0, min: 0, max: 1, step: 0.05, help: '越往右越透明，可透出窗口背景', helpEn: 'Further right is more transparent, revealing the window background.', binding: { target: 'layout', key: 'tabOpacity' } },
-          // 卡片与标题栏同源：都是"材质层浓度"，拉到 0 可完全透出背景动效。
-          // 存储的是卡片「不透明度」；设置页滑块把它换算成「透明度」显示，所以默认 0.2 对应滑块停在 80%。
-          { key: 'cardOpacity', label: '卡片透明度', labelEn: 'Card transparency', type: 'slider', default: 0.2, min: 0, max: 1, step: 0.05, help: '越往右越透明，可让页面背景动效透进设置卡片', helpEn: 'Further right is more transparent, letting the page background effect show through settings cards.', binding: { target: 'layout', key: 'cardOpacity' } },
+          { key: 'tabOpacity', label: '标题栏透明度', labelEn: 'Titlebar transparency', type: 'slider', ...LAYOUT_OPACITY.tabOpacity.slider, help: '只改变标题栏背景，标签和窗口按钮保持清晰。', helpEn: 'Changes only the titlebar background, keeping tabs and window controls clear.', binding: { target: 'layout', key: 'tabOpacity' } },
+          { key: 'cardOpacity', label: '设置卡片透明度', labelEn: 'Settings card transparency', type: 'slider', ...LAYOUT_OPACITY.cardOpacity.slider, help: '调整设置页卡片和卡片内控件的背景。', helpEn: 'Adjusts the backgrounds of settings cards and their controls.', binding: { target: 'layout', key: 'cardOpacity' } },
+          { key: 'marketCardOpacity', label: '首页插件卡片透明度', labelEn: 'Home plugin card transparency', type: 'slider', ...LAYOUT_OPACITY.marketCardOpacity.slider, help: '只调整首页的插件卡片，最高 40%。', helpEn: 'Applies to plugin cards on the home page, up to 40%.', binding: { target: 'layout', key: 'marketCardOpacity' } },
+          { key: 'downloadOpacity', label: '下载管理透明度', labelEn: 'Download manager transparency', type: 'slider', ...LAYOUT_OPACITY.downloadOpacity.slider, help: '只调整右上角的下载管理面板，最高 20%。', helpEn: 'Applies to the download manager in the top right, up to 20%.', binding: { target: 'layout', key: 'downloadOpacity' } },
           { key: 'contentWidth', label: '内容宽度', labelEn: 'Content width', type: 'slider', default: 1520, min: 640, max: 1920, step: 10, binding: { target: 'layout', key: 'contentWidth' } },
           { key: 'density', label: '内容密度', labelEn: 'Content density', type: 'slider', default: 1, min: 0.8, max: 1.2, step: 0.01, binding: { target: 'layout', key: 'density' } },
           { key: 'gap', label: '内容间距', labelEn: 'Content gap', type: 'slider', default: 16, min: 0, max: 32, step: 1, binding: { target: 'layout', key: 'gap' } },

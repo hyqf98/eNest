@@ -11,10 +11,11 @@ interface Props {
   onDone: () => void
   preview?: boolean
   ready?: boolean
+  prepareExit?: (signal: AbortSignal) => Promise<boolean>
 }
 
 /** Host-rendered paper choreography; a theme supplies only semantic appearance data. */
-export function PaperSplash({ appearance, hydrated, onDone, preview = false, ready = true }: Props) {
+export function PaperSplash({ appearance, hydrated, onDone, preview = false, ready = true, prepareExit }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   // 纸张顺序编排的节奏与退场同样接受主题编排参数；未声明时走内置默认。
   const choreography = appearance.splash?.choreography
@@ -28,8 +29,8 @@ export function PaperSplash({ appearance, hydrated, onDone, preview = false, rea
       tabs: Array.from(root.querySelectorAll('.paper-splash-tab')),
       strokes: Array.from(root.querySelectorAll('[data-paper-stroke]')),
       labels: Array.from(root.querySelectorAll('[data-paper-label]')),
-    }, complete, initialReady, { exitStyle: choreography?.exitStyle, tempo: choreography?.tempo })
-  }, [appearance.animation.effective, choreography?.exitStyle, choreography?.tempo])
+    }, complete, initialReady, { exitStyle: choreography?.exitStyle, tempo: choreography?.tempo, prepareExit })
+  }, [appearance.animation.effective, choreography?.exitStyle, choreography?.tempo, prepareExit])
   useSplashLifecycle(startPlayback, { hydrated, onDone, preview, ready })
 
   const style = {

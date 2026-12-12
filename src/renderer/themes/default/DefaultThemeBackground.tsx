@@ -9,6 +9,7 @@ import { retainBackgroundResource, type BackgroundResource } from '@renderer/bac
 import { bindBackgroundVideoPlayback } from '@renderer/background/videoPlayback'
 import type { BackgroundReferenceSize } from '@renderer/background/backgroundEffect'
 import { DefaultBackgroundEffect } from './DefaultBackgroundEffect'
+import { visibleScenery } from '@renderer/themes/default/scenery/sceneryLayer'
 
 function Media({ media, paused, animate, launch }: { media: BackgroundConfig; paused: boolean; animate: boolean; launch: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -40,10 +41,11 @@ function Media({ media, paused, animate, launch }: { media: BackgroundConfig; pa
 }
 
 /** Original eNest background engine, packaged with the default theme. */
-export function DefaultThemeBackground({ appearance, paused = false, launch = false, className = 'app-bg', referenceSize }: {
+export function DefaultThemeBackground({ appearance, paused = false, launch = false, prepaint = false, className = 'app-bg', referenceSize }: {
   appearance: Pick<HomeResolvedAppearance, 'theme' | 'background' | 'animation'>
   paused?: boolean
   launch?: boolean
+  prepaint?: boolean
   className?: string
   referenceSize?: BackgroundReferenceSize
 }) {
@@ -51,8 +53,9 @@ export function DefaultThemeBackground({ appearance, paused = false, launch = fa
   const identity = `${appearance.theme.source}:${appearance.theme.id}:${appearance.theme.version}`
   const effect = BUILTIN_BACKGROUND_EFFECTS.find(item => item.id === appearance.background.effect)
   const media = appearance.background.media
-  if (effect) return <DefaultBackgroundEffect key={identity} effect={{ ...effect, ...(effect.renderer === 'preset' ? { speed: appearance.background.speed } : {}) }}
-    level={appearance.animation.effective} continuous={appearance.animation.continuous} background={media} launch={launch} paused={paused} className={className} referenceSize={referenceSize} />
+  if (effect?.renderer === 'scenery' && !visibleScenery(appearance.background)) return null
+  if (effect) return <DefaultBackgroundEffect key={`${identity}:${effect.renderer}`} effect={{ ...effect, ...(effect.renderer === 'preset' ? { speed: appearance.background.speed } : {}) }}
+    level={appearance.animation.effective} continuous={appearance.animation.continuous} background={media} launch={launch} paused={paused} prepaint={prepaint} className={className} referenceSize={referenceSize} />
   if (!media?.value || media.type === 'none') return null
   return <div key={identity} className={className} data-background-media-paused={paused || undefined} aria-hidden>
     {media.type === 'color' ? <div className="app-bg-fill" style={backgroundAtmosphereStyle(media) ?? undefined} />

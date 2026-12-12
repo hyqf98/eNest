@@ -8,6 +8,8 @@ export interface InstallProgressItem extends InstallJobInfo {
 export interface InstallSurfaceState {
   dragging: boolean
   jobs: InstallProgressItem[]
+  /** 首帧、尺寸变化和收起共用视图代次；进度和配色更新不另起动画。 */
+  presentation: { id: number; closing: boolean }
   theme: 'light' | 'dark'
   tokens: Record<string, string>
   animation: 'low' | 'medium' | 'high'

@@ -47,21 +47,23 @@ export type Seg = 'browse' | 'installed'
  */
 export type ShellTab = PluginTab & { lazy?: boolean; crashed?: boolean; status?: 'loading' | 'ready' | 'error' | 'hibernated' }
 
-/**
- * 设置页退场过渡的保留上限（毫秒），到达后强制卸载。
- * 过渡时长是 d(0.46) × 1.4，d() 被 dClamp 封顶在 0.56s，故最长 784ms；再留一帧余量防动画末尾被截断。
- */
-export const SETTINGS_EXIT_HOLD_MS = 960
+/** 交接等待含取帧、绘制确认及动画；正常由原生显示回执结束，仅异常时走超时。 */
+export const SETTINGS_EXIT_HOLD_MS = 1800
 let settingsExitTimer: ReturnType<typeof setTimeout> | undefined
 
 /** 离开设置页时进入退场态，与 view 的变化合并成同一次状态更新；返回是否处于退场。 */
 function settingsExitTo(next: ShellView): boolean {
+  const current = useShellStore.getState()
+  if (next === 'home' && current.view === 'home' && current.settingsLeaving) return true
   clearTimeout(settingsExitTimer)
   settingsExitTimer = undefined
-  const fromSettings = useShellStore.getState().view === 'settings'
+  const fromSettings = current.view === 'settings'
   // 只为「设置 → 首页」做退场：切到插件由原生视图接管，没有可交接的下方画面。
   if (next !== 'home' || !fromSettings) return false
-  settingsExitTimer = setTimeout(() => useShellStore.getState().finishSettingsExit(), SETTINGS_EXIT_HOLD_MS)
+  settingsExitTimer = setTimeout(() => {
+    const store = useShellStore.getState()
+    if (store.settingsLeaving && store.view === 'home') store.applyView('settings')
+  }, SETTINGS_EXIT_HOLD_MS)
   return true
 }
 
@@ -378,10 +380,12 @@ const unsubscribeTabEvents = shellApi.onEvent((payload) => {
   })
   const active = tabs.find((tab) => tab.id === payload.activeTabId)
   const keepShellView = store.view !== 'plugin' && !!active && backgroundDebugStarts.has(active.pluginId)
+  const view = keepShellView ? store.view : active ? 'plugin' : store.view === 'plugin' ? 'home' : store.view
   useShellStore.setState({
     tabs,
     activeTabId: active?.id ?? null,
-    view: keepShellView ? store.view : active ? 'plugin' : store.view === 'plugin' ? 'home' : store.view,
+    view,
+    settingsLeaving: view === store.view ? store.settingsLeaving : settingsExitTo(view),
     pluginReady: active?.status === 'ready' && !keepShellView,
     pluginError: active?.status === 'error' ? store.pluginError ?? '插件启动失败，请重试。' : null,
   })

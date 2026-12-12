@@ -2,8 +2,11 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ShellLayout } from './ShellLayout'
 import { NotificationHost } from '@renderer/features/notification/NotificationHost'
+import { notify } from '@renderer/features/notification/notifyService'
 import { Splash } from './Splash'
 import { AppBackground } from './AppBackground'
+import { prepareIncomingHome } from './homeTransitionFrame'
+import { waitForSettingsPaint } from '@renderer/features/settings/settingsPaint'
 import { Button } from '@renderer/components/ui/Button'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
@@ -14,6 +17,7 @@ import { useShellStore } from '@renderer/stores/shellStore'
 import { initMotion } from '@renderer/gsap/marketMotion'
 import { shellApi } from '@renderer/services/shellApi'
 import { markStartupPhase } from '@renderer/services/startupTiming'
+import { visibleScenery, warmScenery } from '@renderer/themes/default/scenery/sceneryLayer'
 
 const QuickLauncherApp = lazy(() => import('@renderer/features/quick/QuickLauncherApp').then(module => ({ default: module.QuickLauncherApp })))
 
@@ -32,8 +36,10 @@ export default function App() {
   const hydrateAppearance = useAppearanceStore((state) => state.hydrate)
   const hydrated = useAppearanceStore((state) => state.hydrated)
   const builtinHome = useAppearanceStore(state => state.appearance.home.source === DEFAULT_THEME_IDENTITY.source)
+  const scenery = useAppearanceStore(state => visibleScenery(state.presentation.background))
   const hydrateSessionTabs = useShellStore((s) => s.hydrateSessionTabs)
   const [splashDone, setSplashDone] = useState(shouldSkipSplash)
+  const [splashPlayed, setSplashPlayed] = useState(false)
   const [previewSplash, setPreviewSplash] = useState(false)
   const [startupStatus, setStartupStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [startupError, setStartupError] = useState<string>()
@@ -45,6 +51,7 @@ export default function App() {
   const sessionPluginIdsRef = useRef<string[]>([])
   const quick = isQuickSurface()
   const view = useShellStore((s) => s.view)
+  const settingsLeaving = useShellStore((s) => s.settingsLeaving)
   const workspaceReady = startupStatus === 'ready' && workspacePrepared && splashDone
   const startupSplashVisible = !quick && startupStatus !== 'error' && hydrated && !splashDone
   useDuplicatePluginNotice(!quick && workspaceReady)
@@ -55,15 +62,19 @@ export default function App() {
     if (startupSplashVisible) markStartupPhase('splash-mounted')
   }, [quick, hydrated, startupSplashVisible])
 
-  // 开屏真正挂上之后才回报宿主显示窗口。
-  // 必须等 hydrated：未水合时 Splash 渲染的是 splash--pending 占位（纯底色），
-  // 那时显示窗口就是一块白屏。startupSplashVisible 为 true 才代表开屏已按主题画好。
   const firstPaintReported = useRef(false)
   useEffect(() => {
-    if (quick || !startupSplashVisible || firstPaintReported.current) return
-    firstPaintReported.current = true
-    shellApi.reportFirstPaint?.()
-  }, [quick, startupSplashVisible])
+    if (quick || firstPaintReported.current || (!startupSplashVisible && !workspaceReady && startupStatus !== 'error')) return
+    const controller = new AbortController()
+    void (async () => {
+      if (startupSplashVisible) await warmScenery(scenery)
+      await waitForSettingsPaint(controller.signal)
+      if (controller.signal.aborted) return
+      firstPaintReported.current = true
+      shellApi.reportFirstPaint?.()
+    })()
+    return () => controller.abort()
+  }, [quick, startupSplashVisible, workspaceReady, startupStatus, scenery])
 
   useEffect(() => {
     const openLink = (event: MouseEvent): void => {
@@ -84,24 +95,69 @@ export default function App() {
   }, [quick, workspaceReady, previewSplash])
 
   useEffect(() => {
-    // 首页是盖在主壳之上的原生视图。交接必须「首页先显示、开屏后撤」：
-    // 若等开屏淡出结束（splashDone）才让首页显示，淡出那 0.24s 背后没有任何内容，
-    // 露出的就是窗口底色——实测表现为从开屏切到首页时闪一下白。
-    // 因此只要首页准备完成（路由已 ACK、页面已画）就让它显示，由它直接盖住开屏。
-    if (quick || (workspacePrepared && !previewSplash && view === 'settings' && builtinHome)) return
-    void shellApi.setHomeVisible?.(workspacePrepared && !previewSplash && view === 'home')
-      .catch(() => undefined)
-    if (!workspaceReady) void shellApi.hidePlugins?.().catch(() => undefined)
-  }, [quick, workspacePrepared, workspaceReady, previewSplash, view, builtinHome])
+    if (quick) return
+    if (!workspaceReady) {
+      if (!workspacePrepared) void shellApi.setHomeVisible?.(false).catch(() => undefined)
+      void shellApi.hidePlugins?.().catch(() => undefined)
+      return
+    }
+    if (!previewSplash && (settingsLeaving || view === 'settings' && builtinHome)) return
+    void shellApi.setHomeVisible?.(!previewSplash && view === 'home').catch(() => undefined)
+  }, [quick, workspacePrepared, workspaceReady, previewSplash, view, builtinHome, settingsLeaving])
+
+  const prepareSplashExit = useCallback(async (signal: AbortSignal) => {
+    if (!builtinHome) return false
+    const frame = await prepareIncomingHome(signal)
+    if (!frame || signal.aborted) return false
+    document.body.append(frame)
+    await waitForSettingsPaint(signal)
+    return !signal.aborted
+  }, [builtinHome])
+
+  useLayoutEffect(() => {
+    if (!startupSplashVisible || !splashPlayed || !workspacePrepared) return
+    const controller = new AbortController()
+    const { signal } = controller
+    void (async () => {
+      await waitForSettingsPaint(signal)
+      if (signal.aborted) return
+      await shellApi.setHomeVisible?.(true)
+      if (signal.aborted) return
+      markStartupPhase('splash-done')
+      setSplashDone(true)
+    })().catch(() => {
+      if (signal.aborted) return
+      setWorkspacePrepared(false)
+      setStartupError('首页暂时无法显示，请重试。')
+      setStartupStatus('error')
+    })
+    return () => controller.abort()
+  }, [startupSplashVisible, splashPlayed, workspacePrepared])
 
   const revealSettings = useCallback(async () => {
     if (useShellStore.getState().view === 'settings') await shellApi.setHomeVisible?.(false).catch(() => undefined)
   }, [])
 
+  const revealHome = useCallback(async (signal: AbortSignal) => {
+    await waitForSettingsPaint(signal)
+    if (signal.aborted || !useShellStore.getState().settingsLeaving) return
+    try {
+      await shellApi.setHomeVisible?.(true)
+    } catch {
+      const state = useShellStore.getState()
+      if (!signal.aborted && state.settingsLeaving && state.view === 'home') {
+        state.applyView('settings')
+        notify.error('首页暂时无法显示，已保留设置页。请再次点击「首页」重试。')
+      }
+      return
+    }
+    if (!signal.aborted && useShellStore.getState().settingsLeaving) useShellStore.getState().finishSettingsExit()
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     initMotion()
-    if (!quick) { setStartupStatus('loading'); setStartupError(undefined); setWorkspacePrepared(false) }
+    if (!quick) { setStartupStatus('loading'); setStartupError(undefined); setWorkspacePrepared(false); setSplashPlayed(false) }
     void (async () => {
       try {
         if (!quick && !settingsReadRef.current) {
@@ -168,7 +224,7 @@ export default function App() {
   return (
     <>
       {startupSplashVisible
-        ? <Splash ready={workspacePrepared} onDone={() => { markStartupPhase('splash-done'); setSplashDone(true) }} />
+        ? <Splash ready={workspacePrepared} prepareExit={prepareSplashExit} onDone={() => setSplashPlayed(true)} />
         : !workspaceReady && <AppBackground />}
       {startupStatus === 'error' && <section className="home-recovery" aria-label="启动恢复" role="alert">
         <span className="home-recovery-mark" aria-hidden="true">eNest</span>
@@ -178,7 +234,7 @@ export default function App() {
       </section>}
       {workspaceReady && previewSplash && <Splash preview onDone={() => setPreviewSplash(false)} />}
       <div ref={bootRef} className={`app-boot${workspaceReady ? ' ready' : ''}`} aria-hidden={!workspaceReady || previewSplash}>
-        {workspaceReady && <ShellLayout onSettingsPainted={revealSettings} />}
+        {workspaceReady && <ShellLayout onSettingsPainted={revealSettings} onSettingsExited={revealHome} />}
       </div>
       <NotificationHost />
     </>

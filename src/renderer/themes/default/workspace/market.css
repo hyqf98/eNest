@@ -23,6 +23,28 @@
 .market-page-heading p { margin: 8px 0 0; font-size: calc(12px * var(--appearance-font-scale, 1)); color: var(--text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 /* 标题行右侧的操作组：刷新与安装共用同一枚图标按钮外观，组内自身不被标题列挤压。 */
 .market-heading-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+.market-heading-actions .market-icon-btn {
+  color: var(--text-2);
+  background: var(--toolbar-fill);
+  border-color: var(--catalog-edge);
+  box-shadow: inset 0 1px var(--catalog-gleam), 0 2px 7px var(--catalog-shadow);
+}
+.market-heading-actions .market-manage {
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  background: rgb(from var(--catalog-tint) r g b / var(--manager-opacity));
+}
+.market-heading-actions .market-icon-btn:hover:not(:disabled) {
+  color: var(--link);
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:is([data-anim='medium'], [data-anim='high']) .market-heading-actions .market-icon-btn {
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+  }
+  :root:is([data-anim='medium'], [data-anim='high']) .market-manage svg { transition: transform .18s ease-out; }
+  :root:is([data-anim='medium'], [data-anim='high']) .market-manage:hover svg { transform: translateY(1.5px); }
+}
 .market-icon-btn {
   flex-shrink: 0;
   display: inline-flex;
@@ -75,7 +97,7 @@
   /* 插件声明的颜色只做左侧色条；不用它铺满卡片，避免压过主题背景。 */
   border-left: 3px solid var(--home-card-tint, var(--accent));
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  background: var(--catalog-paint);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -111,28 +133,8 @@
 :root.has-bg-atmosphere:not([data-surface='quick']) .search-box,
 :root.has-bg-atmosphere .page-home .home-toolbar .chip:not(.active),
 :root.has-bg-atmosphere .page-home .empty .btn {
-  /* Keep text legible without washing the user-selected atmosphere color out to white. */
-  background: linear-gradient(
-      color-mix(in srgb, var(--surface) 42%, transparent),
-      color-mix(in srgb, var(--surface) 42%, transparent)
-    ), var(--atmosphere-paint), var(--surface);
-}
-
-:root.has-bg-atmosphere .market-icon-btn {
-  background: linear-gradient(
-      color-mix(in srgb, var(--surface) 42%, transparent),
-      color-mix(in srgb, var(--surface) 42%, transparent)
-    ), var(--atmosphere-paint), var(--surface);
-}
-
-:root.has-bg-atmosphere .market-icon-btn {
-  border-color: color-mix(in srgb, var(--text) 10%, transparent);
-}
-
-:root.has-bg-atmosphere:not([data-surface='quick']) .search-box,
-:root.has-bg-atmosphere .page-home .home-toolbar .chip:not(.active),
-:root.has-bg-atmosphere .page-home .empty .btn {
-  border-color: color-mix(in srgb, var(--text) 10%, transparent);
+  background: var(--toolbar-fill, var(--surface));
+  border-color: var(--catalog-edge, var(--border));
 }
 
 .search-wrap { width: min(100%, 560px); }
@@ -189,11 +191,9 @@
 }
 .page-home .home-toolbar .chip { height: 30px; padding: 0 13px; font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .page-home .home-toolbar .chip:not(.active) {
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  background: var(--toolbar-fill);
   border-color: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text-2);
-  backdrop-filter: blur(10px) saturate(1.1);
-  -webkit-backdrop-filter: blur(10px) saturate(1.1);
 }
 .page-home .home-toolbar .chip:not(.active):hover {
   color: var(--text);
@@ -237,6 +237,7 @@
   min-height: 32px;
   padding: 4px 8px;
   border-radius: 6px;
+  background: var(--toolbar-fill);
   color: var(--text-2);
   font-size: calc(12px * var(--appearance-font-scale, 1));
   white-space: nowrap;
@@ -258,9 +259,10 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  border: 1px solid var(--catalog-edge);
+  border-radius: var(--appearance-card-radius, 12px);
+  background: var(--catalog-paint);
+  box-shadow: inset 0 1px var(--catalog-gleam), 0 3px 12px var(--catalog-shadow);
   cursor: pointer;
   transition:
     transform var(--card-duration) cubic-bezier(0.22, 1.15, 0.36, 1),
@@ -270,25 +272,23 @@
 }
 .page-home .card:hover {
   transform: translateY(-2px);
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-soft);
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
+  box-shadow: inset 0 1px var(--catalog-gleam), 0 7px 22px var(--catalog-shadow);
 }
 /*
  * 安装 / 卸载进行中：卡片自己表达状态，不换鼠标指针。
  * 卸载压暗并轻微缩一点，安装给一圈强调色描边脉冲；动画档位低时不脉冲。
  */
 .page-home .card[data-busy='uninstall'] {
-  opacity: 0.55;
   transform: scale(0.985);
   border-color: color-mix(in srgb, var(--danger) 32%, var(--border));
 }
 .page-home .card[data-busy='uninstall']:hover { transform: scale(0.985); box-shadow: none; }
-.page-home .card[data-busy='toggle'] {
-  opacity: 0.7;
+.page-home .card:is([data-busy='toggle'], [data-busy='update']) {
   border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
 }
 .page-home .card[data-busy] { cursor: default; }
-.page-home .card[data-busy='toggle']::after {
+.page-home .card:is([data-busy='toggle'], [data-busy='update'])::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -311,13 +311,9 @@
   transition-duration: 0.08s;
 }
 .page-home .card.is-disabled {
-  background: color-mix(in srgb, var(--surface) 68%, transparent);
+  background: rgb(from var(--surface-2) r g b / var(--catalog-opacity));
 }
 .page-home .card.is-disabled .card-icon { opacity: 0.6; }
-:root.has-bg-media .page-home .card:not(.is-disabled) {
-  /* Scrolling cards share the atmosphere without a separate backdrop pass each. */
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-}
 .card-body {
   display: flex;
   flex: 1 0 auto;
@@ -415,7 +411,7 @@
   display: flex;
   align-items: center;
   gap: 0;
-  color: var(--text-3);
+  color: color-mix(in srgb, var(--text) 36%, var(--text-3));
   font-size: calc(11px * var(--appearance-font-scale, 1));
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
@@ -621,12 +617,12 @@
 }
 @keyframes market-refresh-spin { to { transform: rotate(360deg); } }
 /* 低动画档不脉冲，只保留静态描边；减少动态效果时连按钮内的转圈也停掉。 */
-:root[data-anim='low'] .page-home .card[data-busy='toggle']::after { animation: none; opacity: 0.7; }
+:root[data-anim='low'] .page-home .card[data-busy]::after { animation: none; opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) {
   .market-loading,
   .market-loading-icon i { animation: none; }
   .card-uninstall-spinner { animation: none; border-top-color: transparent; }
-  .page-home .card[data-busy='toggle']::after { animation: none; }
+  .page-home .card[data-busy]::after { animation: none; }
 }
 .page-home .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; grid-column: 1 / -1; padding: 44px 20px; }
 .page-home .empty {

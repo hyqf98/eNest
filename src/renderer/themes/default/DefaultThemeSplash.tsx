@@ -9,7 +9,11 @@ import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBac
 import { resolveMediaSrc } from '@renderer/services/themeResources'
 import { Button } from '@renderer/components/ui/Button'
 
-export function DefaultThemeSplash({ appearance, hydrated = true, onDone, preview = false, ready = true }: { appearance: Pick<HomeResolvedAppearance, 'theme' | 'background' | 'animation' | 'splash'>; hydrated?: boolean; onDone: () => void; preview?: boolean; ready?: boolean }) {
+export function DefaultThemeSplash({ appearance, hydrated = true, onDone, preview = false, ready = true, prepareExit }: {
+  appearance: Pick<HomeResolvedAppearance, 'theme' | 'background' | 'animation' | 'splash'>
+  hydrated?: boolean; onDone: () => void; preview?: boolean; ready?: boolean
+  prepareExit?: (signal: AbortSignal) => Promise<boolean>
+}) {
   const rootRef = useRef<HTMLDivElement>(null)
   const level = appearance.animation.effective
   const effect = BUILTIN_BACKGROUND_EFFECTS.find(item => item.id === appearance.background.effect)
@@ -42,8 +46,8 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
       sub: root.querySelector('.splash-sub'),
     }
     return playSplash(handles, complete, level, logoStyle, initialReady,
-      { exitStyle: choreography?.exitStyle, tempo: choreography?.tempo })
-  }, [level, logoStyle, choreography?.exitStyle, choreography?.tempo])
+      { exitStyle: choreography?.exitStyle, tempo: choreography?.tempo, prepareExit })
+  }, [level, logoStyle, choreography?.exitStyle, choreography?.tempo, prepareExit])
   useSplashLifecycle(startPlayback, { hydrated, onDone, preview, ready })
 
   return (

@@ -4,7 +4,6 @@ import { IpcChannels } from '@shared/types/ipc'
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import { DEFAULT_THEME_IDENTITY } from '@shared/theme/defaultTheme/package'
 import { compositeThemeColor, parseThemeColor } from '@shared/theme/colors'
-import { SETTINGS_FRAME_BUDGET_MS } from '@shared/theme/settingsTransitionFrame'
 import type { HomeSurfaceState } from '@shared/types/homeSurface'
 import type { HomeReadyPayload } from '@shared/types/home'
 import type { WorkspaceNavigationAck, WorkspacePage, WorkspaceRoute } from '@shared/types/workspace'
@@ -24,6 +23,7 @@ import { getHomeAppearanceSnapshot, invalidateHomeSearchHandles, suspendHomeSear
 import { BUILT_IN_HOME_SOURCE } from './homeContract'
 import { createHomeSession, disposeHomeSession, homeEntryUrl } from './homeSessionPolicy'
 import { normalizeWorkspaceRoute } from './workspaceRoute'
+import { HomeTransition } from './homeTransition'
 
 export { normalizeWorkspaceRoute } from './workspaceRoute'
 
@@ -124,7 +124,7 @@ export class HomeSurfaceManager {
   private recoverySuspended = false
   private recoveryRevision = 0
   private retryFlight: Promise<void> | null = null
-  private frameFlight?: { runtime: Runtime; revision: number; route: Runtime['route']; result: Promise<string | null> }
+  private readonly transition = new HomeTransition()
   private windowVisible = true
   private readonly contentsListeners = new Set<ContentsListener>()
   private readonly faultListeners = new Set<(message: string) => void>()
@@ -655,32 +655,44 @@ export class HomeSurfaceManager {
 
   get isRecoverySuspended(): boolean { return this.recoverySuspended }
   get recoveryEpoch(): number { return this.recoveryRevision }
+  get isPresented(): boolean { return !!this.current?.visible && this.transition.isPresented(this.current.view) }
 
-  /** 只为可见的内置 Workspace 限时取帧；合并同代次请求，导航、视图换代或超限均返回空。 */
-  async getTransitionFrame(): Promise<string | null> {
+  /** 只有当前文档和目标路由能完成交接。隐藏或最小化时保留显示意图，由恢复窗口事件兑现。 */
+  async confirmPresentation(requested: () => boolean): Promise<void> {
+    const runtime = this.current
+    if (!runtime || this.recoverySuspended || !this.desiredVisible) throw new Error('Workspace is unavailable')
+    if (!this.windowVisible) return
+    if (!runtime.ready) await this.waitForReady(runtime)
+    if (runtime.navigation) await runtime.navigation.promise
+    if (!requested() || runtime !== this.current || runtime.retired || !this.desiredVisible || this.recoverySuspended
+      || !isHomeBuildCurrent(runtime.reference.source, runtime.buildRevision)
+      || !runtime.ready || runtime.navigation || routeKey(runtime.route) !== routeKey(this.desiredRoute)) {
+      throw new Error('Workspace presentation was replaced')
+    }
+    if (!this.windowVisible) return
+    if (!runtime.visible) this.setRuntimeVisible(true)
+    if (!this.isPresented) {
+      if (!this.recoverySuspended) this.suspendForRecovery()
+      throw new Error('Workspace presentation failed')
+    }
+  }
+
+  /** 仅主壳可取内置首页交接帧。预画时原生视图在主壳下方，仍不授予交互资格。 */
+  async getTransitionFrame(incoming = false, requested: () => boolean = () => true): Promise<string | null> {
     const runtime = this.current
     if (!runtime || runtime.reference.source !== BUILT_IN_HOME_SOURCE) return null
     const contents = runtime.view.webContents
-    const route = runtime.route
     const revision = runtime.activityRevision
-    const available = () => runtime === this.current && runtime.route === route && runtime.activityRevision === revision
-      && contents && !contents.isDestroyed() && this.isContentsActive(runtime.webContentsId)
-    if (!available()) return null
-    const pending = this.frameFlight
-    if (pending) return pending.runtime === runtime && pending.revision === revision && pending.route === route ? pending.result : null
-    const deadline = performance.now() + SETTINGS_FRAME_BUDGET_MS
-    const result = contents.capturePage().then(frame => {
-      if (!available() || frame.isEmpty() || performance.now() >= deadline) return null
-      const { width, height } = frame.getSize()
-      const ratio = Math.min(1, 1920 / width, 1200 / height)
-      const image = ratio < 1 ? frame.resize({ width: Math.max(1, Math.round(width * ratio)) }) : frame
-      if (performance.now() >= deadline) return null
-      const jpeg = image.toJPEG(92)
-      return jpeg.length <= 2 * 1024 * 1024 && performance.now() < deadline ? `data:image/jpeg;base64,${jpeg.toString('base64')}` : null
-    }).catch(() => null)
-    this.frameFlight = { runtime, revision, route, result }
-    try { return await result }
-    finally { this.frameFlight = undefined }
+    const appearance = runtime.appearance.revision
+    const prepaint = incoming && !runtime.visible
+    return this.transition.capture({
+      view: runtime.view, revision, prepaint, navigation: incoming ? runtime.navigation?.promise : undefined,
+      prepareFrame: () => this.sendCommand(runtime, { type: 'prepareFrame', generation: runtime.generation, revision: appearance }),
+      available: () => requested() && runtime === this.current && runtime.activityRevision === revision
+        && runtime.appearance.revision === appearance && !runtime.retired && !contents.isDestroyed() && runtime.ready
+        && this.windowVisible && !this.recoverySuspended && !runtime.navigation && routeKey(runtime.route) === routeKey(this.desiredRoute)
+        && isHomeBuildCurrent(runtime.reference.source, runtime.buildRevision) && (prepaint || this.isContentsActive(runtime.webContentsId)),
+    })
   }
 
   getAppearanceForContents(wcId: number): unknown {
@@ -750,16 +762,22 @@ export class HomeSurfaceManager {
     // isContentsActive still denies actions until the new route is acknowledged.
     const nextVisible = visible && this.windowVisible && current.ready && !current.retired && !this.recoverySuspended
       && (acknowledged || current.visible)
-    const changed = nextVisible !== current.visible
-    if (changed) current.activityRevision++
-    current.visible = nextVisible
-    if (changed) {
-      if (!nextVisible) suspendHomeSearch(current.view.webContents.id)
-      try {
-        current.view.setVisible(nextVisible)
-        if (nextVisible && acknowledged) markStartupPhase('home-visible', `generation=${current.generation} source=${current.reference.source}`)
+    if (!nextVisible && (!acknowledged || !current.ready || this.recoverySuspended || !this.windowVisible)) {
+      this.transition.release(current.view)
+    }
+    if (nextVisible !== current.visible) {
+      if (nextVisible && !this.transition.present(current.view)) {
+        this.suspendForRecovery()
+        return
       }
-      catch { /* retired concurrently */ }
+      current.activityRevision++
+      current.visible = nextVisible
+      if (!nextVisible) {
+        suspendHomeSearch(current.webContentsId)
+        try { current.view.setVisible(false) } catch { /* 已销毁 */ }
+      } else if (acknowledged) {
+        markStartupPhase('home-visible', `generation=${current.generation} source=${current.reference.source}`)
+      }
       this.sendCommand(current, { type: 'visibility', visible: nextVisible, revision: current.appearance.revision })
     }
     if (nextVisible) { raiseOrbRailViews(); raiseTransientViews() }
@@ -769,6 +787,7 @@ export class HomeSurfaceManager {
     if (!runtime) return
     if (runtime.retired) return
     runtime.retired = true
+    this.transition.release(runtime.view)
     invalidateHomeSearchHandles(runtime.webContentsId)
     this.cancelNavigation(runtime, new Error('Workspace surface is retired'))
     this.failReadyWaiters(runtime, new Error('Home preparation was retired'))
@@ -824,6 +843,7 @@ export class HomeSurfaceManager {
   }
 
   setVisible(visible: boolean): void {
+    if (!visible && this.current) this.transition.release(this.current.view)
     this.desiredVisible = visible
     this.setRuntimeVisible(visible)
   }
@@ -962,11 +982,12 @@ homeSurfaceManager.onFault(message => {
   void appearanceService.recoverToBuiltin(message)
     .catch(error => logWarn('home', `paired fallback failed: ${String(error)}`))
 })
-export function setHomeSurfaceVisible(visible: boolean): void {
+export function setHomeSurfaceVisible(visible: boolean): Promise<void> | undefined {
   homeSurfaceManager.setVisible(visible)
-  if (visible && !homeSurfaceManager.hasCurrent) {
-    void requestHomeSurface(true).catch(error => logWarn('home', `boot prepare failed: ${(error as Error).message}`))
-  }
+  if (!visible || homeSurfaceManager.hasCurrent) return undefined
+  const preparation = requestHomeSurface(true)
+  void preparation.catch(error => logWarn('home', `boot prepare failed: ${(error as Error).message}`))
+  return preparation
 }
 let homeRetry: Promise<void> | null = null
 function requestHomeSurface(automatic: boolean, recover = false): Promise<void> {

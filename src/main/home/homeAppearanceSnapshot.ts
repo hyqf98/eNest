@@ -4,6 +4,7 @@ import { type BackgroundConfig } from '@shared/types/appearanceRegistration'
 import type { HomeAppearanceSnapshot } from '@shared/types/home'
 import { publicAppearanceFonts, publicAppearanceMedia } from '@main/theme/appearanceResources'
 import { declaredPalettePaints } from '@shared/theme/appearance'
+import { layoutOpacityValue } from '@shared/theme/layoutOpacity'
 import { themePackRegistry } from '@main/theme/themePacks'
 
 function boundedBackgroundValue(value: unknown, minimum = 0, maximum = 1): number | undefined {
@@ -89,6 +90,9 @@ export function getHomeAppearanceSnapshot(candidate: ResolvedAppearance): HomeAp
       layout: {
         variant: candidate.layout.variant,
         tabStyle: candidate.layout.tabStyle,
+        tabOpacity: layoutOpacityValue('tabOpacity', candidate.layout.tabOpacity),
+        marketCardOpacity: layoutOpacityValue('marketCardOpacity', candidate.layout.marketCardOpacity),
+        downloadOpacity: layoutOpacityValue('downloadOpacity', candidate.layout.downloadOpacity),
         ...(candidate.layout.detailTransition ? { detailTransition: candidate.layout.detailTransition } : {}),
         density: candidate.layout.density,
         gap: candidate.layout.gap,

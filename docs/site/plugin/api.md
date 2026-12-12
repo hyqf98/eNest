@@ -441,15 +441,13 @@ enest.off('theme-change', handler)
 |--|--|
 | **返回** | `Promise<{ mode: 'light' \| 'dark'; tokens: Record<string, string> }>` |
 
-叠加顺序：**内置预设 → 活动主题包 → 用户 overrides**。`preferredColorScheme` 为 `light` / `dark` 时强制该配色；`auto` 跟随壳子（含系统主题）。
+取色顺序：**基础色 → 活动主题 → 生效画景的配色 → 用户保存的颜色字段 → 当前模式的颜色微调**。同一颜色以后者为准。只有默认主题的「烟江行舟」和「晴空海岸」使用[画景配色](themes.md#画景与配色)。`preferredColorScheme` 为 `light` / `dark` 时强制使用对应模式；`auto` 跟随宿主（含系统主题）。
 
 ```js
 const { mode, tokens } = await enest.theme.getTokens()
 ```
 
-内置主题变量名（完整语义与默认色板见 [UI 集成标准](ui-standard.md)）：
-
-`--bg` · `--surface` · `--surface-2` · `--surface-3` · `--border` · `--border-strong` · `--text` · `--text-2` · `--text-3` · `--accent` · `--accent-soft` · `--ok` · `--ok-soft` · `--danger` · `--danger-soft` · `--radius-xl/lg/md/sm/pill` · `--shadow-soft` · `--shadow-float` · `--font` · `--mono` · `--font-size-base`
+`tokens` 提供 `--bg`、`--surface`、`--text`、`--accent`、`--accent-contrast` 等颜色，详见 [UI 集成标准](ui-standard.md#主题变量完整列表)。布局、字体和[背景透明度](themes.md#背景透明度)从 `enest.theme.getAppearance()` 的 `layout`、`fonts` 和 `background` 读取，不要把页面注入的全部样式变量当成 `getTokens()` 的返回字段。
 
 **主题跟随**：`ui.themeAware` 缺省 `true`，插件应通过 `enest.theme.getTokens()`（首屏/Canvas）与 `enest.ui.onThemeChange`（运行时）读取主题变量。插件还 **建议** 在设置中注册布尔项 `followShellTheme`（缺省 `true`，经 `enest.settings.register` 或 `contributes.settings`）：为 `true` 时跟随壳子主题；为 `false` 时由插件钉住自有 `preferredColorScheme` 并自行绘制。设计规范与检查清单见 [UI 集成标准](ui-standard.md)。
 

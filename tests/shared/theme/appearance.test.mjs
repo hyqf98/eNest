@@ -943,7 +943,7 @@ test('the entire installed default theme validates against the canonical V2 mani
   // Host identity/entrypoint exemptions are registration rules, not changes to the theme contract.
   for (const pack of DEFAULT_THEME_PACKAGE.contributes.themePacks) {
     assert.equal(validate(pack), true, JSON.stringify(validate.errors))
-    assert.equal(pack.settings.groups.flatMap(group => group.fields).length, 45)
+    assert.equal(pack.settings.groups.flatMap(group => group.fields).length, 52)
     for (const change of [
       input => { input.variants.dark.fonts.cjk = 1 },
       input => { input.variants.light.fonts.latin = 'x'.repeat(241) },
@@ -952,6 +952,8 @@ test('the entire installed default theme validates against the canonical V2 mani
       // JSON Schema 只约束 id 形状，因此这里用非法形状而非未声明的合法 id。
       input => { input.variants.dark.background.palette = 'arbitrary css' },
       input => { input.variants.light.layout.contentWidth = 1921 },
+      input => { input.variants.light.layout.marketCardOpacity = 0.59 },
+      input => { input.variants.dark.layout.downloadOpacity = 0.79 },
       input => { input.variants.light.background.opacity = 1.01 },
       input => { input.variants.dark.splash.type = 'video' },
       input => { input.variants.light.splash.opacity = -0.01 },

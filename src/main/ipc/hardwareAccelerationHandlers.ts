@@ -8,6 +8,7 @@ import { getAppPathsGeneration } from '@main/paths/pathsService'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 import { settingsStore } from '@main/settings/SettingsStore'
+import { readHardwareRendering } from '@main/settings/hardwareAcceleration'
 import { getMainWindow, getShellWebContents } from '@main/window/createShellWindow'
 import { IpcChannels } from '@shared/types/ipc'
 import type { HardwareAccelSetResult, HardwareAccelState } from '@shared/types/shell'
@@ -18,7 +19,8 @@ export function registerHardwareAccelerationHandlers(enabledAtStartup: boolean):
   let relaunchScheduled = false
   const state = (): HardwareAccelState => {
     const enabled = settingsStore.getHardwareAccelerationPreference()
-    return { enabled, needRestart: enabled !== enabledAtStartup }
+    const rendering = readHardwareRendering()
+    return { enabled, needRestart: enabled !== enabledAtStartup, ...(rendering ? { rendering } : {}) }
   }
 
   handleShellIpc(IpcChannels.ShellGetHardwareAccel, state)
@@ -69,7 +71,7 @@ export function registerHardwareAccelerationHandlers(enabledAtStartup: boolean):
       app.relaunch({ ...(appImage ? { execPath: appImage } : {}), args: process.argv.slice(1).filter(arg => arg.startsWith('--')) })
       relaunchScheduled = true
       app.quit()
-      return { enabled, needRestart: true }
+      return { ...previous, enabled, needRestart: true }
     } catch (error) {
       logWarn('settings', `GPU restart prompt or relaunch failed: ${String(error)}`)
       return { ...state(), restartIssue: 'manual-restart' }

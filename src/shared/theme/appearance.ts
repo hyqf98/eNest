@@ -17,8 +17,10 @@ import type {
 } from '@shared/types/appearance'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import { backgroundPalette, paletteById } from '@shared/theme/defaultTheme/backgroundPalettes'
+import { sceneryColors } from '@shared/theme/defaultTheme/sceneryColors'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { resolveThemePalette } from '@shared/theme/presets'
+import { LAYOUT_OPACITY, LAYOUT_OPACITY_KEYS, layoutOpacityValue } from '@shared/theme/layoutOpacity'
 import {
   ANIMATION_LEVELS,
   APPEARANCE_SCHEMA_VERSION,
@@ -204,13 +206,16 @@ export function resolveAppearance(input: {
   resolved.layout = { ...resolved.layout, ...pack.variants[mode].layout }
   resolved.notifications = { ...DEFAULT_NOTIFICATION_STYLE, ...pack.variants[mode].notifications }
   resolved.animation = pack.variants[mode].animation
+  const customColors: ThemeVariant['tokens'] = {}
   for (const group of pack.settings.groups) {
     for (const field of group.fields) {
       const hasValue = Object.hasOwn(profile.values, field.key)
       // Color defaults describe the editor, not a replacement for the dark palette.
       if (!hasValue && field.binding.target === 'token' && (resolved.tokens[field.binding.key] || field.binding.key === '--link')) continue
       const value = hasValue ? profile.values[field.key] : field.default
-      if (field.type === 'switch' && field.binding.target === 'background' && field.binding.key === 'effect') {
+      if (hasValue && field.binding.target === 'token') {
+        customColors[field.binding.key] = String(value)
+      } else if (field.type === 'switch' && field.binding.target === 'background' && field.binding.key === 'effect') {
         resolved.background.effect = value === true ? pack.variants[mode].background.effect : 'none'
       } else {
         assignSetting(resolved, field, value)
@@ -223,12 +228,7 @@ export function resolveAppearance(input: {
   resolved.layout.tabStyle = validTabStyle(chromeValues.tabStyle) ? chromeValues.tabStyle : 'classic'
   resolved.layout.tabAutoHide = chromeValues.tabAutoHide === true
   resolved.layout.orbDock = chromeValues.orbDock === 'right' ? 'right' : 'left'
-  resolved.layout.tabOpacity = typeof chromeValues.tabOpacity === 'number' && Number.isFinite(chromeValues.tabOpacity)
-    ? Math.max(0, Math.min(1, chromeValues.tabOpacity)) : 0
-  // 存储的是卡片「不透明度」，设置页滑块显示的是「透明度」（1 − 该值），默认停在 80%。
-  resolved.layout.cardOpacity = typeof chromeValues.cardOpacity === 'number' && Number.isFinite(chromeValues.cardOpacity)
-    ? Math.max(0, Math.min(1, chromeValues.cardOpacity)) : 0.2
-  resolved.tokens = { ...resolved.tokens, ...(profile.colors[mode] ?? {}) }
+  for (const key of LAYOUT_OPACITY_KEYS) resolved.layout[key] = layoutOpacityValue(key, chromeValues[key])
   resolved.fonts.latin ||= pack.variants[mode].fonts.latin ?? ''
   resolved.fonts.cjk ||= pack.variants[mode].fonts.cjk ?? ''
   const modeFonts = pack.variants[mode].fonts
@@ -239,6 +239,8 @@ export function resolveAppearance(input: {
     if (!resolved.fonts.heading || resolved.fonts.heading === originalBody) resolved.fonts.heading = resolved.fonts.body
   }
   resolveBackgroundMedia(resolved.background, pack.palettes)
+  const scene = pack.source === DEFAULT_THEME_IDENTITY.source ? sceneryColors(resolved.background.effect, mode) : undefined
+  resolved.tokens = { ...resolved.tokens, ...scene, ...customColors, ...profile.colors[mode] }
   const requestedAnimation = animationLevel(resolved.animation)
   const result: ResolvedAppearance = {
     version: APPEARANCE_SCHEMA_VERSION,
@@ -286,8 +288,7 @@ export function appearanceStyleProperties(
     '--appearance-notification-border-width': `${notifications.borderWidth}px`,
     '--appearance-notification-density': String(notifications.density),
     '--appearance-density': String(appearance.layout.density),
-    '--appearance-tab-opacity': String(appearance.layout.tabOpacity ?? 0),
-    '--appearance-card-opacity': String(appearance.layout.cardOpacity ?? 0.2),
+    ...Object.fromEntries(LAYOUT_OPACITY_KEYS.map(key => [LAYOUT_OPACITY[key].property, String(layoutOpacityValue(key, appearance.layout[key]))])),
     '--appearance-tab-autohide': appearance.layout.tabAutoHide ? '1' : '0',
     '--appearance-orb-dock': appearance.layout.orbDock === 'right' ? 'right' : 'left',
     '--appearance-gap': `${appearance.layout.gap}px`,
@@ -295,6 +296,7 @@ export function appearanceStyleProperties(
     '--appearance-content-width': `${appearance.layout.contentWidth}px`,
     '--appearance-columns': String(Math.round(appearance.layout.columns)),
     '--appearance-bg-effect': appearance.background.effect,
+    '--appearance-bg-opacity': String(appearance.background.opacity ?? appearance.background.media?.opacity ?? 1),
     '--appearance-bg-texture': appearance.background.texture,
     '--appearance-bg-intensity': String(appearance.background.intensity),
     '--appearance-bg-speed': String(appearance.background.speed),

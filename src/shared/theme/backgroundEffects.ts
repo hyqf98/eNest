@@ -3,7 +3,7 @@ import type { BackgroundConfig, BackgroundEffectDefinition, BackgroundEffectPres
 import { isPluginAssetPath } from '@shared/plugin/contract'
 
 /** 画景只标识随壳编译的作品；不接受插件提供的图片地址、图层或动画脚本。 */
-type SceneryEffect = Pick<BackgroundEffectDefinition, 'name' | 'description' | 'logoStyle'> & { id: 'ink-ferry'; renderer: 'scenery' }
+type SceneryEffect = Pick<BackgroundEffectDefinition, 'name' | 'description' | 'logoStyle'> & { id: 'ink-ferry' | 'summer-coast'; renderer: 'scenery' }
 export type ResolvedBackgroundEffect = (BackgroundEffectDefinition | SceneryEffect) & {
   nameEn?: string
   /** Undefined for the host's built-in effects. */
@@ -23,6 +23,7 @@ export function resolveThemeBackground(theme: Pick<ThemeTokens, 'packId' | 'back
 
 export const BUILTIN_BACKGROUND_EFFECTS: readonly ResolvedBackgroundEffect[] = [
   { id: DEFAULT_BACKGROUND_EFFECT, name: '烟江行舟', nameEn: 'Ink River', description: '远山留白，舟子撑篙划过江面的细纹', renderer: 'scenery', logoStyle: 'ripple' },
+  { id: 'summer-coast', name: '晴空海岸', nameEn: 'Summer Coast', description: '双色流星掠过云峰，海鸟在粼粼浪尖上滑翔', renderer: 'scenery', logoStyle: 'aurora' },
   { id: 'fold', name: '空间折叠', nameEn: 'Spatial Fold', description: '折面交错展开，光线沿边缘流动', renderer: 'preset', preset: 'fold', logoStyle: 'fold' },
   { id: 'aurora', name: '极光绸缎', nameEn: 'Aurora Silk', description: '青绿与淡金的绸带缓缓交叠', renderer: 'preset', preset: 'aurora', logoStyle: 'aurora' },
   { id: 'orbit', name: '引力光环', nameEn: 'Gravity Orbit', description: '冷白光沿橙金色引力盘环绕', renderer: 'preset', preset: 'orbit', logoStyle: 'orbit' },

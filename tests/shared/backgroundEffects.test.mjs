@@ -23,9 +23,11 @@ const video = { id: 'film', name: 'Film', renderer: 'video', video: `enest://plu
 const pack = (id = 'night', backgroundEffects = [preset, video]) => ({ id, name: id, source, mode: 'dark', tokens: {}, backgroundEffects })
 
 test('built-ins retain their selected names, default, and explicit off state', () => {
-  assert.deepEqual(effects.listBackgroundEffects().map(effect => effect.id), ['ink-ferry', 'fold', 'aurora', 'orbit', 'ripple'])
+  assert.deepEqual(effects.listBackgroundEffects().map(effect => effect.id), ['ink-ferry', 'summer-coast', 'fold', 'aurora', 'orbit', 'ripple'])
   assert.equal(effects.DEFAULT_BACKGROUND_EFFECT, 'ink-ferry')
   assert.equal(effects.resolveBackgroundEffect('ink-ferry').renderer, 'scenery')
+  assert.equal(effects.resolveBackgroundEffect('summer-coast').renderer, 'scenery')
+  assert.equal(effects.resolveBackgroundEffect('summer-coast').name, '晴空海岸')
   assert.equal(effects.resolveBackgroundEffect('ripple').name, '液态波纹')
   // 已移除的内置动效（土星环影、风暴纬度、柔光方格）仍可能留在用户保存的设置里：必须回落到默认，不能崩溃或返回空。
   for (const selection of [undefined, '', 'missing', 'plugin:orphaned', 'saturn', 'saturn-storm', 'prism']) {
@@ -61,7 +63,8 @@ test('preset data is bounded, finite, explicit and rejects executable or unknown
     null, [], { ...preset, id: 'plugin:fold' }, { ...preset, id: '../escape' }, { ...preset, id: 'a'.repeat(49) },
     { ...preset, name: '' }, { ...preset, name: ' padded ' }, { ...preset, name: 'a'.repeat(65) },
     { ...preset, description: 'a'.repeat(201) }, { ...preset, description: 'line\nbreak' },
-    { ...preset, renderer: 'shader', shader: 'void main(){}' }, { id: 'ink-ferry', name: 'Ink', renderer: 'scenery' }, { ...preset, script: 'alert(1)' },
+    { ...preset, renderer: 'shader', shader: 'void main(){}' }, { ...preset, script: 'alert(1)' },
+    { id: 'ink-ferry', name: 'Ink', renderer: 'scenery' }, { id: 'summer-coast', name: 'Coast', renderer: 'scenery' },
     { ...preset, url: 'https://example.test' }, { ...preset, source: 'enest.builtin' },
     { ...preset, preset: 'custom' }, { ...preset, logoStyle: 'javascript:alert(1)' },
     ...[0, 0.249, 2.01, NaN, Infinity, -Infinity, '1'].map(speed => ({ ...preset, speed })),
@@ -94,7 +97,7 @@ test('video and poster assets cannot escape their owning plugin or load active c
     assert.throws(() => effects.validateBackgroundEffects([{ ...video, poster }], source), /background effect/)
   }
   assert.equal(effects.validateBackgroundEffects([{ ...video, video: `enest://plugin/${source}/assets/space%20film.MP4` }], source)[0].video, `enest://plugin/${source}/assets/space%20film.MP4`)
-  assert.equal(effects.listBackgroundEffects([pack('bad', [{ ...video, video: invalidUrls[0] }])]).length, 5)
+  assert.deepEqual(effects.listBackgroundEffects([pack('bad', [{ ...video, video: invalidUrls[0] }])]), effects.listBackgroundEffects())
 })
 
 test('manifest schema accepts preset/video examples and rejects unknown executable fields and unbounded parameters', () => {

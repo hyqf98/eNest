@@ -50,6 +50,10 @@ export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: 
     if (panel) panel.inert = panelPending
   }, [panel, panelPending])
 
+  useLayoutEffect(() => {
+    if (pageRef.current) pageRef.current.scrollTop = 0
+  }, [panelTab, pageRef])
+
   const general = useGeneralSettings()
   const { pluginSections, pluginSettings, handlePluginSetting } = usePluginSettings()
   const updates = useSettingsUpdates()

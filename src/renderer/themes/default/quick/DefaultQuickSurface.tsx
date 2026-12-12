@@ -209,7 +209,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
     const hide = () => setNameTip(null)
     panel.addEventListener('scroll', hide, { passive: true })
     return () => panel.removeEventListener('scroll', hide)
-  }, [])
+  }, [showResults])
   useLayoutEffect(() => {
     const panel = panelRef.current
     if (!active || !panel || plugin) return
@@ -270,7 +270,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
     if (event.key === 'Escape' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
       event.preventDefault()
       if (event.repeat) return
-      if (!plugin && !query && categoriesOpen) { setCategoriesOpen(false); focus() }
+      if (!plugin && categoriesOpen) { setCategoriesOpen(false); focus() }
       else void nativeKey(event)
       return
     }

@@ -35,7 +35,7 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
   handleUninstall, launchControls, disableReadmeLinks = false }: PluginDetailViewProps) {
   const { t } = useI18n()
   const enabled = !disabled
-  const updateVersion = plugin.latestVersion
+  const updateVersion = plugin.installed && plugin.latestVersion !== plugin.version ? plugin.latestVersion : undefined
   return (
     <div className="detail-overlay" ref={rootRef} role="presentation">
       <div
@@ -59,13 +59,13 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
           <div className="detail-meta" data-detail-meta>
             <h2 id="plugin-detail-title">{plugin.name}</h2>
             <div className="detail-sub">
-              {plugin.author} · v{plugin.version}
+              {plugin.author && `${plugin.author} · `}v{plugin.version}
               {updateVersion ? ` · ${t('plugin.updateAvailable', { version: updateVersion })}` : ''}
             </div>
             <div className="detail-chips" data-detail-chips>
               <span className="detail-chip">{plugin.category}</span>
               {plugin.installed ? (
-                <span className="detail-chip ok">
+                <span className={disabled ? 'detail-chip' : 'detail-chip ok'}>
                   {disabled ? t('plugin.disabled') : t('plugin.installed')}
                 </span>
               ) : null}

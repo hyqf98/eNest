@@ -1,5 +1,5 @@
 /**
- * 首页入场编排：整块内容从右侧滑入。
+ * 从插件页返回首页时整块内容从右侧滑入；开屏和设置返回由主壳衔接首页原位画面。
  *
  * 不是逐个元素各做各的小动作——那样读起来是「一堆零件各自动」，不是页面在切换。
  * 这里只动一个对象：`.home-scroll` 这个内容列本身。标题、搜索框、精选、卡片、工具条
@@ -51,6 +51,7 @@ export function whenVisibleFrame(callback: () => void): () => void {
  * 1200px 屏约 240px，1440px 屏约 288px，都能明确读成一次横向入场。
  */
 function slideDistance(): number {
+  if (tokens().level === 'low') return dy(6)
   if (typeof window === 'undefined') return 240
   const width = window.innerWidth || 0
   return Math.max(140, Math.min(380, Math.round(width * 0.2)))

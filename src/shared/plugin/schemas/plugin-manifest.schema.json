@@ -1417,6 +1417,32 @@
           "maximum": 1,
           "description": "标题栏背景不透明度；文字与按钮保持不透明"
         },
+        "cardOpacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "设置卡片的背景不透明度"
+        },
+        "marketCardOpacity": {
+          "type": "number",
+          "minimum": 0.6,
+          "maximum": 1,
+          "default": 0.82,
+          "description": "首页插件卡片的背景不透明度"
+        },
+        "downloadOpacity": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1,
+          "default": 0.92,
+          "description": "下载管理面板的背景不透明度"
+        },
+        "orbDock": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
         "tabAutoHide": {
           "type": "boolean",
           "description": "classic 标题栏收起到宿主保留的 8px 顶部唤出区"
@@ -1463,7 +1489,7 @@
               },
               "fields": {
                 "type": "array",
-                "maxItems": 50,
+                "maxItems": 52,
                 "items": {
                   "$ref": "#/$defs/themeSettingsField"
                 }
@@ -1588,6 +1614,94 @@
       },
       "additionalProperties": false,
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "binding": {
+                "properties": {
+                  "target": {
+                    "const": "layout"
+                  },
+                  "key": {
+                    "const": "marketCardOpacity"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "slider",
+                  "select"
+                ]
+              },
+              "default": {
+                "$ref": "#/$defs/appearanceLayout/properties/marketCardOpacity"
+              },
+              "min": {
+                "$ref": "#/$defs/appearanceLayout/properties/marketCardOpacity"
+              },
+              "max": {
+                "$ref": "#/$defs/appearanceLayout/properties/marketCardOpacity"
+              },
+              "options": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/appearanceLayout/properties/marketCardOpacity"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "binding": {
+                "properties": {
+                  "target": {
+                    "const": "layout"
+                  },
+                  "key": {
+                    "const": "downloadOpacity"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "slider",
+                  "select"
+                ]
+              },
+              "default": {
+                "$ref": "#/$defs/appearanceLayout/properties/downloadOpacity"
+              },
+              "min": {
+                "$ref": "#/$defs/appearanceLayout/properties/downloadOpacity"
+              },
+              "max": {
+                "$ref": "#/$defs/appearanceLayout/properties/downloadOpacity"
+              },
+              "options": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/appearanceLayout/properties/downloadOpacity"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -2031,6 +2145,10 @@
                   "settingsTransition",
                   "detailTransition",
                   "tabOpacity",
+                  "cardOpacity",
+                  "marketCardOpacity",
+                  "downloadOpacity",
+                  "orbDock",
                   "tabAutoHide"
                 ]
               }

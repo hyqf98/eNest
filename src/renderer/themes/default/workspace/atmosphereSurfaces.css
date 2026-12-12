@@ -1,3 +1,27 @@
-/* 目录卡片在媒体氛围下露出底层；禁用卡不会被通用材质误绘成可用。 */
-:root.has-bg-media.has-bg-atmosphere .page-home .card:not(.is-disabled),
+/* 目录只为底色分配透明度。背景画面只绘制一次，卡片不再把整张氛围渐变重复铺成实色。 */
+.page-home {
+  --catalog-opacity: clamp(.6, var(--market-card-opacity, .82), 1);
+  --manager-opacity: clamp(.8, var(--download-opacity, .92), 1);
+  --toolbar-opacity: calc(.78 + var(--appearance-tab-opacity, 0) * .22);
+  --catalog-tint: color-mix(in srgb, var(--surface) 96%, var(--accent));
+  --catalog-fill: rgb(from var(--surface) r g b / var(--catalog-opacity));
+  --catalog-paint: linear-gradient(150deg, var(--catalog-fill) 24%, rgb(from var(--catalog-tint) r g b / var(--catalog-opacity)));
+  --catalog-edge: color-mix(in srgb, var(--border) 80%, var(--border-strong));
+  --catalog-gleam: color-mix(in srgb, var(--surface) 64%, transparent);
+  --catalog-shadow: color-mix(in srgb, var(--text) 7%, transparent);
+  --toolbar-fill: rgb(from var(--surface) r g b / var(--toolbar-opacity));
+}
+.default-workspace:has(> .scenic-effect) :is(.market-page-heading > div:first-child, .market-featured-heading, .home-cards-heading, .market-category-title, .home-toolbar .segmented) {
+  text-shadow: 0 1px 3px var(--bg), 0 0 10px var(--bg);
+}
+.default-workspace:has(> .scenic-effect) :is(.market-featured-heading > span, .home-cards-heading > span, .market-category-count) {
+  color: var(--text-2);
+}
+:root[data-theme='dark'] .page-home {
+  --catalog-gleam: color-mix(in srgb, var(--accent) 9%, transparent);
+  --catalog-shadow: rgb(0 9 23 / .19);
+}
 :root.has-bg-media.has-bg-atmosphere .market-source-notice { background: var(--atmosphere-surface); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .page-home { --catalog-opacity: 1; --manager-opacity: 1; --toolbar-opacity: 1; }
+}

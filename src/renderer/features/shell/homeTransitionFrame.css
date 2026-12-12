@@ -1,0 +1,10 @@
+/* 交接帧与原生首页同宽高，覆盖设置和标题栏，但始终在启动画面下方。 */
+.home-transition-frame {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 101;
+  user-select: none;
+  pointer-events: none;
+}
