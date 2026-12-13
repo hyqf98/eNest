@@ -55,6 +55,11 @@ export interface InstalledPlugin {
   buildRevision?: string
 }
 
+interface ScannedPlugin {
+  installed?: InstalledPlugin
+  brokenVersion?: string
+}
+
 export interface InstalledPluginDescriptor {
   readonly id: string
   readonly manifest: PluginManifest
@@ -157,7 +162,11 @@ export class PluginRegistry {
   private brokenInstalls = new Map<string, string>()
   private dev = new Map<string, PluginSummary>()
   private devManifests = new Map<string, PluginManifest>()
-  private market = new PluginMarketCatalog()
+  private catalogRevision = 0
+  private market = new PluginMarketCatalog(() => {
+    this.catalogRevision++
+    sendShellEvent({ type: 'market-changed' })
+  })
   /** ensureInstalled 进行中的远程下载，避免并发重复拉同一插件 */
   private installing = new Map<string, Promise<PluginSummary>>()
   private scanInFlight: Promise<void> | null = null
@@ -187,6 +196,7 @@ export class PluginRegistry {
 
   private changed(): void {
     this.installedRevision++
+    this.catalogRevision++
     this.mutationRevision++
     this.descriptors = null
     if (!this.installedNotificationPending && this.installedListeners.size) {
@@ -201,6 +211,7 @@ export class PluginRegistry {
   }
 
   getInstalledRevision(): number { return this.installedRevision }
+  getCatalogRevision(): number { return this.catalogRevision }
 
   /** Sampling never builds descriptors and includes no manifests or filesystem paths. */
   getDescriptorCacheMetrics() {
@@ -345,37 +356,58 @@ private removeThemePackContributions(pluginId: string): void {
 }
 
   /** Shared by full scans and targeted refreshes; callers own locking and publication. */
-  private async readInstalledPlugin(root: string, id: string, isCurrent: () => boolean): Promise<InstalledPlugin | undefined> {
-    if (!isPackageId(id) || !isCurrent()) return undefined
+  private async readInstalledPlugin(root: string, id: string, isCurrent: () => boolean): Promise<ScannedPlugin> {
+    if (!isPackageId(id) || !isCurrent()) return {}
     const idDir = join(root, id)
+    let brokenVersion: string | undefined
     try {
-      if (!await existingOwnedDirectory(dirname(root), basename(root), id) || !isCurrent()) return undefined
+      if (!await existingOwnedDirectory(dirname(root), basename(root), id) || !isCurrent()) return {}
       const versions = (await readdir(idDir, { withFileTypes: true })).filter(entry => entry.isDirectory() && isPackageVersion(entry.name))
         .map(entry => entry.name).sort((left, right) => compareVersions(right, left)
           || Number(right === this.installed.get(id)?.version) - Number(left === this.installed.get(id)?.version)
           || (left < right ? -1 : left > right ? 1 : 0))
       for (const version of versions) {
-        if (!isCurrent()) return undefined
+        if (!isCurrent()) return {}
         const pluginDir = join(idDir, version)
         try {
           if (!await existingOwnedDirectory(dirname(root), basename(root), id, version) || !isCurrent()) continue
           const manifest = await installFromDirectory(pluginDir, { metadataOnly: true })
-          if (!isCurrent()) return undefined
+          if (!isCurrent()) return {}
           if (manifest.id !== id || manifest.version !== version) throw new Error('安装目录必须为 plugins/<完整 id>/<version>')
           const buildRevision = await readPluginBuildRevision(pluginDir)
-          if (!isCurrent()) return undefined
-          return { manifest, rootPath: pluginDir, version: manifest.version, buildRevision }
+          if (!isCurrent()) return {}
+          return { installed: { manifest, rootPath: pluginDir, version: manifest.version, buildRevision } }
         } catch (error) {
-          if (!isCurrent()) return undefined
+          if (!isCurrent()) return {}
           // 有目录但读不出合法 manifest：记下最高版本，市场据此显示「升级」而不是「安装」。
-          if (!this.brokenInstalls.has(id)) this.brokenInstalls.set(id, version)
+          brokenVersion ??= version
           logWarn('registry', `scan skip ${id}/${version}: ${(error as Error).message}`)
         }
       }
     } catch (error) {
       if (isCurrent()) logWarn('registry', `scan skip ${id}: ${(error as Error).message}`)
     }
-    return undefined
+    return { brokenVersion }
+  }
+
+  private async scanInstalledDirectories(root: string, ids: string[], isCurrent: () => boolean) {
+    const results: ScannedPlugin[] = []
+    let cursor = 0
+    const scanNext = async (): Promise<void> => {
+      while (cursor < ids.length && isCurrent()) {
+        const position = cursor++
+        const id = ids[position]
+        results[position] = await withInstallLock(id, () => this.readInstalledPlugin(root, id, isCurrent))
+      }
+    }
+    await Promise.all([scanNext(), scanNext()])
+    const next = new Map<string, InstalledPlugin>()
+    const broken = new Map<string, string>()
+    results.forEach(({ installed, brokenVersion }, position) => {
+      if (installed) next.set(ids[position], installed)
+      else if (brokenVersion) broken.set(ids[position], brokenVersion)
+    })
+    return { next, broken }
   }
 
   private sameInstalledBuild(previous: InstalledPlugin | undefined, next: InstalledPlugin | undefined): boolean {
@@ -400,10 +432,6 @@ private removeThemePackContributions(pluginId: string): void {
         const root = pluginsRoot(), pathsGeneration = getAppPathsGeneration()
         const isCurrent = () => pathsGeneration === getAppPathsGeneration() && root === pluginsRoot()
         await loadDisabledIds()
-        const next = new Map<string, InstalledPlugin>()
-        // 每轮扫描重建：修好（或重装）后损坏记录必须消失，不能留上一轮的残影。
-        const broken = new Map<string, string>()
-        this.brokenInstalls = broken
         let ids: string[]
         try {
           // 只认目录：plugins/ 下与插件目录平级还有 sources.json（安装来源记录），
@@ -412,29 +440,25 @@ private removeThemePackContributions(pluginId: string): void {
           const entries = await existingOwnedDirectory(dirname(root), basename(root))
             ? await readdir(root, { withFileTypes: true })
             : []
-          ids = entries.filter(entry => entry.isDirectory()).map(entry => entry.name)
+          ids = entries.filter(entry => entry.isDirectory() && isPackageId(entry.name)).map(entry => entry.name)
         } catch (error) {
           if (isCurrent() && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
           ids = []
         }
-        for (const id of ids) {
-          if (!isCurrent()) break
-          if (!isPackageId(id)) continue
-          const item = await withInstallLock(id, () => this.readInstalledPlugin(root, id, isCurrent))
-          if (item) next.set(id, item)
-        }
+        const { next, broken } = await this.scanInstalledDirectories(root, ids, () => isCurrent() && mutation === this.mutationRevision)
         // An installation/dev mutation or data-root switch invalidates the complete snapshot.
         if (!isCurrent() || mutation !== this.mutationRevision) {
           this.scanRequested++
           continue
         }
         const previous = this.installed
+        const brokenChanged = !isDeepStrictEqual(this.brokenInstalls, broken)
+        this.brokenInstalls = broken
         this.installed = next // one atomic publication: readers never see an empty/partial catalog
         this.installedPathsGeneration = pathsGeneration
         const enabledSignature = this.enabledSignature(next)
         const contentChanged = previous.size !== next.size || [...next].some(([id, item]) => !this.sameInstalledBuild(previous.get(id), item))
-        if (contentChanged || enabledSignature !== this.installedEnabledSignature) this.changed()
-        else this.descriptors = null // enabled state may have been reloaded
+        if (contentChanged || brokenChanged || enabledSignature !== this.installedEnabledSignature) this.changed()
         this.installedEnabledSignature = enabledSignature
         for (const id of previous.keys()) {
           if (!next.has(id) && !this.dev.has(id)) {
@@ -471,7 +495,7 @@ private removeThemePackContributions(pluginId: string): void {
           return
         }
         const mutation = this.mutationRevision
-        const next = await this.readInstalledPlugin(root, id, isCurrent)
+        const { installed: next, brokenVersion } = await this.readInstalledPlugin(root, id, isCurrent)
         if (!isCurrent()) {
           needsFullScan = true
           return
@@ -479,11 +503,14 @@ private removeThemePackContributions(pluginId: string): void {
         // A concurrent full scan or registry mutation may have selected a newer snapshot.
         if (mutation !== this.mutationRevision) continue
         const previous = this.installed.get(id)
-        if (!this.sameInstalledBuild(previous, next)) {
+        const buildChanged = !this.sameInstalledBuild(previous, next)
+        if (buildChanged || this.brokenInstalls.get(id) !== brokenVersion) {
+          if (brokenVersion) this.brokenInstalls.set(id, brokenVersion)
+          else this.brokenInstalls.delete(id)
           if (next) this.installed.set(id, next)
           else this.installed.delete(id)
           this.changed()
-          if (!this.dev.has(id)) {
+          if (buildChanged && !this.dev.has(id)) {
             if (next) this.syncContributes(next.manifest, isEnabledSync(id))
             else {
               contributionRegistry.unregisterBySource(id)
@@ -547,25 +574,7 @@ private removeThemePackContributions(pluginId: string): void {
     return remote ? remoteCatalogResources(remote) : { screenshots: [] }
   }
 
-  /**
-   * 拉取远程市场。成功后要同时通知订阅者与首页：
-   * 启动路径是「先显示本地、不等网络」，远程结果晚几秒才回来；
-   * 以前这里只写日志，首页拿到空列表后一直不重画，
-   * 用户得手动刷新一次才能看到插件列表。
-   */
-  async refreshRemoteMarket(force = false): Promise<void> {
-    const before = this.market.getRemoteMarket()
-    const signature = (list: MarketPluginSummary[]): string => list.map(item => `${item.id}@${item.version}`).join(',')
-    const beforeSignature = signature(before)
-    await this.market.refreshRemoteMarket(force)
-    const after = this.market.getRemoteMarket()
-    if (after.length === 0 || signature(after) === beforeSignature) return
-    this.changed()
-    // 内置主题的首页不在 refreshInstalledSource 的刷新范围内（它只处理插件主题），
-    // 这里统一发一次目录变更事件，首页据此重新取目录。
-    logInfo('registry', `market changed → ${after.length} plugins, notifying home`)
-    sendShellEvent({ type: 'plugins-changed' })
-  }
+  refreshRemoteMarket(force = false): Promise<void> { return this.market.refreshRemoteMarket(force) }
 
   getRemoteMarket(): MarketPluginSummary[] { return this.market.getRemoteMarket() }
 
@@ -680,6 +689,7 @@ private removeThemePackContributions(pluginId: string): void {
   publishInstalledBuild(result: InstallResult): void {
     const previous = this.installed.get(result.manifest.id)
     if (!selectsInstalledVersion(result.manifest.version, previous?.version)) return
+    this.brokenInstalls.delete(result.manifest.id)
     this.installed.set(result.manifest.id, {
       manifest: result.manifest, rootPath: result.dest,
       version: result.manifest.version || '0.0.0', buildRevision: result.buildRevision
@@ -690,10 +700,11 @@ private removeThemePackContributions(pluginId: string): void {
 
   removeInstalledBuild(id: string): void {
     const previous = this.installed.get(id)
-    if (!previous) return
+    const broken = this.brokenInstalls.delete(id)
+    if (!previous && !broken) return
     this.installed.delete(id)
     this.changed()
-    if (!this.dev.has(id)) this.syncContributes(previous.manifest, false)
+    if (previous && !this.dev.has(id)) this.syncContributes(previous.manifest, false)
   }
 
   /**

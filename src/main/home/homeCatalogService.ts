@@ -1,6 +1,7 @@
 /** 把已装、开发和远程插件条目整理成 Workspace 目录与详情，不向首页暴露真实资源路径。 */
 import { CONTRIB_SCHEMA_VERSION } from '@shared/types/plugin/contributions'
 import type { HomeCatalog, HomeCatalogCard, HomeCatalogItem, HomeDetail, HomeRuntimeConfig } from '@shared/types/home'
+import type { PluginSummary } from '@shared/types/plugin/market'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import type { CatalogResources } from '@main/plugin/market/catalogResources'
 import { settingsStore } from '@main/settings/SettingsStore'
@@ -21,10 +22,9 @@ function offlineStatus(): { offline: boolean } {
 }
 
 export function getHomeConfig(): HomeRuntimeConfig {
-  const general = settingsStore.getAll().general
   return {
-    locale: general.locale === 'en-US' ? 'en-US' : 'zh-CN',
-    fileSearchEnabled: general.fileSearch?.enabled === true,
+    locale: settingsStore.getLocale() === 'en-US' ? 'en-US' : 'zh-CN',
+    fileSearchEnabled: settingsStore.getFileSearchSettings()?.enabled === true,
     installedFirst: true,
     ...offlineStatus(),
     warmInstall: false,
@@ -45,8 +45,7 @@ export function publicText(value: string | undefined, maximum: number): string |
   return value.length > maximum || /[\u0000-\u001f\u007f]/.test(value) ? undefined : value
 }
 
-export function declaredHomeCards(pluginId: string): Array<{ card: HomeCatalogCard; openCode?: string }> {
-  const summary = pluginRegistry.get(pluginId)
+export function declaredHomeCards(pluginId: string, summary = pluginRegistry.get(pluginId)): Array<{ card: HomeCatalogCard; openCode?: string }> {
   if (!summary?.installed || summary.enabled === false) return []
   const manifest = pluginRegistry.getManifest(pluginId)
   const declarations = manifest?.id === pluginId ? manifest.contributes?.homeCards : undefined
@@ -73,10 +72,8 @@ export function declaredHomeCards(pluginId: string): Array<{ card: HomeCatalogCa
   })
 }
 
-export function catalogItem(id: string): HomeCatalogItem | null {
-  const summary = pluginRegistry.get(id)
-  if (!summary) return null
-  const resources = pluginRegistry.getCatalogResources(id)
+function catalogItem(summary: PluginSummary, resources: CatalogResources): HomeCatalogItem {
+  const { id } = summary
   return {
     pluginId: id,
     name: publicText(summary.name, 256) ?? id,
@@ -95,16 +92,12 @@ export function catalogItem(id: string): HomeCatalogItem | null {
     installs: publicText(summary.installs, 32),
     packageSize: typeof summary.packageSize === 'number' && Number.isSafeInteger(summary.packageSize) && summary.packageSize > 0 ? summary.packageSize : undefined,
     screenshots: resources.screenshots.map((_resource, index) => homeCatalogResourceUrl(id, 'screenshot', index)),
-    // 只有真的提供了 preview 资源的插件才带这两个字段；
-    // 首页「小组件」区块据此判断该插件能否作为小组件列出。
-    homeCards: declaredHomeCards(id).map(({ card }) => card),
+    homeCards: declaredHomeCards(id, summary).map(({ card }) => card),
   }
 }
 
 export function catalogItems(): HomeCatalogItem[] {
-  return pluginRegistry.list()
-    .map(item => catalogItem(item.id))
-    .filter((item): item is HomeCatalogItem => item !== null)
+  return pluginRegistry.list().map(summary => catalogItem(summary, pluginRegistry.getCatalogResources(summary.id)))
 }
 
 export function getHomeCatalog(reason: 'manual' | 'boot' = 'boot'): Promise<HomeCatalog> {
@@ -118,10 +111,9 @@ export function getHomeCatalog(reason: 'manual' | 'boot' = 'boot'): Promise<Home
 export async function getHomeDetail(id: string): Promise<HomeDetail | null> {
   if (typeof id !== 'string' || !id || id.length > 256) return null
   const summary = pluginRegistry.get(id)
-  const item = catalogItem(id)
-  if (!summary || !item) return null
-  const resources: CatalogResources = pluginRegistry.getCatalogResources(id)
-  const { homeCards: _homeCards, ...detail } = item
+  if (!summary) return null
+  const resources = pluginRegistry.getCatalogResources(id)
+  const { homeCards: _homeCards, ...detail } = catalogItem(summary, resources)
   return {
     ...detail,
     readmeUrl: resources.readme ? homeCatalogResourceUrl(id, 'readme') : undefined,

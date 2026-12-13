@@ -5,15 +5,13 @@
  * 被 index.ts 启动时应用、shellHandlers 读写、PluginHost 新建 session 时注入。
  * 关键依赖：electron session/net、settingsStore、logService。
  */
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { Socket } from 'node:net'
 import { session } from 'electron'
 import { Agent, EnvHttpProxyAgent, ProxyAgent, setGlobalDispatcher } from 'undici'
 import { SHELL_PARTITION } from '@shared/shell/application'
-import { pluginPartition } from '@shared/plugin/identity'
 import type { ProxyConfig, ProxyType } from '@shared/types/proxy'
 import { logInfo, logWarn } from '@main/logs/logService'
-import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { settingsStore } from '@main/settings/SettingsStore'
 
 /** 缺省自动识别系统代理 */
@@ -63,6 +61,9 @@ function resolveEndpoint(config: ProxyConfig): { host: string; port: number } | 
 
 let current: ProxyConfig = DEFAULT_PROXY
 let envSnapshot: { HTTP_PROXY?: string; HTTPS_PROXY?: string; ALL_PROXY?: string; NO_PROXY?: string } | null = null
+let systemProbe: Promise<string> | undefined
+let latestApplication = Promise.resolve(DEFAULT_PROXY)
+const pluginSessions = new Map<string, WeakRef<Electron.Session>>()
 
 export function getActiveProxy(): ProxyConfig {
   return { ...current }
@@ -77,26 +78,36 @@ export function getActiveProxy(): ProxyConfig {
  * 因此这里只返回能确定的值，插件后端据此决定是否启用 ProxyAgent。
  */
 export function resolveEffectiveProxyUrl(): string {
-  const c = normalizeProxy(current)
-  if (c.type === 'none') return ''
-  if (c.type === 'http') return buildProxyEnvUrl(c)
-  const fromEnv = process.env.HTTPS_PROXY || process.env.https_proxy
-    || process.env.HTTP_PROXY || process.env.http_proxy
-    || process.env.ALL_PROXY || process.env.all_proxy
-  if (fromEnv) return fromEnv
-  // system 模式且宿主进程没有代理环境变量（GUI 启动的 Electron 不继承 shell 配置）：
-  // 读取 macOS 系统代理设置，让插件后端的 Node 网络也能走同一代理。
-  if (process.platform === 'darwin') {
-    try {
-      const out = execFileSync('scutil', ['--proxy'], { encoding: 'utf8', timeout: 1500 })
-      const enabled = /HTTPSEnable\s*:\s*1/.test(out) || /HTTPEnable\s*:\s*1/.test(out)
-      if (!enabled) return ''
-      const host = /HTTPSProxy\s*:\s*(\S+)/.exec(out)?.[1] ?? /HTTPProxy\s*:\s*(\S+)/.exec(out)?.[1]
-      const port = /HTTPSPort\s*:\s*(\d+)/.exec(out)?.[1] ?? /HTTPPort\s*:\s*(\d+)/.exec(out)?.[1]
-      return host && port ? `http://${host}:${port}` : ''
-    } catch { /* 读取失败按直连处理 */ }
+  return current.type === 'system' ? proxyFromEnvironment(process.env) : buildProxyEnvUrl(current)
+}
+
+function proxyFromEnvironment(environment: Record<string, string | undefined>): string {
+  return environment.HTTPS_PROXY || process.env.https_proxy
+    || environment.HTTP_PROXY || process.env.http_proxy
+    || environment.ALL_PROXY || process.env.all_proxy || ''
+}
+
+function macProxyUrl(output: string): string {
+  for (const protocol of ['HTTPS', 'HTTP']) {
+    if (!new RegExp(`\\b${protocol}Enable\\s*:\\s*1\\b`).test(output)) continue
+    const host = new RegExp(`\\b${protocol}Proxy\\s*:\\s*(\\S+)`).exec(output)?.[1]
+    const port = Number(new RegExp(`\\b${protocol}Port\\s*:\\s*(\\d+)`).exec(output)?.[1])
+    const url = buildProxyEnvUrl({ type: 'http', host, port })
+    if (url) return url
   }
   return ''
+}
+
+async function resolveProxyEnvironment(config: ProxyConfig): Promise<string> {
+  if (config.type !== 'system') return buildProxyEnvUrl(config)
+  const inherited = proxyFromEnvironment(envSnapshot ?? process.env)
+  if (inherited || process.platform !== 'darwin') return inherited
+  systemProbe ??= new Promise<string>(resolve => {
+    execFile('scutil', ['--proxy'], { encoding: 'utf8', timeout: 1500 }, (error, output) => {
+      resolve(error ? '' : macProxyUrl(output))
+    })
+  }).catch(() => '').finally(() => { systemProbe = undefined })
+  return systemProbe
 }
 
 function restoreEnv(): void {
@@ -139,10 +150,10 @@ function applyEnv(proxyUrl: string): void {
  * system 模式必须自己解析出代理地址：`EnvHttpProxyAgent` 只在构造那一刻读环境变量，
  * 而从 Dock/Finder 启动的 Electron 不继承终端的环境变量，结果是 Node 侧一直直连——
  * 表现就是 Chromium 能打开网页、主进程 fetch 却报 `fetch failed`。
- * 调用方（applyProxy）已用 resolveEffectiveProxyUrl() 把地址写进环境变量，
+ * 调用方（applyProxy）已把地址写进环境变量，
  * 这里统一用 EnvHttpProxyAgent 构造，NO_PROXY 的本机回环与内网例外才会生效。
  */
-async function applyNodeDispatcher(config: ProxyConfig): Promise<void> {
+function applyNodeDispatcher(config: ProxyConfig): void {
   const c = normalizeProxy(config)
   if (c.type === 'http') {
     const proxyUrl = buildProxyEnvUrl(c)
@@ -171,38 +182,30 @@ export async function applyProxyToSession(
   )
 }
 
-/**
- * 应用代理到 default + shell + 已知插件 partition。
- * 新建插件 session 时由 PluginHost 再调 applyProxyToSession 补一次。
- */
-export async function applyProxy(config: ProxyConfig): Promise<ProxyConfig> {
+export function applyProxy(config: ProxyConfig): Promise<ProxyConfig> {
   const next = normalizeProxy(config)
+  const application: Promise<ProxyConfig> = resolveProxyEnvironment(next).then(envUrl => {
+    if (latestApplication !== application) return latestApplication
+    return applyResolvedProxy(next, envUrl)
+  })
+  latestApplication = application
+  return application
+}
+
+async function applyResolvedProxy(next: ProxyConfig, envUrl: string): Promise<ProxyConfig> {
   current = next
-  const rules = buildProxyRules(next)
-  // Node 侧环境变量只在这里设一次，供 undici / electron-updater / 子进程继承：
-  // - http：配置里的显式地址
-  // - system：解析出的系统代理地址（scutil / 继承来的环境变量），解析不到就恢复继承值
-  // - none：恢复继承值（等于直连）
-  const envUrl = next.type === 'http' ? buildProxyEnvUrl(next) : next.type === 'system' ? resolveEffectiveProxyUrl() : ''
   applyEnv(envUrl)
-  await applyNodeDispatcher(next)
-  if (next.type === 'system') {
-    logInfo('proxy', envUrl ? `applied mode=system via ${envUrl}` : 'applied mode=system (no system proxy detected)')
-  } else {
-    logInfo('proxy', rules ? `applied rules=${rules}` : 'cleared (direct)')
+  applyNodeDispatcher(next)
+  logInfo('proxy', `applied mode=${next.type}, node proxy=${envUrl ? 'configured' : 'direct'}`)
+
+  const targets = new Set([session.defaultSession, session.fromPartition(SHELL_PARTITION)])
+  for (const [pluginId, reference] of pluginSessions) {
+    const existing = reference.deref()
+    if (existing) targets.add(existing)
+    else pluginSessions.delete(pluginId)
   }
 
-  const targets: Electron.Session[] = [session.defaultSession, session.fromPartition(SHELL_PARTITION)]
-  // 已安装插件 partition（含尚未创建 session 的，fromPartition 会惰性创建）
-  try {
-    for (const p of pluginRegistry.list()) {
-      targets.push(session.fromPartition(pluginPartition(p.id)))
-    }
-  } catch {
-    // registry 尚未 scan 完成时忽略
-  }
-
-  await Promise.all(targets.map((ses) => applyProxyToSession(ses, next)))
+  await Promise.all(Array.from(targets, ses => applyProxyToSession(ses, next)))
   return next
 }
 
@@ -253,10 +256,11 @@ export async function testProxyConnectivity(config?: ProxyConfig): Promise<Proxy
 }
 
 /** 插件 partition：由 PluginHost 在 session.fromPartition 后调用 */
-export async function applyProxyToPluginPartition(pluginId: string): Promise<void> {
+export async function applyProxyToPluginPartition(pluginId: string, ses: Electron.Session): Promise<void> {
+  pluginSessions.set(pluginId, new WeakRef(ses))
   if (current.type === 'system') return
   try {
-    await applyProxyToSession(session.fromPartition(pluginPartition(pluginId)), current)
+    await applyProxyToSession(ses, current)
   } catch (err) {
     logWarn('proxy', `plugin partition apply failed: ${(err as Error).message}`)
   }

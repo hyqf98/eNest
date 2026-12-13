@@ -9,7 +9,13 @@ import { useShellStore } from '@renderer/stores/shellStore'
 import type { NativeSettingsSection, ThemeSettingsAction, ThemeSettingsConfig, ThemeSettingsSnapshot, ThemeSettingsValue } from '@shared/types/themeSettings'
 import './settingsSurface.css'
 
-const DefaultSettingsPage = lazy(() => import('@renderer/themes/default/settings/DefaultSettingsPage').then(module => ({ default: module.DefaultSettingsPage })))
+const importSettingsPage = () => import('@renderer/themes/default/settings/DefaultSettingsPage').then(module => ({ default: module.DefaultSettingsPage }))
+let settingsPage: ReturnType<typeof importSettingsPage> | undefined
+const loadSettingsPage = () => settingsPage ??= importSettingsPage().catch(error => {
+  settingsPage = undefined
+  throw error
+})
+const DefaultSettingsPage = lazy(loadSettingsPage)
 
 function SettingsPainted({ notify }: { notify?: () => Promise<void> }) {
   useLayoutEffect(() => {
@@ -32,16 +38,16 @@ function readAction(value: unknown): ThemeSettingsAction | null {
   return { type: 'set', fieldId: value.fieldId, value: fieldValue as ThemeSettingsValue }
 }
 
-function SettingsFrame({ config, snapshot, onNative, refresh, onFailure, onPainted }: {
-  config: ThemeSettingsConfig; snapshot: ThemeSettingsSnapshot; onNative: (section: NativeSettingsSection) => void
+function SettingsFrame({ config, snapshot, revision, onNative, refresh, onFailure, onPainted }: {
+  config: ThemeSettingsConfig; snapshot: ThemeSettingsSnapshot; revision: number; onNative: (section: NativeSettingsSection) => void
   refresh: () => Promise<void>; onFailure: () => void; onPainted?: () => Promise<void>
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const publish = useRef<(() => void) | null>(null)
-  const latest = useRef({ snapshot, onNative, refresh, onFailure })
+  const latest = useRef({ snapshot, revision, onNative, refresh, onFailure })
   const [generation] = useState(() => crypto.randomUUID())
   const [ready, setReady] = useState(false)
-  useLayoutEffect(() => { latest.current = { snapshot, onNative, refresh, onFailure }; publish.current?.() })
+  useLayoutEffect(() => { latest.current = { snapshot, revision, onNative, refresh, onFailure }; publish.current?.() })
   useLayoutEffect(() => {
     const frame = frameRef.current
     if (!frame) return
@@ -49,6 +55,9 @@ function SettingsFrame({ config, snapshot, onNative, refresh, onFailure, onPaint
     let available = false, calls = 0
     const requests = new Set<string>(), recent = new Set<string>(), times: number[] = []
     const send = (message: object): void => { if (!disposed && port) port.postMessage({ ...message, generation }) }
+    const sendSnapshot = () => {
+      if (latest.current.revision === surfaceRevision) send({ type: 'state', state: latest.current.snapshot })
+    }
     const active = (): void => {
       if (disposed || !available) return
       const bounds = frame.getBoundingClientRect()
@@ -135,14 +144,14 @@ function SettingsFrame({ config, snapshot, onNative, refresh, onFailure, onPaint
         port = channel.port1
         port.onmessage = receive; port.onmessageerror = fail; port.start()
         frame!.contentWindow!.postMessage({ type: 'enest-settings:port', key: config.key, generation }, '*', [channel.port2])
-        send({ type: 'state', state: latest.current.snapshot })
+        sendSnapshot()
       } catch { fail() }
     }
     // 旧文档即使保留了端口，新文档也没有资格继续使用这次设置会话。
     function load(): void { if (loaded) fail(); loaded = true }
     const observer = new ResizeObserver(active)
     const timer = window.setTimeout(fail, 8000)
-    publish.current = () => { if (!disposed) send({ type: 'state', state: latest.current.snapshot }) }
+    publish.current = sendSnapshot
     observer.observe(frame)
     window.addEventListener('message', connect)
     window.addEventListener('resize', active)
@@ -155,66 +164,98 @@ function SettingsFrame({ config, snapshot, onNative, refresh, onFailure, onPaint
     {ready && <SettingsPainted notify={onPainted} />}</>
 }
 
-/**
- * 跨挂载保留上一次的设置数据。
- *
- * 设置页切走即卸载、切回即重新挂载，而挂载后要先走两趟 IPC
- * （getThemeSettingsConfig → getThemeSettingsSnapshot）才拿到数据。
- * 只靠组件内 state 的话，每次回到设置页都会先渲染一次"加载中"——
- * 用户看到的就是左上角一闪而过的过渡。
- *
- * 三层防闪：
- *  - 模块加载即预热：用户点开设置前几秒就开始拉 config/snapshot，
- *    首进大概率直接命中（原生设置页的懒加载 chunk 一并预取）；
- *  - `resolved` 记录"首趟 IPC 已结算"：主题没有设置页时 config 恒为
- *    null，那也是有效结果，不能每次挂载都退回 loading；
- *  - loading 分支不触发原生首页的交接。
- */
-let cachedConfig: ThemeSettingsConfig | null = null
-let cachedSnapshot: ThemeSettingsSnapshot | null = null
-let resolved = false
+type SettingsSurface = { config: ThemeSettingsConfig | null; snapshot: ThemeSettingsSnapshot | null; revision: number }
+const invalidations = new Set(['appearance-changed', 'theme-packs-changed', 'plugins-changed', 'settings-changed', 'settings-sections', 'plugin-settings-changed', 'locale-changed'])
+const surfaceListeners = new Set<() => void>()
+let surfaceRevision = 0
+let cachedConfig: ThemeSettingsConfig | null | undefined
+let configRead: Promise<ThemeSettingsConfig | null> | undefined
+let surfaceRead: Promise<SettingsSurface> | undefined
+let settingsOpened = false
 
-void import('@renderer/themes/default/settings/DefaultSettingsPage').catch(() => undefined)
-void (async () => {
-  try {
-    const next = await shellApi.getThemeSettingsConfig()
-    const state = next ? await shellApi.getThemeSettingsSnapshot(next.key) : null
-    if (!resolved) { resolved = true; cachedConfig = next; cachedSnapshot = state }
-  } catch { /* 预热失败不打断：挂载后的 refresh 会重试 */ }
-})()
+export function invalidateSettingsSurface(eventType: string): void {
+  if (!invalidations.has(eventType)) return
+  surfaceRevision++
+  cachedConfig = undefined
+  configRead = undefined
+  surfaceRead = undefined
+  for (const refresh of surfaceListeners) refresh()
+}
+
+function readSettingsConfig(): Promise<ThemeSettingsConfig | null> {
+  if (configRead) return configRead
+  const flight = shellApi.getThemeSettingsConfig().then(config => {
+    if (configRead === flight) cachedConfig = config
+    return config
+  }).finally(() => { if (configRead === flight) configRead = undefined })
+  configRead = flight
+  return flight
+}
+
+function readSettingsSurface(reuseConfig: boolean): Promise<SettingsSurface> {
+  if (surfaceRead) return surfaceRead
+  const revision = surfaceRevision
+  const selection = reuseConfig && cachedConfig !== undefined ? Promise.resolve(cachedConfig) : readSettingsConfig()
+  const flight = selection.then(async config => {
+    if (revision !== surfaceRevision) throw new Error('Settings surface retired')
+    const snapshot = config ? await shellApi.getThemeSettingsSnapshot(config.key) : null
+    return { config, snapshot, revision }
+  }).finally(() => { if (surfaceRead === flight) surfaceRead = undefined })
+  surfaceRead = flight
+  return flight
+}
+
+export function scheduleSettingsPreload(signal: AbortSignal): void {
+  if (settingsOpened || signal.aborted || !window.requestIdleCallback) return
+  let idle: number | undefined
+  const schedule = () => {
+    if (document.hidden || idle !== undefined || settingsOpened || signal.aborted) return
+    idle = window.requestIdleCallback(() => {
+      idle = undefined
+      if (document.hidden || settingsOpened || signal.aborted) return
+      document.removeEventListener('visibilitychange', schedule)
+      void loadSettingsPage().catch(() => undefined)
+      if (cachedConfig === undefined) void readSettingsConfig().catch(() => undefined)
+    })
+  }
+  document.addEventListener('visibilitychange', schedule, { signal })
+  signal.addEventListener('abort', () => { if (idle !== undefined) window.cancelIdleCallback(idle) }, { once: true })
+  schedule()
+}
 
 /** Chooses the selected theme's presentation; native account/security dialogs never enter its realm. */
 export function SettingsSurfaceController({ onPainted }: { onPainted?: () => Promise<void> } = {}) {
   const { locale } = useI18n()
   const en = locale === 'en-US'
-  const [config, setConfig] = useState<ThemeSettingsConfig | null>(cachedConfig)
-  const [snapshot, setSnapshot] = useState<ThemeSettingsSnapshot | null>(cachedSnapshot)
-  // 预热/上一次已结算过就不再进入 loading 分支：直接渲染内容，refresh 在后台静默补齐。
-  const [loading, setLoading] = useState(!resolved)
+  const [initial] = useState(() => !settingsOpened && cachedConfig === null ? surfaceRevision : undefined)
+  const [{ config, snapshot, revision }, setSurface] = useState<SettingsSurface>(() => ({ config: null, snapshot: null, revision: surfaceRevision }))
+  const [loading, setLoading] = useState(cachedConfig !== null)
   const [failed, setFailed] = useState(false)
   const settingsTab = useShellStore(state => state.settingsTab)
   const previousTab = useRef(settingsTab)
   const [native, setNative] = useState(() => settingsTab !== 'general')
   const request = useRef(0)
-  const key = useRef<string | null>(null)
-  const refresh = useCallback(async () => {
+  const key = useRef<string | null>(config?.key ?? null)
+  const refresh = useCallback(async (reuseConfig = false) => {
     const sequence = ++request.current
     try {
-      const next = await shellApi.getThemeSettingsConfig()
-      const state = next ? await shellApi.getThemeSettingsSnapshot(next.key) : null
-      if (sequence !== request.current) return
-      if (key.current !== next?.key) { key.current = next?.key ?? null; setFailed(false) }
-      resolved = true
-      cachedConfig = next; cachedSnapshot = state
-      setConfig(next); setSnapshot(state)
+      const next = await readSettingsSurface(reuseConfig)
+      if (sequence !== request.current || next.revision !== surfaceRevision) return
+      if (key.current !== next.config?.key) { key.current = next.config?.key ?? null; setFailed(false) }
+      setSurface(next)
     } catch { if (sequence === request.current) setFailed(true) }
     finally { if (sequence === request.current) setLoading(false) }
   }, [])
   useEffect(() => {
     if (previousTab.current !== settingsTab) { previousTab.current = settingsTab; setNative(true) }
   }, [settingsTab])
-  useEffect(() => {
-    void refresh()
+  useLayoutEffect(() => {
+    const firstOpen = !settingsOpened
+    settingsOpened = true
+    const update = () => { void refresh() }
+    surfaceListeners.add(update)
+    void loadSettingsPage().catch(() => undefined)
+    if (initial !== surfaceRevision) void refresh(firstOpen)
     const off = shellApi.onEvent(event => {
       if (event.type === 'plugin-open-settings') {
         useShellStore.getState().setSettingsTab(`p:${event.pluginId}`)
@@ -223,10 +264,9 @@ export function SettingsSurfaceController({ onPainted }: { onPainted?: () => Pro
         useShellStore.getState().setSettingsTab(event.sectionId)
         setNative(true)
       }
-      if (['appearance-changed', 'theme-packs-changed', 'plugins-changed', 'settings-changed', 'settings-sections', 'plugin-settings-changed', 'locale-changed'].includes(event.type)) void refresh()
     })
-    return () => { request.current++; off() }
-  }, [refresh])
+    return () => { request.current++; surfaceListeners.delete(update); off() }
+  }, [initial, refresh])
   const openNative = useCallback((section: NativeSettingsSection) => {
     useShellStore.getState().setSettingsTab(section === 'theme' ? 'appearance' : section)
     setNative(true)
@@ -249,6 +289,6 @@ export function SettingsSurfaceController({ onPainted }: { onPainted?: () => Pro
       {!native && <GpuRenderingSetting />}
       <Button size="sm" variant="ghost" onClick={() => openNative('general')}>{en ? 'System & security' : '系统与安全设置'}</Button>
     </div>
-    {native ? fallback : <SettingsFrame key={config.key} config={config} snapshot={snapshot} onNative={openNative} refresh={refresh} onFailure={() => setFailed(true)} onPainted={onPainted} />}
+    {native ? fallback : <SettingsFrame key={config.key} config={config} snapshot={snapshot} revision={revision} onNative={openNative} refresh={refresh} onFailure={() => setFailed(true)} onPainted={onPainted} />}
   </div>
 }

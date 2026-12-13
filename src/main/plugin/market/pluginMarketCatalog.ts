@@ -1,4 +1,5 @@
 /** 缓存远程市场快照并合并并发刷新；网络不可用时保留上次可信结果。 */
+import { isDeepStrictEqual } from 'node:util'
 import { fetchRemoteMarket, type MarketPluginSummary } from '@main/plugin/market/marketClient'
 import { logInfo, logWarn } from '@main/logs/logService'
 import type { PluginMarketStatus } from '@shared/types/plugin/market'
@@ -13,6 +14,8 @@ export class PluginMarketCatalog {
   /** 进行中的远程市场请求，去重并发 scan 触发的多次 fetch */
   private remoteFetchInFlight: Promise<void> | null = null
 
+  constructor(private readonly onChange?: () => void) {}
+
   /** 拉取 eNest_plugin registry；成功则覆盖 remoteMarket */
   async refreshRemoteMarket(force = false): Promise<void> {
     const ttl = 5 * 60 * 1000
@@ -25,13 +28,16 @@ export class PluginMarketCatalog {
       try {
         const list = await fetchRemoteMarket()
         if (list.length) {
-          const byId = new Map<string, MarketPluginSummary>()
-          // Preserve the first-match behavior of the catalog's previous Array.find lookup.
-          for (const entry of list) if (!byId.has(entry.id)) byId.set(entry.id, entry)
           this.remoteFetchedAt = Date.now()
-          this.remoteMarket = list
-          this.remoteById = byId
           this.remoteFailUntil = 0
+          if (!isDeepStrictEqual(list, this.remoteMarket)) {
+            const byId = new Map<string, MarketPluginSummary>()
+            // Preserve the first-match behavior of the catalog's previous Array.find lookup.
+            for (const entry of list) if (!byId.has(entry.id)) byId.set(entry.id, entry)
+            this.remoteMarket = list
+            this.remoteById = byId
+            try { this.onChange?.() } catch (error) { logWarn('registry', `market listener failed: ${String(error)}`) }
+          }
           logInfo('registry', `remote market ok: ${list.length} plugins`)
         } else {
           this.remoteFailUntil = Date.now() + failCooldownMs

@@ -131,6 +131,7 @@ export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
         inputProps={{ role: 'combobox', 'aria-expanded': searching, 'aria-controls': searching ? listId : undefined,
           'aria-activedescendant': filesOnly && selectedFile ? `file-result-${selectedFile.id}` : searching && selected && !loading ? `${listId}-${selectedIndex}` : undefined,
           'aria-autocomplete': 'list', onKeyDown,
+          onFocus: event => { if (event.isTrusted && event.currentTarget === document.activeElement) controller.warmSearchDirectory() },
           onPaste: event => {
             const carriesMedia = Array.from(event.clipboardData.items).some(item => item.kind === 'file') || event.clipboardData.types.includes('Files')
             if (!carriesMedia) return

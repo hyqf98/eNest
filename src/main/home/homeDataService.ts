@@ -1,6 +1,6 @@
 /** 为 Workspace 路由搜索请求与用户动作；搜索结果使用当前表面持有的短期句柄，而非可重放路径。 */
 import { randomBytes } from 'node:crypto'
-import type { HomeAction, HomeActionResponse, HomeSearchEntry, HomeSearchResult } from '@shared/types/home'
+import type { HomeAction, HomeActionResponse, HomeCatalogItem, HomeSearchEntry, HomeSearchResult } from '@shared/types/home'
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import { publicLaunchAliases } from '@shared/input/search'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
@@ -52,8 +52,7 @@ interface HomeSearchSession {
   signature: string
   directoryRevision: string
   items: HomeSearchEntry[]
-  catalogHandles: Set<string>
-  catalogEntries: Map<string, { signature: string; item: HomeSearchEntry }>
+  catalogEntries: Map<string, { signature: string; handle: string }>
   providerHandles: Set<string>
   queryRevision: number
   providerEpoch: number
@@ -74,7 +73,7 @@ function searchSession(context: Pick<HomeActionContext, 'wcId' | 'generation'>):
   if (!session || session.generation !== context.generation) {
     invalidateHomeSearchHandles(context.wcId)
     session = { generation: context.generation, id: `workspace:${context.wcId}:${context.generation}`, signature: '', directoryRevision: '', items: [],
-      catalogHandles: new Set(), catalogEntries: new Map(), providerHandles: new Set(), queryRevision: 0, providerEpoch: 0, input: createSearchInputSession() }
+      catalogEntries: new Map(), providerHandles: new Set(), queryRevision: 0, providerEpoch: 0, input: createSearchInputSession() }
     homeSearchSessions.set(context.wcId, session)
   }
   return session
@@ -141,13 +140,13 @@ function makeSearchHandle(): string {
  */
 const APP_ICON_DATA_URL = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml|x-icon)(?:\+xml)?;base64,[a-z0-9+/=]+$/i
 
-function publicSearchItem(item: QuickCommand, handle: string, appIcon?: string): HomeSearchEntry {
-  const summary = item.pluginId ? pluginRegistry.get(item.pluginId) : null
+function publicSearchItem(item: QuickCommand, handle: string, appIcon?: string, catalog?: HomeCatalogItem): HomeSearchEntry {
+  const summary = catalog ?? (item.pluginId ? pluginRegistry.get(item.pluginId) : null)
   const installed = item.kind === 'plugin' ? summary?.installed === true : undefined
   const enabled = item.kind === 'plugin' ? summary?.enabled !== false : undefined
   const icon = item.kind === 'app'
     ? (appIcon && APP_ICON_DATA_URL.test(appIcon) && appIcon.length <= 1_048_576 ? appIcon : null)
-    : item.pluginId ? safePublicIcon(item.pluginId) : null
+    : catalog ? catalog.icon : item.pluginId ? safePublicIcon(item.pluginId) : null
   return {
     handle,
     stateKey: item.stateKey,
@@ -157,13 +156,13 @@ function publicSearchItem(item: QuickCommand, handle: string, appIcon?: string):
     // App subtitles are filesystem paths; expose only a neutral type label.
     subtitle: item.kind === 'app' ? '' : publicText(item.subtitle, 512) ?? '',
     icon,
-    color: safeColor(summary?.color),
+    color: catalog ? catalog.color : safeColor(summary?.color),
     glyph: publicText(summary?.glyph, 12) ?? publicText(item.title, 256)?.slice(0, 1) ?? '',
     pluginId: item.pluginId,
     installed,
     enabled,
     disabled: item.kind === 'plugin' ? enabled === false : undefined,
-    tags: publicTags(summary?.tags),
+    tags: catalog ? catalog.tags : publicTags(summary?.tags),
     aliases: publicLaunchAliases(item.aliases ?? [item.title]),
     action: item.action,
     content: item.content,
@@ -224,39 +223,41 @@ export async function searchHome(
   }
   const directory = await getLaunchDirectorySnapshot()
   if (!current()) return { items: [], revision: nextHomeDataRevision() }
-  const market = catalogItems()
-  const signature = JSON.stringify([directory.revision, market])
+  const signature = `${directory.revision}:${pluginRegistry.getCatalogRevision()}`
   if (session.signature !== signature) {
+    const market = catalogItems()
+    const byId = new Map(market.map(item => [item.pluginId, item]))
     const previous = session.catalogEntries, entries: HomeSearchSession['catalogEntries'] = new Map()
-    const publish = (key: string, command: SearchFlight['command'], entry: (handle: string) => HomeSearchEntry, descriptor: unknown = command): HomeSearchEntry => {
-      const signature = JSON.stringify(descriptor), existing = previous.get(key)
-      if (existing?.signature === signature && searchHandles.has(existing.item.handle)) {
+    const publish = (key: string, command: SearchFlight['command']): string => {
+      const signature = JSON.stringify(command), existing = previous.get(key)
+      if (existing?.signature === signature && searchHandles.has(existing.handle)) {
         entries.set(key, existing)
-        return existing.item
+        return existing.handle
       }
       const handle = makeSearchHandle()
       searchHandles.set(handle, { command, wcId: context.wcId, generation: context.generation, expiresAt: Number.POSITIVE_INFINITY })
-      const item = entry(handle)
-      entries.set(key, { signature, item })
-      return item
+      entries.set(key, { signature, handle })
+      return handle
     }
-    session.items = directory.items.filter(command => {
-      const plugin = command.kind === 'plugin' ? pluginRegistry.get(command.pluginId ?? '') : undefined
-      return command.kind !== 'plugin' || plugin?.installed === true && plugin.enabled !== false
-    })
-      .slice(0, 65_536).map(command => publish(command.id, command, handle => publicSearchItem(command, handle)))
-    for (const item of market.slice(0, 4096)) session.items.push(publish(`market:${item.pluginId}`, { kind: 'market', pluginId: item.pluginId }, handle => ({
-      ...item, handle, kind: 'market', title: item.name, subtitle: item.description,
+    const items: HomeSearchEntry[] = []
+    for (const command of directory.items) {
+      const plugin = command.pluginId ? byId.get(command.pluginId) : undefined
+      if (command.kind === 'plugin' && (!plugin?.installed || plugin.enabled === false)) continue
+      items.push(publicSearchItem(command, publish(command.id, command), undefined, plugin))
+      if (items.length === 65_536) break
+    }
+    for (const item of market.slice(0, 4096)) items.push({
+      ...item, handle: publish(`market:${item.pluginId}`, { kind: 'market', pluginId: item.pluginId }),
+      kind: 'market', title: item.name, subtitle: item.description,
       aliases: [item.name, item.pluginId, item.description, item.category, item.author, ...(item.tags ?? [])].filter((value): value is string => typeof value === 'string')
-    }), item))
-    const handles = new Set(session.items.map(item => item.handle))
-    for (const handle of session.catalogHandles) if (!handles.has(handle)) searchHandles.delete(handle)
-    session.catalogHandles = handles
+    })
+    for (const [key, previousEntry] of previous) if (entries.get(key) !== previousEntry) searchHandles.delete(previousEntry.handle)
+    session.items = items
     session.catalogEntries = entries
     session.signature = signature
     session.directoryRevision = randomBytes(16).toString('base64url')
+    pruneSearchHandles()
   }
-  pruneSearchHandles()
   const directoryRevision = session.directoryRevision
   return { items: request?.knownRevision === directoryRevision ? [] : session.items, revision: nextHomeDataRevision(), directoryRevision,
     unchanged: request?.knownRevision === directoryRevision }

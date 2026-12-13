@@ -83,7 +83,7 @@ interface I18nState {
   /** 按当前 locale 翻译（组件内使用，locale 变更会触发重渲染） */
   t: (key: string, params?: Record<string, string | number>) => string
   /** 水合：从 shellApi 设置读取 locale，写入 DOM lang */
-  hydrate: () => Promise<void>
+  hydrate: (initial?: { locale?: unknown }) => Promise<void>
   /** 切换语言：更新 store、DOM lang，并写入 settings.general.locale */
   setLocale: (locale: Locale) => Promise<void>
 }
@@ -101,11 +101,11 @@ export const useI18nStore = create<I18nState>((set, get) => ({
     return interpolate(raw, params)
   },
 
-  hydrate: async () => {
+  hydrate: async initial => {
     if (get().hydrated) return
     let locale: Locale = DEFAULT_LOCALE
     try {
-      const candidate = await persistence?.read()
+      const candidate = initial ? initial.locale : await persistence?.read()
       if (isLocale(candidate)) {
         locale = candidate
       } else if (typeof candidate === 'string' && candidate.startsWith('en')) {

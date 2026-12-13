@@ -128,7 +128,10 @@ const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins,
 })
 
 /** Marketplace presentation owned by the compiled default theme package. */
-export function DefaultWorkspace({ controller }: { controller: DefaultWorkspaceController }) {
+export function DefaultWorkspace({ controller, onCommit }: {
+  controller: DefaultWorkspaceController
+  onCommit: (state: DefaultWorkspaceState) => void
+}) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
   const { t, locale } = useI18n()
   const english = locale === 'en-US'
@@ -236,6 +239,8 @@ export function DefaultWorkspace({ controller }: { controller: DefaultWorkspaceC
     const context = gsap.context(() => { playSearchResultsIn(scrollRef.current) }, scrollRef)
     return () => context.revert()
   }, [searching, state.visible])
+
+  useLayoutEffect(() => { onCommit(state) }, [onCommit, state])
 
   if (!state.appearance) return state.loading ? null : <div className="default-workspace-boot"><strong>{english ? 'Workspace is unavailable' : '工作区暂时无法启动'}</strong><p role="alert">{state.message}</p></div>
   return <div className={`default-workspace${state.appearance.appearance.layout.tabStyle === 'orb' ? ' tab-orb' : ''}`} data-workspace-route={state.route.page}>

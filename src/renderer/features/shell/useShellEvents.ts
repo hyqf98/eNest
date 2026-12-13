@@ -8,9 +8,11 @@ import { shellApi } from '@renderer/services/shellApi'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { toastStore } from '@renderer/features/notification/useToast'
 import { notify } from '@renderer/features/notification/notifyService'
+import { invalidateSettingsSurface } from '@renderer/features/settings/SettingsSurfaceController'
 
 function handleEvent(payload: ShellEventPayload): void {
   const store = useShellStore.getState()
+  invalidateSettingsSurface(payload.type)
   switch (payload.type) {
     case 'preview-splash':
       window.dispatchEvent(new Event('enest:preview-splash'))
@@ -22,6 +24,7 @@ function handleEvent(payload: ShellEventPayload): void {
       store.setSettingsTab(`p:${payload.pluginId}`)
       store.setView('settings')
       break
+    case 'market-changed':
     case 'plugins-changed':
       void store.refreshPlugins()
       break

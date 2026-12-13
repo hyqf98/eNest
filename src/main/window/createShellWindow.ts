@@ -151,7 +151,7 @@ export function createShellWindow(): BaseWindow {
     markStartupPhase('shell-did-finish-load')
     // 恢复最大化本身就会显示窗口。创建时已透明，首帧也可能早于加载完成回报。
     if (pendingShellShow === win) {
-      shellShowTimer = setTimeout(showShellAfterPaint, FIRST_PAINT_FALLBACK_MS)
+      shellShowTimer = setTimeout(() => showShellAfterPaint('timeout'), FIRST_PAINT_FALLBACK_MS)
       shellShowTimer.unref?.()
     }
     if (restored?.maximized) win.maximize()
@@ -182,7 +182,8 @@ export function getMainWindow(): BaseWindow | null {
  * 壳渲染层把开屏画好：把窗口从透明亮到不透明。
  * 重复调用无副作用；窗口已销毁或已不透明时直接清状态。
  */
-export function showShellAfterPaint(): void {
+export function showShellAfterPaint(source: 'signal' | 'timeout' = 'signal'): void {
+  markStartupPhase(source === 'signal' ? 'shell-first-paint' : 'shell-paint-timeout')
   if (shellShowTimer) { clearTimeout(shellShowTimer); shellShowTimer = null }
   const win = pendingShellShow
   pendingShellShow = null

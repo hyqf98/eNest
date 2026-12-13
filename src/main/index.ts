@@ -294,6 +294,7 @@ void app.whenReady().then(async () => {
     await themePackRegistry.load()
     appearanceService.invalidate()
     logInfo('main', 'theme packs ok')
+    markStartupPhase('registry-scan-start')
     await pluginRegistry.scan()
     logInfo('main', 'registry ok')
     markStartupPhase('registry-metadata-ready')
@@ -439,16 +440,25 @@ void app.whenReady().then(async () => {
     void mcpService.initialize().catch(error => logWarn('mcp', `initialization failed: ${String(error)}`))
     // 监控开关已持久化：启动即按上次状态生效，关闭时不再空跑采样循环。
     applyPluginMemoryMonitorSetting()
+    homeSurfaceManager.oncePresented(() => {
+      const cancel = () => clearTimeout(timer)
+      const timer = setTimeout(() => {
+        win.removeListener('closed', cancel)
+        if (shuttingDown || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return
+        void scanApplications(false).catch(error => logWarn('quick', `app scan failed: ${String(error)}`))
+      }, 1000)
+      timer.unref()
+      win.once('closed', cancel)
+    })
     void prewarmHomeSurface().catch(error => logWarn('home', `startup prepare failed: ${String(error)}`))
 
-    // 快捷启动：注册全局热键 + 后台扫描；小窗懒创建（首次呼出时）
+    // 快捷启动：先注册热键，本机应用在首页显示后或首次检索时扫描。
     // 不要在这里 ensureQuickWindow()：透明小窗按需创建，避免启动阶段并发初始化原生窗口。
     // 强制接管被外部占用的组合键：Windows 低级键盘钩子辅助进程（打包为 Resources/native）
     initForceHotkeys(app.isPackaged ? join(process.resourcesPath, 'native') : join(app.getAppPath(), '.cache/native/bin'))
     initQuickHotkeys()
     // 用户插件绑定（settings.pluginShortcuts；不随插件关闭或休眠释放）
     initPluginLaunchHotkeys()
-    void scanApplications(false)
     logInfo('main', 'quick launcher ok')
 
     startPluginBackgrounds()

@@ -8,7 +8,7 @@ import { applyAppearanceToDom, releaseAppearanceResources } from '@renderer/serv
 import { installScrollActivity } from '@renderer/services/scrollActivity'
 import { DefaultWorkspace } from '@renderer/themes/default/workspace/DefaultWorkspace'
 import { alignScenery, visibleScenery, warmScenery } from '@renderer/themes/default/scenery/sceneryLayer'
-import { createDefaultWorkspaceController } from '@renderer/themes/default/workspace/WorkspaceController'
+import { createDefaultWorkspaceController, type DefaultWorkspaceState } from '@renderer/themes/default/workspace/WorkspaceController'
 import '@renderer/styles/tokens.css'
 import '@renderer/styles/base.css'
 import './workspaceStyles.css'
@@ -30,8 +30,15 @@ if (!bridge) {
   const view = createRoot(container)
   let scene: string | undefined
   let prepared: Promise<void> | undefined
+  let committed: DefaultWorkspaceState | undefined
+  const commitWaiters = new Set<() => void>()
+  const releaseWaiters = () => {
+    for (const resolve of commitWaiters) resolve()
+    commitWaiters.clear()
+  }
   const controller = createDefaultWorkspaceController(bridge, {
     searchFiles: (window as Window & { enestWorkspaceFiles?: { searchFiles: SearchFiles } }).enestWorkspaceFiles?.searchFiles,
+    afterCommit: state => state === committed ? Promise.resolve() : new Promise<void>(resolve => commitWaiters.add(resolve)),
     applyAppearance: snapshot => {
       const effect = visibleScenery(snapshot.appearance.background)
       if (effect !== scene) { scene = effect; prepared = warmScenery(effect) }
@@ -59,9 +66,15 @@ if (!bridge) {
   }
   syncScale()
   window.addEventListener('resize', syncScale)
-  view.render(createElement(DefaultWorkspace, { controller }))
+  const onCommit = (state: DefaultWorkspaceState) => {
+    if (state !== controller.getState()) return
+    committed = state
+    releaseWaiters()
+  }
+  view.render(createElement(DefaultWorkspace, { controller, onCommit }))
   window.addEventListener('pagehide', () => {
     controller.dispose()
+    releaseWaiters()
     syncVisibility()
     window.removeEventListener('resize', syncScale)
     view.unmount()

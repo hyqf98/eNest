@@ -50,13 +50,12 @@ interface Callbacks {
   applyAppearance?: (snapshot: HomeAppearanceSnapshot) => void | Promise<void>
   applyConfig?: (config: HomeRuntimeConfig) => void
   prepareFrame?: () => void
-  afterPaint?: () => Promise<void>
+  afterCommit?: (state: DefaultWorkspaceState) => Promise<void>
 }
 
-// 预备中的原生首页在提交前保持隐藏，可能不触发 rAF；可见时等双帧，隐藏时由短计时器兜底，避免互等 ready。
-function paintBarrier(custom?: () => Promise<void>): Promise<void> {
+function paintBarrier(): Promise<void> {
   const hasRaf = typeof requestAnimationFrame === 'function'
-  const fallback = () => new Promise<void>(resolve => {
+  return new Promise<void>(resolve => {
     let raf = 0
     const done = (): void => { clearTimeout(timer); if (hasRaf) cancelAnimationFrame(raf); resolve() }
     if (hasRaf) {
@@ -65,7 +64,6 @@ function paintBarrier(custom?: () => Promise<void>): Promise<void> {
     }
     const timer = setTimeout(done, 60)
   })
-  return custom ? Promise.race([custom(), fallback()]) : fallback()
 }
 
 /** 目录内的「浏览/已安装」是主题偏好，只存主题自己的状态，不扩展宿主路由。 */
@@ -149,16 +147,34 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   })
   let preparedAppearance: void | Promise<void>
   const afterPaint = async () => {
-    await preparedAppearance
-    await paintBarrier(callbacks.afterPaint)
+    while (!disposed) {
+      const pendingAppearance = preparedAppearance
+      await pendingAppearance
+      if (disposed) return
+      if (pendingAppearance !== preparedAppearance) continue
+      const rendered = state
+      if (callbacks.afterCommit) {
+        await callbacks.afterCommit(rendered)
+        if (disposed) return
+        if (rendered !== state) continue
+        if (!rendered.visible) return
+      }
+      await paintBarrier()
+      if (rendered.appearance === state.appearance) return
+    }
   }
   const acceptAppearance = (snapshot: HomeAppearanceSnapshot) => {
     if (disposed || !snapshot?.appearance) return false
     const generation = snapshot.generation ?? state.runtimeGeneration
     if (!Number.isSafeInteger(generation) || generation < state.runtimeGeneration ||
       !Number.isFinite(snapshot.appearance.revision) || snapshot.appearance.revision < (state.appearance?.appearance.revision ?? -1)) return false
+    const generationChanged = generation !== state.runtimeGeneration
     patch({ appearance: snapshot, runtimeGeneration: generation })
     preparedAppearance = callbacks.applyAppearance?.(snapshot)
+    if (generationChanged) {
+      directoryRevision = ''
+      invalidateSearchDirectory()
+    }
     return true
   }
   const acceptCatalog = (catalog: HomeCatalog) => {
@@ -209,11 +225,11 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   }
 
   async function loadSearchDirectory(): Promise<void> {
-    if (!directoryDirty || disposed) return
+    if (!directoryDirty || disposed || !state.visible) return
     if (directoryFlight) return directoryFlight
     const sequence = ++directorySequence, generation = state.runtimeGeneration
     const flight = bridge.search({ query: '', phase: 'catalog', knownRevision: directoryRevision || undefined }).then(result => {
-      if (disposed || sequence !== directorySequence || generation !== state.runtimeGeneration) return
+      if (disposed || !state.visible || sequence !== directorySequence || generation !== state.runtimeGeneration) return
       if (!result.unchanged) {
         // 目录换代 → handle 全部重签，旧图标对不上任何新条目。
         appIcons.clear()
@@ -234,14 +250,16 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     return flight
   }
 
+  function warmSearchDirectory(scope = state.scope) {
+    if (scope === 'files' || !state.visible || state.route.page !== 'catalog' || !directoryDirty || directoryFlight) return
+    void loadSearchDirectory().catch(() => undefined)
+  }
+
   function invalidateSearchDirectory() {
     directoryDirty = true; directorySequence++; directoryFlight = undefined
     // Handles 换代后旧图标再也对不上新条目，留着只会撑内存。
     appIcons.clear()
-    if (state.visible) {
-      if (state.query.trim() || state.input.length) queueSearch(state.query, state.scope, composing)
-      else void loadSearchDirectory().catch(() => undefined)
-    }
+    if (state.visible && (state.query.trim() || state.input.length)) queueSearch(state.query, state.scope, composing)
   }
 
   async function runSearch(query = state.query) {
@@ -342,7 +360,10 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     void bridge.action({ type: 'cancelSearch', queryRevision: sequence }).catch(() => undefined)
     const requested = scope !== 'files' && Boolean(query.trim() || state.input.length)
     patch({ query, scope, results: undefined, searching: requested && !paused && state.visible, searchError: undefined })
-    if (requested && !paused && state.visible) searchTimer = setTimeout(() => void runSearch(query), 80)
+    if (requested && !paused && state.visible) {
+      warmSearchDirectory(scope)
+      searchTimer = setTimeout(() => void runSearch(query), 80)
+    }
   }
 
   async function changeInput(operation: 'read-clipboard' | 'clear', id?: string) {
@@ -350,7 +371,9 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     inputReadRevision++
     pendingInputs++; patch({ inputBusy: true })
     try {
-      const result = await bridge.action({ type: 'searchInput', operation, ...(id ? { id } : {}) })
+      const action = bridge.action({ type: 'searchInput', operation, ...(id ? { id } : {}) })
+      if (operation === 'read-clipboard') warmSearchDirectory('all')
+      const result = await action
       if (disposed || epoch !== inputEpoch) return
       if (!result.ok) throw new Error(message('粘贴内容不可用，请重试。', 'Paste context unavailable. Please retry.'))
       const revision = ++inputReadRevision
@@ -478,11 +501,11 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     try {
       if (route.page === 'detail' && !await showDetail(route.pluginId)) throw new Error('Workspace detail unavailable')
       await afterPaint()
-      if (disposed || sequence !== navigationSequence) return
+      if (disposed || sequence !== navigationSequence || command.generation !== state.runtimeGeneration) return
       confirmedRoute = route
       await bridge.ackNavigation({ requestId: command.requestId, generation: command.generation, ok: true })
     } catch {
-      if (!disposed && sequence === navigationSequence) {
+      if (!disposed && sequence === navigationSequence && command.generation === state.runtimeGeneration) {
         await bridge.ackNavigation({ requestId: command.requestId, generation: command.generation, ok: false }).catch(() => undefined)
         // 路由在上面已经切过去，拒绝后要回到宿主仍认定为当前的页面，否则两边各说各话。
         // 期间若有更新的导航，sequence 已变，这里不动它的画面。
@@ -504,13 +527,13 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     if (command.type === 'visibility') {
       patch({ visible: command.visible })
       if (!command.visible) {
+        if (directoryFlight) { directorySequence++; directoryFlight = undefined }
         inputEpoch++; inputReadRevision++; pendingInputs = 0
         patch({ input: [], inputBusy: false })
         queueSearch(state.query, state.scope)
       } else {
         void usageSession.refresh().catch(() => undefined)
-        if (state.query.trim()) queueSearch(state.query, state.scope)
-        else void loadSearchDirectory().catch(() => undefined)
+        if (state.query.trim() || state.input.length) queueSearch(state.query, state.scope)
       }
       return
     }
@@ -611,7 +634,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     searchFiles: callbacks.searchFiles,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
     start, dispose, showDetail, queueSearch, runSearch, refreshCatalog, action, navigate, manage, installSource, setBasePage, openSearchResult,
-    windowControl, openInstallPanel,
+    windowControl, openInstallPanel, warmSearchDirectory,
     pasteInput: () => changeInput('read-clipboard'), clearInput: (id?: string) => changeInput('clear', id),
     setCategory: (category: string) => patch({ category }),
     dismissMessage: () => patch({ message: undefined }),

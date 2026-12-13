@@ -1,6 +1,7 @@
 // 以页级状态维持设置页签与草稿；低频分区按需加载，首屏落地后才交回主窗层级。
 import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useShellStore } from '@renderer/stores/shellStore'
+import type { ReadHomeFrame } from '@renderer/features/shell/homeTransitionFrame'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { SettingsPanelTransition } from './SettingsPanelTransition'
@@ -35,7 +36,7 @@ const systemTabs = [
   { id: 'plugin-data', label: 'settings.tabs.pluginData', Icon: DatabaseIcon },
 ] as const
 
-export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: () => Promise<void>; readHomeFrame?: () => Promise<string | null> }) {
+export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: () => Promise<void>; readHomeFrame?: ReadHomeFrame }) {
   const settingsTab = useShellStore((s) => s.settingsTab)
   const setSettingsTab = useShellStore((s) => s.setSettingsTab)
   const plugins = useShellStore((s) => s.plugins)

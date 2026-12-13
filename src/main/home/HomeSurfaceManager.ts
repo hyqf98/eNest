@@ -103,7 +103,7 @@ function homeInstallCommand(payload: ShellEventPayload): import('@shared/types/h
       error: detail
     }
   }
-  if (payload.type === 'plugins-changed' || payload.type === 'uninstall-result') {
+  if (payload.type === 'market-changed' || payload.type === 'plugins-changed' || payload.type === 'uninstall-result') {
     return { type: 'refresh', reason: 'boot', revision: Date.now() % 2147483647 }
   }
   // General directory changes reach each current/preparing view via bindHomeContents.
@@ -128,6 +128,7 @@ export class HomeSurfaceManager {
   private windowVisible = true
   private readonly contentsListeners = new Set<ContentsListener>()
   private readonly faultListeners = new Set<(message: string) => void>()
+  private readonly presentationWaiters = new Set<() => void>()
   private state: HomeSurfaceState = { status: 'idle', generation: 0 }
 
   constructor(private readonly loadTimeout = LOAD_TIMEOUT) {}
@@ -502,6 +503,10 @@ export class HomeSurfaceManager {
     return () => { this.faultListeners.delete(listener) }
   }
 
+  oncePresented(listener: () => void): void {
+    this.presentationWaiters.add(listener)
+  }
+
   getState(): HomeSurfaceState { return { ...this.state, ...(this.state.route ? { route: { ...this.state.route } } : {}) } }
 
   private publishState(state: HomeSurfaceState): void {
@@ -678,7 +683,7 @@ export class HomeSurfaceManager {
   }
 
   /** 仅主壳可取内置首页交接帧。预画时原生视图在主壳下方，仍不授予交互资格。 */
-  async getTransitionFrame(incoming = false, requested: () => boolean = () => true): Promise<string | null> {
+  async getTransitionFrame(incoming = false, requested: () => boolean = () => true): Promise<ArrayBuffer | null> {
     const runtime = this.current
     if (!runtime || runtime.reference.source !== BUILT_IN_HOME_SOURCE) return null
     const contents = runtime.view.webContents
@@ -780,7 +785,15 @@ export class HomeSurfaceManager {
       }
       this.sendCommand(current, { type: 'visibility', visible: nextVisible, revision: current.appearance.revision })
     }
-    if (nextVisible) { raiseOrbRailViews(); raiseTransientViews() }
+    if (nextVisible) {
+      raiseOrbRailViews()
+      raiseTransientViews()
+      if (this.presentationWaiters.size && this.isContentsActive(current.webContentsId) && this.isPresented) {
+        markStartupPhase('home-interactive')
+        for (const listener of this.presentationWaiters) listener()
+        this.presentationWaiters.clear()
+      }
+    }
   }
 
   private retireRuntime(runtime: Runtime | null): void {
@@ -933,6 +946,7 @@ export class HomeSurfaceManager {
   handleShellEvent(payload: ShellEventPayload): void {
     const command = homeInstallCommand(payload)
     if (command) this.sendCommand(this.current, command)
+    if (command?.type === 'refresh' && this.preparing !== this.current) this.sendCommand(this.preparing, command)
     // Tab 集合或激活项变化时同步首页自绘 Tab 条。
     if (payload.type === 'plugin-tabs' || payload.type === 'plugin-active'
       || payload.type === 'plugin-title' || payload.type === 'plugin-icon'
@@ -957,6 +971,7 @@ export class HomeSurfaceManager {
   }
 
   destroy(): void {
+    this.presentationWaiters.clear()
     this.recoveryRevision++
     this.closePreparing()
     this.retireRuntime(this.current)

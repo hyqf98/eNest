@@ -4,16 +4,20 @@ import { logInfo } from './logService'
 
 type StartupPhase =
   | 'app-ready'
+  | 'registry-scan-start'
   | 'registry-metadata-ready'
   | 'dev-registrations-ready'
   | 'shell-window-created'
   | 'shell-did-finish-load'
   | 'shell-window-shown'
+  | 'shell-first-paint'
+  | 'shell-paint-timeout'
   | 'home-load-start'
   | 'home-did-finish-load'
   | 'home-ready'
   | 'home-route-ack'
   | 'home-visible'
+  | 'home-interactive'
 
 let startedAt: number | undefined
 let completed = false
@@ -24,6 +28,6 @@ export function markStartupPhase(phase: StartupPhase, detail?: string, now = per
   if (phase === 'app-ready') startedAt = now
   if (startedAt === undefined) return
   recorded.add(phase)
-  logInfo('startup', `${phase} app-ready+${(now - startedAt).toFixed(1)}ms${detail ? ` ${detail}` : ''}`)
-  if (phase === 'home-visible') completed = true
+  logInfo('startup', `${phase} app-ready+${(now - startedAt).toFixed(1)}ms process+${now.toFixed(1)}ms${detail ? ` ${detail}` : ''}`)
+  if (phase === 'home-interactive') completed = true
 }

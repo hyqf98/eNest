@@ -7,6 +7,7 @@ import { Splash } from './Splash'
 import { AppBackground } from './AppBackground'
 import { prepareIncomingHome } from './homeTransitionFrame'
 import { waitForSettingsPaint } from '@renderer/features/settings/settingsPaint'
+import { scheduleSettingsPreload } from '@renderer/features/settings/SettingsSurfaceController'
 import { Button } from '@renderer/components/ui/Button'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
@@ -48,6 +49,7 @@ export default function App() {
   const bootRef = useRef<HTMLDivElement>(null)
   const previewOpenerRef = useRef<HTMLElement | null>(null)
   const settingsReadRef = useRef<ReturnType<typeof shellApi.getSettings> | null>(null)
+  const splashPresented = useRef(false)
   const sessionPluginIdsRef = useRef<string[]>([])
   const quick = isQuickSurface()
   const view = useShellStore((s) => s.view)
@@ -97,12 +99,25 @@ export default function App() {
   useEffect(() => {
     if (quick) return
     if (!workspaceReady) {
-      if (!workspacePrepared) void shellApi.setHomeVisible?.(false).catch(() => undefined)
-      void shellApi.hidePlugins?.().catch(() => undefined)
+      if (!workspacePrepared) {
+        void shellApi.setHomeVisible?.(false).catch(() => undefined)
+        void shellApi.hidePlugins?.().catch(() => undefined)
+      }
       return
     }
+    const presented = splashPresented.current
+    splashPresented.current = false
     if (!previewSplash && (settingsLeaving || view === 'settings' && builtinHome)) return
-    void shellApi.setHomeVisible?.(!previewSplash && view === 'home').catch(() => undefined)
+    if (previewSplash || view !== 'home') {
+      void shellApi.setHomeVisible?.(false).catch(() => undefined)
+      return
+    }
+    const controller = new AbortController()
+    void (async () => {
+      if (!presented) await shellApi.setHomeVisible?.(true)
+      if (!controller.signal.aborted) scheduleSettingsPreload(controller.signal)
+    })().catch(() => undefined)
+    return () => controller.abort()
   }, [quick, workspacePrepared, workspaceReady, previewSplash, view, builtinHome, settingsLeaving])
 
   const prepareSplashExit = useCallback(async (signal: AbortSignal) => {
@@ -123,6 +138,7 @@ export default function App() {
       if (signal.aborted) return
       await shellApi.setHomeVisible?.(true)
       if (signal.aborted) return
+      splashPresented.current = true
       markStartupPhase('splash-done')
       setSplashDone(true)
     })().catch(() => {
@@ -164,8 +180,9 @@ export default function App() {
           settingsReadRef.current = shellApi.getSettings().finally(() => { settingsReadRef.current = null })
         }
         const [, settings] = await Promise.all([hydrateAppearance(), settingsReadRef.current])
-        void hydrateI18n().catch(() => undefined)
-        if (cancelled || quick || !settings) return
+        if (cancelled) return
+        void hydrateI18n(settings ? { locale: settings.general?.locale } : undefined).catch(() => undefined)
+        if (quick || !settings) return
         sessionPluginIdsRef.current = (settings.general?.sessionTabs ?? []).map(tab => tab.pluginId).filter(Boolean)
         setStartupStatus('ready')
       } catch {
@@ -203,7 +220,6 @@ export default function App() {
     void (async () => {
       try {
         void hydrateSessionTabs(sessionPluginIdsRef.current).catch(() => undefined)
-        await shellApi.hidePlugins?.()
         await shellApi.navigateWorkspace?.({ page: 'catalog' })
         if (cancelled) return
         markStartupPhase('workspace-prepared')

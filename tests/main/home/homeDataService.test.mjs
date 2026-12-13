@@ -26,14 +26,24 @@ const adapters = {
   '@main/timer/deadlineTaskService': `import {state} from 'fixture'; export const cancelPluginDeadlineTasks=async id=>{state.cancelledTasks.push(id)};`,
   '@main/plugin/pluginBackgroundRuntime': `export const refreshPluginBackgrounds=()=>{};export const stopPluginBackground=()=>{};`,
   '@main/hotkey/pluginLaunchHotkeys': `import {state} from 'fixture'; export const applyPluginLaunchHotkeys=()=>state.hotkeys.push('apply');export const releasePluginLaunchHotkey=id=>state.hotkeys.push(id);export const clearPluginLaunch=async id=>state.clearedLaunch.push(id);`,
-  '@main/settings/SettingsStore': `export const settingsStore={getAll:()=>({general:{locale:'zh-CN'}})};`,
+  '@main/settings/SettingsStore': `export const settingsStore={getLocale:()=> 'zh-CN',getFileSearchSettings:()=>({enabled:true})};`,
+  '@main/theme/themePacks': `export const themePackRegistry={list:()=>[]};`,
+  '@main/theme/quickStateService': `export const quickProviderStates={};`,
+  '@main/launcher/quickInputContext': `export const createSearchInputSession=()=>({clear(){},list:()=>[]});`,
+  '@main/launcher/fileSearchService': `export const cancelFileSearch=()=>{};`,
+  '@main/window/desktopWindowFrame': `export const applyWindowControl=()=>false;`,
   '@main/theme/appearanceResources': `import {state} from 'fixture'; export const publicAppearanceFonts=()=>state.fonts??[]; export const publicAppearanceMedia=media=>media;`,
   '@main/window/modalSurface': `import {state} from 'fixture'; export const openNativeModal=async(owner,request)=>{state.confirmations.push({owner,request});return state.confirm?await state.confirm():true};`,
-  '@main/plugin/installQueue': `import {state} from 'fixture'; export const enqueueInstallFromUrl=(url,meta)=>{state.queue.push({url,meta});return {id:'job-1'}};`,
-  '@main/launcher/pluginLauncher': `import {state} from 'fixture'; export const launchPlugin=async request=>{state.launchRequests.push(request);if(state.launchWait)await state.launchWait;if(request.guard&&!request.guard())return {ok:false,cancelled:true};state.launches.push(request);state.onLaunch?.();return state.launchResult??{ok:state.launchOk && Boolean(request.pluginId)}};`,
+  '@main/plugin/installQueue': `import {state} from 'fixture'; export const enqueueInstallSource=()=>null; export const enqueueInstallFromUrl=(url,meta)=>{state.queue.push({url,meta});return {id:'job-1'}};`,
+  '@main/launcher/pluginLauncher': `import {state} from 'fixture'; export const launchPlugin=async request=>{state.launchRequests.push(request);if(state.launchWait)await state.launchWait;if(request.guard&&!request.guard())return {ok:false,cancelled:true};state.launches.push(request);state.onLaunch?.();return state.launchResult??{ok:state.launchOk && Boolean(request.pluginId)}};
+    export const executePluginCommand=(command,options)=>launchPlugin({...command,...options});`,
   '@main/launcher/appLauncher': `import {state} from 'fixture'; export const launchLocalApp=async path=>{state.appLaunches.push(path);if(state.appLaunchError)throw state.appLaunchError};`,
   '@main/launcher/appScanner': `import {state} from 'fixture'; export const scanApplications=async force=>{state.appScans.push(force);return state.scanResult??{complete:true,errors:[]}};`,
-  '@main/launcher/commandIndex': `import {state} from 'fixture'; export const searchQuickCommands=async(query,limit,recent,kind)=>{state.searches.push({query,limit,kind});if(state.searchWait)await state.searchWait;return state.commands};`,
+  '@main/launcher/commandIndex': `import {state} from 'fixture';
+    export const getLaunchDirectorySnapshot=async()=>({revision:state.directoryRevision??'1',items:state.commands});
+    export const onLaunchDirectoryChanged=()=>()=>{},cancelQuickProviderSession=()=>{},enrichCommandIcons=async items=>items;
+    export const quickOpenedIdentity=()=>null,validateQuickOpenTarget=async()=>true;
+    export const searchQuickCommands=async(query,limit,recent,kind)=>{state.searches.push({query,limit,kind});if(state.searchWait)await state.searchWait;return state.commands};`,
   '@main/window/createShellWindow': `import {state} from 'fixture'; export const getMainWindow=()=>state.window; export const sendShellEvent=payload=>{state.shellEvents.push(payload)};`,
   '@main/logs/logService': `import {state} from 'fixture';export const logInfo=()=>{}; export const logWarn=(...args)=>state.logs.push(args);`
 }
@@ -47,6 +57,7 @@ async function load(initial = {}) {
     registry: { get: () => null, list: () => [], getRemoteMarket: () => [], getAssetManifest: () => null }, window: null
   }, initial)
   state.registry.list ??= () => []
+  state.registry.getCatalogRevision ??= () => 0
   state.registry.getAssetManifest ??= () => null
   const manifests = new Map()
   state.registry.getManifest ??= id => {
@@ -66,7 +77,7 @@ async function load(initial = {}) {
         builder.onResolve({ filter: /.*/ }, ({ path }) => path in adapters ? { path, namespace: 'fixture' } : undefined)
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
           const contents = path === 'fixture' ? `export const state=globalThis.homeFixtureState` : adapters[path]
-          return { contents, loader: 'js' }
+          return { contents, loader: 'js', resolveDir: root }
         })
         builder.onLoad({ filter: /.*/ }, () => undefined)
       }
@@ -136,13 +147,50 @@ test('appearance snapshot keeps rendering data and removes host-private bags/med
   assert.deepEqual([invalid.warmth, invalid.grain, invalid.scale, invalid.wash], [undefined, undefined, undefined, undefined])
 })
 
+test('home directory reuses unchanged handles without rereading summaries and refreshes display metadata independently', async () => {
+  let version = 0, summaries = 0, resources = 0
+  const row = { id: 'com.test.notes', name: 'Notes', installed: true, enabled: true, color: '#112233' }
+  const registry = {
+    getRemoteMarket: () => [], getCatalogRevision: () => version,
+    get: id => { summaries++; return id === row.id ? row : null },
+    list: () => [registry.get(row.id)],
+    getCatalogResources: () => { resources++; return { icon: '/private/icon.svg', screenshots: [] } }
+  }
+  const commands = ['write', 'read'].map(code => ({ kind: 'plugin', id: `plugin:${code}`, title: code, pluginId: row.id, code }))
+  const api = await load({ registry, commands })
+  assert.equal(api.getHomeConfig().fileSearchEnabled, true)
+  assert.equal(await api.getHomeDetail('missing'), null)
+  assert.equal(resources, 0)
+  summaries = 0
+  const initial = await api.searchHome({}, context())
+  assert.equal(initial.items.length, 3)
+  assert.equal(JSON.stringify(initial).includes('/private/'), false)
+  const cached = await api.searchHome({ knownRevision: initial.directoryRevision }, context())
+  assert.equal(cached.unchanged, true)
+  assert.deepEqual(cached.items, [])
+  assert.deepEqual([summaries, resources], [1, 1])
+  row.color = '#abcdef'
+  version++
+  const updated = await api.searchHome({ knownRevision: initial.directoryRevision }, context())
+  assert.notEqual(updated.directoryRevision, initial.directoryRevision)
+  assert.equal(updated.items[0].handle, initial.items[0].handle)
+  assert.equal(updated.items[0].color, row.color)
+  assert.deepEqual([summaries, resources], [2, 2])
+  state.directoryRevision = '2'
+  state.commands = []
+  const changed = await api.searchHome({ knownRevision: updated.directoryRevision }, context())
+  assert.deepEqual(changed.items.map(item => item.kind), ['market'])
+  const stale = await api.runHomeAction({ type: 'activateSearchResult', handle: initial.items[0].handle }, context())
+  assert.equal(stale.error, 'search result expired')
+})
+
 test('boot catalog is immediate and offline; manual refresh is the only network path', async () => {
   const commands = [
     { kind: 'plugin', id: 'p1', title: 'Plugin', subtitle: '', pluginId: 'p1', code: 'feature' },
     { kind: 'app', id: 'app', title: 'App', subtitle: '/private/App.app', path: '/private/App.app' }
   ]
   const pluginRegistry = {
-    list: () => [{ id: 'installed' }, { id: 'remote' }],
+    list: () => [pluginRegistry.get('installed'), pluginRegistry.get('remote')],
     get: id => id === 'installed'
       ? { id, name: 'Installed', description: '', version: '1.0.0', installed: true, enabled: true, icon: 'enest://plugin/installed/assets/icon.svg', color: '#112233', glyph: 'I' }
       : id === 'remote'

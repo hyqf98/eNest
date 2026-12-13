@@ -18,7 +18,7 @@ interface FrameRequest {
 export class HomeTransition {
   private staged?: WebContentsView
   private expiry?: ReturnType<typeof setTimeout>
-  private flight?: { request: FrameRequest; result: Promise<string | null> }
+  private flight?: { request: FrameRequest; result: Promise<ArrayBuffer | null> }
 
   private stage(view: WebContentsView): boolean {
     if (this.staged === view) return true
@@ -74,7 +74,7 @@ export class HomeTransition {
     return false
   }
 
-  capture(request: FrameRequest): Promise<string | null> {
+  capture(request: FrameRequest): Promise<ArrayBuffer | null> {
     const pending = this.flight
     if (pending) return pending.request.view === request.view && pending.request.revision === request.revision
       && pending.request.prepaint === request.prepaint ? pending.result : Promise.resolve(null)
@@ -94,7 +94,7 @@ export class HomeTransition {
     return result
   }
 
-  private async readFrame({ view, prepaint, navigation, prepareFrame, available }: FrameRequest, deadline: number): Promise<string | null> {
+  private async readFrame({ view, prepaint, navigation, prepareFrame, available }: FrameRequest, deadline: number): Promise<ArrayBuffer | null> {
     if (navigation) await navigation
     const win = getMainWindow()
     if (!win || win.isDestroyed() || performance.now() >= deadline || !available()) return null
@@ -124,6 +124,8 @@ export class HomeTransition {
     const image = ratio < 1 ? frame.resize({ width: Math.max(1, Math.round(size.width * ratio)), quality: 'good' }) : frame
     if (!current()) return null
     const jpeg = image.toJPEG(92)
-    return jpeg.length <= 2 * 1024 * 1024 && current() ? `data:image/jpeg;base64,${jpeg.toString('base64')}` : null
+    if (!jpeg.byteLength || jpeg.byteLength > 2 * 1024 * 1024 || !current()) return null
+    if (jpeg.buffer instanceof ArrayBuffer && jpeg.byteOffset === 0 && jpeg.byteLength === jpeg.buffer.byteLength) return jpeg.buffer
+    return new Uint8Array(jpeg).buffer
   }
 }

@@ -16,7 +16,7 @@ export async function preparePluginViewSession(pluginId: string, devUrl?: string
   const partition = pluginPartition(pluginId)
   const ses = session.fromPartition(partition)
   configurePluginSession(ses, { pluginId, devUrl })
-  await applyProxyToPluginPartition(pluginId)
+  await applyProxyToPluginPartition(pluginId, ses)
   return { partition, ses }
 }
 
