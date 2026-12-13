@@ -1,22 +1,29 @@
 /** 提供通用原生屏幕采集，并验证显示器身份与抓取大小；区域选择和呈现由插件决定。 */
 import { desktopCapturer, nativeImage, screen } from 'electron'
-import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
-import { assertSystemPermission } from '@main/plugin/systemPermissionService'
+import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
+import { getInteractionEpoch, hasNonInteractiveLease, interactionError, isNonInteractive } from '@main/plugin/pluginInteractionPolicy'
+import { assertSystemPermission, systemPermissionSnapshot } from '@main/plugin/systemPermissionService'
+import { isWaylandWindowSystem } from '@main/window/linuxWindowSystem'
+import type { PluginShortcutContribution } from '@shared/types/plugin/contributions'
 import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/screen'
 
 /**
  * 实例仍在运行才能继续采集。同步执行，便于在等待系统授权前后各核对一次，
  * 避免等待期间插件停用、重载或退出后旧调用落到新实例上。
  */
-function authorized(pluginId: string): void {
+function authorized(pluginId: string): PluginRuntimeScope {
   const scope = getRuntimeScope(pluginId)
   if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) throw new Error('Capture owner is closing')
+  return scope
 }
 export function resolveCaptureDisplay(displayId?: number): Electron.Display {
   if (displayId === undefined) return screen.getPrimaryDisplay()
   const display = Number.isSafeInteger(displayId) && screen.getAllDisplays().find(item => item.id === displayId)
   if (!display) throw new Error('Display unavailable')
   return display
+}
+export function pointerDisplay(): Electron.Display {
+  return isWaylandWindowSystem() ? screen.getPrimaryDisplay() : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
 }
 export function assertCaptureDisplayCurrent(display: Electron.Display): void {
   const next = resolveCaptureDisplay(display.id)
@@ -29,18 +36,30 @@ export function listCaptureDisplays(pluginId: string) {
   if (!scope?.isCurrent() || scope.isClosing) throw new Error('Display owner is closing')
   return screen.getAllDisplays().map(display => ({ id: display.id, bounds: display.bounds, workArea: display.workArea, scaleFactor: display.scaleFactor, primary: display.id === screen.getPrimaryDisplay().id }))
 }
-export async function captureDisplaySource(pluginId: string, displayId?: number): Promise<Electron.DesktopCapturerSource> {
-  const scope = getRuntimeScope(pluginId)
-  authorized(pluginId)
-  await assertSystemPermission(pluginId, 'screen', '录屏')
-  authorized(pluginId)
-  const display = resolveCaptureDisplay(displayId)
-  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
-  authorized(pluginId)
-  if (getRuntimeScope(pluginId) !== scope) throw new Error('Capture owner changed')
+async function readDisplaySource(display: Electron.Display, thumbnailSize: Electron.Size): Promise<Electron.DesktopCapturerSource> {
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize })
+  if (process.platform === 'darwin') {
+    const { status, reason } = await systemPermissionSnapshot('screen')
+    if (status !== 'granted' && status !== 'unknown') {
+      throw interactionError('permission-denied', reason || '请授权屏幕录制后重新拍摄')
+    }
+  }
   assertCaptureDisplayCurrent(display)
   const source = sources.find(item => item.display_id === String(display.id))
   if (!source) throw new Error('Requested display source unavailable')
+  return source
+}
+export async function captureDisplaySource(pluginId: string, displayId: number, parent: Electron.BrowserWindow, request: AbortSignal): Promise<Electron.DesktopCapturerSource> {
+  const scope = authorized(pluginId)
+  const signal = AbortSignal.any([scope.signal, request])
+  const display = resolveCaptureDisplay(displayId)
+  await assertSystemPermission(pluginId, 'screen', '录屏', signal, parent)
+  signal.throwIfAborted()
+  if (authorized(pluginId) !== scope) throw new Error('Capture owner changed')
+  assertCaptureDisplayCurrent(display)
+  const source = await readDisplaySource(display, { width: 1, height: 1 })
+  signal.throwIfAborted()
+  if (authorized(pluginId) !== scope) throw new Error('Capture owner changed')
   return source
 }
 
@@ -49,6 +68,66 @@ const MAX_CAPTURE_PIXELS = 40_000_000
 
 function checkCaptureSize({ width, height }: Electron.Size): void {
   if (width <= 0 || height <= 0 || width * height > MAX_CAPTURE_PIXELS) throw new Error('Native capture pixel limit exceeded')
+}
+
+export interface ShortcutScreen {
+  mode: NonNullable<PluginShortcutContribution['screen']>
+  display: Electron.Display
+}
+
+function displayPixels(display: Electron.Display): Electron.Size {
+  return { width: Math.round(display.bounds.width * display.scaleFactor), height: Math.round(display.bounds.height * display.scaleFactor) }
+}
+
+async function readFrame(display: Electron.Display): Promise<Electron.NativeImage> {
+  const thumbnailSize = displayPixels(display)
+  checkCaptureSize(thumbnailSize)
+  const source = await readDisplaySource(display, thumbnailSize)
+  if (source.thumbnail.isEmpty()) throw new Error('Requested display capture unavailable')
+  return source.thumbnail
+}
+
+interface ShortcutGrant extends ShortcutScreen {
+  signal: AbortSignal
+  current(): boolean
+  frame?: Promise<Electron.NativeImage | undefined>
+  snapshot?: 'capturing' | 'ready'
+}
+
+const shortcutGrants = new WeakMap<PluginRuntimeScope, ShortcutGrant>()
+
+/** 已获系统授权才在按键时预取。只保留目标屏的内存图，插件仍须在本次命令内亲自调用 capture。 */
+export function prepareShortcutScreen(shortcut: ShortcutScreen, signal: AbortSignal, guard: () => boolean) {
+  const valid = () => !signal.aborted && guard()
+  let frame = shortcut.mode === 'snapshot' ? systemPermissionSnapshot('screen').then(permission => {
+    if (permission.status === 'granted' && valid()) return readFrame(shortcut.display)
+    return undefined
+  }) : undefined
+  void frame?.catch(() => {})
+  return (scope: PluginRuntimeScope): (() => void) => {
+    const epoch = getInteractionEpoch(scope)
+    const current = () => valid() && scope.isCurrent() && !scope.isClosing && getInteractionEpoch(scope) === epoch
+      && !hasNonInteractiveLease(scope) && !isNonInteractive(scope)
+    if (!current()) throw new Error('快捷键已失效，请重新操作')
+    assertCaptureDisplayCurrent(shortcut.display)
+    const grant: ShortcutGrant = { ...shortcut, signal, current, frame }
+    frame = undefined
+    shortcutGrants.set(scope, grant)
+    return () => {
+      grant.frame = undefined
+      if (shortcutGrants.get(scope) === grant) shortcutGrants.delete(scope)
+    }
+  }
+}
+
+/** 原生按键只授权一个同屏窗口。选区还要等用户在可见窗口内确认，不能凭移动鼠标取流。 */
+export function claimShortcutScreen(scope: PluginRuntimeScope, displayId: number, mode: ShortcutScreen['mode']): AbortSignal | undefined {
+  const grant = shortcutGrants.get(scope)
+  if (!grant || grant.mode !== mode || grant.display.id !== displayId || !grant.current()) return undefined
+  if (mode === 'snapshot' && grant.snapshot !== 'ready') return undefined
+  assertCaptureDisplayCurrent(grant.display)
+  shortcutGrants.delete(scope)
+  return grant.signal
 }
 
 function capturePixels(thumbnail: Electron.NativeImage, reference: Electron.Size, bounds?: ScreenBounds): ScreenCaptureResult {
@@ -78,23 +157,29 @@ function capturePixels(thumbnail: Electron.NativeImage, reference: Electron.Size
 }
 
 export async function captureScreen(pluginId: string, opts?: { displayId?: number; bounds?: ScreenBounds }): Promise<ScreenCaptureResult & { displayId: number }> {
-  authorized(pluginId)
-  await assertSystemPermission(pluginId, 'screen', '截图')
-  authorized(pluginId)
-  const scope = getRuntimeScope(pluginId)!
+  const scope = authorized(pluginId)
+  const pending = shortcutGrants.get(scope)
+  const grant = pending?.mode === 'snapshot' && pending.display.id === opts?.displayId && !pending.snapshot ? pending : undefined
+  if (grant && !grant.current()) throw new Error('快捷键已失效，请重新操作')
+  const pendingFrame = grant?.frame
+  if (grant) {
+    grant.snapshot = 'capturing'
+    grant.frame = undefined
+  }
   const release = scope.acquireActivity('native screen capture')
   try {
+    const signal = grant ? AbortSignal.any([scope.signal, grant.signal]) : scope.signal
+    await assertSystemPermission(pluginId, 'screen', '截图', signal)
+    if (authorized(pluginId) !== scope || grant && !grant.current()) throw new Error('Capture owner changed')
     const display = resolveCaptureDisplay(opts?.displayId)
-    const reference = { width: Math.round(display.bounds.width * display.scaleFactor), height: Math.round(display.bounds.height * display.scaleFactor) }
-    checkCaptureSize(reference)
     const bounds = opts?.bounds
     if (bounds && (![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) || bounds.width < 1 || bounds.height < 1)) throw new Error('Capture bounds invalid')
-    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: reference })
-    authorized(pluginId)
-    if (getRuntimeScope(pluginId) !== scope) throw new Error('Capture owner changed')
+    if (grant) assertCaptureDisplayCurrent(grant.display)
+    const frame = await pendingFrame ?? await readFrame(display)
+    if (authorized(pluginId) !== scope || grant && !grant.current()) throw new Error('Capture owner changed')
     assertCaptureDisplayCurrent(display)
-    const source = sources.find(item => item.display_id === String(display.id))
-    if (!source || source.thumbnail.isEmpty()) throw new Error('Requested display capture unavailable')
-    return { ...capturePixels(source.thumbnail, reference, bounds), displayId: display.id }
+    const result = capturePixels(frame, displayPixels(display), bounds)
+    if (grant) grant.snapshot = 'ready'
+    return { ...result, displayId: display.id }
   } finally { release() }
 }

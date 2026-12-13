@@ -122,6 +122,12 @@ export interface PluginShortcutContribution {
   mode: 'quick' | 'shell'
   /** 触发后透传给插件的 feature code；缺省走插件的默认入口。 */
   code?: string
+  /** 仅原生按键触发时直接执行该功能，不打开插件视图。 */
+  activation?: 'command'
+  /** 首次登记是否启用，默认启用；用户修改后的设置优先。 */
+  enabled?: boolean
+  /** 按键时预取静帧，或允许本屏一次选区确认后取流、直接取流。 */
+  screen?: 'snapshot' | 'select-stream' | 'stream'
 }
 
 /**

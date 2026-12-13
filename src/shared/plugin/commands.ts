@@ -134,12 +134,34 @@ export function collectPluginFeatureIssues(features: unknown): string[] {
   return issues
 }
 
-/** 常驻开关必须将插件自己的布尔设置关联到可执行命令。 */
-export function collectPluginActivationIssues(manifest: unknown): string[] {
-  if (!isRecord(manifest) || manifest.activation === undefined) return []
-  const declaration = manifest.activation
-  if (!isRecord(declaration)) return ['activation 必须是对象']
+/** 快捷命令只绑定本插件的普通功能；组件放置必须走独立的原生选择器。 */
+function shortcutIssues(manifest: Record<string, unknown>): string[] {
+  const shortcuts = isRecord(manifest.contributes) && manifest.contributes.shortcuts
+  if (!Array.isArray(shortcuts)) return []
+  const features = Array.isArray(manifest.features) ? manifest.features : []
+  const ids = new Set<string>()
   const issues: string[] = []
+  shortcuts.forEach((item, index) => {
+    if (!isRecord(item) || typeof item.id !== 'string') return
+    const path = `contributes.shortcuts[${index}]`
+    if (ids.has(item.id)) issues.push(`${path}.id 重复`)
+    ids.add(item.id)
+    if (item.activation !== 'command') return
+    if (!isNonemptyString(item.code) || !features.some(feature => isRecord(feature) && feature.code === item.code && feature.widget !== true)) {
+      issues.push(`${path}.code 必须绑定已声明的非组件功能`)
+    }
+    if (item.screen && item.screen !== 'snapshot' && item.enabled !== false) issues.push(`${path} 的取流快捷键必须默认停用，由用户手动开启`)
+  })
+  return issues
+}
+
+/** 检查快捷命令，以及常驻开关绑定的布尔设置与命令。 */
+export function collectPluginActivationIssues(manifest: unknown): string[] {
+  if (!isRecord(manifest)) return []
+  const issues = shortcutIssues(manifest)
+  if (manifest.activation === undefined) return issues
+  const declaration = manifest.activation
+  if (!isRecord(declaration)) return [...issues, 'activation 必须是对象']
   if (Object.keys(declaration).some(key => !['indexSync', 'resident'].includes(key))) issues.push('activation 含未知字段')
   if (declaration.indexSync !== undefined && typeof declaration.indexSync !== 'boolean') issues.push('activation.indexSync 必须是布尔值')
   if (declaration.resident === undefined) return issues

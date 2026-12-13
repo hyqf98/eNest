@@ -34,6 +34,8 @@ export interface PluginActivationSignal {
 export interface PluginActivationRequest extends PluginEnterPayload {
   requestId: string
   reason: PluginActivationReason
+  /** 屏幕快捷命令按下时的指针所在屏；不支持指针定位的平台为主屏。 */
+  shortcutDisplayId?: number
   entryId?: string
   enabled?: boolean
   deadlineAt: number

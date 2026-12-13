@@ -2,7 +2,7 @@
  * systemPermissionService — 统一的系统权限层
  * 职责：插件不需要自己判断操作系统是否已授权。宿主在执行需要系统权限的操作前查询状态，
  *       缺权限时由这里弹出说明框（不是授权框：eNest 只解释缺什么、去哪开），用户选择后打开系统设置，
- *       授权成功后原来的调用继续。插件页面也可以通过 `permission.status` / `permission.request` 主动查询。
+ *       屏幕采集离开当前场景后须重新发起。插件页面也可以通过 `permission.status` / `permission.request` 主动查询。
  *
  * 支持的权限：屏幕录制、辅助功能、麦克风、摄像头、通知。
  * 平台差异（按 Electron 45 自带类型标注）：
@@ -159,21 +159,25 @@ async function openSettings(kind: SystemPermissionKind): Promise<void> {
 /**
  * 弹出说明框，有两种场景：
  * - settings（已拒绝）：解释缺什么、去哪开，按钮「打开系统设置」会跳转。
- * - upcoming（首次使用）：提前说明接下来系统会弹出授权框，不需要跳设置，按钮只有「知道了」。
+ * - upcoming（首次使用）：说明接下来系统会弹出授权框，允许用户在采集前取消。
  */
 async function presentGuide(
   pluginId: string,
   kind: SystemPermissionKind,
   summary: string,
-  mode: 'settings' | 'upcoming' = 'settings'
+  mode: 'settings' | 'upcoming' = 'settings',
+  signal?: AbortSignal,
+  parent?: Electron.BrowserWindow
 ): Promise<boolean> {
   const descriptor = DESCRIPTORS[kind]
   const manifest = pluginRegistry.getManifest(pluginId)
   const name = manifest?.name || pluginId
-  const win = pluginHost.getContainerWindow(pluginId) || getMainWindow()
-  if (!win || win.isDestroyed()) return false
-  if (win.isMinimized()) win.restore()
-  win.show()
+  const win = parent ?? pluginHost.getContainerWindow(pluginId) ?? getMainWindow()
+  if (!win || win.isDestroyed() || signal?.aborted) return false
+  if (kind !== 'screen') {
+    if (win.isMinimized()) win.restore()
+    win.show()
+  }
   const releaseWindow = pluginHost.acquireWindowInteraction(pluginId)
   const releaseQuick = acquireQuickInteraction()
   try {
@@ -191,18 +195,21 @@ async function presentGuide(
           '应用更新后系统可能把 eNest 当成新应用，需要在这里重新打开。'
         ])
     ].join('\n')
-    const result = await trackNativeInteraction(dialog.showMessageBox(win, {
+    const options: Electron.MessageBoxOptions = {
       type: 'info',
       title: upcoming ? '即将请求系统权限' : '需要系统权限',
       message: `「${name}」需要「${descriptor.name}」权限`,
       detail,
-      buttons: upcoming ? ['知道了'] : ['打开系统设置', '暂不'],
+      buttons: [upcoming ? '继续' : '打开系统设置', '暂不'],
       defaultId: 0,
-      cancelId: upcoming ? 0 : 1,
+      cancelId: 1,
+      signal,
       noLink: true
-    }))
+    }
+    const result = await trackNativeInteraction(win.isVisible() && !win.isMinimized()
+      ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options))
+    if (signal?.aborted || result.response !== 0) return false
     if (upcoming) return true
-    if (result.response !== 0) return false
     await openSettings(kind)
     return true
   } finally {
@@ -232,45 +239,40 @@ async function waitForGrant(kind: SystemPermissionKind, signal?: AbortSignal): P
 
 /**
  * 主机在执行系统敏感操作前调用：已授权直接放行；缺权限时按交互资格处理。
- * 交互调用会弹说明框并等待用户去系统设置授权；后台与 MCP 调用只拒绝并给出原因，绝不弹任何窗口。
+ * 屏幕采集不能在用户切去系统设置后自动恢复；后台与 MCP 调用只拒绝并给出原因，不弹任何窗口。
  */
 export async function assertSystemPermission(
   pluginId: string,
   kind: SystemPermissionKind,
   summary: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  parent?: Electron.BrowserWindow
 ): Promise<void> {
   const status = await checkSystemPermission(kind)
+  signal?.throwIfAborted()
   const blocked = blockingReason(kind, status)
-  if (!blocked) {
-    // 首次使用：后台调用不代用户触发任何系统授权。
-    if (status === 'not-determined' && isNonInteractive(pluginId)) {
+  if (!blocked) return
+  if (isNonInteractive(pluginId)) {
+    if (status === 'not-determined') {
       throw interactionError('interaction-required', `「${DESCRIPTORS[kind].name}」权限还需要你在插件里亲手操作一次，系统才会弹出授权框`)
     }
-    // 交互场景首次使用屏幕录制：先说明接下来会弹系统授权框，避免用户看到陌生弹窗以为是别的东西。
-    if (status === 'not-determined' && kind === 'screen' && !isNonInteractive(pluginId)) {
-      const last = promptOpenedAt.get(kind) ?? 0
-      if (Date.now() - last >= PROMPT_THROTTLE_MS) {
-        promptOpenedAt.set(kind, Date.now())
-        await presentGuide(pluginId, kind, summary, 'upcoming')
-        if (signal?.aborted) throw interactionError('permission-denied', `已取消「${DESCRIPTORS[kind].name}」授权`)
-      }
-    }
-    return
+    throw interactionError('permission-denied', blocked)
   }
-  if (isNonInteractive(pluginId)) throw interactionError('permission-denied', blocked)
   if (status === 'restricted') throw interactionError('permission-denied', blocked)
   const last = promptOpenedAt.get(kind) ?? 0
   if (Date.now() - last < PROMPT_THROTTLE_MS) throw interactionError('permission-denied', blocked)
   promptOpenedAt.set(kind, Date.now())
-  const wantsSettings = await presentGuide(pluginId, kind, summary)
-  if (signal?.aborted) throw interactionError('permission-denied', blocked)
-  if (!wantsSettings) throw interactionError('permission-denied', blocked)
-  const granted = await waitForGrant(kind, signal)
-  if (granted === 'granted' || granted === 'not-applicable') {
-    logInfo('permission', `${pluginId}: ${kind} 授权完成，继续原操作`)
-    // 屏幕录制在部分 macOS 版本上要重启应用才真正生效，状态可能仍是 denied，按未完成处理。
-    if (kind !== 'screen' || (await checkSystemPermission(kind)) === 'granted') return
+  const upcoming = kind === 'screen' && status === 'not-determined'
+  const confirmed = await presentGuide(pluginId, kind, summary, upcoming ? 'upcoming' : 'settings', signal, parent)
+  signal?.throwIfAborted()
+  if (!confirmed) throw interactionError('permission-denied', blocked)
+  if (upcoming) return
+  if (kind !== 'screen') {
+    const granted = await waitForGrant(kind, signal)
+    if (granted === 'granted' || granted === 'not-applicable') {
+      logInfo('permission', `${pluginId}: ${kind} 授权完成，继续原操作`)
+      return
+    }
   }
   throw interactionError('permission-denied', `已打开${DESCRIPTORS[kind].settingsLabel}，完成授权后请重试；部分系统需要重启 eNest 才会生效。`)
 }

@@ -22,6 +22,8 @@ export interface PluginShortcutBinding {
    * but never deletes it, because the next registry scan would seed it again.
    */
   origin?: 'manifest'
+  /** 取流类型变化后需重新启用，防止把普通快捷键静默改成全屏录制。 */
+  streamMode?: 'select-stream' | 'stream'
 }
 
 /**
@@ -30,7 +32,7 @@ export interface PluginShortcutBinding {
  * `origin` and `code` are absent for the same reason: both come from the manifest, and letting
  * a page supply them would let it claim ownership of a binding it cannot prove.
  */
-export type PluginShortcutInput = Omit<PluginShortcutBinding, 'id' | 'forced' | 'origin' | 'code'> & {
+export type PluginShortcutInput = Omit<PluginShortcutBinding, 'id' | 'forced' | 'origin' | 'code' | 'streamMode'> & {
   id?: string
   overrideToken?: string
   /** The user explicitly asked to take an externally occupied chord over with the keyboard hook. */
@@ -39,6 +41,8 @@ export type PluginShortcutInput = Omit<PluginShortcutBinding, 'id' | 'forced' | 
 
 export interface PluginShortcutState {
   id: string
+  label?: string
+  direct?: boolean
   status: 'registered' | 'pending-system' | 'disabled' | 'plugin-disabled' | 'plugin-missing' | 'conflict' | 'suspended' | 'forced'
   error?: string
 }

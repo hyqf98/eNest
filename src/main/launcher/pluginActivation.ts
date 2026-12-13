@@ -15,6 +15,7 @@ import { acquireActivation, grantAuxiliaryInteraction, grantWidgetOpen, retireIn
 import { settingsStore } from '@main/settings/SettingsStore'
 import { pluginSettingsBridge } from '@main/settings/PluginSettingsBridge'
 import { acquireQuickInteraction } from '@main/window/createQuickWindow'
+import { prepareShortcutScreen, type ShortcutScreen } from '@main/screen/screenService'
 import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import { logWarn } from '@main/logs/logService'
 import { initializeLaunchIndex, getLaunchIndexState, replaceLaunchIndex, onLaunchIndexDirty } from './launchIndex'
@@ -113,6 +114,8 @@ export interface ActivationOptions extends PluginEnterPayload {
   /** Host only: a verified settings action, never an automatic reconciliation or plugin message. */
   interactive?: boolean
   widgetPlacement?: WidgetPlacement
+  /** 仅由全局按键回调提供，不读取插件 payload 的屏幕参数。 */
+  shortcut?: ShortcutScreen
   onDispatch?: () => void
 }
 
@@ -134,11 +137,13 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
   const widget = pluginRegistry.getManifest(pluginId)?.features?.find(feature => feature.code === options.code)?.widget === true
   if (widget !== (options.reason === 'widget') || widget !== !!options.widgetPlacement || widget && kind !== 'command') return Promise.reject(new Error('Widget requires the native placement picker'))
   if (options.signal?.aborted || options.guard?.() === false) return Promise.reject(new Error('Plugin activation cancelled'))
+  if (options.shortcut && (kind !== 'command' || options.reason !== 'shortcut' || !options.guard)) return Promise.reject(new Error('Invalid screen shortcut'))
   const foregroundCommand = kind === 'command' && !['mcp', 'launcher', 'index-sync', 'resident-restore', 'resident-setting'].includes(options.reason)
   const running = jobs.get(pluginId)
   if (!stopping && running?.kind === 'index-sync' && foregroundCommand) return afterIndexSync(running, kind, options)
   if (stopping || running || jobs.size >= 4) return Promise.reject(new Error('Plugin activation is busy'))
   const existing = getRuntimeScope(pluginId)
+  if (options.shortcut && existing && hasNonInteractiveLease(existing)) return Promise.reject(new Error('插件正在处理后台任务，请稍后重试'))
   // Never turn a live UI's concurrent save queue into a global read-only context.
   if (kind === 'index-sync' && existing && !isIndexSyncActivation(existing)) return Promise.reject(new Error('Index synchronization requires a dedicated hidden activation'))
   return new Promise((resolve, reject) => {
@@ -154,6 +159,8 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
     job.timer.unref?.()
     void (async () => {
       try {
+        const attachShortcut = options.shortcut && prepareShortcutScreen(options.shortcut, job.controller.signal,
+          () => !job.settled && !job.cancelled && options.guard?.() === true)
         const resident = options.reason === 'resident-restore' || options.reason === 'resident-setting'
         const context = kind === 'index-sync' ? 'index-sync' : resident ? 'resident' : 'command'
         const runtime = await pluginHost.ensureRunningForActivation(pluginId, context, job.controller.signal)
@@ -190,6 +197,11 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
           if (resident) pluginHost.setResidentLease(pluginId, options.enabled !== false)
           if (options.widgetPlacement) releaseInteraction = grantWidgetOpen(runtime.scope, options.widgetPlacement, job.controller.signal)
           else if (!job.nonInteractive && (!resident || options.interactive === true)) releaseInteraction = grantAuxiliaryInteraction(runtime.scope, 60_000)
+          if (attachShortcut) {
+            const releaseGesture = releaseInteraction
+            const releaseShortcut = attachShortcut(runtime.scope)
+            releaseInteraction = () => { releaseShortcut(); releaseGesture() }
+          }
         }
         if (job.timer) clearTimeout(job.timer)
         const duration = kind === 'index-sync' ? 15_000 : 60_000
@@ -199,6 +211,7 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
         options.onDispatch?.()
         runtime.contents.send(IpcChannels.PluginActivationDispatch, {
           requestId: job.id, registrationId: registration.id, kind, reason: options.reason, deadlineAt: Date.now() + duration,
+          ...(options.shortcut ? { shortcutDisplayId: options.shortcut.display.id } : {}),
           code: options.code, type: options.type, payload: options.payload, input: options.input, entryId: options.entryId, enabled: options.enabled
         } satisfies PluginActivationDispatch)
       } catch (error) { finish(job, error instanceof Error ? error : new Error(String(error))) }

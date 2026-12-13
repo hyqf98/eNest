@@ -263,6 +263,18 @@ const off = enest.ui.onThemeChange(({ mode, tokens }) => {
 - `color-scheme` 与之一致（影响表单控件原生外观）
 - 主题感知插件注入与主壳同源的滚动条样式，轨道、滑块和悬停颜色随 `--surface / --text-3 / --accent` 等语义变量变化；不需要插件自行复制固定浅色或深色滚动条。横向滚动同样适用，显式隐藏的标签栏和轮播滚动条继续隐藏。
 
+### 控件尺寸与对齐
+
+使用 `@enest/plugin-kit` 和同步的 `src/ui` 控件。同一工具栏使用同一档高度，图标在方形按钮内居中，文字与输入框沿同一条中线排列。只显示图标的按钮也要有可读名称和操作提示。
+
+| 场景 | 控件高度 | 图标宽高 |
+| --- | --- | --- |
+| 行内操作、紧凑工具栏 | `--pk-control-size-sm`（24px） | `--pk-icon-size-sm`（14px） |
+| 普通工具栏与表单 | `--pk-control-size`（28px） | `--pk-icon-size`（16px） |
+| 主要操作 | `--pk-control-size-lg`（32px） | `--pk-icon-size-lg`（18px） |
+
+控件圆角使用 `--pk-control-radius`，随主题变化。相邻图标、组内操作、组间、内容边距分别从 `--pk-space-1` 到 `--pk-space-4`（4、8、12、16px）中选用。小窗口优先将次要操作收进菜单，不挤压图标或遮住保存、关闭等操作。
+
 ### 开发工具工作台
 
 数据库、SSH 与中间件在自己的样式入口导入 `@enest/plugin-kit/paper-workbench.css`。`html[data-paper]` 的 `paper`、`cream`、`dark`、`board` 分别对应白纸、米黄、深色和黑板；`auto` 是跟随明暗的偏好，不是第五套配色。共享样式用系统中文字体与等宽数字区分界面和数据，不加载展示字体。终端 ANSI、代码高亮和协议标识仍由各插件定义，不随通用强调色重写。

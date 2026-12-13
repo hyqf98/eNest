@@ -83,6 +83,7 @@ export function bindPluginEventBridge(): void {
         emit('enter', {
           tabId: message.tabId,
           mode: message.mode ?? 'shell',
+          reason: message.reason,
           code: message.code,
           type: message.type,
           payload: message.payload,

@@ -10,7 +10,8 @@ export interface AuxiliaryOpen {
   data?: unknown
   title?: string
   bounds?: { x?: number; y?: number; width?: number; height?: number }
-  placement?: 'window' | 'display' | 'top-edge'
+  /** overlay 是显示器内不抢焦点的原位浮层，按全局逻辑像素给出 bounds，不避开任务栏。 */
+  placement?: 'window' | 'display' | 'top-edge' | 'overlay'
   acceptFileDrop?: boolean
   resources?: AuxiliaryResource[]
   displayId?: number

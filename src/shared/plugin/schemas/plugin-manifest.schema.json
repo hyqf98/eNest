@@ -519,6 +519,68 @@
       "type": "object",
       "description": "贡献点声明（插槽化架构）：声明式注册，安装/扫描时入库，重启即显示，不依赖插件运行。schemaVersion 缺省视为当前版本（'1'），不匹配时拒绝",
       "properties": {
+        "shortcuts": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "accelerator",
+              "mode"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_.-]{1,64}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+              },
+              "accelerator": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "mode": {
+                "enum": [
+                  "quick",
+                  "shell"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "activation": {
+                "const": "command"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "screen": {
+                "enum": [
+                  "snapshot",
+                  "select-stream",
+                  "stream"
+                ]
+              }
+            },
+            "dependentRequired": {
+              "activation": [
+                "code"
+              ],
+              "screen": [
+                "activation"
+              ]
+            },
+            "additionalProperties": false
+          }
+        },
         "settings": {
           "type": "array",
           "description": "设置 section：壳子设置页插件分组；等价运行时 enest.settings.register",

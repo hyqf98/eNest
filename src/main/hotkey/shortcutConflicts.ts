@@ -70,8 +70,13 @@ export function probeShortcutConflict(value: string, excludeId?: string, exclude
     return binding.id !== excludeId && binding.enabled && plugin?.installed && plugin.enabled !== false
       && normalizeAccelerator(binding.accelerator, process.platform) === accelerator
   })
-  if (configured) return confirmable({ accelerator, status: 'shortcut', ownerBindingId: configured.id,
-    ownerPluginId: configured.pluginId, ownerLabel: label(configured.pluginId) })
+  if (configured) {
+    const feature = configured.origin === 'manifest' && pluginRegistry.getManifest(configured.pluginId)?.contributes?.shortcuts
+      ?.find(item => `${configured.pluginId}:${item.id}` === configured.id)?.label
+    const pluginName = label(configured.pluginId)
+    return confirmable({ accelerator, status: 'shortcut', ownerBindingId: configured.id,
+      ownerPluginId: configured.pluginId, ownerLabel: feature && feature !== pluginName ? `${pluginName} · ${feature}` : pluginName })
+  }
   if ((owner?.kind === 'quick' && excludeQuick) || (owner?.kind === 'shortcut' && owner.id === excludeId)) return { accelerator, status: 'free' }
   if (owner) return { accelerator, status: owner.kind, ownerBindingId: owner.kind === 'shortcut' ? owner.id : undefined,
     ownerPluginId: owner.pluginId, ownerLabel: label(owner.pluginId), hint: '该快捷键的归属状态已变化，请刷新后重试。' }

@@ -4,6 +4,7 @@ import { writeFile, rename, rm } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { dialog } from 'electron'
 import { acquireQuickInteraction } from '@main/window/createQuickWindow'
+import { getAuxiliaryDialogParent } from '@main/window/pluginAuxiliaryWindows'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { assertInteractive, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
@@ -43,9 +44,10 @@ export async function savePluginFile(pluginId: string, input: SaveInput): Promis
   scope.signal.addEventListener('abort', abort, { once: true })
   try {
     const options = { defaultPath: basename(payload.defaultName || payload.filename || 'export.txt') }
-    const win = pluginHost.getContainerWindow(pluginId)
+    const container = pluginHost.getContainerWindow(pluginId)
+    const parent = getAuxiliaryDialogParent(pluginId) ?? (container && !container.isDestroyed() && container.isVisible() ? container : undefined)
     assertInteractive(scope)
-    const nativeResult = trackNativeInteraction(win && !win.isDestroyed() ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options))
+    const nativeResult = trackNativeInteraction(parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options))
     const picked = await Promise.race([nativeResult, aborted])
     current(scope)
     if (picked.canceled || !picked.filePath || !payload) return null

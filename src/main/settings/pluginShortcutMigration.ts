@@ -17,8 +17,12 @@ export function migratePluginShortcuts(launch: PluginLaunchSettings = {}, stored
     if (ids.has(item.id)) continue
     ids.add(item.id)
     const enabled = item.enabled !== false
+    const declared = item.origin === 'manifest' && item.id.startsWith(`${item.pluginId}:`)
     pluginShortcuts.push({ id: item.id, pluginId: item.pluginId, accelerator: item.accelerator,
       mode: item.mode === 'shell' ? 'shell' : 'quick', enabled,
+      ...(declared ? { origin: 'manifest' } : {}),
+      ...(declared && typeof item.code === 'string' ? { code: item.code } : {}),
+      ...(declared && (item.streamMode === 'select-stream' || item.streamMode === 'stream') ? { streamMode: item.streamMode } : {}),
       // A disabled binding must not keep swallowing another app's chord on the next launch.
       ...(enabled && item.forced === true ? { forced: true } : {}) })
   }

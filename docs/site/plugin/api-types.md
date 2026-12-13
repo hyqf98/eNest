@@ -677,6 +677,31 @@ export interface WidgetActivationPayload {
     widgetPlacement: WidgetPlacement;
 }
 
+/**
+ * 插件声明的默认全局快捷键。用户在「设置 → 快捷键」里可以开关每一条，
+ * 但不能删除：manifest 声明是这条绑定的所有权来源，删掉会在下次扫描时重新播种。
+ * 与用户在设置里手动新建的绑定不同，这里不需要插件声明 `hotkey` 权限——
+ * 注册、冲突探测和回滚都由宿主统一处理。
+ */
+export interface PluginShortcutContribution {
+    /** 插件内唯一；与 pluginId 一起构成绑定 id。 */
+    id: string;
+    /** 功能名，最多 48 字符；显示在设置页和冲突提示里。 */
+    label: string;
+    /** Electron accelerator；无修饰键会被拒绝，避免吞掉普通打字。 */
+    accelerator: string;
+    /** 触发后把小窗口还是主窗口带到前台。 */
+    mode: 'quick' | 'shell';
+    /** 触发后透传给插件的 feature code；缺省走插件的默认入口。 */
+    code?: string;
+    /** 仅原生按键触发时直接执行该功能，不打开插件视图。 */
+    activation?: 'command';
+    /** 首次登记是否启用，默认启用；用户修改后的设置优先。 */
+    enabled?: boolean;
+    /** 按键时预取静帧，或允许本屏一次选区确认后取流、直接取流。 */
+    screen?: 'snapshot' | 'select-stream' | 'stream';
+}
+
 /** V2 以各模式和设置声明为准；保留 V1 字段供旧消费者读取。 */
 export interface ThemePackV2 extends ThemePack {
     schemaVersion: 2;
@@ -2119,7 +2144,8 @@ export interface AuxiliaryOpen {
         width?: number;
         height?: number;
     };
-    placement?: 'window' | 'display' | 'top-edge';
+    /** overlay 是显示器内不抢焦点的原位浮层，按全局逻辑像素给出 bounds，不避开任务栏。 */
+    placement?: 'window' | 'display' | 'top-edge' | 'overlay';
     acceptFileDrop?: boolean;
     resources?: AuxiliaryResource[];
     displayId?: number;
@@ -2843,6 +2869,8 @@ export type SystemPermissionStatus = 'granted' | 'not-determined' | 'denied' | '
 export interface PluginActivationRequest extends PluginEnterPayload {
     requestId: string;
     reason: PluginActivationReason;
+    /** 屏幕快捷命令按下时的指针所在屏；不支持指针定位的平台为主屏。 */
+    shortcutDisplayId?: number;
     entryId?: string;
     enabled?: boolean;
     deadlineAt: number;

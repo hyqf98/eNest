@@ -54,7 +54,8 @@ manifest 是插件身份、资源和能力的唯一声明。源码、发布构�
 ```json
 "contributes": {
   "shortcuts": [
-    { "id": "quick-panel", "label": "剪贴板小窗", "accelerator": "Alt+V", "mode": "quick", "code": "main" }
+    { "id": "quick-panel", "label": "打开面板", "accelerator": "Alt+V", "mode": "quick", "code": "main" },
+    { "id": "capture-region", "label": "区域截图", "accelerator": "Alt+Shift+A", "mode": "quick", "code": "capture", "activation": "command", "screen": "snapshot" }
   ]
 }
 ```
@@ -64,10 +65,15 @@ manifest 是插件身份、资源和能力的唯一声明。源码、发布构�
 | `id` | 插件内唯一，1–64 位字母、数字、下划线、连字符或点；与 `pluginId` 拼成绑定 id |
 | `label` | 功能名，最多 48 字符；显示在设置页与撞键提示里 |
 | `accelerator` | Electron accelerator；**必须带修饰键**，纯字母或符号会被跳过，避免吞掉普通打字 |
-| `mode` | `quick` 把小窗口带到前台，`shell` 打开主窗口 |
-| `code` | 可选；触发后透传给插件的 feature code，缺省走插件默认入口 |
+| `mode` | 必填。普通入口用 `quick` 打开小窗口，用 `shell` 打开主窗口。直达命令不会先显示这两个窗口 |
+| `code` | 普通入口可省略，缺省走插件默认入口。直达命令必须对应本插件已声明的非组件功能 |
+| `activation` | 可选。`"command"` 只在按下这条全局快捷键时调用 [command 处理器](api.md#launchgetcontext--launchregisterhandlershandlers)，不改变搜索、打开插件或恢复页面的行为 |
+| `enabled` | 首次登记是否启用，默认 `true`。允许录制的两种快捷键必须写 `false`，由用户手动开启 |
+| `screen` | 仅直达命令可选。`snapshot` 预取按键时的静帧；`select-stream` 在用户框选确认后允许一次同屏采集；`stream` 直接打开同屏录制控制条。后两种均不允许隐藏录制 |
 
-声明即所有权：绑定会播种进 `pluginShortcuts`，用户在「设置 → 快捷键」里可以开关或改键位，但**不能删除**——删掉也会在下次扫描时重新播种。插件卸载或停用会按常规回收。省 `Alt`、`Command` 这类修饰键在 macOS 与 Windows 上名称不同，优先写 `Alt+V` 这种平台无关写法，由宿主按平台归一化。已被系统或其他应用占用的键会显示为冲突，用户需要在原归属处释放或改用其它组合。
+宿主按插件和 `id` 保存绑定。用户在「设置 → 快捷键」里可以开关或改键位，不能删除插件声明的绑定。重启和更新保留用户的键位及开关。改成录制、切换录制方式或更换录制功能后，需要用户重新启用。停用或卸载插件会注销已注册的按键。
+
+`Alt`、`Command` 这类修饰键在 macOS 与 Windows 上名称不同，优先写 `Alt+V` 这种平台无关写法，由宿主按平台归一化。已被系统或其他应用占用的键会显示为冲突，用户可在原归属处释放或改用其他组合。
 
 ## 触发词与内容指令
 

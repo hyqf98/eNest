@@ -585,6 +585,10 @@ const off = enest.i18n.onLocaleChange(({ locale }) => switchDict(locale))
 - `prepareView(request)` 安装 `onEnter` 等监听器并等待延迟加载完成。宿主等真实 Promise 完成后才发送进入载荷，不用固定延时猜测 UI 已就绪；已初始化时应幂等返回。
 - `indexSync(request)` 读取已落盘的本插件数据并返回完整条目数组。不要导入业务 UI、Monaco、连接驱动或后端模块。
 
+在 [默认快捷键](manifest.md#默认快捷键contributesshortcuts) 中声明 `activation: "command"` 后，按键直接触发 `command`，`request.reason` 为 `shortcut`。宿主不先显示插件窗口，也不会在失败时改开窗口。功能就绪后返回 `{ type: 'done' }`，不能返回 `view`。例如，截图等选区首帧可见即可返回，无需等用户保存；全屏录屏要等控制条确认开始。收到取消信号时应关闭尚未交付的窗口、停止采集并释放资源。
+
+仅声明 `screen` 的原生快捷命令会收到 `request.shortcutDisplayId`，值为按键时指针所在的显示器编号，不含指针坐标。无法定位指针时使用主屏。编号可能是 `0`，用 `!== undefined` 判断。该字段只供定位，插件传入同名值不能获得快捷键的授权。
+
 ```js
 let viewReady
 const prepareView = () => viewReady ??= import('./view.js').then(module => module.initialize())
@@ -997,7 +1001,7 @@ const current = await enest.service.status()
 
 ## screen — 原生截图与显示器
 
-宿主 `screen` 只有 `capture`、`displays` 与 `windows`。截图及辅助页显示捕获在 macOS 受系统「屏幕录制」授权控制；缺权限时宿主弹出说明框，用户到系统设置开启并按系统要求重启 eNest 后原操作继续。查不到状态的平台按已授权处理。Linux Wayland 依赖系统 portal，实际平台行为需分别验证。
+宿主 `screen` 只有 `capture`、`displays` 与 `windows`。macOS 的截图和录屏需要系统「屏幕录制」授权。首次使用时，用户确认宿主说明后才会触发系统请求。若需跳到系统设置，宿主结束本次采集，避免拍到设置页。授权后请回到目标画面重新操作；部分系统还需要重启 eNest。查不到状态的平台按已授权处理。Linux Wayland 依赖系统选择器，实际行为需分别验证。
 
 ### `screen.capture(opts?)`
 
@@ -1013,6 +1017,8 @@ const current = await enest.service.status()
 ```js
 const shot = await enest.screen.capture({ displayId, bounds: { x, y, width, height } })
 ```
+
+`screen: "snapshot"` 的快捷命令应显式传入 `displayId: request.shortcutDisplayId`。系统已授权时，宿主在等待插件启动前请求静帧，仅在本次命令内供该实例首次同屏 `capture` 使用。取图前仍检查系统权限和显示器几何。原图不落盘，命令结束或取消后不再可取。屏幕变化时应提示用户重新截图。授权未定或平台无法查询时不预取，调用时走系统授权流程。实际画面时间取决于系统采集延迟。
 
 ### `screen.displays()`
 
@@ -1063,13 +1069,21 @@ const candidates = await enest.screen.windows(displayId)
 
 `placement:'display'` 按目标屏的完整 `bounds` 放置，不按菜单栏或 Dock 扣除后的 `workArea` 拉伸内容。`getContext().viewportBounds` 是辅助页**实际内容区**在全局桌面上的 DIP 矩形；`display` 是目标屏，不是内容区。将全局 DIP 映射到页面时，先减内容区原点，再按 `innerWidth / viewportBounds.width` 和 `innerHeight / viewportBounds.height` 缩放。Wayland 不提供窗口的全局位置，旧宿主也可能不返回 `viewportBounds`，不能把 `(0,0)` 当成实测的副屏原点。
 
+`placement:'overlay'` 用于原位贴图。传入目标 `displayId`、`focus:false` 和完整的 `bounds:{ x, y, width, height }`。坐标为全局桌面逻辑像素，宽高必须为正。宿主按完整屏幕裁定位置，不避开任务栏，不套用普通窗口的 80 × 60 下限。该窗口不能带 `capture`。从选区换算时应分别取整左右、上下边界再相减，避免贴边时错位。
+
+真实屏幕快捷键打开的同屏置顶选区初显时可用 `focus:false` 保留原应用焦点。对这一次可见、接收鼠标的 `display` 选区，宿主会尝试临时注册 Esc 关闭，最多保留 60 秒。选区获得焦点、隐藏、关闭或改为穿透时立即释放。按键冲突或系统要求再次授权时跳过注册，选区页须保留鼠标取消入口。
+
 窗口移动、缩放和屏幕变化后，主页面收到 `auxiliary.changed`（`state.bounds/viewportBounds/display/interaction`），辅助页收到 `onMessage` 的 `{type:'enest:surface-changed',state}`。非录制全屏辅助页收到 Esc 时，宿主直接恢复鼠标穿透，不依赖页面响应。目标屏移除、重排、旋转或改变缩放时，全屏辅助页也先恢复鼠标穿透并校正位置；捕获窗口关闭。其他屏幕的变化或单纯的工作区变化不打断本屏的选区或录制。插件应同步取消未完成的指针操作，并保留可关闭的工具栏。
 
 声明 `activation.resident` 的插件可恢复非捕获辅助窗口，但必须 `focus:false`；全屏页还必须鼠标穿透，不能在开机恢复时自动接管桌面。辅助页真实原生点击/按键提供短时、绑定当前实例的交互资格；MCP 和索引回填不会继承该资格。文件选择/保存对话框优先附着本插件可见的辅助窗口，不为弹出对话框而拉起主窗口。停止、禁用、卸载、升级与退出回收整个实例的所有辅助窗口。
 
 开发模式的辅助入口同样只能读取 `public/assets/` 下的实际本地资产，不能直接加载 JSX 或 Vite 服务器，也不能扩大主桥。需要编译的辅助界面由插件自己的开发配置生成；正式分发仍放在 `assets/`。
 
-打开辅助窗口需要用户亲手点击：后台运行与 MCP 调用返回 `interaction-required`，例外是常驻插件恢复非捕获窗口（必须 `focus:false`）和用户从组件选区授权的那一次。`alwaysOnTop:true`、顶部表面和 `capture` 辅助页同样如此（`capture` 还额外需要系统屏幕录制授权，且主插件可见）。只允许当前辅助页主 frame 在真实原生点击后请求一次指定显示器的 `getDisplayMedia`。不允许页面自报捕获 ID、合成激活、绕过系统权限；音频选项是平台支持时的系统 loopback，不保证每个平台可用。每插件最多8个辅助窗口、全局24个；窗口、代次、消息、Session 与活动租约由宿主有界管理。
+打开辅助窗口需要用户亲手操作。后台运行与 MCP 调用返回 `interaction-required`，例外是常驻插件恢复非捕获窗口（必须 `focus:false`）和用户从组件选区授权的那一次。每插件最多 8 个辅助窗口，全局最多 24 个。关闭窗口或实例后，相关授权不能复用。
+
+`capture` 需要系统屏幕录制授权。普通入口要求插件挂在前台。直达录制命令仅允许同一实例打开一次同屏、可见、置顶的控制条，须使用 `capture.autoStart:true`。`screen:'stream'` 由按键确认；`screen:'select-stream'` 须先打开 `placement:'display', interaction:'capture', focus:false` 的选区页。用户在可见选区上实际按下并松开鼠标左键或按回车后，先将选区改为鼠标穿透，再在确认后 2 秒内打开控制条。取消或超时后需重新选择。
+
+只有可见且聚焦的采集页主框架能对指定显示器调用一次 `getDisplayMedia`。需要真实操作，或在 `autoStart` 窗口打开后 5 秒内请求。页面不能自报捕获来源、合成激活或绕过系统授权。音频为系统回放声，取决于平台支持。
 
 捕获页的 `getDisplayMedia` 失败时只会得到 `NotAllowedError`，看不出是缺系统权限还是缺交互资格。因此宿主会额外给辅助页发一条 `{type:'enest:capture-failed', message}`：`message` 是可直接展示的中文说明，讲清缺哪项系统权限、去系统设置哪一页。辅助页应在 `onMessage` 里处理它并提示用户，不要只依赖 `getDisplayMedia` 的 reject 原因。
 

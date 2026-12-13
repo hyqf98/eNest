@@ -8,7 +8,10 @@ import type {
 import { defaultQuickHotkeys, settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { launchPlugin } from '@main/launcher/pluginLauncher'
+import { commandOutcome, invokePluginActivation } from '@main/launcher/pluginActivation'
+import { pointerDisplay } from '@main/screen/screenService'
 import { sendShellEvent } from '@main/window/createShellWindow'
+import { hideQuickWindow, isQuickVisible } from '@main/window/createQuickWindow'
 import { logWarn } from '@main/logs/logService'
 import {
   applyHotkeyChanges, getHotkeyOwner, getHotkeyRegistrations, getOwnedHotkey,
@@ -38,6 +41,12 @@ function remember(bindings: PluginShortcutBinding[]): void {
   bindingIndex = new Map(bindings.map(binding => [binding.id, binding]))
 }
 
+function declarationFor(binding: PluginShortcutBinding) {
+  if (binding.origin !== 'manifest') return undefined
+  return pluginRegistry.getManifest(binding.pluginId)?.contributes?.shortcuts?.find(item =>
+    `${binding.pluginId}:${item.id}` === binding.id && item.code === binding.code)
+}
+
 function inactiveState(binding: PluginShortcutBinding): PluginShortcutState | undefined {
   if (!binding.enabled) return { id: binding.id, status: 'disabled' }
   const plugin = pluginRegistry.get(binding.pluginId)
@@ -48,7 +57,7 @@ function inactiveState(binding: PluginShortcutBinding): PluginShortcutState | un
 
 export function getPluginShortcuts(): PluginShortcutsSnapshot {
   const bindings = settingsStore.getPluginShortcuts()
-  const states: PluginShortcutState[] = bindings.map(binding => {
+  const states: PluginShortcutState[] = bindings.map((binding): PluginShortcutState => {
     const inactive = inactiveState(binding)
     if (inactive) return inactive
     // A binding held by the hook has no normal registration, so it is asked about first.
@@ -59,6 +68,9 @@ export function getPluginShortcuts(): PluginShortcutsSnapshot {
       return { id: binding.id, status: state.status, ...(state.error ? { error: state.error } : {}) }
     }
     return { id: binding.id, status: 'conflict', error: failures.get(binding.id) ?? '快捷键尚未注册，请检查占用后重试' }
+  }).map((state, index) => {
+    const item = declarationFor(bindings[index])
+    return item ? { ...state, label: item.label, direct: item.activation === 'command' } : state
   })
   return { bindings, states, runtime: listRuntimeHotkeys() }
 }
@@ -141,6 +153,7 @@ export function savePluginShortcut(input: PluginShortcutInput): Promise<PluginSh
     const old = input.id ? bindings.find(binding => binding.id === input.id) : undefined
     if (input.id && !old) return { ok: false, error: '快捷键绑定不存在，请刷新后重试', snapshot: getPluginShortcuts() }
     const pluginId = input.pluginId.trim()
+    if (old?.origin === 'manifest' && old.pluginId !== pluginId) return { ok: false, error: '不能更改声明快捷键所属的插件' }
     const plugin = pluginRegistry.get(pluginId)
     if (!plugin?.installed && !(old && old.pluginId === pluginId && !input.enabled)) {
       return { ok: false, error: '插件未安装，无法绑定快捷键' }
@@ -158,7 +171,8 @@ export function savePluginShortcut(input: PluginShortcutInput): Promise<PluginSh
     const keepsOwnership = old?.origin === 'manifest'
     const binding: PluginShortcutBinding = { id: old?.id ?? randomUUID(), pluginId,
       accelerator: acc, mode: input.mode, enabled: input.enabled, ...(keepsForced ? { forced: true } : {}),
-      ...(keepsOwnership ? { origin: 'manifest' as const } : {}), ...(keepsOwnership && old?.code ? { code: old.code } : {}) }
+      ...(keepsOwnership ? { origin: 'manifest' as const } : {}), ...(keepsOwnership && old?.code ? { code: old.code } : {}),
+      ...(keepsOwnership && old?.streamMode ? { streamMode: old.streamMode } : {}) }
     const probe = inactive ? undefined : probePluginShortcut(acc, binding.id)
     // A takeover is only meaningful for an externally occupied chord. If the other app released the
     // key meanwhile, the request is simply dropped and the binding is saved normally, as Quick does.
@@ -299,14 +313,45 @@ function removeBindings(matches: (binding: PluginShortcutBinding) => boolean, al
   return { ok: true, snapshot: getPluginShortcuts() }
 }
 
+/** 只有原生按键可以启动直达命令；不经过搜索、小窗准备或主视图呈现。 */
+async function runBoundCommand(binding: PluginShortcutBinding): Promise<PluginShortcutLaunchResult> {
+  const { pluginId, id, code } = binding
+  const item = declarationFor(binding)
+  const revision = pluginRegistry.getBuildRevision(pluginId)
+  const current = (): boolean => {
+    const next = bindingIndex.get(id)
+    return !!next?.enabled && next.pluginId === pluginId && next.code === code && next.accelerator === binding.accelerator
+      && next.streamMode === binding.streamMode && !isShortcutCaptureActive() && pluginRegistry.isEnabled(pluginId)
+      && pluginRegistry.getBuildRevision(pluginId) === revision
+  }
+  try {
+    if (!code || item?.activation !== 'command' || !pluginRegistry.getManifest(pluginId)?.features?.some(feature => feature.code === code && !feature.widget)
+      || (item.screen === 'stream' || item.screen === 'select-stream') && binding.streamMode !== item.screen) {
+      throw new Error('快捷键对应的功能已更改，请在设置中重新启用')
+    }
+    const shortcut = item.screen ? { mode: item.screen, display: pointerDisplay() } : undefined
+    if (shortcut && isQuickVisible()) hideQuickWindow('screen-shortcut')
+    const result = await invokePluginActivation(pluginId, 'command', { reason: 'shortcut', code, guard: current, shortcut })
+    if (!current()) return { ok: false, cancelled: true }
+    if (commandOutcome(result).type !== 'done') throw new Error('快捷命令不能切换到插件窗口')
+    return { ok: true }
+  } catch (error) {
+    if (!current()) return { ok: false, cancelled: true }
+    const message = error instanceof Error ? error.message : String(error)
+    sendShellEvent({ type: 'plugin-toast', pluginId, message: `${item?.label ?? '快捷键'}：${message}`, toastType: 'warn' })
+    return { ok: false, error: message }
+  }
+}
+
 async function launchBoundShortcut(id: string, source: 'shortcut' | 'settings'): Promise<PluginShortcutLaunchResult> {
   const binding = bindingIndex.get(id)
   if (!binding) return { ok: false, error: '快捷键绑定不存在' }
   if (source === 'shortcut' && (!binding.enabled || isShortcutCaptureActive())) return { ok: false, cancelled: true }
   const plugin = pluginRegistry.get(binding.pluginId)
   if (!plugin?.installed || plugin.enabled === false) return { ok: false, error: '插件未安装或已停用' }
+  if (source === 'shortcut' && declarationFor(binding)?.activation === 'command') return runBoundCommand(binding)
   // Manifest bindings name the feature they open; user bindings keep launching the default entry.
-  const enter = binding.code ? { code: binding.code } : undefined
+  const enter = binding.code ? { code: binding.code, reason: source } : undefined
   return launchPlugin({ pluginId: binding.pluginId, mode: binding.mode, source, ...(enter ? { enter } : {}) })
 }
 
@@ -326,23 +371,35 @@ export function launchPluginShortcut(id: string): Promise<PluginShortcutLaunchRe
  */
 function seedManifestShortcuts(): PluginShortcutBinding[] {
   const existing = settingsStore.getPluginShortcuts()
-  const byId = new Set(existing.map(binding => binding.id))
-  const seeded: PluginShortcutBinding[] = []
+  const byId = new Map(existing.map(binding => [binding.id, binding]))
+  let changed = false
   for (const descriptor of pluginRegistry.getInstalledDescriptors()) {
     const declared = descriptor.manifest.contributes?.shortcuts
     if (!Array.isArray(declared) || !declared.length) continue
     for (const item of declared) {
       const id = `${descriptor.id}:${item.id}`
-      if (byId.has(id)) continue
+      const previous = byId.get(id)
+      const streamMode = item.screen === 'select-stream' || item.screen === 'stream' ? item.screen : undefined
+      if (previous) {
+        if (previous.pluginId !== descriptor.id || previous.origin === 'manifest' && previous.code === item.code && previous.streamMode === streamMode) continue
+        const needsConsent = !!streamMode && (previous.streamMode !== streamMode || previous.code !== item.code)
+        const { code: _code, streamMode: _stream, forced, ...settings } = previous
+        byId.set(id, { ...settings, origin: 'manifest', ...(item.code ? { code: item.code } : {}),
+          ...(streamMode ? { streamMode } : {}), ...(needsConsent ? { enabled: false } : forced ? { forced } : {}) })
+        changed = true
+        continue
+      }
+      if (byId.size >= 256) continue
       const accelerator = normalizeUserShortcut(item.accelerator, process.platform)
       // 无修饰键的声明直接跳过：它会吞掉普通打字，且用户无法在设置页修复一个不存在的绑定。
       if (!accelerator) { logWarn('shortcut', `${descriptor.id}: declared shortcut ${item.id} needs a modifier and was skipped`); continue }
-      byId.add(id)
-      seeded.push({ id, pluginId: descriptor.id, accelerator, mode: item.mode, enabled: true, origin: 'manifest', ...(item.code ? { code: item.code } : {}) })
+      byId.set(id, { id, pluginId: descriptor.id, accelerator, mode: item.mode, enabled: !streamMode && item.enabled !== false,
+        origin: 'manifest', ...(item.code ? { code: item.code } : {}), ...(streamMode ? { streamMode } : {}) })
+      changed = true
     }
   }
-  if (!seeded.length) return existing
-  const next = [...existing, ...seeded]
+  if (!changed) return existing
+  const next = [...byId.values()]
   try { settingsStore.setPluginShortcuts(next) }
   catch (error) {
     // 落盘失败时不注册这批键：下次启动重新播种，避免出现「能用但重启就丢」的绑定。
