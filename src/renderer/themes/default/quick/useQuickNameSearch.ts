@@ -11,7 +11,6 @@ export function useQuickNameSearch<T extends DefaultSearchEntry>(
   const client = useRef<ReturnType<typeof createNameSearch> | null>(null)
   const indexRef = useRef<{ rows: QuickNameRow[]; revision: number }>({ rows: [], revision: 0 })
   const entriesRef = useRef<T[]>([])
-  const [visible, setVisible] = useState(() => !document.hidden)
   const entries = useMemo(() => {
     const next = catalog.filter(item => !item.content && !item.provider), previous = entriesRef.current
     if (next.length === previous.length && next.every((item, index) => item === previous[index])) return previous
@@ -42,15 +41,9 @@ export function useQuickNameSearch<T extends DefaultSearchEntry>(
   const [result, setResult] = useState<{ key: string; hits: QuickNameHit[]; error?: string }>({ key: '', hits: [] })
 
   useEffect(() => {
-    const sync = () => setVisible(!document.hidden)
-    document.addEventListener('visibilitychange', sync)
-    return () => document.removeEventListener('visibilitychange', sync)
-  }, [])
-  useEffect(() => {
-    if (!enabled) { client.current?.dispose(); client.current = null; return }
     // A visible, already opened Quick prepares safe text before the first key.
     // Hidden windows and IME pause new jobs without discarding the prepared index.
-    if (!visible || paused || !rows.length) return
+    if (!enabled || paused || !rows.length) return
     const controller = new AbortController()
     try {
       if (!client.current || client.current.disposed) client.current = createNameSearch()
@@ -60,13 +53,13 @@ export function useQuickNameSearch<T extends DefaultSearchEntry>(
     } catch { setResult({ key, hits: [], error: '搜索组件加载失败，请重试。' }) }
     return () => controller.abort()
     // Rows exclude handles/icons/provider payloads; retries reuse the same index.
-  }, [enabled, visible, paused, key])
+  }, [enabled, paused, key])
   useEffect(() => () => { client.current?.dispose(); client.current = null }, [])
 
   const matches = useMemo(() => result.key !== key ? [] : result.hits.flatMap(({ index, prefix }): Array<DefaultQuickMatch<T>> => {
     const item = entries[index]
     return item ? [asQuickNameMatch(item, prefix)] : []
   }), [result, key, entries])
-  return { matches, pending: enabled && visible && !paused && rows.length > 0 && Boolean(query.trim()) && result.key !== key,
+  return { matches, pending: enabled && !paused && rows.length > 0 && Boolean(query.trim()) && result.key !== key,
     error: enabled && !paused && result.key === key ? result.error : undefined }
 }

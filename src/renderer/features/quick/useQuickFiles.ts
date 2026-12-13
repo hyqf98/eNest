@@ -2,19 +2,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { shellApi } from '@renderer/services/shellApi'
 
-export function useQuickFiles(shown: number) {
+export function useQuickFiles(shown: number, visible: boolean) {
   const [filesEnabled, setFilesEnabled] = useState(false)
   const [fileInput, setFileInput] = useState<string | null>(null)
   const [fileSurface, setFileSurface] = useState<string | null>(null)
   const fileSurfaceRef = useRef<string | null>(null)
   const previousFileHeight = useRef(0)
-  const setFileMode = useCallback((initial: string | null) => {
+  const setFileMode = useCallback((initial: string | null, restoreHeight = true) => {
     if (initial !== null && fileSurfaceRef.current === null) previousFileHeight.current = innerHeight
-    if (initial === null && fileSurfaceRef.current !== null && previousFileHeight.current && !document.hidden) shellApi.quickResize?.(previousFileHeight.current)
+    if (restoreHeight && initial === null && fileSurfaceRef.current !== null && previousFileHeight.current && !document.hidden) shellApi.quickResize?.(previousFileHeight.current)
     fileSurfaceRef.current = initial; setFileSurface(initial)
   }, [])
 
   useEffect(() => {
+    if (!visible) return
     let version = 0
     const read = () => {
       const token = ++version
@@ -27,7 +28,7 @@ export function useQuickFiles(shown: number) {
     read()
     const off = shellApi.onEvent?.(event => { if (event.type === 'settings-changed' && event.generalKeys.some(key => key === 'fileSearch' || key === 'dataRoot')) { setFileInput(null); read() } })
     return () => { version++; off?.() }
-  }, [setFileMode, shown])
+  }, [setFileMode, shown, visible])
 
   return { filesEnabled, fileInput, setFileInput, fileSurface, fileSurfaceRef, setFileMode }
 }

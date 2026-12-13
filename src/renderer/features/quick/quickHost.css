@@ -13,6 +13,7 @@
   color-scheme: light;
 }
 :root[data-theme='dark'] .quick-host { color-scheme: dark; }
+.quick-host[data-suspended] *, .quick-host[data-suspended] *::before, .quick-host[data-suspended] *::after { animation-play-state: paused; }
 .quick-default-provider { height: 100%; }
 .quick-host .quick-default-provider[hidden] { display: none; }
 .quick-host-native-bar { position: absolute; z-index: 5; inset: 0 0 auto; height: var(--quick-bar-h); pointer-events: none; }

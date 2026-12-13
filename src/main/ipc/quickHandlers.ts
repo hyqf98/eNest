@@ -69,11 +69,17 @@ interface QuickSession {
 
 let quickSession: QuickSession | undefined
 
-function captureQuickSession(event: IpcMainInvokeEvent): QuickSession {
+function quickControllerWindow(event: IpcMainInvokeEvent) {
   const window = getQuickWindow(), contents = event.sender
   if (!window || window.isDestroyed() || contents.isDestroyed() || window.webContents !== contents) {
     throw new Error('Quick controller retired')
   }
+  return window
+}
+
+function captureQuickSession(event: IpcMainInvokeEvent): QuickSession {
+  const window = quickControllerWindow(event), contents = event.sender
+  if (!window.isVisible()) throw new Error('Quick session retired')
   const revision = getQuickShowRevision()
   if (quickSession?.window === window && quickSession.revision === revision && !quickSession.controller.signal.aborted) return quickSession
   quickSession?.retire()
@@ -108,7 +114,7 @@ function captureQuickSession(event: IpcMainInvokeEvent): QuickSession {
       cancelQuickProviderSession(session.id)
       quickSession = undefined
     }
-    window.removeListener('hide', session.retire)
+    stopWatchingHide()
     window.removeListener('closed', session.retire)
     contents.removeListener('destroyed', session.retire)
     contents.removeListener('render-process-gone', session.retire)
@@ -117,7 +123,7 @@ function captureQuickSession(event: IpcMainInvokeEvent): QuickSession {
     contents.removeListener('before-mouse-event', mouseGesture)
     contents.removeListener('blur', clearGesture)
   }
-  window.on('hide', session.retire)
+  const stopWatchingHide = window.onHidden(session.retire)
   window.on('closed', session.retire)
   contents.on('destroyed', session.retire)
   contents.on('render-process-gone', session.retire)
@@ -300,6 +306,7 @@ export function registerQuickHandlers(): void {
   })
 
   handleShellIpc(IpcChannels.QuickFiles, async (event, request) => {
+    if (!getQuickWindow()?.isVisible()) return { status: 'stale' }
     const session = captureQuickSession(event), epoch = getQuickInputEpoch()
     if (request?.operation === 'open' || request?.operation === 'reveal') {
       const at = session.fileGestureAt; session.fileGestureAt = 0
@@ -311,19 +318,27 @@ export function registerQuickHandlers(): void {
   })
 
   handleShellIpc(IpcChannels.QuickSearch, async (event, payload: QuickSearchRequest): Promise<QuickSearchResult> => {
+    const window = quickControllerWindow(event)
+    if (!window.isVisible()) {
+      if (payload?.phase !== 'catalog') return { items: [] }
+      if (!window.preparing) throw new Error('Quick catalog read cancelled')
+    }
+    const kind = payload?.kind === 'app' || payload?.kind === 'plugin' || payload?.kind === 'action' ? payload.kind : undefined
+    if (payload?.phase !== 'providers' && payload?.phase !== 'enriched' && payload?.phase !== 'cancel') {
+      const snapshot = await getLaunchDirectorySnapshot()
+      if (payload?.phase === 'catalog' && !kind && payload.knownRevision === snapshot.revision) {
+        return { items: [], directoryRevision: snapshot.revision, unchanged: true }
+      }
+      // Read-only prewarming can finish across show/hide without caching a false empty directory.
+      return { items: kind ? snapshot.items.filter(item => item.kind === kind) : snapshot.items, directoryRevision: snapshot.revision }
+    }
     const session = captureQuickSession(event)
-    if (payload?.phase === 'cancel') {
+    if (payload.phase === 'cancel') {
       session.searchRevision++
       session.cancelRevision++
       session.openController?.abort()
       cancelQuickProviderSession(session.id)
       return { items: [] }
-    }
-    const kind = payload?.kind === 'app' || payload?.kind === 'plugin' || payload?.kind === 'action' ? payload.kind : undefined
-    if (payload?.phase !== 'providers' && payload?.phase !== 'enriched') {
-      const snapshot = await getLaunchDirectorySnapshot()
-      // Read-only prewarming can finish across show/hide without caching a false empty directory.
-      return { items: kind ? snapshot.items.filter(item => item.kind === kind) : snapshot.items, directoryRevision: snapshot.revision }
     }
     if (!isQuickSessionCurrent(session, event) || pluginHost.getQuickPlugin()) return { items: [] }
     // providers 是查询结果，换词后旧结果必须作废；enriched 只按 id 补图标，任何一轮的答复都合用，
@@ -396,7 +411,7 @@ export function registerQuickHandlers(): void {
 
   // 粘贴上下文只经可信控制器进出；主题表面的 paste 动作在控制器侧已核对一次性原生手势。
   handleShellIpc(IpcChannels.QuickInputContext, async (event, payload: QuickInputContextRequest): Promise<QuickInputContextResult> => {
-    if (event.sender.id !== getQuickWindow()?.webContents.id) return { ok: false, error: 'Quick context sender rejected' }
+    if (!quickControllerWindow(event).isVisible()) return { ok: false, error: 'Quick session retired' }
     if (!payload || typeof payload !== 'object') return { ok: false, error: 'Invalid context request' }
     try {
       if (payload.operation === 'read-clipboard' || payload.operation === 'clear') cancelFileSearch(event.sender.id)
@@ -404,7 +419,9 @@ export function registerQuickHandlers(): void {
         quickSession.openController?.abort()
       }
       if (payload.operation === 'read-clipboard') {
+        const session = captureQuickSession(event)
         await readClipboardIntoContext()
+        if (!isQuickSessionCurrent(session, event)) return { ok: false, error: 'Quick session retired' }
         return { ok: true, items: listQuickInputContext() }
       }
       if (payload.operation === 'clear') return { ok: true, items: removeQuickInputContext(typeof payload.id === 'string' ? payload.id : undefined) }

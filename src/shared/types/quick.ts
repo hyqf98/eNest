@@ -118,11 +118,13 @@ export interface QuickSearchRequest {
   phase?: QuickSearchPhase
   /** Native icon lookup only; unknown IDs cannot select a filesystem target. */
   ids?: string[]
+  knownRevision?: string
 }
 
 export interface QuickSearchResult {
   items: QuickCommand[]
   directoryRevision?: string
+  unchanged?: boolean
 }
 
 /** 打开目标容器（= 启动方式）：quick = Quick 小窗内嵌 / shell = 主窗大窗 Tab */

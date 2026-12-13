@@ -32,8 +32,8 @@ export const quickControllerBridge = {
     ipcRenderer.on(IpcChannels.QuickThemeKey, handler)
     return () => ipcRenderer.removeListener(IpcChannels.QuickThemeKey, handler)
   },
-  quickSearch: (query: string, limit?: number, kind?: QuickCommandKind, phase?: import('@shared/types/quick').QuickSearchPhase, ids?: string[]) =>
-    ipcRenderer.invoke(IpcChannels.QuickSearch, { query, limit, kind, phase, ids }) as Promise<QuickSearchResult>,
+  quickSearch: (query: string, limit?: number, kind?: QuickCommandKind, phase?: import('@shared/types/quick').QuickSearchPhase, ids?: string[], knownRevision?: string) =>
+    ipcRenderer.invoke(IpcChannels.QuickSearch, { query, limit, kind, phase, ids, knownRevision }) as Promise<QuickSearchResult>,
   quickOpen: (req: QuickOpenRequest) =>
     ipcRenderer.invoke(IpcChannels.QuickOpen, req) as Promise<QuickOpenResult>,
   quickHide: () => {

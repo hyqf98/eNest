@@ -254,7 +254,8 @@ export function onLaunchDirectoryChanged(listener: () => void): () => void {
     })
   }
   const index = onLaunchIndexChanged(notify), registry = pluginRegistry.onInstalledChanged(notify)
-  const applications = onApplicationsChanged(notify)
+  // 首份完整目录本来就在等待扫描；只对已经发布过的应用目录发失效通知。
+  const applications = onApplicationsChanged(() => { if (appCache) notify() })
   return () => { disposed = true; index(); registry(); applications() }
 }
 
@@ -285,12 +286,14 @@ export function resolveQuickOpenCommand(request: QuickOpenRequest, sessionId = '
  * Quick 与 Workspace 搜索共用这一条链路，避免两处各写一份平台分支。
  */
 export async function enrichCommandIcons(commands: QuickCommand[]): Promise<QuickCommand[]> {
-  const items = commands.map(item => ({ ...item }))
-  await Promise.all(items.map(async item => {
-    if (item.kind === 'app' && item.path && !item.icon) item.icon = await getAppIconDataUrl(item.path, item.iconName)
-    if (item.kind === 'plugin' && item.pluginId) item.icon = await getCatalogPluginIcon(item.pluginId)
-  }))
-  return items
+  return Promise.all(commands.map(enrichCommandIcon))
+}
+
+async function enrichCommandIcon(command: QuickCommand): Promise<QuickCommand> {
+  const item = { ...command }
+  if (item.kind === 'app' && item.path && !item.icon) item.icon = await getAppIconDataUrl(item.path, item.iconName)
+  if (item.kind === 'plugin' && item.pluginId) item.icon = await getCatalogPluginIcon(item.pluginId)
+  return item
 }
 
 /** Compatibility name for existing bridges. No query matching, ranking or recommendations run in main. */
@@ -329,13 +332,24 @@ export async function searchQuickCommands(
     }
   }
   if (!getCachedApps() && (!kind || kind === 'app')) await scanApplications(false)
-  const directory = nativeDirectory().filter(item => !kind || item.kind === kind)
+  if (context?.signal?.aborted) return []
+  const directory = nativeDirectory()
   if (phase === 'enriched') {
     const requested = new Set((Array.isArray(ids) ? ids : []).filter(id => typeof id === 'string' && id.length <= 2_048).slice(0, 100))
     // Native icon extraction is constrained to enumerated targets, never a renderer-supplied path.
-    return enrichCommandIcons(directory.filter(item => requested.has(item.id)))
+    const targets = directory.filter(item => (!kind || item.kind === kind) && requested.has(item.id))
+    const enriched: QuickCommand[] = []
+    let cursor = 0
+    const fill = async () => {
+      while (cursor < targets.length && !context?.signal?.aborted) {
+        const index = cursor++
+        enriched[index] = await enrichCommandIcon(targets[index])
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(targets.length, 6) }, fill))
+    return context?.signal?.aborted ? [] : enriched
   }
-  return directory
+  return kind ? directory.filter(item => item.kind === kind) : directory
 }
 
 /** Revalidate immediately before a native open, including after plugin disable/uninstall. */

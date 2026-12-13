@@ -123,6 +123,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
   useLayoutEffect(() => {
     if (rootRef.current) rootRef.current.inert = !active
     if (active) focus()
+    else composing.current = false
   }, [active, focus])
   useLayoutEffect(() => { setCategoriesOpen(false) }, [active, snapshot.shown, Boolean(plugin)])
   useLayoutEffect(() => { if (panelRef.current) panelRef.current.scrollTop = 0 }, [snapshot.queryRevision])

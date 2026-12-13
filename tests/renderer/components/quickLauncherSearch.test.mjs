@@ -16,6 +16,7 @@ const commands = [command('draw', '画板', { aliases: ['draw'] }), command('tex
 
 async function fixture() {
   const slots = [], effects = [], timers = new Set(), eventListeners = new Set(), requests = [], opened = []
+  const catalog = { revision: 'source-1', reads: [] }
   let cursor = 0, surface, shown, resolveContext
   const memo = (factory, deps) => {
     const index = cursor++
@@ -43,9 +44,13 @@ async function fixture() {
     async quickInput() { return null },
     onQuickShown(listener) { shown = listener; return () => { shown = undefined } },
     quickInputContext: () => new Promise(resolve => { resolveContext = resolve }),
-    async quickSearch(query, _limit, _kind, phase) {
+    async quickSearch(query, _limit, _kind, phase, _ids, knownRevision) {
       if (phase === 'providers') return new Promise(resolve => requests.push({ query, resolve }))
-      return { items: phase === 'catalog' ? commands : [] }
+      if (phase !== 'catalog') return { items: [] }
+      catalog.reads.push(knownRevision)
+      if (catalog.cancelNext) { catalog.cancelNext = false; throw new Error('Quick catalog read cancelled') }
+      const unchanged = knownRevision === catalog.revision
+      return { items: unchanged ? [] : commands, directoryRevision: catalog.revision, unchanged }
     },
     async quickOpen(request) { opened.push(request); return { ok: true } }
   }
@@ -83,7 +88,8 @@ async function fixture() {
   const send = request => surface.onAction(request)
   const act = async request => { const result = await send(request); await settle(); return result }
   await settle()
-  return { act, send, opened, get state() { return surface.snapshot }, get gripIcon() { return surface.gripIcon },
+  return { act, send, opened, catalog, timers, get state() { return surface.snapshot }, get gripIcon() { return surface.gripIcon },
+    get active() { return surface.active }, get searchActive() { return surface.searchActive },
     async emit(event) { for (const listener of eventListeners) listener(event); await settle() },
     async show() { shown(); await settle(); return async items => { resolveContext({ ok: true, items }); await turn(); await settle() } },
     item: title => surface.snapshot.catalog.find(item => item.title === title),
@@ -98,6 +104,59 @@ async function fixture() {
     }
   }
 }
+
+test('Quick 隐藏时停止检索和补图，重开时只在目录版本变化后更新索引', async () => {
+  const quick = await fixture()
+  const draw = quick.item('画板'), revision = quick.state.catalogRevision
+  await quick.act({ type: 'query', query: '画板' })
+  const pending = quick.startProviders('画板')
+  await quick.publish(draw)
+  assert.ok(quick.timers.size)
+  await quick.emit({ type: 'quick-hidden' })
+  assert.equal(quick.active, false)
+  assert.equal(quick.searchActive, false)
+  assert.equal(quick.timers.size, 0)
+  assert.equal(quick.state.query, '')
+  await pending([command('expired', '过期结果', { group: 'provider' })])
+  assert.equal(quick.item('过期结果'), undefined)
+  await quick.emit({ type: 'launch-directory-changed', revision: 'invalidated' })
+  assert.deepEqual(quick.catalog.reads, [undefined])
+  await quick.show()
+  assert.equal(quick.active, true)
+  assert.equal(quick.searchActive, true)
+  assert.equal(quick.item('画板'), draw)
+  assert.equal(quick.state.catalogRevision, revision)
+  await quick.emit({ type: 'market-changed' })
+  assert.deepEqual(quick.catalog.reads, [undefined, 'source-1'])
+  quick.catalog.revision = 'source-2'
+  await quick.emit({ type: 'launch-directory-changed', revision: 'invalidated' })
+  assert.equal(quick.state.catalogRevision, revision + 1)
+  await quick.emit({ type: 'quick-hidden' })
+  await quick.show()
+  assert.deepEqual(quick.catalog.reads, [undefined, 'source-1', 'source-1'])
+})
+
+test('Quick 收起后保留插件自己的输入内容', async () => {
+  const quick = await fixture(), pluginId = 'fixture'
+  await quick.emit({ type: 'quick-plugin-mode', mode: { pluginId, title: '便笺' } })
+  await quick.emit({ type: 'quick-input', state: { pluginId, value: '继续输入', generation: 7 } })
+  await quick.emit({ type: 'quick-hidden' })
+  await quick.show()
+  assert.equal(quick.state.query, '继续输入')
+  assert.equal(quick.state.plugin.acceptsInput, true)
+  assert.equal(quick.timers.size, 0)
+})
+
+test('被收起打断的目录请求不会缓存成空目录', async () => {
+  const quick = await fixture(), draw = quick.item('画板')
+  quick.catalog.cancelNext = true
+  await quick.emit({ type: 'launch-directory-changed', revision: 'invalidated' })
+  await quick.emit({ type: 'quick-hidden' })
+  await quick.show()
+  assert.deepEqual(quick.catalog.reads, [undefined, 'source-1', 'source-1'])
+  assert.equal(quick.item('画板'), draw)
+  assert.equal(quick.state.error, null)
+})
 
 test('the grip gets its package icon immediately; the theme gets only published bytes', async () => {
   const quick = await fixture(), pluginId = 'fixture', title = '剪贴板'

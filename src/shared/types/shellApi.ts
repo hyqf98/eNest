@@ -262,7 +262,7 @@ export interface ShellApi {
   // —— 快捷启动 Quick（Electron preload 提供；mock 可省略）——
   quickToggle?(): Promise<void>
   quickHide?(): void
-  quickSearch?(query: string, limit?: number, kind?: QuickCommandKind, phase?: import('@shared/types/quick').QuickSearchPhase, ids?: string[]): Promise<QuickSearchResult>
+  quickSearch?(query: string, limit?: number, kind?: QuickCommandKind, phase?: import('@shared/types/quick').QuickSearchPhase, ids?: string[], knownRevision?: string): Promise<QuickSearchResult>
   quickOpen?(req: QuickOpenRequest): Promise<import('@shared/types/quick').QuickOpenResult>
   quickScanApps?(force?: boolean): Promise<ApplicationScanResult>
   quickGetConfig?(): Promise<QuickHotkeyConfig>

@@ -87,6 +87,7 @@ export type ShellEventPayload =
    */
   | { type: 'quick-plugin-mode'; mode: QuickPluginModeInfo | null }
   | { type: 'quick-plugin-presentation'; pluginId: string; presentation: QuickHostPluginPresentation }
+  | { type: 'quick-hidden' }
   | { type: 'quick-focus-search' }
   | { type: 'quick-file-search' }
   /**

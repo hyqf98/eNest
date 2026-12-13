@@ -184,7 +184,7 @@ const QuickThemeFrame = forwardRef<QuickThemeSurfaceHandle, QuickThemeSurfacePro
   const [grip, setGrip] = useState<GripPosition | null>(null)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const bridgeRef = useRef<ThemeBridge | null>(null)
-  const pendingFocusRef = useRef<boolean | null>(false)
+  const pendingFocusRef = useRef<boolean | null>(null)
   const latestRef = useRef({ snapshot, onAction, onReady, onFailure })
 
   useLayoutEffect(() => {
@@ -420,7 +420,7 @@ const QuickThemeFrame = forwardRef<QuickThemeSurfaceHandle, QuickThemeSurfacePro
       const wasReady = ready
       ready = false
       dispose()
-      pendingFocusRef.current = false
+      pendingFocusRef.current = null
       if (wasReady) latestRef.current.onReady(false)
     }
   }, [session])

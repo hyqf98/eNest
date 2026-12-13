@@ -36,10 +36,10 @@ interface QuickLauncherViewProps {
 export function QuickLauncherView({ root, nativeBar, defaultView, remoteView, snapshot, gripIcon, openingItemId, visible,
   theme, themeReady, customSearch, catalogPending, fileInput, fileSurface, retryRevision, privateState, action,
   onDetach, onReady, onFailure, onBackFromFiles }: QuickLauncherViewProps) {
-  return <div ref={root} className="quick-host" data-mode={snapshot.plugin ? 'plugin' : 'list'}
+  return <div ref={root} className="quick-host" data-mode={snapshot.plugin ? 'plugin' : 'list'} data-suspended={!visible || undefined}
     style={{ '--quick-bar-h': `${QUICK_BAR_AREA_H}px`, '--quick-radius': `${QUICK_CORNER_RADIUS}px` } as CSSProperties}>
     <div className="quick-default-provider" hidden={themeReady || fileSurface !== null}>
-      <DefaultQuickSurface ref={defaultView} snapshot={snapshot} gripIcon={gripIcon} openingItemId={openingItemId} active={visible && !themeReady && fileSurface === null} searchActive={fileSurface === null && (!themeReady || !customSearch)} catalogPending={catalogPending} fileInput={fileInput} fileSearch={shellApi.searchFiles}
+      <DefaultQuickSurface ref={defaultView} snapshot={snapshot} gripIcon={gripIcon} openingItemId={openingItemId} active={visible && !themeReady && fileSurface === null} searchActive={visible && fileSurface === null && (!themeReady || !customSearch)} catalogPending={catalogPending} fileInput={fileInput} fileSearch={shellApi.searchFiles}
         retryRevision={retryRevision} privateState={privateState} onAction={request => action(request, true)} />
     </div>
     {theme && <div hidden={fileSurface !== null}><QuickThemeSurface key={theme.key} ref={remoteView} config={theme} snapshot={snapshot} gripIcon={gripIcon} onDetach={onDetach}

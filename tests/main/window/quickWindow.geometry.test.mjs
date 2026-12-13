@@ -11,7 +11,7 @@ const standardPluginBounds = { x: 1, y: 64, width: 718, height: 480 }
 const adapters = {
   'quick-geometry-fixture': `export const state = {
     windows: [], workArea: { x: 100, y: 40, width: 1600, height: 1000 },
-    captureCalls: 0, captureGate: null, logs: [], trusted: [], eventSink: null,
+    captureCalls: 0, captureGate: null, clearCalls: 0, logs: [], trusted: [], eventSink: null,
     onShow: null, onHide: null, mainWindow: null
   };`,
   electron: `
@@ -36,6 +36,7 @@ const adapters = {
       loadFile(file, options) { return this.loadURL('file://' + file + (options?.query ? '?' + new URLSearchParams(options.query) : '')); }
       finishLoad() { this.loading = false; this.emit('did-finish-load'); }
       send(channel, payload) { this.messages.push({ channel, payload }); }
+      setBackgroundThrottling(allowed) { this.throttled = allowed; }
       executeJavaScript(code) { this.scripts.push(code); return Promise.resolve(); }
       focus() {}
       isDevToolsOpened() { return false; }
@@ -70,7 +71,7 @@ const adapters = {
         state.onShow?.();
         this.visible = true;
       }
-      hide() { this.visible = false; this.focused = false; state.onHide?.(); }
+      hide() { this.visible = false; this.focused = false; this.emit('hide'); state.onHide?.(); }
       focus() { this.focused = true; }
       moveTop() {}
       setAlwaysOnTop() {}
@@ -87,9 +88,11 @@ const adapters = {
   `,
   '@main/ipc/ipcSecurity': `import { state } from 'quick-geometry-fixture'; export const registerTrustedSurface = (...args) => state.trusted.push(args);`,
   '@main/clipboard/nativeClipboard': `import { state } from 'quick-geometry-fixture'; export async function capturePasteTarget() { state.captureCalls++; await state.captureGate; }`,
-  '@main/launcher/quickInputContext': `export const clearQuickInputContext = () => {};`,
+  '@main/launcher/quickInputContext': `import { state } from 'quick-geometry-fixture'; export const clearQuickInputContext = () => { state.clearCalls++ };`,
   '@main/plugin/pluginProtocol': `export const ensureShellSessionProtocol = () => {};`,
   '@main/theme/quickThemeProtocol': `export const registerQuickThemeWebContentsPolicy = () => {};`,
+  './applicationIcon': `export const resolveWindowIcon = () => undefined;`,
+  './trayService': `export const ensureTray = () => true;`,
   '@main/logs/logService': `import { state } from 'quick-geometry-fixture'; export const logInfo = () => {}; export const logError = (...args) => state.logs.push(args);`,
   '@main/settings/SettingsStore': `export const settingsStore = { getAll: () => ({ general: { animationLevel: 'high' } }) };`,
   './createShellWindow': `import { state } from 'quick-geometry-fixture'; export const getMainWindow = () => state.mainWindow; export const keepDockIconVisible = () => false; export const resolvePreload = file => file; export const setQuickEventSink = sink => { state.eventSink = sink; };`
@@ -174,6 +177,50 @@ test('show and reopen use two home rows; entering a plugin expands the complete 
   assert.equal(win.webContents.loads, 1)
   assert.equal(api.state.captureCalls, 2)
   assert.equal(api.state.windows.length, 1)
+})
+
+test('Quick 隐藏后启用节流，快速重开不会被上一次收起的任务暂停', async context => {
+  const api = await fixture(context)
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const win = api.ensureQuickWindow(), contents = win.webContents
+  assert.equal(win.shellView.options.webPreferences.backgroundThrottling, true)
+  await api.showQuickWindow()
+  assert.equal(win.preparing, true)
+  assert.equal(contents.throttled, false)
+  api.hideQuickWindow('cancel-load')
+  context.mock.timers.tick(400)
+  assert.equal(win.preparing, false)
+  assert.equal(contents.throttled, true)
+  contents.finishLoad()
+  assert.equal(win.isVisible(), false)
+  api.state.onShow = () => assert.equal(contents.throttled, false)
+  await showLoaded(api)
+  api.hideQuickWindow()
+  assert.deepEqual(contents.messages.at(-1), { channel: 'shell:event', payload: { type: 'quick-hidden' } })
+  context.mock.timers.tick(400)
+  assert.equal(contents.throttled, true)
+  await showLoaded(api)
+  api.hideQuickWindow()
+  await showLoaded(api)
+  const sent = contents.messages.length
+  const clears = api.state.clearCalls
+  let retired = false
+  const off = win.onHidden(() => { retired = true })
+  win.emit('hide')
+  assert.equal(contents.messages.length, sent)
+  assert.equal(api.state.clearCalls, clears)
+  assert.equal(retired, false)
+  context.mock.timers.tick(400)
+  assert.equal(contents.throttled, false)
+  win.visible = false
+  win.emit('hide')
+  assert.equal(retired, true)
+  assert.equal(api.state.clearCalls, clears + 1)
+  off()
+  api.destroyQuickWindow()
+  context.mock.timers.tick(400)
+  assert.equal(contents.isDestroyed(), true)
+  assert.equal(contents.throttled, false)
 })
 
 test('Quick snapshots forward while hidden and lazy load/reopen never write a legacy animation script', async t => {

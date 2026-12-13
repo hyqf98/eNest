@@ -22,7 +22,7 @@ import './quickHost.css'
 
 type ThemeKey = Extract<QuickThemeAction, { type: 'key' }>
 interface DirectoryState { revision: number; records: QuickCatalogRecord[] }
-interface NativeCatalog { commands: QuickCommand[]; signature: string }
+interface NativeCatalog { commands: QuickCommand[]; directoryRevision?: string }
 const quickBounds = () => ({ width: innerWidth, height: innerHeight, inputHeight: QUICK_BAR_AREA_H, pluginGripSize: window.enestWindows ? 28 : undefined })
 const catalogIconCache = new Map<string, string>()
 const iconKey = (record: QuickCatalogRecord) => record.command.icon ?? record.command.id
@@ -70,9 +70,11 @@ export function QuickLauncherApp() {
   const [refresh, setRefresh] = useState(0)
   const [themeRefresh, setThemeRefresh] = useState(0)
   const [shown, setShown] = useState(0)
-  const { filesEnabled, fileInput, setFileInput, fileSurface, fileSurfaceRef, setFileMode } = useQuickFiles(shown)
-  const [availableUpdateVersion, setAvailableUpdateVersion] = useState<string | null>(null)
   const [visible, setVisible] = useState(() => !document.hidden)
+  const visibleRef = useRef(visible)
+  const nativeVisibility = useRef(false)
+  const { filesEnabled, fileInput, setFileInput, fileSurface, fileSurfaceRef, setFileMode } = useQuickFiles(shown, visible)
+  const [availableUpdateVersion, setAvailableUpdateVersion] = useState<string | null>(null)
   const [pluginMode, setPluginMode] = useState<QuickPluginModeInfo | null>(null)
   const modeRef = useRef(pluginMode)
   const [inputSession] = useState(() => new QuickPluginInputSession())
@@ -96,7 +98,7 @@ export function QuickLauncherApp() {
   const defaultPrivateState = useMemo(createDefaultQuickStateClient, [])
 
   const focus = useCallback((selectAll = false) => {
-    if (fileSurfaceRef.current !== null) return
+    if (!visibleRef.current || fileSurfaceRef.current !== null) return
     ;(themeReadyRef.current ? remoteView : defaultView).current?.focus(selectAll)
   }, [])
 
@@ -130,7 +132,7 @@ export function QuickLauncherApp() {
     explicitSelection.current = null
     queryRevision.current++
     searchSequence.current++
-    void shellApi.quickSearch?.('', 0, undefined, 'cancel').catch(() => undefined)
+    if (visibleRef.current) void shellApi.quickSearch?.('', 0, undefined, 'cancel').catch(() => undefined)
     retireProviders()
     // 先同步撤销旧结果的操作权限，再更新画面，避免排队的主题动作继续使用旧目录。
     if (!options?.keepItems) {
@@ -143,10 +145,12 @@ export function QuickLauncherApp() {
 
   const refreshSources = useCallback((dropCatalog = false) => {
     catalogCache.invalidate()
-    catalogIconCache.clear()
     iconController.current?.abort()
     iconRequests.current.clear()
-    if (dropCatalog) nativeCatalog.current = null
+    if (dropCatalog) {
+      nativeCatalog.current = null
+      catalogIconCache.clear()
+    }
     invalidate(); setRefresh(value => value + 1)
   }, [catalogCache, invalidate])
 
@@ -179,17 +183,27 @@ export function QuickLauncherApp() {
   const { inputContext, contextRef, applyContext, captureContext, retireContext, resetContext, refreshContext, mutateContext } =
     useQuickAttachmentContext(onContextChange, setError)
 
+  const suspend = useCallback(() => {
+    if (!visibleRef.current) return
+    visibleRef.current = false
+    iconController.current?.abort()
+    setVisible(false)
+    setOpening(current => current?.itemId ? {} : current)
+    composingRef.current = false; setComposing(false)
+    setQuery(inputSession.snapshot.value); setFilter(null)
+    setFileInput(null); setFileMode(null, false); invalidate(); resetContext()
+  }, [inputSession, invalidate, resetContext, setFileMode])
+
   useEffect(() => {
     const sync = () => {
-      setVisible(!document.hidden)
-      if (document.hidden) {
-        setOpening(current => current?.itemId ? {} : current)
-        setFileInput(null); setFileMode(null); invalidate(); resetContext()
-      }
+      if (nativeVisibility.current) return
+      if (document.hidden) suspend()
+      else { visibleRef.current = true; setVisible(true) }
     }
+    sync()
     document.addEventListener('visibilitychange', sync)
     return () => document.removeEventListener('visibilitychange', sync)
-  }, [invalidate, resetContext, setFileMode])
+  }, [suspend])
 
   useEffect(() => {
     if (!appearanceHydrated) {
@@ -238,11 +252,15 @@ export function QuickLauncherApp() {
   }, [])
 
   useEffect(() => {
+    if (!visible || !visibleRef.current) return
     let disposed = false
     setCatalogLoading(!nativeCatalog.current)
     const read = catalogCache.read(refresh, async () => {
-      const result = await shellApi.quickSearch?.('', 65_536, undefined, 'catalog')
+      const previous = nativeCatalog.current
+      const result = await shellApi.quickSearch?.('', 65_536, undefined, 'catalog', undefined, previous?.directoryRevision)
       if (!result || !Array.isArray(result.items)) throw new Error('Quick catalog is unavailable')
+      if (previous?.directoryRevision && result.directoryRevision === previous.directoryRevision) return previous
+      if (result.unchanged) throw new Error('Quick catalog revision is unavailable')
       const commands = result.items.filter(command => command.group !== 'provider').map<QuickCommand>(command => {
         const titleOnlyIndex = command.entryId && !command.aliases?.length
         const implicitTitle = command.aliases === undefined && command.textInput?.trigger === 'prefix'
@@ -250,25 +268,24 @@ export function QuickLauncherApp() {
         return { ...command, aliases: [command.title],
           ...(command.textInput?.trigger === 'prefix' ? { textInput: { type: 'text', trigger: 'none' } } : {}) }
       })
-      return { commands, signature: JSON.stringify(commands) }
+      return { commands, directoryRevision: result.directoryRevision }
     })
-    const isCurrent = () => !disposed && read.isCurrent()
+    const isCurrent = () => !disposed && visibleRef.current && read.isCurrent()
     void read.promise.then(snapshot => {
-      if (!isCurrent()) return
-      const { commands, signature } = snapshot
-      if (nativeCatalog.current?.signature === signature) return
+      if (!isCurrent() || nativeCatalog.current === snapshot) return
       nativeCatalog.current = snapshot
+      catalogIconCache.clear()
       const providers = current.current.directory.records.filter(record => record.command.group === 'provider').map(record => record.command)
       if (!catalogNonce.current) catalogNonce.current = crypto.randomUUID()
       const next = { revision: current.current.directory.revision + 1,
-        records: cachedRecords(updateQuickCatalog([...commands, ...providers], catalogNonce.current, current.current.directory.records)) }
+        records: cachedRecords(updateQuickCatalog([...snapshot.commands, ...providers], catalogNonce.current, current.current.directory.records)) }
       current.current = { directory: next, items: [], selectedId: null }
       setDirectory(next); setItems([]); setSelectedId(null)
     }).catch(() => {
       if (isCurrent()) setError('部分搜索来源暂时不可用，请重试。')
     }).finally(() => { if (isCurrent()) setCatalogLoading(false) })
     return () => { disposed = true }
-  }, [refresh, shown, catalogCache])
+  }, [refresh, shown, visible, catalogCache])
 
   useEffect(() => {
     const sequence = ++searchSequence.current
@@ -276,6 +293,7 @@ export function QuickLauncherApp() {
     if (!visible || fileSurface !== null || pluginMode || composing || !query.trim() || filter && filter !== 'plugin') { setProvidersLoading(false); return }
     setProvidersLoading(true)
     const timer = setTimeout(async () => {
+      if (!visibleRef.current || sequence !== searchSequence.current) return
       try {
         const providers = await shellApi.quickSearch?.(query, 100, filter ?? undefined, 'providers')
         if (sequence !== searchSequence.current || !providers?.items.length) return
@@ -288,7 +306,10 @@ export function QuickLauncherApp() {
         if (sequence === searchSequence.current) setError('部分搜索来源暂时不可用，请重试。')
       } finally { if (sequence === searchSequence.current) setProvidersLoading(false) }
     }, 80)
-    return () => { clearTimeout(timer); searchSequence.current++; void shellApi.quickSearch?.('', 0, undefined, 'cancel').catch(() => undefined) }
+    return () => {
+      clearTimeout(timer); searchSequence.current++
+      if (visibleRef.current) void shellApi.quickSearch?.('', 0, undefined, 'cancel').catch(() => undefined)
+    }
   }, [query, filter, fileSurface, filesEnabled, pluginMode, composing, refresh, shown, themeConfig?.key, visible, retireProviders])
 
   const execute = useCallback(async (request: QuickOpenRequest, itemId?: string): Promise<boolean> => {
@@ -315,7 +336,7 @@ export function QuickLauncherApp() {
         if (defaultPolicy) defaultView.current?.recordOpened(receipt)
         if (owner && owner === themeKey.current && themeReadyRef.current) setProviderOpened({ owner, receipt })
       }
-      if (request.kind === 'action' && request.action === 'refresh-apps') refreshSources(true)
+      if (request.kind === 'action' && request.action === 'refresh-apps') refreshSources()
       return true
     } catch (error) {
       const detail = error instanceof Error ? error.message : ''
@@ -371,7 +392,10 @@ export function QuickLauncherApp() {
   useEffect(() => {
     let acceptInitialUpdate = true
     const offEvent = shellApi.onEvent?.(event => {
-      if (event.type === 'quick-update-version') {
+      if (event.type === 'quick-hidden') {
+        nativeVisibility.current = true
+        suspend()
+      } else if (event.type === 'quick-update-version') {
         acceptInitialUpdate = false
         setAvailableUpdateVersion(event.version)
       } else if (event.type === 'quick-plugin-mode') {
@@ -395,7 +419,7 @@ export function QuickLauncherApp() {
       } else if (event.type === 'quick-focus-search') focus(true)
       else if (event.type === 'quick-file-search' && !modeRef.current && !contextRef.current.length && !composingRef.current) setFileMode('')
       else if (event.type === 'plugins-changed' || event.type === 'plugin-launch-changed' || event.type === 'launch-directory-changed') {
-        refreshSources(true)
+        refreshSources()
         if (event.type === 'plugins-changed') refreshTheme()
       } else if (event.type === 'appearance-changed' || event.type === 'theme-changed' || event.type === 'theme-packs-changed') {
         refreshTheme()
@@ -408,6 +432,8 @@ export function QuickLauncherApp() {
       if (acceptInitialUpdate) setAvailableUpdateVersion(version)
     }).catch(() => undefined)
     const offShown = shellApi.onQuickShown?.(() => {
+      nativeVisibility.current = true
+      visibleRef.current = true; setVisible(true)
       setFileInput(null); setFileMode(null)
       // 保留上一帧结果直到新数据回来：清空 items 会让窗口在呼出瞬间闪成空白态。
       setQuery(inputSession.snapshot.value); setFilter(null); invalidate({ keepItems: true }); setShown(value => value + 1)
@@ -417,11 +443,12 @@ export function QuickLauncherApp() {
       requestAnimationFrame(() => focus())
     })
     return () => { acceptInitialUpdate = false; inputSession.restore(null); retireContext(); offEvent?.(); offShown?.() }
-  }, [applyPluginInput, focus, inputSession, invalidate, refreshContext, refreshSources, refreshTheme, resetContext, restorePluginInput, retireContext, setFileMode])
+  }, [applyPluginInput, focus, inputSession, invalidate, refreshContext, refreshSources, refreshTheme, resetContext, restorePluginInput, retireContext, setFileMode, suspend])
 
   const index = quickCatalogIndex(directory.records)
   const catalog = index.catalog
   useEffect(() => {
+    if (!visible) return
     const controller = new AbortController()
     iconController.current = controller
     iconRequests.current.clear()
@@ -431,14 +458,9 @@ export function QuickLauncherApp() {
       if (iconRetryTimer.current) { clearTimeout(iconRetryTimer.current); iconRetryTimer.current = null }
       if (iconController.current === controller) iconController.current = null
     }
-  }, [refresh])
-  // 呼出时重新给每个条目一次补图机会：上一轮失败的图标不会永远停在名称首字。
+  }, [shown, refresh, visible])
   useEffect(() => {
-    iconRequests.current.clear()
-    iconAttempts.current.clear()
-    return () => { if (iconRetryTimer.current) { clearTimeout(iconRetryTimer.current); iconRetryTimer.current = null } }
-  }, [shown, refresh])
-  useEffect(() => {
+    if (!visible || !visibleRef.current) return
     const records = items.map(item => index.byId.get(item.id))
       .filter((record): record is QuickCatalogRecord => Boolean(record && !record.icon && !iconRequests.current.has(iconKey(record))))
       .slice(0, Math.max(0, 256 - iconRequests.current.size))
@@ -496,7 +518,7 @@ export function QuickLauncherApp() {
         if (!signal.aborted) setIconRevision(value => value + 1)
       }, 600)
     })().catch(() => undefined)
-  }, [items, index, iconRevision])
+  }, [items, index, iconRevision, shown, refresh, visible])
 
   const authorized = useCallback(async (trusted: boolean) => trusted || Boolean(themeConfig && await shellApi.quickAuthorizeTheme?.(themeConfig.key)), [themeConfig])
   const pasteFromClipboard = useCallback(() => mutateContext({ operation: 'read-clipboard' }), [mutateContext])
@@ -578,6 +600,7 @@ export function QuickLauncherApp() {
   const action = useCallback(async (request: QuickThemeAction, trusted = false): Promise<QuickThemeActionResult> => {
     if (fileSurfaceRef.current !== null) return { ok: false }
     const privateStateAction = request.type === 'state-read' || request.type === 'state-write'
+    if (!visibleRef.current && !privateStateAction) return { ok: false }
     if (trusted ? !privateStateAction && themeReadyRef.current && (request.type !== 'results' || customSearchRef.current)
       : !themeReadyRef.current || !themeConfig || themeConfig.key !== themeKey.current) return { ok: false }
     if (privateStateAction) {
@@ -682,11 +705,11 @@ export function QuickLauncherApp() {
     catalogPending={catalogLoading} fileInput={fileInput} fileSurface={fileSurface} retryRevision={refresh} privateState={defaultPrivateState}
     action={action} onDetach={detachPlugin} onReady={ready => {
         if (!themeConfig || themeKey.current !== themeConfig.key) return
-        themeReadyRef.current = ready; setThemeReady(ready); if (ready) requestAnimationFrame(() => { if (fileSurfaceRef.current === null) remoteView.current?.focus() })
+        themeReadyRef.current = ready; setThemeReady(ready); if (ready) requestAnimationFrame(() => focus())
       }}
       onFailure={() => {
         if (!themeConfig || themeKey.current !== themeConfig.key) return
         themeCache.invalidate()
-        applyThemeConfig(null); requestAnimationFrame(() => defaultView.current?.focus())
+        applyThemeConfig(null); requestAnimationFrame(() => focus())
       }} onBackFromFiles={() => { setFileMode(null); requestAnimationFrame(() => focus()) }} />
 }

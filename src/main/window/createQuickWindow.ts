@@ -30,6 +30,9 @@ import { resolveWindowIcon } from './applicationIcon'
 class QuickWindow extends BaseWindow {
   readonly shellView: WebContentsView
   readonly webContents: Electron.WebContents
+  private readonly presentationTimers = new Set<ReturnType<typeof setTimeout>>()
+  private readonly hiddenListeners = new Set<() => void>()
+  private rendering: 'hidden' | 'preparing' | 'visible' = 'hidden'
 
   constructor() {
     super({
@@ -43,17 +46,69 @@ class QuickWindow extends BaseWindow {
     this.shellView = new WebContentsView({ webPreferences: {
       preload: resolvePreload('quickPreload.js'), contextIsolation: true,
       nodeIntegration: false, sandbox: true, partition: SHELL_PARTITION,
-      // 隐藏期间仍渲染：呼出时首帧就是已清空/已更新的界面，避免露出上一次的旧帧造成二次出现。
-      backgroundThrottling: false
+      backgroundThrottling: true
     } })
     this.shellView.setBackgroundColor('#00000000')
     this.webContents = this.shellView.webContents
     registerQuickThemeWebContentsPolicy(this.webContents, () =>
       !this.isDestroyed() && this.isVisible() && this.isFocused())
+    this.on('hide', () => this.suspendIfHidden())
     // BaseWindow does not own/close WebContents automatically.
     this.once('closed', () => {
+      this.clearPresentationTimers()
+      this.hiddenListeners.clear()
+      if (quickWindow === this) clearQuickInputContext()
       if (!this.webContents.isDestroyed()) this.webContents.close({ waitForBeforeUnload: false })
     })
+  }
+
+  onHidden(listener: () => void): () => void {
+    this.hiddenListeners.add(listener)
+    return () => { this.hiddenListeners.delete(listener) }
+  }
+
+  /** macOS 的 hide 可能在下一次 show 之后才送达；主动收起时立即撤销当前会话。 */
+  override hide(): void {
+    super.hide()
+    this.suspendIfHidden()
+  }
+
+  get preparing(): boolean { return this.rendering === 'preparing' }
+
+  suspendIfHidden(): void {
+    if (this.rendering === 'hidden' || this.isDestroyed() || this.isVisible()) return
+    const presented = !this.preparing
+    this.rendering = 'hidden'
+    this.clearPresentationTimers()
+    clearQuickInputContext()
+    for (const listener of this.hiddenListeners) listener()
+    if (presented) quickPluginHiddenHook?.()
+    if (this.webContents.isDestroyed()) return
+    this.deferPresentation(() => {
+      if (!this.isVisible() && !this.webContents.isDestroyed()) this.webContents.setBackgroundThrottling(true)
+    }, HIDDEN_FRAME_SETTLE_MS)
+    try { this.webContents.send(IpcChannels.ShellEvent, { type: 'quick-hidden' }) }
+    catch (error) { logError('quick', `hide notification failed: ${String(error)}`) }
+  }
+
+  private clearPresentationTimers(): void {
+    for (const timer of this.presentationTimers) clearTimeout(timer)
+    this.presentationTimers.clear()
+  }
+
+  resumeRendering(mode: 'preparing' | 'visible' = 'visible'): void {
+    this.clearPresentationTimers()
+    if (this.rendering === 'hidden') this.webContents.setBackgroundThrottling(false)
+    this.rendering = mode
+    if (mode === 'preparing') this.deferPresentation(() => this.suspendIfHidden(), RENDERER_PREPARE_TIMEOUT_MS)
+  }
+
+  deferPresentation(callback: () => void, delay: number): void {
+    const timer = setTimeout(() => {
+      this.presentationTimers.delete(timer)
+      if (this === quickWindow && !this.isDestroyed()) callback()
+    }, delay)
+    this.presentationTimers.add(timer)
   }
 }
 
@@ -93,6 +148,8 @@ let mainActivationGuardUntil = 0
 /** 待执行的 blur-hide 定时器 */
 let pendingBlurTimer: ReturnType<typeof setTimeout> | null = null
 const TOGGLE_DEBOUNCE_MS = 260
+const HIDDEN_FRAME_SETTLE_MS = 120
+const RENDERER_PREPARE_TIMEOUT_MS = 5_000
 /** 呼出后保护期：show/app 激活/IME 会抢焦点，期内 blur 只回焦不收起 */
 const SHOW_BLUR_GRACE_MS = 900
 const nativeInteractions = new Set<symbol>()
@@ -375,6 +432,7 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
 
   const maskFirstFrame = process.platform === 'win32' && !options.refocusOnly
   if (!options.refocusOnly) {
+    step('resume', () => win.resumeRendering())
     // Quick 是临时浮层：不改变 Dock 状态（关闭到托盘后 Dock 保持隐藏，Quick 仍能前置）。
     step('position', () => positionOnCursorScreen(win))
     // Windows：透明窗口复用时的首帧合成可能露出旧帧/空白帧——先以 opacity=0
@@ -382,7 +440,11 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
     if (maskFirstFrame) step('mask', () => win.setOpacity(0))
     step('show', () => maskFirstFrame ? win.showInactive() : win.show())
   }
-  if (win.isDestroyed() || !win.isVisible()) return false
+  if (win.isDestroyed()) return false
+  if (!win.isVisible()) {
+    win.suspendIfHidden()
+    return false
+  }
   step('moveTop', () => win.moveTop())
   // 注：不要在 show 后立刻 setAlwaysOnTop(level)——macOS 26/27 对刚显示的透明窗重设
   // level 会触发原生崩溃（SIGTRAP 无 JS 日志）；创建时已设 alwaysOnTop，无需重申。
@@ -393,7 +455,7 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
     const wc = win.webContents
     step('focusWc', () => { if (!wc.isDestroyed()) wc.focus() })
   }
-  if (maskFirstFrame) setTimeout(revealAndFocus, 80)
+  if (maskFirstFrame) win.deferPresentation(revealAndFocus, 80)
   else revealAndFocus()
   logInfo('quick', `present done visible=${win.isVisible()} bounds=${JSON.stringify(win.getBounds())}`)
 
@@ -413,8 +475,8 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
       logError('quick', `refocus failed (${tag}): ${(err as Error).message}`)
     }
   }
-  setTimeout(() => retryFocus('90ms'), 90)
-  setTimeout(() => retryFocus('280ms'), 280)
+  win.deferPresentation(() => retryFocus('90ms'), 90)
+  win.deferPresentation(() => retryFocus('280ms'), 280)
   options.commit?.()
   step('minimizeMain', () => {
     const main = getMainWindow()
@@ -432,7 +494,7 @@ export function getQuickShowRevision(): number { return showRevision }
 /** 临时诊断（ENEST_QUICK_DEBUG=1）：把带 alpha 的 Quick 画面写到临时目录，用于定位透明圆角问题。 */
 function captureDebugFrame(win: QuickWindow): void {
   if (process.env.ENEST_QUICK_DEBUG !== '1') return
-  setTimeout(() => {
+  win.deferPresentation(() => {
     if (win.isDestroyed() || !win.isVisible()) return
     void win.webContents.capturePage().then(image => {
       try { writeFileSync(join(tmpdir(), 'enest-quick-frame.png'), image.toPNG()) } catch { /* 诊断输出失败不影响运行 */ }
@@ -442,6 +504,7 @@ function captureDebugFrame(win: QuickWindow): void {
 
 function waitForQuickRenderer(win: QuickWindow, resolve: (ready: boolean) => void, timeoutMs?: number): void {
   const wc = win.webContents
+  if (!win.isVisible() && !win.preparing) win.resumeRendering('preparing')
   let settled = false
   const finish = (ready: boolean) => {
     if (settled) return
@@ -451,6 +514,7 @@ function waitForQuickRenderer(win: QuickWindow, resolve: (ready: boolean) => voi
     wc.removeListener('did-stop-loading', loaded)
     wc.removeListener('did-fail-load', failed)
     wc.removeListener('destroyed', destroyed)
+    if (win.preparing && !ready) win.suspendIfHidden()
     resolve(ready)
   }
   // A fresh WebContents can finish its initial about:blank document while the
@@ -475,7 +539,7 @@ export async function prepareQuickWindowForPlugin(canPrepare: () => boolean = ()
   const current = () => revision === showRevision && canPrepare() && quickWindow === win && !win.isDestroyed() && !wc.isDestroyed()
   if (!current()) return false
   if (isQuickRendererReady(win)) return true
-  const ready = await new Promise<boolean>(resolve => waitForQuickRenderer(win, resolve, 5000))
+  const ready = await new Promise<boolean>(resolve => waitForQuickRenderer(win, resolve, RENDERER_PREPARE_TIMEOUT_MS))
   return ready && current()
 }
 
@@ -571,8 +635,6 @@ export function setQuickPluginHiddenHook(fn: (() => void) | null): void {
 
 export function hideQuickWindow(reason = 'explicit'): void {
   showRevision++
-  // 隐藏即放弃本次粘贴上下文：图片字节与文件路径不跨呼出保留。
-  clearQuickInputContext()
   // The delayed activate event from ordering Quick out must not reopen main.
   guardMainWindowActivation()
   blurGuardUntil = 0
@@ -588,8 +650,7 @@ export function hideQuickWindow(reason = 'explicit'): void {
       try { quickWindow.setOpacity(1) } catch { /* 已销毁 */ }
     }
     quickWindow.hide()
-    quickPluginHiddenHook?.()
-  }
+  } else quickWindow?.suspendIfHidden()
 }
 
 export function toggleQuickWindow(): void {
