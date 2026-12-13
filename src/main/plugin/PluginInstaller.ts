@@ -7,7 +7,7 @@
  * 校验暂存副本后才原子发布，不接受旧嵌套包格式。
  * 关键依赖：adm-zip（解压）、pathsService 由调用方传入 destRoot、logService。
  */
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { cp, lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
@@ -16,9 +16,9 @@ import { extractPluginArchive, writePluginBuildRevision } from './pluginInstallT
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { collectPluginActivationIssues, collectPluginFeatureIssues } from '@shared/plugin/commands'
 import { collectMcpToolDeclarationIssues } from '@shared/mcp/tools'
-import { pluginIconIssues, pluginScreenshotIssues, type MarketAssetIssue } from '@shared/plugin/marketAssets'
+import { marketImageSize, PLUGIN_ICON_MAX_BYTES, pluginIconIssues, pluginScreenshotIssues, type MarketAssetIssue } from '@shared/plugin/marketAssets'
 import { isPluginAssetPath, isPluginBackendPath, normalizePluginDevUrl, PLUGIN_ENTRY, PLUGIN_ICON, PLUGIN_README, PLUGIN_SCREENSHOTS } from '@shared/plugin/contract'
-import { resolvePluginFile } from './pluginPaths'
+import { createPluginFileResolver } from './pluginPaths'
 import { resolveBackendFile } from './pluginBackendPath'
 import { validatePluginDistribution } from './pluginDistribution'
 import { isPackageId, isPackageVersion } from './packageIdentity'
@@ -27,10 +27,23 @@ import { getAppPathsGeneration } from '@main/paths/pathsService'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { recordPluginSource } from './pluginSourceStore'
 import type { PluginSourceInput } from '@shared/types/githubSync'
-import Ajv2020 from 'ajv/dist/2020.js'
+import type { ValidateFunction } from 'ajv/dist/2020.js'
 import manifestSchema from '@shared/plugin/schemas/plugin-manifest.schema.json'
 
-const validateManifestSchema = new Ajv2020({ allErrors: true, strict: false }).compile(manifestSchema)
+declare const __ENEST_MANIFEST_VALIDATOR__: string | undefined
+let manifestValidator: ValidateFunction | undefined
+
+function getManifestValidator(): ValidateFunction {
+  if (manifestValidator) return manifestValidator
+  if (typeof __ENEST_MANIFEST_VALIDATOR__ === 'string') {
+    const { app } = require('electron') as typeof import('electron')
+    manifestValidator = require(join(app.getAppPath(), __ENEST_MANIFEST_VALIDATOR__)) as ValidateFunction
+  } else {
+    const { default: Ajv2020 } = require('ajv/dist/2020.js') as typeof import('ajv/dist/2020.js')
+    manifestValidator = new Ajv2020({ allErrors: true, strict: false }).compile(manifestSchema)
+  }
+  return manifestValidator
+}
 
 /** 安装进度回调：percent 0–100，step 为当前步骤中文描述 */
 export type InstallProgress = (percent: number, step: string) => void
@@ -93,11 +106,25 @@ export function collectManifestIssues(
   appVersion: string,
   source = false
 ): string[] {
+  const errors = validateManifest(value, appVersion, source)
+  const manifest = value as Partial<PluginManifest> | null
+  if (manifest && typeof manifest === 'object' && !(source && manifest.development?.main) && !existsSync(join(pluginDir, PLUGIN_ENTRY))) {
+    pushError(errors, manifest.id, `入口文件 ${PLUGIN_ENTRY} 不存在`)
+  }
+  return errors
+}
+
+function validateManifest(
+  value: unknown,
+  appVersion: string,
+  source: boolean
+): string[] {
   const errors: string[] = []
   if (!value || typeof value !== 'object') {
     return ['(unknown id): plugin.json 根节点必须是对象']
   }
   const m = value as Record<string, unknown>
+  const validateManifestSchema = getManifestValidator()
   if (!validateManifestSchema(value)) {
     for (const issue of (validateManifestSchema.errors ?? []).slice(0, 50)) pushError(errors, m.id, `${issue.instancePath || 'plugin.json'} ${issue.message}`)
   }
@@ -184,10 +211,6 @@ export function collectManifestIssues(
   if (!source && m.development !== undefined) pushError(errors, m.id, '发布包不得包含 development')
   try { normalizePluginDevUrl((m.development as { main?: unknown } | undefined)?.main) }
   catch { pushError(errors, m.id, 'development.main 必须为无凭据的 HTTP(S) URL') }
-  if (!(source && (m.development as { main?: string } | undefined)?.main) && !existsSync(join(pluginDir, PLUGIN_ENTRY))) {
-    pushError(errors, m.id, `入口文件 ${PLUGIN_ENTRY} 不存在`)
-  }
-
   return errors
 }
 
@@ -267,12 +290,12 @@ export async function installFromDirectory(dir: string, options: { source?: bool
     }
   }
   const { app } = await import('electron')
-  const errors = collectManifestIssues(parsed, dir, app.getVersion(), options.source === true)
+  const source = options.source === true
+  const errors = validateManifest(parsed, app.getVersion(), source)
   if (errors.length > 0) {
     throw new Error(`invalid plugin.json:\n  - ${errors.join('\n  - ')}`)
   }
   const manifest = parsed as PluginManifest
-  const source = options.source === true
   if (source) {
     if (basename(dir) !== manifest.id.split('.').pop()) throw new Error('源码目录名必须等于 plugin.json.id 的末段')
     const packageFile = join(dir, 'package.json')
@@ -280,14 +303,17 @@ export async function installFromDirectory(dir: string, options: { source?: bool
     const pkg = JSON.parse(await readFile(packageFile, 'utf8')) as Record<string, unknown>
     if (pkg.name !== manifest.id.split('.').pop() || pkg.version !== manifest.version || pkg.type !== 'module') throw new Error('package.json name（id 末段）/version/type 必须与插件工程契约一致')
   }
-  const resources = [manifest.icon!, manifest.market!.readme!, ...(manifest.market?.screenshots ?? [])]
-  if (!(source && manifest.development?.main)) resources.push(PLUGIN_ENTRY)
-  for (const path of resources) {
-    if (!await resolvePluginFile(dir, path, source)) throw new Error(`插件资源缺失或越界: ${path}`)
+  const resolveFile = createPluginFileResolver(dir, source)
+  const requireFile = async (path: string): Promise<string> => {
+    const file = await resolveFile(path)
+    if (!file) throw new Error(`插件资源缺失或越界: ${path}`)
+    return file
   }
+  if (!(source && manifest.development?.main)) await requireFile(PLUGIN_ENTRY)
+  await requireFile(manifest.market.readme)
   // 素材标准（图标结构、截图 1200×800）：发布包不合规直接拒绝安装；
   // 源码态只告警，开发中的素材不该让插件加载不了。
-  const assetIssues = (await validateMarketAssets(dir, manifest, source)).map(issue => `${issue.path}: ${issue.message}`)
+  const assetIssues = (await validateMarketAssets(manifest, requireFile)).map(issue => `${issue.path}: ${issue.message}`)
   if (assetIssues.length) {
     if (source) for (const issue of assetIssues) logWarn('install', `${manifest.id} ${issue}`)
     else throw new Error(`invalid market assets:\n  - ${assetIssues.join('\n  - ')}`)
@@ -298,18 +324,52 @@ export async function installFromDirectory(dir: string, options: { source?: bool
   return manifest
 }
 
-/** 图标与截图的内容校验，读取的是与资源存在性检查相同的文件。 */
-async function validateMarketAssets(dir: string, manifest: PluginManifest, source: boolean): Promise<MarketAssetIssue[]> {
-  const issues: MarketAssetIssue[] = []
-  const read = async (path: string): Promise<Buffer | null> => {
-    const file = await resolvePluginFile(dir, path, source)
-    return file ? readFile(file) : null
+function nextJpegSegment(header: Buffer): number | undefined {
+  let cursor = 2
+  while (cursor + 9 <= header.length) {
+    const marker = header[cursor + 1]
+    if (header[cursor] !== 0xff || marker === 0xff) { cursor++; continue }
+    if (marker === 0xd9 || marker === 0xda) return undefined
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) { cursor += 2; continue }
+    const length = header.readUInt16BE(cursor + 2)
+    if (length < 2) return undefined
+    cursor += 2 + length
   }
-  const icon = await read(manifest.icon)
-  if (icon) for (const message of pluginIconIssues(icon.toString('utf8'))) issues.push({ path: manifest.icon, message })
+  return cursor
+}
+
+async function readMarketAssetForValidation(path: string, kind: 'icon' | 'screenshot'): Promise<Buffer> {
+  const file = await open(path, 'r')
+  try {
+    const buffer = Buffer.allocUnsafe(kind === 'icon' ? PLUGIN_ICON_MAX_BYTES + 1 : 4096)
+    let used = 0
+    let blockStart = 0
+    let fileSize: number | undefined
+    for (;;) {
+      const position = blockStart + used
+      const available = Math.min(buffer.length - used, (fileSize ?? Infinity) - position)
+      if (available <= 0) return buffer.subarray(0, used)
+      const { bytesRead } = await file.read(buffer, used, available, position)
+      if (!bytesRead) return buffer.subarray(0, used)
+      used += bytesRead
+      if (used < buffer.length) continue
+      if (kind === 'icon' || buffer[0] !== 0xff || buffer[1] !== 0xd8 || marketImageSize(buffer)) return buffer
+      const next = nextJpegSegment(buffer)
+      if (next === undefined) return buffer
+      fileSize ??= (await file.stat()).size
+      blockStart += next - 2
+      used = 2
+    }
+  } finally { await file.close() }
+}
+
+/** 图标与截图的内容校验，读取的是与资源存在性检查相同的文件。 */
+async function validateMarketAssets(manifest: PluginManifest, requireFile: (path: string) => Promise<string>): Promise<MarketAssetIssue[]> {
+  const icon = await readMarketAssetForValidation(await requireFile(manifest.icon), 'icon')
+  const issues: MarketAssetIssue[] = pluginIconIssues(icon.toString('utf8')).map(message => ({ path: manifest.icon, message }))
   for (const path of manifest.market.screenshots) {
-    const image = await read(path)
-    if (image) issues.push(...pluginScreenshotIssues(image, path))
+    const header = await readMarketAssetForValidation(await requireFile(path), 'screenshot')
+    issues.push(...pluginScreenshotIssues(header, path))
   }
   return issues
 }

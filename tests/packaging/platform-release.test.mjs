@@ -91,7 +91,8 @@ test('per-platform electron-builder resources exclude foreign helpers from a mix
     const { files } = await verifyNativePayload({ platform, arch: 'x64', directory: join(destination, 'native') })
     assert.equal(files.length, platform === 'darwin' ? 5 : 4)
     // macOS 多两个菜单栏图标（tray-icon / @2x）。
-    assert.equal((await readdir(join(destination, 'icons'))).length, platform === 'darwin' ? 4 : 2)
+    assert.deepEqual((await readdir(join(destination, 'icons'))).sort(), platform === 'darwin'
+      ? ['enest-icon-256.png', 'tray-icon.png', 'tray-icon@2x.png'] : ['enest-icon-256.png'])
   }
   assert.ok(config.win.target.some(target => target.target === 'zip'))
 })

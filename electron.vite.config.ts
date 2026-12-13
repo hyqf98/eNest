@@ -9,6 +9,9 @@ import { rendererPages } from './scripts/build/renderer-pages'
 import officialGithubApp from './src/main/auth/officialGithubApp.json'
 import { PROJECT_DATA_DIR_NAME } from './src/shared/shell/application'
 import react from '@vitejs/plugin-react'
+import Ajv2020 from 'ajv/dist/2020.js'
+import standaloneCode from 'ajv/dist/standalone/index.js'
+import { transform } from 'esbuild'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
@@ -27,6 +30,24 @@ const sharedAlias = {
 
 /** 开发态 Vite 端口：避开 5173 等常用端口，减少与其它 vite/工具冲突 */
 const DEV_RENDERER_PORT = 27319
+
+/** 只预编译宿主随包发布的固定清单规则，插件自定义的工具规则仍在运行时隔离校验。 */
+function pluginManifestValidator(): Plugin {
+  const fileName = 'pluginManifest.cjs'
+  const path = r('src/shared/plugin/schemas/plugin-manifest.schema.json')
+  return {
+    name: 'enest:plugin-manifest',
+    config: () => ({ define: { __ENEST_MANIFEST_VALIDATOR__: JSON.stringify(`out/main/${fileName}`) } }),
+    async buildStart() {
+      this.addWatchFile(path)
+      const rules = JSON.parse(await readFile(path, 'utf8'))
+      const compiler = new Ajv2020({ allErrors: true, strict: false, code: { source: true } })
+      const source = standaloneCode(compiler, compiler.compile(rules))
+      const { code } = await transform(source, { minify: true, target: 'node22' })
+      this.emitFile({ type: 'asset', fileName, source: code })
+    }
+  }
+}
 
 /** 浏览器预览仅作为开发服务器中间件挂载，不列入生产 renderer 的构建入口。 */
 function browserPreview(): Plugin {
@@ -94,6 +115,7 @@ export default defineConfig(({ mode }) => {
   const official = clientId === officialGithubApp.clientId
   return {
   main: {
+    plugins: mode === 'production' ? [pluginManifestValidator()] : [],
     define: {
       __ENEST_AUTH__: JSON.stringify({
         githubClientId: clientId,

@@ -10,7 +10,7 @@ import { collectBundledLicenses, rendererPackages } from '../../scripts/packagin
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 
-test('retains the actual bundled main undici notice without dropping renderer roots', async t => {
+test('retains bundled main transport and undici notices without dropping renderer roots', async t => {
   const temporary = await mkdtemp(join(tmpdir(), 'enest-bundled-main-license-'))
   t.after(() => rm(temporary, { recursive: true, force: true }))
   const outputDir = join(temporary, 'bundled-ui')
@@ -24,8 +24,14 @@ test('retains the actual bundled main undici notice without dropping renderer ro
 
   assert.ok(rendererRoots.length > 0)
   assert.deepEqual(manifest.rendererRoots, rendererRoots)
-  assert.deepEqual(manifest.mainRoots, ['undici'])
-  assert.deepEqual(manifest.roots, [...new Set([...rendererRoots, 'undici'])].sort())
+  const mainRoots = ['@modelcontextprotocol/node', '@modelcontextprotocol/server', 'undici']
+  assert.deepEqual(manifest.mainRoots, mainRoots)
+  assert.deepEqual(manifest.roots, [...new Set([...rendererRoots, ...mainRoots])].sort())
+  for (const name of [...mainRoots, '@modelcontextprotocol/core', '@hono/node-server', 'hono', 'zod']) {
+    const notice = manifest.packages.find(item => item.name === name)
+    assert.ok(notice?.files.includes('LICENSE'), name)
+    assert.deepEqual(await readFile(join(outputDir, notice.destination, 'LICENSE')), await readFile(join(repository, 'node_modules', name, 'LICENSE')))
+  }
   for (const name of rendererRoots) assert.ok(manifest.packages.some(item => item.name === name), `Missing renderer notice: ${name}`)
   assert.match(manifest.source, /bundled main runtime packages/)
   const undici = manifest.packages.find(item => item.name === 'undici' && item.version === installed.version)

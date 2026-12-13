@@ -28,14 +28,14 @@ test('dependency filtering excludes development inputs without dropping Node run
     assert.equal(filter(`node_modules/ajv/node_modules/json-schema-traverse/spec/${file}`), false)
   }
   assert.equal(filter('node_modules/json-schema-traverse/spec', true), false)
-  for (const path of ['node_modules/zod/src', 'node_modules/nested/node_modules/zod/src']) {
+  for (const path of ['node_modules/ajv/lib', 'node_modules/nested/node_modules/ajv/lib']) {
     assert.equal(filter(path, true), false)
-    assert.equal(filter(`${path}/v4/core/index.ts`), false)
+    assert.equal(filter(`${path}/compile/index.ts`), false)
   }
   for (const path of ['node_modules/zod/index.d.cts', 'node_modules/nested/node_modules/runtime/types/index.d.mts']) assert.equal(filter(path), false)
   for (const path of [
-    'node_modules/zod/index.cjs', 'node_modules/zod/v4/core/index.js', 'node_modules/zod/LICENSE',
-    'node_modules/runtime/src/runtime.js', 'node_modules/@modelcontextprotocol/server/dist/index.mjs',
+    'node_modules/ajv/dist/2020.js', 'node_modules/ajv/dist/refs/json-schema-2020-12/schema.json', 'node_modules/ajv/LICENSE',
+    'node_modules/runtime/src/runtime.js', 'node_modules/adm-zip/adm-zip.js',
     'node_modules/json-schema-traverse/index.js', 'node_modules/json-schema-traverse/package.json',
     'node_modules/json-schema-traverse/LICENSE', 'node_modules/another-runtime/spec/runtime.json',
     'node_modules/json-schema-traverse/special/runtime.json'
@@ -48,8 +48,12 @@ test('archive entry guard rejects the discarded dependency fixture on every path
     '/node_modules/json-schema-traverse/spec/fixtures/schema.js',
     '\\node_modules\\ajv\\node_modules\\json-schema-traverse\\spec\\index.spec.js'
   ]) assert.throws(() => verifyShellArchiveEntries([licenseManifest, path]), /Dependency test fixture leaked/)
-  for (const path of ['/node_modules/zod/src/index.ts', '\\node_modules\\nested\\node_modules\\zod\\src', '/node_modules/types/index.d.cts', '/node_modules/types/index.d.mts']) {
+  for (const path of ['/node_modules/ajv/lib/index.ts', '\\node_modules\\nested\\node_modules\\ajv\\lib', '/node_modules/types/index.d.cts', '/node_modules/types/index.d.mts']) {
     assert.throws(() => verifyShellArchiveEntries([licenseManifest, path]), /Development dependency files leaked/)
+  }
+  for (const name of ['@modelcontextprotocol/node', '@modelcontextprotocol/server', '@modelcontextprotocol/core', '@hono/node-server', 'hono', 'zod', 'electron-log']) {
+    assert.throws(() => verifyShellArchiveEntries([licenseManifest, `/node_modules/nested/node_modules/${name}/index.js`]), /Redundant runtime dependency/)
+    assert.throws(() => verifyShellBundleSource('out/main/index.js', `import('${name}')`), /Unresolved runtime dependency/)
   }
   assert.doesNotThrow(() => verifyShellArchiveEntries([
     licenseManifest, '/node_modules/json-schema-traverse/index.js', '/node_modules/another-runtime/spec/runtime.json'
@@ -60,6 +64,7 @@ test('archive entry guard rejects the discarded dependency fixture on every path
 })
 
 test('bundle guard rejects all eight retired plugin IPC names without banning current generic channels', () => {
+  assert.doesNotThrow(() => verifyShellBundleSource('out/main/chunks/mcpTransport.js', 'throw Error("Import from `zod/v4` instead")'))
   for (const channel of retiredChannels) {
     assert.throws(() => verifyShellBundleSource('out/main/index.js', `const channel = ${JSON.stringify(channel)};`), /Retired plugin IPC leaked/)
   }
@@ -71,7 +76,15 @@ test('archive guard reads actual packed JavaScript and refuses stale preload pro
   t.after(() => rm(temporary, { recursive: true, force: true }))
   for (const [name, source] of [['clean', 'const channel = "plugin:call";'], ['stale', 'const channel = "plugin:recorder-chunk";']]) {
     const root = join(temporary, name), archive = join(temporary, 'app.asar')
-    for (const [file, content] of [[licenseManifest, '{}'], ['out/preload/pluginPreload.cjs', source]]) {
+    const packages = ['@modelcontextprotocol/node', '@modelcontextprotocol/server', '@modelcontextprotocol/core', '@hono/node-server', 'hono', 'zod', 'undici']
+      .map(name => ({ name, destination: name.replace('/', '__'), files: ['LICENSE'] }))
+    for (const [file, content] of [
+      [licenseManifest, JSON.stringify({ packages })], ...packages.map(item => [`out/licenses/bundled-ui/${item.destination}/LICENSE`, 'notice']),
+      ['out/main/index.js', 'import(`./chunks/mcpTransport-fixture.js`)'], ['out/main/chunks/mcpTransport-fixture.js', 'export {}'],
+      ['out/main/pluginManifest.cjs', 'module.exports = () => true'], ['node_modules/ajv/dist/runtime/ucs2length.js', 'module.exports = {}'],
+      ['node_modules/ajv/dist/runtime/equal.js', 'module.exports = {}'],
+      ['node_modules/ajv/dist/2020.js', 'module.exports = {}'], ['out/preload/pluginPreload.cjs', source]
+    ]) {
       await mkdir(dirname(join(root, file)), { recursive: true })
       await writeFile(join(root, file), content)
     }
@@ -86,6 +99,10 @@ test('unused direct development dependencies are absent from the project and syn
   const lock = JSON.parse(await readFile(new URL('../../package-lock.json', import.meta.url), 'utf8'))
   assert.deepEqual(lock.packages[''].dependencies, project.dependencies)
   assert.deepEqual(lock.packages[''].devDependencies, project.devDependencies)
+  assert.equal(lock.packages['node_modules/electron-log'], undefined)
+  for (const name of ['@modelcontextprotocol/node', '@modelcontextprotocol/server', '@modelcontextprotocol/core', '@hono/node-server', 'hono', 'zod']) {
+    assert.equal(lock.packages[`node_modules/${name}`].dev, true)
+  }
   for (const name of ['@radix-ui/react-popover', 'tsx']) {
     assert.equal(Object.hasOwn(project.devDependencies, name), false)
     assert.equal(Object.hasOwn(lock.packages, `node_modules/${name}`), false)

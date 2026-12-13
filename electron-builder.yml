@@ -22,7 +22,7 @@ files:
   # node-gyp's local Python symlinks are build tools, not runtime dependencies.
   - '!**/node_modules/**/build/node_gyp_bins{,/**/*}'
   - '!**/node_modules/json-schema-traverse/spec{,/**/*}'
-  - '!**/node_modules/zod/src{,/**/*}'
+  - '!**/node_modules/ajv/lib{,/**/*}'
   - '!**/node_modules/**/*.d.{cts,mts}'
   - '!**/*.map'
 
@@ -35,7 +35,7 @@ afterSign: scripts/packaging/after-sign.mjs
 extraResources:
   - from: assets/icons
     to: icons
-    filter: [enest-icon-256.png, dock-runtime.png]
+    filter: [enest-icon-256.png]
 
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 
@@ -225,6 +225,7 @@ nsis:
   installerLanguages: [zh_CN, en_US]
 
 dmg:
+  format: UDBZ
   contents:
     - x: 130
       y: 220

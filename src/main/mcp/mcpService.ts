@@ -71,10 +71,8 @@ function protocolResult(value: unknown): CallToolResult {
   if (Buffer.byteLength(JSON.stringify(result)) > MCP_MAX_BYTES - 2048) return failureResult('result-too-large') as CallToolResult
   return result
 }
-async function buildSession(serviceRevision: number): Promise<Session> {
-  const [{ McpServer, fromJsonSchema }, { NodeStreamableHTTPServerTransport }] = await Promise.all([
-    import('@modelcontextprotocol/server'), import('@modelcontextprotocol/node')
-  ])
+async function buildSession(serviceRevision: number, transportModule: typeof import('./mcpTransport')): Promise<Session> {
+  const { McpServer, fromJsonSchema, NodeStreamableHTTPServerTransport } = transportModule
   const server = new McpServer({ name: 'eNest', version: app.getVersion() }, { maxToolInputElements: 50_000 })
   const controller = new AbortController()
   const transport = new NodeStreamableHTTPServerTransport({
@@ -192,13 +190,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     let session = typeof id === 'string' ? sessions.get(id) : undefined
     if (!session) {
       if (id) { reject(res, 404, 'Session not found'); return }
-      const { isInitializeRequest } = await import('@modelcontextprotocol/server')
+      const transportModule = await import('./mcpTransport')
       if (shuttingDown || revision !== requestRevision) { reject(res, 401, 'Credentials retired'); return }
-      if (req.method !== 'POST' || !isInitializeRequest(body)) { reject(res, 400, 'Initialize a session first'); return }
+      if (req.method !== 'POST' || !transportModule.isInitializeRequest(body)) { reject(res, 400, 'Initialize a session first'); return }
       if (sessions.size + pendingInitializations >= 8) { reject(res, 503, 'Session limit reached'); return }
       pendingInitializations++
       try {
-        session = await buildSession(requestRevision)
+        session = await buildSession(requestRevision, transportModule)
         await session.server.connect(session.transport)
         const current = session
         const previousClose = current.transport.onclose

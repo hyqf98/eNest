@@ -7,7 +7,7 @@ import ts from 'typescript'
 const sourceExtensions = /\.[cm]?[jt]sx?$/
 const noticeName = /^(?:licen[cs]e|copying|copyright|notice|third[-_ ]party)(?:$|[._ -])/i
 // 主进程被内联的开发依赖需单列；普通运行依赖已随各自的软件包携带许可证。
-const bundledMainPackages = ['undici']
+const bundledMainPackages = ['@modelcontextprotocol/node', '@modelcontextprotocol/server', 'undici']
 
 async function packageDirectory(name, fromDirectory) {
   const require = createRequire(join(fromDirectory, 'package.json'))

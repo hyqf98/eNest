@@ -8,23 +8,35 @@ function within(root: string, path: string): boolean {
   return rel !== '..' && !rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) && !isAbsolute(rel)
 }
 
-/** Source preview exposes a fixed virtual root; secrets, tooling and dependencies are never served. */
-export async function resolvePluginFile(root: string, path: string, source = false): Promise<string | null> {
+function mapPluginFile(path: string, source: boolean): string | null {
   if (!isPluginAssetPath(path)) return null
-  let mapped = path
   if (source) {
-    if (path.startsWith('assets/')) mapped = `public/${path}`
+    if (path.startsWith('assets/')) return `public/${path}`
     else if (path !== 'index.html' && !path.startsWith('src/')) return null
   } else if (path !== 'index.html' && !path.startsWith('assets/')) return null
-  try {
-    const canonicalRoot = await realpath(root)
-    let partPath = canonicalRoot
-    for (const part of mapped.split('/')) {
-      partPath = resolve(partPath, part)
-      if ((await lstat(partPath)).isSymbolicLink()) return null
-    }
-    const file = await realpath(resolve(canonicalRoot, mapped))
-    if (!within(canonicalRoot, file) || !(await stat(file)).isFile()) return null
-    return file
-  } catch { return null }
+  return path
+}
+
+export function createPluginFileResolver(root: string, source = false) {
+  let rootPath: Promise<string> | undefined
+  return async (path: string): Promise<string | null> => {
+    const mapped = mapPluginFile(path, source)
+    if (!mapped) return null
+    try {
+      const canonicalRoot = await (rootPath ??= realpath(root))
+      let partPath = canonicalRoot
+      for (const part of mapped.split('/')) {
+        partPath = resolve(partPath, part)
+        if ((await lstat(partPath)).isSymbolicLink()) return null
+      }
+      const file = await realpath(partPath)
+      if (!within(canonicalRoot, file) || !(await stat(file)).isFile()) return null
+      return file
+    } catch { return null }
+  }
+}
+
+/** Source preview exposes a fixed virtual root; secrets, tooling and dependencies are never served. */
+export function resolvePluginFile(root: string, path: string, source = false): Promise<string | null> {
+  return createPluginFileResolver(root, source)(path)
 }
