@@ -101,7 +101,7 @@
 
 ### 下载安装包
 
-当前版本 **0.0.1**，安装包在 [GitHub Releases](https://github.com/hyqf98/eNest/releases/tag/v0.0.1)，也可在[官网下载页](https://hyqf98.github.io/eNest/download.html)按平台选择。
+当前版本 **0.0.2**，安装包在 [GitHub Releases](https://github.com/hyqf98/eNest/releases/tag/v0.0.2)，也可在[官网下载页](https://hyqf98.github.io/eNest/download.html)按平台选择。
 
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |
