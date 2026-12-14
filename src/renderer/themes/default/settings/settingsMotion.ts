@@ -5,7 +5,7 @@ import type { SettingsPageTransition } from '@shared/types/appearance'
 import { d, dy, ease } from '@renderer/gsap/marketMotion'
 import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
 import { waitForSettingsPaint } from '@renderer/features/settings/settingsPaint'
-import { prepareHomeFrame, type ReadHomeFrame } from '@renderer/features/shell/homeTransitionFrame'
+import { prepareHomeFrame, type HomeFrame, type ReadHomeFrame } from '@renderer/features/shell/homeTransitionFrame'
 
 export function settingsTiming(preset: SettingsPageTransition, entry = false) {
   return {
@@ -30,7 +30,8 @@ function setSceneryHandoff(active: boolean): void {
   else delete document.documentElement.dataset.settingsHandoff
 }
 
-function mountHomeFrame(frame: HTMLImageElement, preset: SettingsPageTransition, incoming: boolean) {
+function mountHomeFrame(snapshot: HomeFrame, preset: SettingsPageTransition, incoming: boolean) {
+  const frame = snapshot.image
   const slide = preset === 'slide'
   const edge = slide ? document.createElement('div') : frame
   if (slide) {
@@ -53,7 +54,7 @@ function mountHomeFrame(frame: HTMLImageElement, preset: SettingsPageTransition,
           .to(frame, { x: incoming ? 0 : distance }, 0)
       } else timeline.to(frame, { opacity: incoming ? 1 : 0 }, 0)
     },
-    remove() { edge.remove(); frame.removeAttribute('src') },
+    remove() { edge.remove(); snapshot.dispose() },
   }
 }
 
@@ -63,7 +64,7 @@ export function useSettingsExitMotion(
   stageRef: RefObject<HTMLElement>,
   phase: 'leaving' | 'active' | 'idle',
   preset: SettingsPageTransition,
-  prepare: (signal: AbortSignal) => Promise<HTMLImageElement | null>,
+  prepare: (signal: AbortSignal) => Promise<HomeFrame | null>,
   reveal: (signal: AbortSignal) => Promise<void>,
 ) {
   const reduced = useReducedMotion()
@@ -112,8 +113,9 @@ export function useSettingsExitMotion(
       if (!frame) { finish(); return }
       const incoming = mountHomeFrame(frame, preset, true)
       signal.addEventListener('abort', incoming.remove, { once: true })
-      await waitForSettingsPaint(signal)
+      const painted = await waitForSettingsPaint(signal)
       if (signal.aborted) return
+      if (!painted || !frame.valid() || !frame.image.isConnected) { incoming.remove(); finish(); return }
       tween = gsap.timeline({
         defaults: settingsTiming(preset),
         onComplete: finish,
@@ -131,7 +133,7 @@ export function useSettingsExitMotion(
 export function useSettingsEntryMotion(ready: boolean, preset: SettingsPageTransition, reveal?: () => Promise<void>, readFrame?: ReadHomeFrame) {
   const pageRef = useRef<HTMLElement>(null)
   const settled = useRef(false)
-  const frameTask = useRef<Promise<HTMLImageElement | null> | null>(null)
+  const frameTask = useRef<Promise<HomeFrame | null> | null>(null)
   const [entryPreset] = useState(preset)
   const reduced = useReducedMotion()
   const mode = reduced ? 'none' : entryPreset
@@ -166,10 +168,10 @@ export function useSettingsEntryMotion(ready: boolean, preset: SettingsPageTrans
         const frame = await frameTask.current
         if (signal.aborted) return
         frameTask.current = null
-        if (frame) {
+        if (frame?.valid()) {
           setSceneryHandoff(true)
           outgoing = mountHomeFrame(frame, mode, false)
-        }
+        } else frame?.dispose()
       }
       /*
        * 先交接、后等绘制。静帧已铺满主壳，此刻撤走首页屏幕上看不出差别；

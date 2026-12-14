@@ -124,7 +124,7 @@ export interface ShellApi {
   updateThemeProfile(patch: ThemeProfilePatch): Promise<AppearanceSnapshot>
   activateTheme(identity: { source: string; id: string }): Promise<AppearanceSnapshot>
   setAppearanceMode(mode: ThemeMode): Promise<AppearanceSnapshot>
-  setHomeVisible?(visible: boolean): Promise<void>
+  setHomeVisible?(visible: boolean, mode?: 'handoff'): Promise<void>
   getHomeTransitionFrame?(direction?: 'incoming'): Promise<ArrayBuffer | null>
   /** 主壳画完第一帧后调用一次；主进程据此显示窗口，避免先显示后绘制的空白。 */
   reportFirstPaint?(): void

@@ -49,7 +49,7 @@ export default function App() {
   const bootRef = useRef<HTMLDivElement>(null)
   const previewOpenerRef = useRef<HTMLElement | null>(null)
   const settingsReadRef = useRef<ReturnType<typeof shellApi.getSettings> | null>(null)
-  const splashPresented = useRef(false)
+  const homePresented = useRef(false)
   const sessionPluginIdsRef = useRef<string[]>([])
   const quick = isQuickSurface()
   const view = useShellStore((s) => s.view)
@@ -105,8 +105,8 @@ export default function App() {
       }
       return
     }
-    const presented = splashPresented.current
-    splashPresented.current = false
+    const presented = homePresented.current
+    homePresented.current = false
     if (!previewSplash && (settingsLeaving || view === 'settings' && builtinHome)) return
     if (previewSplash || view !== 'home') {
       void shellApi.setHomeVisible?.(false).catch(() => undefined)
@@ -124,21 +124,25 @@ export default function App() {
     if (!builtinHome) return false
     const frame = await prepareIncomingHome(signal)
     if (!frame || signal.aborted) return false
-    document.body.append(frame)
-    await waitForSettingsPaint(signal)
-    return !signal.aborted
+    document.body.append(frame.image)
+    const painted = await waitForSettingsPaint(signal)
+    if (painted && frame.valid() && frame.image.isConnected) return true
+    frame.dispose()
+    return false
   }, [builtinHome])
+
+  const presentHome = useCallback(async (signal: AbortSignal) => {
+    await shellApi.setHomeVisible?.(true, 'handoff')
+    if (!signal.aborted) homePresented.current = true
+  }, [])
 
   useLayoutEffect(() => {
     if (!startupSplashVisible || !splashPlayed || !workspacePrepared) return
     const controller = new AbortController()
     const { signal } = controller
     void (async () => {
-      await waitForSettingsPaint(signal)
+      await presentHome(signal)
       if (signal.aborted) return
-      await shellApi.setHomeVisible?.(true)
-      if (signal.aborted) return
-      splashPresented.current = true
       markStartupPhase('splash-done')
       setSplashDone(true)
     })().catch(() => {
@@ -148,17 +152,16 @@ export default function App() {
       setStartupStatus('error')
     })
     return () => controller.abort()
-  }, [startupSplashVisible, splashPlayed, workspacePrepared])
+  }, [startupSplashVisible, splashPlayed, workspacePrepared, presentHome])
 
   const revealSettings = useCallback(async () => {
     if (useShellStore.getState().view === 'settings') await shellApi.setHomeVisible?.(false).catch(() => undefined)
   }, [])
 
   const revealHome = useCallback(async (signal: AbortSignal) => {
-    await waitForSettingsPaint(signal)
     if (signal.aborted || !useShellStore.getState().settingsLeaving) return
     try {
-      await shellApi.setHomeVisible?.(true)
+      await presentHome(signal)
     } catch {
       const state = useShellStore.getState()
       if (!signal.aborted && state.settingsLeaving && state.view === 'home') {
@@ -168,7 +171,7 @@ export default function App() {
       return
     }
     if (!signal.aborted && useShellStore.getState().settingsLeaving) useShellStore.getState().finishSettingsExit()
-  }, [])
+  }, [presentHome])
 
   useEffect(() => {
     let cancelled = false

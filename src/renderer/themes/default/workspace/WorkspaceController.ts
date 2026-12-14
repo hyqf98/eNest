@@ -41,6 +41,7 @@ export interface DefaultWorkspaceState {
   busy: ReadonlySet<string>
   message?: string
   visible: boolean
+  frameRequest?: number
   /** classic 模式顶部 Tab 条的投影；orb 模式也有值但首页不渲染。 */
   tabs?: HomeTabsSnapshot
 }
@@ -49,7 +50,6 @@ interface Callbacks {
   searchFiles?: import('@shared/types/fileSearch').SearchFiles
   applyAppearance?: (snapshot: HomeAppearanceSnapshot) => void | Promise<void>
   applyConfig?: (config: HomeRuntimeConfig) => void
-  prepareFrame?: () => void
   afterCommit?: (state: DefaultWorkspaceState) => Promise<void>
 }
 
@@ -86,6 +86,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   let bootstrapping = true
   let searchSequence = 0
   let configSequence = 0
+  let frameSequence = 0
   let detailSequence = 0
   let navigationSequence = 0
   // 上一次被宿主确认的路由：导航被拒绝时回到它，保持与主进程记录的已确认路由一致。
@@ -521,11 +522,13 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   function handleCommand(command: HomeCommand) {
     if (disposed) return
     if (command.type === 'prepareFrame') {
-      if (!state.visible && command.generation === state.runtimeGeneration && command.revision === state.appearance?.appearance.revision) callbacks.prepareFrame?.()
+      if (!state.visible && command.generation === state.runtimeGeneration && command.revision === state.appearance?.appearance.revision) {
+        patch({ frameRequest: ++frameSequence })
+      }
       return
     }
     if (command.type === 'visibility') {
-      patch({ visible: command.visible })
+      patch({ visible: command.visible, frameRequest: undefined })
       if (!command.visible) {
         if (directoryFlight) { directorySequence++; directoryFlight = undefined }
         inputEpoch++; inputReadRevision++; pendingInputs = 0

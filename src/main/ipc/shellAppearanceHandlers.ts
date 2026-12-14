@@ -95,8 +95,8 @@ export function registerShellAppearanceHandlers(): void {
     } finally { clearTimeout(timer) }
   }
   let presentation = 0
-  handleShellIpc(IpcChannels.ShellSetHomeVisible, async (event, visible: unknown) => {
-    if (typeof visible !== 'boolean') throw new Error('Invalid home visibility')
+  handleShellIpc(IpcChannels.ShellSetHomeVisible, async (event, visible: unknown, mode: unknown) => {
+    if (typeof visible !== 'boolean' || mode !== undefined && (mode !== 'handoff' || !visible)) throw new Error('Invalid home visibility')
     if (event.sender !== getShellWebContents()) throw new Error('Main shell required')
     const request = ++presentation
     const current = () => {
@@ -107,6 +107,10 @@ export function registerShellAppearanceHandlers(): void {
     if (!visible && homeSurfaceManager.isPresented) {
       await flushShellPaint()
       if (!current()) return
+    }
+    if (mode === 'handoff') {
+      await homeSurfaceManager.prepareHandoff(current)
+      if (!current()) throw new Error('Home presentation was replaced')
     }
     const preparation = setHomeSurfaceVisible(visible)
     if (!visible) return

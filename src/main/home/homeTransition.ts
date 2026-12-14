@@ -1,22 +1,52 @@
 /** 在主壳后预画同一首页，限时取帧。输入资格、路由校验和正式显示仍归首页管理器。 */
-import { screen, type WebContentsView } from 'electron'
+import { screen, type NativeImage, type WebContentsView } from 'electron'
 import { getMainWindow, isViewAboveShell } from '@main/window/createShellWindow'
 import { SETTINGS_FRAME_BUDGET_MS } from '@shared/theme/settingsTransitionFrame'
 
 const CAPTURE_BUDGET_MS = SETTINGS_FRAME_BUDGET_MS - 40
 const MAX_CAPTURE_PIXELS = 16_777_216
+const PAINT_SIGNAL_MS = 80
 
-interface FrameRequest {
+export interface FrameRequest {
   view: WebContentsView
   revision: number
+  appearance: number
   prepaint: boolean
   navigation?: Promise<void>
   prepareFrame(): void
   available(): boolean
 }
 
+function hasContent(frame: NativeImage): boolean {
+  if (frame.isEmpty()) return false
+  const sample = frame.resize({ width: 64, height: 40, quality: 'good' }).toBitmap()
+  return sample.some((value, index) => Math.abs(value - sample[index % 4]) > 2)
+}
+
+async function within<T>(work: Promise<T>, budget: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      work.catch(() => null),
+      new Promise<null>(resolve => {
+        timer = setTimeout(() => resolve(null), budget)
+        timer.unref?.()
+      }),
+    ])
+  } finally { clearTimeout(timer) }
+}
+
+async function wakeAndPaint(view: WebContentsView, deadline: number): Promise<boolean> {
+  const contents = view.webContents
+  contents.invalidate()
+  void contents.capturePage({ x: 0, y: 0, width: 1, height: 1 }).catch(() => undefined)
+  const painted = contents.executeJavaScript('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
+  return await within(painted, Math.min(PAINT_SIGNAL_MS, deadline - performance.now())) === true
+}
+
 export class HomeTransition {
   private staged?: WebContentsView
+  private sample?: { revision: number; appearance: number; content: boolean; matchesBounds(): boolean }
   private expiry?: ReturnType<typeof setTimeout>
   private flight?: { request: FrameRequest; result: Promise<ArrayBuffer | null> }
 
@@ -46,6 +76,7 @@ export class HomeTransition {
     if (this.staged !== view) return false
     clearTimeout(this.expiry)
     this.staged = undefined
+    this.sample = undefined
     return true
   }
 
@@ -67,65 +98,103 @@ export class HomeTransition {
         if (!win || win.isDestroyed()) throw new Error('Main window unavailable')
         win.contentView.addChildView(view)
       }
-      view.setVisible(true)
+      if (!view.getVisible()) view.setVisible(true)
       if (this.isPresented(view)) return true
     } catch { /* 窗口正在关闭 */ }
     try { view.setVisible(false) } catch { /* 已销毁 */ }
     return false
   }
 
+  async ensurePainted(request: FrameRequest): Promise<boolean> {
+    const { view } = request
+    if (!request.available() || !this.stage(view)) return false
+    const sample = this.sample
+    const sampled = sample?.revision === request.revision && sample.appearance === request.appearance && sample.matchesBounds()
+    if (sampled && sample.content) return true
+    let sawBlank = sampled
+    const deadline = performance.now() + CAPTURE_BUDGET_MS
+    const current = () => this.staged === view && request.available()
+    request.prepareFrame()
+    for (let attempt = 0; attempt < 2 && performance.now() < deadline; attempt++) {
+      const painted = await wakeAndPaint(view, deadline)
+      if (!current()) return false
+      const { width, height } = view.getBounds()
+      if (width <= 0 || height <= 0) return false
+      const sampleWidth = Math.min(width, attempt === 0 ? 1024 : 2048)
+      const area = {
+        x: attempt === 0 ? Math.floor((width - sampleWidth) / 2) : 0,
+        y: 0, width: sampleWidth, height: Math.min(height, attempt === 0 ? 320 : 160),
+      }
+      const frame = await within(view.webContents.capturePage(area), deadline - performance.now())
+      if (!current()) return false
+      const bounds = view.getBounds()
+      if (width !== bounds.width || height !== bounds.height) continue
+      if (!frame || frame.isEmpty()) {
+        if (painted && !sawBlank) return true
+        continue
+      }
+      if (hasContent(frame)) return true
+      sawBlank = true
+    }
+    return false
+  }
+
   capture(request: FrameRequest): Promise<ArrayBuffer | null> {
     const pending = this.flight
-    if (pending) return pending.request.view === request.view && pending.request.revision === request.revision
-      && pending.request.prepaint === request.prepaint ? pending.result : Promise.resolve(null)
+    if (pending) {
+      if (pending.request.view === request.view && pending.request.revision === request.revision
+        && pending.request.appearance === request.appearance && pending.request.prepaint === request.prepaint) {
+        pending.request.available = request.available
+        return pending.result
+      }
+      pending.request.available = () => false
+    }
     const deadline = performance.now() + CAPTURE_BUDGET_MS
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const result = Promise.race([
-      this.readFrame(request, deadline).catch(() => null),
-      new Promise<null>(resolve => {
-        timer = setTimeout(() => resolve(null), CAPTURE_BUDGET_MS)
-        timer.unref?.()
-      }),
-    ]).finally(() => {
-      clearTimeout(timer)
-      this.flight = undefined
+    const result = within(this.readFrame(request, deadline), CAPTURE_BUDGET_MS).finally(() => {
+      if (this.flight?.request === request) this.flight = undefined
     })
     this.flight = { request, result }
     return result
   }
 
-  private async readFrame({ view, prepaint, navigation, prepareFrame, available }: FrameRequest, deadline: number): Promise<ArrayBuffer | null> {
+  private async readFrame(request: FrameRequest, deadline: number): Promise<ArrayBuffer | null> {
+    const { view, prepaint, navigation } = request
     if (navigation) await navigation
     const win = getMainWindow()
-    if (!win || win.isDestroyed() || performance.now() >= deadline || !available()) return null
+    if (!win || win.isDestroyed() || performance.now() >= deadline || !request.available()) return null
     const { width, height } = view.getBounds()
     const displayScale = () => screen.getDisplayMatching(win.getContentBounds()).scaleFactor
     const scale = displayScale()
     const zoom = view.webContents.getZoomFactor()
     if (width <= 0 || height <= 0 || width * height * scale * scale > MAX_CAPTURE_PIXELS) return null
-    const current = () => {
-      if (performance.now() >= deadline || !available() || win.isDestroyed() || (prepaint && this.staged !== view)) return false
+    const matchesBounds = () => {
+      if (win.isDestroyed() || view.webContents.isDestroyed()) return false
       const bounds = view.getBounds()
       return bounds.width === width && bounds.height === height && displayScale() === scale && view.webContents.getZoomFactor() === zoom
     }
+    const current = () => performance.now() < deadline && request.available() && (!prepaint || this.staged === view) && matchesBounds()
     if (prepaint) {
       if (!this.stage(view)) return null
-      await view.webContents.capturePage({ x: 0, y: 0, width: 1, height: 1 })
-      if (!current()) return null
-      prepareFrame()
-      // 仅内置首页预画：小图唤醒合成器，实际绘制仍等该页的两帧，给主壳解码留出余量。
-      await view.webContents.executeJavaScript('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
-      if (!current()) return null
+      request.prepareFrame()
     }
-    const frame = await view.webContents.capturePage()
-    if (!current() || frame.isEmpty()) return null
-    const size = frame.getSize()
-    const ratio = Math.min(1, 1920 / size.width, 1200 / size.height)
-    const image = ratio < 1 ? frame.resize({ width: Math.max(1, Math.round(size.width * ratio)), quality: 'good' }) : frame
-    if (!current()) return null
-    const jpeg = image.toJPEG(92)
-    if (!jpeg.byteLength || jpeg.byteLength > 2 * 1024 * 1024 || !current()) return null
-    if (jpeg.buffer instanceof ArrayBuffer && jpeg.byteOffset === 0 && jpeg.byteLength === jpeg.buffer.byteLength) return jpeg.buffer
-    return new Uint8Array(jpeg).buffer
+    for (let attempt = 0; attempt < (prepaint ? 2 : 1) && current(); attempt++) {
+      if (prepaint) await wakeAndPaint(view, deadline)
+      if (!current()) return null
+      const frame = await view.webContents.capturePage()
+      if (!current()) return null
+      if (frame.isEmpty()) continue
+      const size = frame.getSize()
+      const ratio = Math.min(1, 1920 / size.width, 1200 / size.height)
+      const image = ratio < 1 ? frame.resize({ width: Math.max(1, Math.round(size.width * ratio)), quality: 'good' }) : frame
+      if (!current()) return null
+      const content = hasContent(image)
+      if (prepaint) this.sample = { revision: request.revision, appearance: request.appearance, content, matchesBounds }
+      if (!content) continue
+      const jpeg = image.toJPEG(92)
+      if (!jpeg.byteLength || jpeg.byteLength > 2 * 1024 * 1024 || !current()) return null
+      if (jpeg.buffer instanceof ArrayBuffer && jpeg.byteOffset === 0 && jpeg.byteLength === jpeg.buffer.byteLength) return jpeg.buffer
+      return new Uint8Array(jpeg).buffer
+    }
+    return null
   }
 }

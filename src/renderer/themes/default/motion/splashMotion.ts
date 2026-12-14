@@ -30,7 +30,7 @@ export interface SplashChoreographyOptions {
 function splashGate(ready: boolean, onDone: () => void, prepare?: SplashChoreographyOptions['prepareExit']) {
   const controller = new AbortController()
   let timeline: gsap.core.Timeline | undefined
-  let waiting = false
+  let phase: 'playing' | 'holding' | 'waiting' | 'exiting' = 'playing'
   let pending = false
   let completed = false
   let prepared = prepare ? undefined : true
@@ -40,29 +40,35 @@ function splashGate(ready: boolean, onDone: () => void, prepare?: SplashChoreogr
     onDone()
   }
   const release = () => {
-    if (controller.signal.aborted || !waiting || !ready || document.hidden) return
+    if (controller.signal.aborted || completed || phase === 'playing' || phase === 'exiting' || !ready || document.hidden) return
     if (prepared === undefined && prepare) {
       if (pending) return
       pending = true
       void prepare(controller.signal).catch(() => false).then(result => { prepared = result; release() })
       return
     }
-    waiting = false
+    if (phase !== 'waiting') return
+    phase = 'exiting'
     if (prepared) timeline?.resume()
     else complete()
   }
   const onVisibility = () => {
     if (completed) return
     if (document.hidden) timeline?.pause()
-    else if (waiting) release()
-    else timeline?.resume()
+    else {
+      if (phase !== 'waiting') timeline?.resume()
+      release()
+    }
   }
   const onResize = () => {
-    if (!completed && prepare && prepared && !waiting) complete()
+    if (completed || !prepare) return
+    if (phase === 'exiting') complete()
+    else if (prepared) prepared = false
   }
   return {
     complete,
-    wait: () => { waiting = true; release() },
+    hold: () => { phase = 'holding'; release() },
+    wait: () => { phase = 'waiting'; release() },
     setReady: (value: boolean) => { ready = value; release() },
     attach(playback: gsap.core.Timeline) {
       timeline = playback
@@ -122,7 +128,7 @@ export function playSplash(
         onUpdate: () => assembly?.render(clock.age),
       }, 0)
         .to(labels, { autoAlpha: 1, y: 0, duration: d(0.24), stagger: d(0.1) / 8 }, duration * 0.6)
-        .addPause(`+=${d(0.04)}`, gate.wait)
+        .call(gate.hold).addPause(`+=${d(0.04)}`, gate.wait)
         .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.18) * tempo, ease('power1.out')))
       gate.attach(timeline)
       return
@@ -144,7 +150,7 @@ export function playSplash(
     }
     // The original completed logo remains visible until the workspace can take over.
     const stage = h.root.querySelector('.splash-stage')
-    timeline.addPause(`+=${d(0.15)}`, gate.wait)
+    timeline.call(gate.hold).addPause(`+=${d(0.15)}`, gate.wait)
       .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.38) * tempo, ease('sine.inOut')))
     if (stage && (!choreography.exitStyle || choreography.exitStyle === 'fade')) {
       timeline.to(stage, { scale: 0.97, y: dy(-5), opacity: 0, duration: d(0.31) * tempo, ease: ease('sine.inOut') }, '<')
@@ -182,7 +188,7 @@ export function playPaperSplash(h: PaperSplashHandles, onDone: () => void, ready
       .to(h.tabs, { autoAlpha: 1, x: 0, duration: d(0.26) * tempo, stagger: d(0.18) / 3, ease: ease('power2.out') }, '<')
       .to(h.strokes, { strokeDashoffset: 0, duration: d(0.4) * 2 * tempo, stagger: d(0.2) / 3, ease: ease('none') }, `-=${d(0.12)}`)
       .to(h.labels, { autoAlpha: 1, y: 0, duration: d(0.28) * tempo, stagger: d(0.16) / 6, ease: ease('power2.out') }, `-=${d(0.24)}`)
-      .addPause(`+=${d(0.15)}`, gate.wait)
+      .call(gate.hold).addPause(`+=${d(0.15)}`, gate.wait)
       .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.38) * tempo, ease('sine.inOut')))
     gate.attach(timeline)
   }, h.root)

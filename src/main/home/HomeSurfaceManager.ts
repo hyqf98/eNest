@@ -23,7 +23,7 @@ import { getHomeAppearanceSnapshot, invalidateHomeSearchHandles, suspendHomeSear
 import { BUILT_IN_HOME_SOURCE } from './homeContract'
 import { createHomeSession, disposeHomeSession, homeEntryUrl } from './homeSessionPolicy'
 import { normalizeWorkspaceRoute } from './workspaceRoute'
-import { HomeTransition } from './homeTransition'
+import { HomeTransition, type FrameRequest } from './homeTransition'
 
 export { normalizeWorkspaceRoute } from './workspaceRoute'
 
@@ -682,22 +682,42 @@ export class HomeSurfaceManager {
     }
   }
 
-  /** 仅主壳可取内置首页交接帧。预画时原生视图在主壳下方，仍不授予交互资格。 */
+  async prepareHandoff(requested: () => boolean): Promise<void> {
+    const runtime = this.current
+    if (!runtime || runtime.visible || !this.windowVisible || this.recoverySuspended || runtime.reference.source !== BUILT_IN_HOME_SOURCE) return
+    if (!runtime.ready || runtime.navigation || routeKey(runtime.route) !== routeKey(this.desiredRoute)) {
+      await this.ensureDesiredRoute(runtime)
+      if (!requested() || runtime !== this.current || runtime.retired || this.recoverySuspended) throw new Error('Workspace presentation was replaced')
+    }
+    const request = this.frameRequest(true, requested)
+    if (!request?.prepaint || !this.windowVisible) return
+    if (!await this.transition.ensurePainted(request) && requested() && this.windowVisible) {
+      this.transition.release(request.view)
+      throw new Error('Workspace has not painted')
+    }
+  }
+
   async getTransitionFrame(incoming = false, requested: () => boolean = () => true): Promise<ArrayBuffer | null> {
+    const request = this.frameRequest(incoming, requested)
+    return request ? this.transition.capture(request) : null
+  }
+
+  /** 仅主壳可取内置首页交接帧。预画时原生视图在主壳下方，仍不授予交互资格。 */
+  private frameRequest(incoming: boolean, requested: () => boolean): FrameRequest | null {
     const runtime = this.current
     if (!runtime || runtime.reference.source !== BUILT_IN_HOME_SOURCE) return null
     const contents = runtime.view.webContents
     const revision = runtime.activityRevision
     const appearance = runtime.appearance.revision
     const prepaint = incoming && !runtime.visible
-    return this.transition.capture({
-      view: runtime.view, revision, prepaint, navigation: incoming ? runtime.navigation?.promise : undefined,
+    return {
+      view: runtime.view, revision, appearance, prepaint, navigation: incoming ? runtime.navigation?.promise : undefined,
       prepareFrame: () => this.sendCommand(runtime, { type: 'prepareFrame', generation: runtime.generation, revision: appearance }),
       available: () => requested() && runtime === this.current && runtime.activityRevision === revision
         && runtime.appearance.revision === appearance && !runtime.retired && !contents.isDestroyed() && runtime.ready
         && this.windowVisible && !this.recoverySuspended && !runtime.navigation && routeKey(runtime.route) === routeKey(this.desiredRoute)
         && isHomeBuildCurrent(runtime.reference.source, runtime.buildRevision) && (prepaint || this.isContentsActive(runtime.webContentsId)),
-    })
+    }
   }
 
   getAppearanceForContents(wcId: number): unknown {

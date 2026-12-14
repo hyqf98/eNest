@@ -45,10 +45,6 @@ if (!bridge) {
       applyAppearanceToDom({ ...snapshot.appearance, resources: snapshot.resources })
       return prepared
     },
-    prepareFrame: () => {
-      const layer = container.querySelector<HTMLElement>('.scenic-effect[data-scenery-base][data-backdrop-motion]')
-      if (layer) alignScenery(layer)
-    },
     applyConfig: config => {
       root.lang = config.locale
       useI18nStore.setState({ locale: config.locale, hydrated: true })
@@ -68,6 +64,10 @@ if (!bridge) {
   window.addEventListener('resize', syncScale)
   const onCommit = (state: DefaultWorkspaceState) => {
     if (state !== controller.getState()) return
+    if (state.frameRequest && state.frameRequest !== committed?.frameRequest) {
+      const layer = container.querySelector<HTMLElement>('.scenic-effect[data-scenery-base][data-backdrop-motion]')
+      if (layer) alignScenery(layer)
+    }
     committed = state
     releaseWaiters()
   }

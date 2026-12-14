@@ -39,7 +39,7 @@ export const shellBridge: NativeShellApi = {
     expectOk(ipcRenderer.invoke(IpcChannels.ShellSetPluginTopInset, top)),
   syncOrbState: (state) =>
     expectOk(ipcRenderer.invoke(IpcChannels.ShellSyncOrbState, state)),
-  setHomeVisible: visible => ipcRenderer.invoke(IpcChannels.ShellSetHomeVisible, visible) as Promise<void>,
+  setHomeVisible: (visible, mode) => ipcRenderer.invoke(IpcChannels.ShellSetHomeVisible, visible, mode) as Promise<void>,
   getHomeTransitionFrame: direction => ipcRenderer.invoke(IpcChannels.ShellGetHomeTransitionFrame, direction) as Promise<ArrayBuffer | null>,
   reportFirstPaint: () => ipcRenderer.send(IpcChannels.ShellFirstPaint),
   navigateWorkspace: route => ipcRenderer.invoke(IpcChannels.ShellNavigateWorkspace, route) as Promise<void>,

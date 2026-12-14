@@ -89,11 +89,12 @@ function DefaultWorkspaceDetail({ state, controller, origin }: {
     </section>} />
 }
 
-const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins, categoryKeys, category, seg, loading, visible, prepaint, detailOpen, continuous, gridRef, controller, onOpen, onDetail, homeCardEntries }: {
+const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins, categoryKeys, category, seg, loading, gridRef, controller, onOpen, onDetail, onUpdate, homeCardEntries }: {
   plugins: PluginPresentation[]; categoryKeys: string[]; category: string; seg: 'browse' | 'installed'
-  loading: boolean; visible: boolean; prepaint: boolean; detailOpen: boolean; continuous: boolean
+  loading: boolean
   gridRef: RefObject<HTMLDivElement>; controller: DefaultWorkspaceController
   onOpen: (id: string) => void; onDetail: (id: string, origin?: HTMLElement | null) => void
+  onUpdate: (id: string) => Promise<void>
   homeCardEntries: HomeCardEntry[]
 }) {
   const { t, locale } = useI18n()
@@ -101,17 +102,12 @@ const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins,
   const list = useMemo(() => plugins.filter(plugin =>
     (seg !== 'installed' || plugin.installed) && (category === '全部' || plugin.category === category)), [plugins, seg, category])
   const groups = useMemo(() => categoryKeys.slice(1).map(key => ({ key, plugins: list.filter(plugin => plugin.category === key) })).filter(group => group.plugins.length), [categoryKeys, list])
-  const carouselItems = useMemo(() => plugins.filter(plugin => plugin.featured).slice(0, 5), [plugins])
   const label = (key: string) => key === '全部' ? t('market.all') : CATEGORY_I18N[key] ? t(CATEGORY_I18N[key]) : key
   const onUninstall = useCallback((pluginId: string) => controller.manage({ type: 'uninstallPlugin', pluginId }, pluginId), [controller])
   const onSetEnabled = useCallback((pluginId: string, enabled: boolean) => controller.manage({ type: 'setPluginEnabled', pluginId, enabled }, pluginId), [controller])
-  // 精选卡片的升级角标与详情页「升级」共用同一个宿主 manage 流程，没有第二条安装路径。
-  const onUpdate = useCallback((pluginId: string) => controller.manage({ type: 'updatePlugin', pluginId }, pluginId), [controller])
   const renderPlugin = useCallback((plugin: PluginPresentation) => <PluginCardView plugin={plugin} onOpen={onOpen} onDetail={onDetail}
     onUninstall={onUninstall} onSetEnabled={onSetEnabled} onUpdate={onUpdate} />, [onOpen, onDetail, onUninstall, onSetEnabled, onUpdate])
   return <>
-    {seg === 'browse' && category === '全部' && carouselItems.length > 0 && <section className="market-featured" aria-label={english ? 'Recommended by the plugin repository' : '插件仓库推荐'}><div className="market-featured-heading"><h2>{english ? 'Featured plugins' : '精选推荐'}</h2><span>{english ? 'From the plugin repository' : '来自插件仓库'}</span></div><FeaturedCarousel items={carouselItems} onOpen={onOpen} onDetail={onDetail} onUpdate={onUpdate}
-      paused={detailOpen || !visible} continuous={continuous} mediaVisible={visible} prepaint={prepaint} /></section>}
     {/* 插件扩展：只提交 pluginId + cardId，启动 code 仍由宿主按声明解析。 */}
     {seg === 'browse' && category === '全部' && <HomeCardsSection entries={homeCardEntries} english={english}
       onOpen={(pluginId, cardId) => void controller.action({ type: 'openHomeCard', pluginId, cardId }).catch(controller.reportError)} />}
@@ -171,6 +167,8 @@ export function DefaultWorkspace({ controller, onCommit }: {
     .slice(0, 12), [plugins])
   const detailOpen = state.route.page === 'detail'
   const detail = detailOpen ? state.detail : undefined
+  const carouselItems = useMemo(() => plugins.filter(plugin => plugin.featured).slice(0, 5), [plugins])
+  const onUpdate = useCallback((pluginId: string) => controller.manage({ type: 'updatePlugin', pluginId }, pluginId), [controller])
   const handleOpen = useCallback((pluginId: string) => { void controller.action({ type: 'openPlugin', pluginId }).catch(controller.reportError) }, [controller])
   const handleDetailOrigin = useCallback((pluginId: string | undefined, element?: HTMLElement | null) => {
     originRef.current = pluginId && element ? { pluginId, element } : null
@@ -189,14 +187,15 @@ export function DefaultWorkspace({ controller, onCommit }: {
   }, [seg, state.category, searching])
   const catalogReady = !state.loading && Boolean(state.appearance)
   const mounted = Boolean(state.appearance)
-  const preparingHome = mounted && !state.visible && (state.tabs?.view ?? 'home') === 'home'
-  const [prepaintExpired, setPrepaintExpired] = useState(false)
+  const frameRequest = state.frameRequest ?? 0
+  const preparingHome = mounted && !state.visible && (frameRequest > 0 || (state.tabs?.view ?? 'home') === 'home')
+  const [expiredFrame, setExpiredFrame] = useState<number>()
   useLayoutEffect(() => {
-    if (!preparingHome) { setPrepaintExpired(false); return }
-    const expiry = window.setTimeout(() => setPrepaintExpired(true), 4000)
+    if (!preparingHome) { setExpiredFrame(undefined); return }
+    const expiry = window.setTimeout(() => setExpiredFrame(frameRequest), 4000)
     return () => window.clearTimeout(expiry)
-  }, [preparingHome])
-  const prepaint = preparingHome && !prepaintExpired
+  }, [preparingHome, frameRequest])
+  const prepaint = preparingHome && expiredFrame !== frameRequest
   const pluginReturn = useRef(false)
   useLayoutEffect(() => {
     if (!mounted || state.visible) return
@@ -272,9 +271,15 @@ export function DefaultWorkspace({ controller, onCommit }: {
         </header>
         <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} />
         {state.message && <div className="market-source-notice default-workspace-notice" role="status"><span>{state.message}</span><button type="button" className="btn btn-ghost btn-sm" onClick={controller.dismissMessage}>{english ? 'Dismiss' : '关闭提示'}</button></div>}
+        {!searching && seg === 'browse' && state.category === '全部' && carouselItems.length > 0 && (
+          <section className="market-featured" aria-label={english ? 'Recommended by the plugin repository' : '插件仓库推荐'}>
+            <div className="market-featured-heading"><h2>{english ? 'Featured plugins' : '精选推荐'}</h2><span>{english ? 'From the plugin repository' : '来自插件仓库'}</span></div>
+            <FeaturedCarousel items={carouselItems} onOpen={handleOpen} onDetail={handleDetail} onUpdate={onUpdate}
+              paused={detailOpen || !state.visible} continuous={state.appearance.appearance.animation.continuous} mediaVisible={state.visible} prepaint={prepaint} />
+          </section>
+        )}
         {!searching && <DefaultWorkspaceCatalog plugins={plugins} categoryKeys={categoryKeys} category={state.category} seg={seg}
-          loading={state.loading} visible={state.visible} prepaint={prepaint} detailOpen={detailOpen} continuous={state.appearance.appearance.animation.continuous}
-          gridRef={gridRef} controller={controller} onOpen={handleOpen} onDetail={handleDetail} homeCardEntries={homeCardEntries} />}
+          loading={state.loading} gridRef={gridRef} controller={controller} onOpen={handleOpen} onDetail={handleDetail} onUpdate={onUpdate} homeCardEntries={homeCardEntries} />}
       </div>
       {detail && <DefaultWorkspaceDetail key={detail.pluginId} state={state} controller={controller} origin={originRef.current?.pluginId === detail.pluginId ? originRef.current.element : null} />}
     </section>
