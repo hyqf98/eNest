@@ -58,16 +58,32 @@ export function resolvePreload(name: string): string {
   return join(app.getAppPath(), 'out', 'preload', name.replace(/\.(js|mjs|cjs)$/, '.cjs'))
 }
 
-function loadRenderer(view: WebContentsView): void {
+/**
+ * 加载壳渲染层。隐藏启动时附加 splash=none：窗口看不见，开屏动画没有意义；
+ * 而且隐藏页面的 rAF 会被节流，GSAP 时间线可能推不完，开屏就永远不结束、首页出不来。
+ * 跳过开屏后页面直接进就绪状态，用户从托盘点开时立刻是首页。
+ */
+function loadRenderer(view: WebContentsView, options: { hidden?: boolean } = {}): void {
   const devUrl = process.env.ELECTRON_RENDERER_URL
   if (devUrl) {
+    const url = options.hidden ? withQuery(devUrl, 'splash', 'none') : devUrl
     registerTrustedSurface(view.webContents, 'shell', devUrl)
-    void view.webContents.loadURL(devUrl)
+    void view.webContents.loadURL(url)
   } else {
     const file = join(app.getAppPath(), 'out', 'renderer', 'index.html')
     registerTrustedSurface(view.webContents, 'shell', pathToFileURL(file).href)
-    void view.webContents.loadFile(file)
+    // loadFile 的 query 以查询对象传入，不去手拼 file:// 地址。
+    void (options.hidden
+      ? view.webContents.loadFile(file, { query: { splash: 'none' } })
+      : view.webContents.loadFile(file))
   }
+}
+
+/** 给地址追加一个查询参数，保留原有的查询串与哈希。 */
+function withQuery(url: string, key: string, value: string): string {
+  const parsed = new URL(url)
+  parsed.searchParams.set(key, value)
+  return parsed.href
 }
 
 function applyShellBounds(win: BaseWindow, view: WebContentsView): void {
@@ -75,8 +91,17 @@ function applyShellBounds(win: BaseWindow, view: WebContentsView): void {
   view.setBounds({ x: 0, y: 0, width: b.width, height: b.height })
 }
 
+/**
+ * 登录自启时本次启动保持隐藏：窗口不显示，直到用户从托盘或快捷键把它叫出来。
+ * 创建时设一次，窗口第一次 show 时自动结束——显示主窗的入口有十几处
+ * （托盘、Dock 激活、插件启动器、外部打开、权限引导框…），都直接 win.show()，
+ * 在这里统一收口，不必让每条路径各自记得解除。
+ */
+let launchHidden = false
+
 /** 创建无边框圆角壳子主窗口并挂载 shell WebContentsView，窗口就绪后显示 */
-export function createShellWindow(): BaseWindow {
+export function createShellWindow(options: { hidden?: boolean } = {}): BaseWindow {
+  launchHidden = options.hidden === true
   const restored = readMainWindowState()
   const win = createDesktopWindow({
     width: 1200,
@@ -91,6 +116,12 @@ export function createShellWindow(): BaseWindow {
     title: APP_NAME
   })
   win.once('show', () => markStartupPhase('shell-window-shown'))
+  // 窗口一旦显示，隐藏启动即结束。隐藏启动没有走「开屏画好再亮出来」那一步，
+  // 创建时置的透明度还在——这里一并恢复，十几处直接 win.show() 的入口都不必各自记得。
+  win.once('show', () => {
+    launchHidden = false
+    try { win.setOpacity(1) } catch { /* 不支持透明度的平台本来就不可透明 */ }
+  })
 
   const view = new WebContentsView({
     webPreferences: {
@@ -105,8 +136,11 @@ export function createShellWindow(): BaseWindow {
   const contents = view.webContents
   win.contentView.addChildView(view)
   applyShellBounds(win, view)
-  pendingShellShow = win
-  loadRenderer(view)
+  // 隐藏启动不显示窗口，也就没有「等开屏画好再亮出来」这一步：不登记挂起显示，
+  // 渲染层的首帧回报与兜底定时器都不会把一个本该藏着的主窗带出来。
+  if (launchHidden) pendingShellShow = null
+  else pendingShellShow = win
+  loadRenderer(view, { hidden: launchHidden })
   registerThemeSettingsPolicy(contents)
   // 主壳界面进程崩溃后窗口仍在但内容已死，此前没有任何记录；先落盘原因与退出码，供事后定位。
   contents.on('render-process-gone', (_event, details) => {
@@ -152,6 +186,13 @@ export function createShellWindow(): BaseWindow {
     prepared = true
     if (restored?.maximized) win.maximize()
     trackMainWindowState(win)
+    // 登录自启：窗口保持不显示，只挂托盘。渲染层带 splash=none，没有开屏要等。
+    // dom-ready 与 did-finish-load 两条显示路径都汇到这里，隐藏启动在此一并拦下；
+    // 用户从托盘叫出时走各自的 show，透明度由 show 事件统一恢复。
+    if (launchHidden) return
+    // 以完全透明显示窗口（创建时已置 0），等渲染层开屏画好再亮出来。
+    // 只 show 不透明会露出 React 挂载前的底色（浅色主题下就是白屏）；
+    // 完全不 show 又会让隐藏页面被 Chromium 节流，开屏动画迟迟不动。
     win.show()
   }
   contents.once('dom-ready', () => {
@@ -163,6 +204,7 @@ export function createShellWindow(): BaseWindow {
     if (win.isDestroyed()) return
     markStartupPhase('shell-did-finish-load')
     // 恢复最大化本身就会显示窗口。创建时已透明，首帧也可能早于加载完成回报。
+    // 隐藏启动没有挂起显示（创建时已清），不会进这个分支。
     if (pendingShellShow === win) {
       shellShowTimer = setTimeout(() => showShellAfterPaint('timeout'), FIRST_PAINT_FALLBACK_MS)
       shellShowTimer.unref?.()
@@ -192,6 +234,9 @@ export function getMainWindow(): BaseWindow | null {
 /**
  * 壳渲染层把开屏画好：把窗口从透明亮到不透明。
  * 重复调用无副作用；窗口已销毁或已不透明时直接清状态。
+ *
+ * 隐藏启动期间不会走到有窗口可显示的状态（没有挂起显示的窗口），这里只是兜底：
+ * 即便有人调了它，也不把窗口亮出来。
  */
 export function showShellAfterPaint(source: 'signal' | 'timeout' = 'signal'): void {
   markStartupPhase(source === 'signal' ? 'shell-first-paint' : 'shell-paint-timeout')
@@ -199,6 +244,8 @@ export function showShellAfterPaint(source: 'signal' | 'timeout' = 'signal'): vo
   const win = pendingShellShow
   pendingShellShow = null
   if (!win || win.isDestroyed()) return
+  // 隐藏启动时窗口从未显示，没有挂起显示可亮；这里只是兜底：即便有人调了它，也不把主窗亮出来。
+  if (launchHidden) return
   try { win.setOpacity(1) } catch { /* 不支持透明度的平台已直接显示，不唤醒用户刚隐藏的主窗。 */ }
 }
 

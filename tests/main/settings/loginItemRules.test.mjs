@@ -18,7 +18,8 @@ const js = ts.transpileModule(readFileSync(new URL('../../../src/main/settings/l
 }).outputText
 const module = { exports: {} }
 new Function('exports', 'module', 'require', js)(module.exports, module, require)
-const { desktopExecValue, parseLinuxDesktopRegistered, resolveNativeEnabled } = module.exports
+const { desktopExecValue, parseLinuxDesktopRegistered, resolveNativeEnabled,
+  HIDDEN_LAUNCH_ARG, isHiddenLaunch, linuxDesktopHasHiddenArg, needsHiddenLaunchArgs } = module.exports
 
 /* ---------- Linux：Exec 值转义 ---------- */
 
@@ -131,4 +132,78 @@ test('Windows 看 executableWillLaunchAtLogin，不看 openAtLogin', () => {
 test('Windows 缺 executableWillLaunchAtLogin 时按未启用，不退回去看 openAtLogin', () => {
   // 老版本 Electron 或异常返回时宁可显示未启用：显示已开启而实际不启动更难排查。
   assert.equal(resolveNativeEnabled('win32', { openAtLogin: true }), false)
+})
+
+/* ---------- 隐藏启动：本次是不是登录自启拉起 ---------- */
+
+test('隐藏启动：argv 里有确切参数才算', () => {
+  assert.equal(isHiddenLaunch(['eNest.exe', HIDDEN_LAUNCH_ARG]), true)
+  assert.equal(isHiddenLaunch(['eNest.exe', '--other', HIDDEN_LAUNCH_ARG, 'file.png']), true, '参数位置不限')
+})
+
+test('隐藏启动：相近写法与正常启动都不算', () => {
+  // 手动点图标启动、外部打开文件都不带它；写法相近的参数不能被当成本次意图，
+  // 否则用户主动打开应用却只看到托盘图标。
+  assert.equal(isHiddenLaunch(['eNest.exe']), false)
+  assert.equal(isHiddenLaunch([]), false)
+  assert.equal(isHiddenLaunch(['eNest.exe', '--hidden=x']), false, '带值')
+  assert.equal(isHiddenLaunch(['eNest.exe', '-hidden']), false, '单横线')
+  assert.equal(isHiddenLaunch(['eNest.exe', 'D:\\--hidden\\file.png']), false, '出现在路径里')
+})
+
+/* ---------- 隐藏启动：Linux .desktop 的 Exec 是否已带参数 ---------- */
+
+test('Linux Exec：带参数算已升级', () => {
+  assert.equal(linuxDesktopHasHiddenArg(`Exec=/opt/eNest/eNest ${HIDDEN_LAUNCH_ARG}\n`), true)
+  assert.equal(linuxDesktopHasHiddenArg('Exec="/opt/My Apps/eNest" --hidden\n'), true, '带引号路径')
+  assert.equal(linuxDesktopHasHiddenArg(`Exec=/opt/eNest/eNest ${HIDDEN_LAUNCH_ARG} %U\n`), true, '后面还有其它参数')
+})
+
+test('Linux Exec：不带参数、参数在路径里、或没有 Exec 都不算', () => {
+  assert.equal(linuxDesktopHasHiddenArg('Exec=/opt/eNest/eNest\n'), false)
+  assert.equal(linuxDesktopHasHiddenArg('Exec=/opt/--hidden/eNest\n'), false, '路径里含同样字样')
+  assert.equal(linuxDesktopHasHiddenArg('Exec=/opt/eNest/eNest --hidden=x\n'), false, '带值不是同一个参数')
+  assert.equal(linuxDesktopHasHiddenArg('[Desktop Entry]\nName=eNest\n'), false)
+  // Exec 之外的行里出现不算。
+  assert.equal(linuxDesktopHasHiddenArg('Comment=starts with --hidden\nExec=/opt/eNest/eNest\n'), false)
+})
+
+/* ---------- 隐藏启动：Windows 旧注册要不要补写参数 ---------- */
+
+const EXE = 'C:\\Users\\a\\AppData\\Local\\eNest\\eNest.exe'
+
+test('Windows 旧注册：已自启、是本程序、缺参数 → 要补写', () => {
+  assert.equal(needsHiddenLaunchArgs(
+    { executableWillLaunchAtLogin: true, launchItems: [{ path: EXE, args: [] }] }, EXE), true)
+  assert.equal(needsHiddenLaunchArgs(
+    { executableWillLaunchAtLogin: true, launchItems: [{ path: EXE }] }, EXE), true, '缺 args 字段也算旧写法')
+})
+
+test('Windows 旧注册：已带参数 → 不用补写', () => {
+  assert.equal(needsHiddenLaunchArgs(
+    { executableWillLaunchAtLogin: true, launchItems: [{ path: EXE, args: ['--hidden'] }] }, EXE), false)
+})
+
+test('Windows 旧注册：自启没开 → 不动，绝不替用户打开自启', () => {
+  assert.equal(needsHiddenLaunchArgs(
+    { executableWillLaunchAtLogin: false, launchItems: [{ path: EXE, args: [] }] }, EXE), false, '任务管理器禁用')
+  assert.equal(needsHiddenLaunchArgs({ executableWillLaunchAtLogin: false, launchItems: [] }, EXE), false, '未注册')
+})
+
+test('Windows 旧注册：列不出本程序的项 → 不动注册表', () => {
+  // 列表里只有别的程序，或路径对不上：宁可这次不隐藏，也不按猜测重写。
+  assert.equal(needsHiddenLaunchArgs(
+    { executableWillLaunchAtLogin: true, launchItems: [{ path: 'C:\\Other\\app.exe', args: [] }] }, EXE), false)
+  assert.equal(needsHiddenLaunchArgs({ executableWillLaunchAtLogin: true, launchItems: [] }, EXE), false)
+})
+
+test('Windows 旧注册：拿不到登录项明细（launchItems 不是数组）→ 不动注册表', () => {
+  // 老版本 Electron 或异常返回。字段缺失是「不知道」，不等于「确实没有」，不能当成需要补写。
+  assert.equal(needsHiddenLaunchArgs({ executableWillLaunchAtLogin: true }, EXE), false)
+  assert.equal(needsHiddenLaunchArgs({ executableWillLaunchAtLogin: true, launchItems: null }, EXE), false)
+})
+
+test('Windows 旧注册：路径比较不区分大小写与斜杠方向', () => {
+  assert.equal(needsHiddenLaunchArgs(
+    { executableWillLaunchAtLogin: true, launchItems: [{ path: 'c:/users/a/appdata/local/enest/eNest.exe', args: [] }] }, EXE), true)
 })

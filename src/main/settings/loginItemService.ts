@@ -3,8 +3,9 @@
  * 职责：读/写系统级自启注册，并把偏好同步落 settings.general.launchAtLogin。
  *  - macOS：app.setLoginItemSettings（SMAppService/LoginItems，需打包+签名+公证才可靠）。
  *  - Windows：同 API 走 HKCU Run 键；打包后 process.execPath 即最终 exe，直接注册。
- *  - Linux：Electron 无原生实现，自管 XDG ~/.config/autostart/*.desktop（仅写 Exec，
- *    不带 --hidden——登录即唤起主窗，与 macOS/Windows 行为一致）。
+ *  - Linux：Electron 无原生实现，自管 XDG ~/.config/autostart/*.desktop。
+ * 登录启动一律隐藏到托盘、不弹主窗（isLaunchHidden）：Windows / Linux 靠注册时写进去的
+ * --hidden 参数，macOS 靠系统标记 wasOpenedAtLogin。
  * 状态以「系统实际注册」为唯一事实：用户在系统设置里手动禁用后，读取回写偏好同步。
  * 被 shellHandlers 调用；关键依赖 electron app、settingsStore。
  */
@@ -13,7 +14,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { LoginItemSetResult, LoginItemState } from '@shared/types/shell'
 import { logInfo, logWarn } from '@main/logs/logService'
-import { desktopExecValue, parseLinuxDesktopRegistered, resolveNativeEnabled } from './loginItemRules'
+import { HIDDEN_LAUNCH_ARG, desktopExecValue, isHiddenLaunch, linuxDesktopHasHiddenArg, needsHiddenLaunchArgs, parseLinuxDesktopRegistered, resolveNativeEnabled } from './loginItemRules'
 
 const LINUX_DESKTOP_FILE = 'eNest.desktop'
 
@@ -45,12 +46,24 @@ function writeLinuxDesktopFile(): void {
     '[Desktop Entry]',
     'Type=Application',
     `Name=${app.getName() || 'eNest'}`,
-    `Exec=${desktopExecValue(process.execPath)}`,
+    `Exec=${desktopExecValue(process.execPath)} ${HIDDEN_LAUNCH_ARG}`,
     'Terminal=false',
     'X-GNOME-Autostart-enabled=true',
     ''
   ].join('\n')
   writeFileSync(linuxDesktopPath(), content, 'utf-8')
+}
+
+/**
+ * 本次进程是否由登录自启拉起，应当隐藏到托盘。
+ * Windows / Linux 看启动参数；macOS 的登录项不传参数，由系统给出 wasOpenedAtLogin。
+ * 打包前不判断：dev 下进程由 npm/electron-vite 拉起，这些标记都不可信。
+ */
+export function isLaunchHidden(argv: readonly string[] = process.argv): boolean {
+  if (!app.isPackaged) return false
+  if (isHiddenLaunch(argv)) return true
+  if (process.platform !== 'darwin') return false
+  try { return app.getLoginItemSettings().wasOpenedAtLogin === true } catch { return false }
 }
 
 /**
@@ -90,8 +103,10 @@ export async function setLoginItemEnabled(enabled: boolean): Promise<LoginItemSe
     } else if (process.platform === 'win32') {
       // enabled 控制「启动审批」那一位：用户曾在任务管理器里禁用过，
       // 只写 openAtLogin 不会把它重新批准，开机仍然不会启动。
-      app.setLoginItemSettings({ openAtLogin: enabled, enabled })
+      // args 让登录启动带上 --hidden：不弹主窗，只挂托盘。
+      app.setLoginItemSettings({ openAtLogin: enabled, enabled, args: [HIDDEN_LAUNCH_ARG] })
     } else {
+      // macOS 的登录项不传参数，是否隐藏由系统的 wasOpenedAtLogin 标记决定。
       app.setLoginItemSettings({ openAtLogin: enabled })
     }
     // 读回验证：Electron 注册可能静默失败（签名/权限），存储与 UI 都以真实结果为准。
@@ -106,5 +121,38 @@ export async function setLoginItemEnabled(enabled: boolean): Promise<LoginItemSe
     const message = error instanceof Error ? error.message : String(error)
     logWarn('login-item', `write failed: ${message}`)
     return { ok: false, enabled: getLoginItemState().enabled, error: message }
+  }
+}
+
+/**
+ * 把旧版本注册的登录项升级成「隐藏到托盘」的写法。
+ *
+ * 在此之前登录启动会直接弹主窗。已开启自启的用户升级后不用关掉再开一次：
+ * Windows 补 Run 键的 --hidden 参数，Linux 补 .desktop 的 Exec。
+ * 只在已经注册自启时才动手，不会替用户把自启打开。失败只记日志，不影响启动。
+ */
+export function upgradeLoginItemToHidden(): void {
+  if (!app.isPackaged) return
+  try {
+    if (process.platform === 'win32') {
+      const settings = app.getLoginItemSettings()
+      if (!needsHiddenLaunchArgs(settings, process.execPath)) return
+      // enabled 保持 true：补参数的同时不要动「启动审批」那一位。
+      app.setLoginItemSettings({ openAtLogin: true, enabled: true, args: [HIDDEN_LAUNCH_ARG] })
+      logInfo('login-item', 'login item upgraded to hidden launch')
+    } else if (process.platform === 'linux') {
+      const file = linuxDesktopPath()
+      if (!existsSync(file) || !readLinuxRegistered()) return
+      const content = readFileSync(file, 'utf-8')
+      if (linuxDesktopHasHiddenArg(content)) return
+      // 只改 Exec 这一行，保留用户或桌面环境写的其它字段（注释、启动延时等）。
+      const next = content.replace(/^Exec=.*$/m, `Exec=${desktopExecValue(process.execPath)} ${HIDDEN_LAUNCH_ARG}`)
+      if (next === content) return
+      writeFileSync(file, next, 'utf-8')
+      logInfo('login-item', 'autostart entry upgraded to hidden launch')
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logWarn('login-item', `hidden-launch upgrade skipped: ${message}`)
   }
 }

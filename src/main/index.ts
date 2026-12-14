@@ -20,6 +20,7 @@ import { kvStore } from '@main/db/sqliteService'
 import { flushAll } from '@main/db/pluginStorage'
 import { themePackRegistry } from '@main/theme/themePacks'
 import { createShellWindow, getMainWindow, getShellWebContents, syncShellThrottling } from '@main/window/createShellWindow'
+import { isLaunchHidden, upgradeLoginItemToHidden } from '@main/settings/loginItemService'
 import { hideDockForTray, restoreDock } from '@main/window/dockVisibility'
 import { flushMainWindowState } from '@main/window/mainWindowState'
 import {
@@ -326,8 +327,23 @@ void app.whenReady().then(async () => {
     logInfo('main', 'protocol ok')
 
     watchSystemIcons(updateTrayIcon)
-    const win: BaseWindow = createShellWindow()
-    logInfo('main', 'window ok')
+
+    // 旧版本注册的登录项会直接弹主窗，升级成「隐藏到托盘」的写法。只动已开启的自启。
+    upgradeLoginItemToHidden()
+
+    // 登录自启：不弹主窗，只挂托盘，快捷键与后台插件照常可用。
+    // 前提是托盘图标真的挂上了——挂不上还把窗口藏起来，用户就没有任何入口回到应用，
+    // 所以那种情况照常显示窗口。托盘菜单的回调要在挂图标之前注入。
+    const hiddenLaunch = isLaunchHidden() && (() => {
+      setTrayHandlers({
+        restore: () => { const current = getMainWindow(); if (current) showMainWindowFromTray(current) },
+        quit: () => app.quit()
+      })
+      return ensureTray()
+    })()
+
+    const win: BaseWindow = createShellWindow({ hidden: hiddenLaunch })
+    logInfo('main', hiddenLaunch ? 'window ok (hidden to tray)' : 'window ok')
     markStartupPhase('shell-window-created')
 
     // 托盘菜单的回调由宿主提供：恢复走 showMainWindowFromTray（用户明确要回来，
@@ -336,6 +352,15 @@ void app.whenReady().then(async () => {
       restore: () => showMainWindowFromTray(win),
       quit: () => app.quit()
     })
+
+    // 隐藏启动时窗口从不显示，'show'/'hide' 事件都不会来：这里直接按「不可见」同步各处状态，
+    // 与「关闭到托盘」之后的形态一致。否则 PluginHost 的 shellVisible 会停在初始的 true，
+    // 插件被当成在前台（视图设为可见、收到 enter）。首页照常在后台准备，只是不显示。
+    if (hiddenLaunch) {
+      pluginHost.setShellVisible(false)
+      hideDockForTray()
+      homeSurfaceManager.setWindowVisible(false)
+    }
 
     // 外部打开：等壳渲染层首屏完成再放行排队请求（避免 open-with-choice 事件丢在挂载前）
     const armOpenWith = () => {

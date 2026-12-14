@@ -135,7 +135,7 @@ const zhCN = {
       hardwareAccelReadFailed: '未能读取 GPU 渲染设置，请重新打开设置。',
       hardwareAccelSaveFailed: 'GPU 渲染设置未保存，已保留原值。',
       launchAtLogin: '开机自启',
-      launchAtLoginDesc: '登录系统后自动启动 eNest；也可在系统设置中管理',
+      launchAtLoginDesc: '登录系统后在托盘中自动启动，不弹出窗口',
       launchAtLoginErrorDesc: '开机自启设置失败：{error}',
       launchAtLoginOn: '已开启开机自启',
       launchAtLoginOff: '已关闭开机自启',

@@ -143,7 +143,7 @@ const enUS: EnDict = {
       hardwareAccelReadFailed: 'Could not read the GPU rendering setting. Reopen settings to try again.',
       hardwareAccelSaveFailed: 'Could not save the GPU rendering setting. The previous value was kept.',
       launchAtLogin: 'Launch at login',
-      launchAtLoginDesc: 'Start eNest automatically after signing in; also manageable in system settings',
+      launchAtLoginDesc: 'Start eNest in the tray after signing in, without opening the window',
       launchAtLoginErrorDesc: 'Launch-at-login failed: {error}',
       launchAtLoginOn: 'Launch at login enabled',
       launchAtLoginOff: 'Launch at login disabled',
