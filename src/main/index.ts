@@ -299,6 +299,8 @@ void app.whenReady().then(async () => {
     appearanceService.invalidate()
     logInfo('main', 'theme packs ok')
     markStartupPhase('registry-scan-start')
+    // 市场目录先读上次成功的磁盘快照，首屏不等网络；联网只在本次启动的第一次 scan 里做一次。
+    pluginRegistry.loadCachedMarket()
     await pluginRegistry.scan()
     logInfo('main', 'registry ok')
     markStartupPhase('registry-metadata-ready')

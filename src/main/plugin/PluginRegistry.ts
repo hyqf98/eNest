@@ -578,6 +578,9 @@ private removeThemePackContributions(pluginId: string): void {
 
   getRemoteMarket(): MarketPluginSummary[] { return this.market.getRemoteMarket() }
 
+  /** 启动时读磁盘市场快照；须在 kvStore 初始化后、首次 scan 前调用。 */
+  loadCachedMarket(): void { this.market.loadCachedMarket() }
+
   getMarketStatus(refresh = false): Promise<PluginMarketStatus> { return this.market.getMarketStatus(refresh) }
 
   getRemoteEntry(id: string): MarketPluginSummary | undefined { return this.market.getRemoteEntry(id) }
