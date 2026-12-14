@@ -5,9 +5,8 @@ import { useI18n } from '@renderer/hooks/useI18n'
 import { SearchBox } from '@renderer/themes/default/workspace/SearchBox'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { SearchIcon } from '@renderer/components/icons'
-import { Button } from '@renderer/components/ui/Button'
 import type { DefaultWorkspaceController, DefaultWorkspaceState, WorkspaceSearchScope } from './WorkspaceController'
-import { FileMark, FileSearchResults, useFileResults } from '@renderer/themes/default/file-search/FileSearchResults'
+import { FileSearchResults, useFileResults } from '@renderer/themes/default/file-search/FileSearchResults'
 import { resolveFileSearchKey } from '@renderer/themes/default/file-search/fileSearchKeys'
 import '@renderer/themes/default/workspace/homeSearch.css'
 
@@ -127,7 +126,7 @@ export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
           </span>)}
           {state.input.length > 4 && <span className="home-search-input-more">+{state.input.length - 4}</span>}
         </span>}<SearchIcon size={19} /></>}
-        accessory={state.inputBusy ? <span className="home-search-input-status" role="status">{english ? 'Reading…' : '读取中…'}</span> : !searching && state.config?.fileSearchEnabled ? <Button variant="ghost" size="sm" className="home-search-file-entry" onClick={() => changeScope('files')} aria-label={english ? 'Search files' : '仅检索文件'}><FileMark directory />{english ? 'Files' : '文件'}</Button> : undefined}
+        accessory={state.inputBusy ? <span className="home-search-input-status" role="status">{english ? 'Reading…' : '读取中…'}</span> : undefined}
         inputProps={{ role: 'combobox', 'aria-expanded': searching, 'aria-controls': searching ? listId : undefined,
           'aria-activedescendant': filesOnly && selectedFile ? `file-result-${selectedFile.id}` : searching && selected && !loading ? `${listId}-${selectedIndex}` : undefined,
           'aria-autocomplete': 'list', onKeyDown,
