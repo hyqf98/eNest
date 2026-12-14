@@ -41,7 +41,7 @@ export function CategoryChips({ categories, value, onChange }: Props) {
     if (!viewport) return
     gsap.killTweensOf(viewport)
     const target = Math.max(0, Math.min(left, viewport.scrollWidth - viewport.clientWidth))
-    if (!animate || reducedMotion) {
+    if (!animate || reducedMotion || level === 'low') {
       viewport.scrollLeft = target
       updateEdges()
       return

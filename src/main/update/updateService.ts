@@ -178,8 +178,8 @@ async function ensureUpdater(): Promise<typeof import('electron-updater')['autoU
         error: undefined
       })
       broadcastNotice('update.downloaded', { version: info.version })
-      // 用户点过一次「立即更新」就不再让他点第二次：保存好插件数据后自动重启安装。
-      scheduleAutoInstall()
+      // 下载完成只提示「可以重启了」，不替用户重启：可能有正在编辑的插件数据，也可能正要继续干活。
+      notifyUpdateReady(info.version)
     })
 
     autoUpdater.on('error', (err: Error) => {
@@ -251,7 +251,7 @@ export async function downloadUpdate(): Promise<UpdateState> {
       logInfo('update', `installed ${version}, ready to relaunch`)
       setState({ status: 'downloaded', latestVersion: version, progress: 100, downloaded: true, error: undefined })
       broadcastNotice('update.downloaded', { version })
-      scheduleAutoInstall()
+      notifyUpdateReady(version)
     } catch (err) {
       const message = (err as Error).message || String(err)
       logError('update', message)
@@ -274,16 +274,22 @@ export async function downloadUpdate(): Promise<UpdateState> {
 
 /** 安装已下载的更新并重启；未下载完成时返回错误状态 */
 export function quitAndInstallUpdate(): UpdateState {
-  if (!updater || (state.status !== 'downloaded' && !state.downloaded)) {
+  // macOS 用自己的安装器，从不初始化 electron-updater：判断只能看状态，不能看 updater 是否存在。
+  if (state.status !== 'downloaded' && !state.downloaded) {
     setState({ status: 'error', error: 'update not downloaded yet' })
     return { ...state }
   }
   logInfo('update', 'quitAndInstall')
   // 最后保存机会通知；随后 before-quit → beforeClose(app-quit) 还会各 flush 一次（保存需幂等）
   broadcastNotice('update.installing', { version: state.latestVersion ?? '' })
-  // isSilent=false → 用户可见安装流程；isForceRunAfter=true → 安装后自动启动
   setImmediate(() => {
-    updater!.quitAndInstall(false, true)
+    if (useNativeMacInstaller) {
+      // 包已在下载阶段替换完成，重启即运行新版本。
+      relaunchAfterUpdate()
+      return
+    }
+    // isSilent=false → 用户可见安装流程；isForceRunAfter=true → 安装后自动启动
+    updater?.quitAndInstall(false, true)
   })
   return { ...state }
 }
@@ -293,34 +299,30 @@ export function getUpdateState(): UpdateState {
 }
 
 /**
- * 下载完成后自动安装并重启，用户只需要点一次「立即更新」。
+ * 下载完成后的提示：打开宿主更新窗，让用户自己决定立即重启还是稍后。
  *
- * 重启前先让插件保存数据：直接复用退出流程里那条 requestSaveAll，
- * 超时也照常继续（与手动点的「立即更新并重启」一致），不让更新卡住。
- * 留 1.2 秒让界面把「正在重启」画出来，否则窗口会毫无预兆地消失。
+ * 不自动重启：用户可能正在插件里编辑未保存的内容，也可能还想接着干活。
+ * 重启时机交给弹框里的「保存并重启安装」，那里会先保存插件数据再退出。
+ * 弹框已经开着（用户就是从那里点的下载）时不再重复打开，它的按钮已经变成重启。
  */
-let autoInstallScheduled = false
-function scheduleAutoInstall(): void {
-  if (autoInstallScheduled) return
-  autoInstallScheduled = true
-  setTimeout(() => {
-    void (async () => {
-      try {
-        const { pluginHost } = await import('@main/plugin/PluginHost')
-        await pluginHost.requestSaveAll('update')
-      } catch (error) {
-        logWarn('update', `保存插件数据失败，继续安装：${String(error)}`)
-      }
-      broadcastNotice('update.installing', { version: state.latestVersion ?? '' })
-      setImmediate(() => {
-        if (useNativeMacInstaller) {
-          // macOS 的包已经替换完，重启即运行新版本。
-          relaunchAfterUpdate()
-          return
-        }
-        // Windows / Linux 交给 electron-updater 自带的安装器（不校验代码签名）。
-        updater?.quitAndInstall(true, true)
-      })
-    })()
-  }, 1200)
+function notifyUpdateReady(version: string): void {
+  logInfo('update', `ready to relaunch ${version}, waiting for user`)
+  void (async () => {
+    try {
+      const [{ getShellWebContents, getMainWindow }, { openNativeModal }] = await Promise.all([
+        import('@main/window/createShellWindow'),
+        import('@main/window/modalSurface')
+      ])
+      const owner = getShellWebContents()
+      // 已有弹框（例如安装确认）时 openNativeModal 直接返回 false，不抢占用户正在做的事。
+      if (!owner || owner.isDestroyed()) return
+      // 主窗口藏在托盘或最小化时不开弹框：用户看不见，还会在超时后自动关掉。
+      // 这种情况下状态保持「已下载」，设置页与 Quick 的更新入口仍在，点一下就能重启。
+      const win = getMainWindow()
+      if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return
+      await openNativeModal(owner, { kind: 'update' })
+    } catch (error) {
+      logWarn('update', `下载完成提示未能打开：${String(error)}`)
+    }
+  })()
 }

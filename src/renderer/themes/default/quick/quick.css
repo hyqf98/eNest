@@ -349,9 +349,9 @@
 .quick-spinner { width: 14px; height: 14px; flex-shrink: 0; border: 1.5px solid var(--border-strong); border-top-color: var(--link); border-radius: 50%; animation: quick-spin 0.85s linear infinite; }
 .quick-launch-ring { z-index: 1; width: var(--quick-launch-ring-size, 20px); height: var(--quick-launch-ring-size, 20px); border: 2px solid color-mix(in srgb, var(--text) 25%, var(--surface)); border-top-color: var(--text); border-right-color: var(--text); background: color-mix(in srgb, var(--surface) 78%, transparent); pointer-events: none; }
 :root[data-anim='low'] .quick-launch-icon > :first-child { transition: none; }
-:root[data-anim='low'] .quick-launch-ring { animation-duration: 1.2s; }
+:root[data-anim='low'] .quick-spinner { animation: none; }
 @keyframes quick-spin { to { transform: rotate(360deg); } }
-:root[data-anim='low'] .quick-root { --quick-feedback: 150ms; --quick-reveal: 180ms; --quick-tool-shift: -2px; --quick-lift: -1px; --quick-press: 0.99; --quick-icon-turn: 0deg; --quick-icon-scale: 1; }
+:root[data-anim='low'] .quick-root { --quick-feedback: 0ms; --quick-reveal: 0ms; --quick-tool-shift: 0px; --quick-lift: 0px; --quick-press: 1; --quick-icon-turn: 0deg; --quick-icon-scale: 1; }
 :root[data-anim='high'] .quick-root { --quick-feedback: 240ms; --quick-reveal: 320ms; --quick-tool-shift: -6px; --quick-lift: -3px; --quick-press: 0.96; --quick-icon-turn: 60deg; }
 @media (max-width: 610px) {
   .quick-group-items { grid-template-columns: repeat(6, minmax(0, 1fr)); }

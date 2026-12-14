@@ -195,12 +195,15 @@ async function runJob(job: InstallJob): Promise<void> {
       'install-queue',
       `done ${result.manifest.id}@${result.manifest.version}`
     )
+    // 结果事件带上图标：失败与已完成任务的卡片不会再收到队列快照，缺这一项就只剩空底框。
+    const icon = pluginRegistry.get(result.manifest.id)?.icon
     sendShellEvent({
       type: 'install-result',
       jobId: job.id,
       name: result.manifest.name,
       ok: true,
       pluginId: result.manifest.id,
+      ...(icon ? { icon } : {}),
       ...(job.log?.length ? { log: [...job.log] } : {})
     })
     sendShellEvent({ type: 'plugins-changed' })
@@ -212,6 +215,8 @@ async function runJob(job: InstallJob): Promise<void> {
     // 失败前把原因补进日志，浮层展开日志时能看到与结果行一致的结论。
     appendLog(job, 'warn', message)
     logError('install-queue', `fail ${job.name}: ${message}`)
+    // 失败任务同样补图标：历史卡片按同一张脸显示，不能只有成功的有封面。
+    const icon = job.pluginId ? pluginRegistry.get(job.pluginId)?.icon : undefined
     sendShellEvent({
       type: 'install-result',
       jobId: job.id,
@@ -219,6 +224,7 @@ async function runJob(job: InstallJob): Promise<void> {
       ok: false,
       error: message,
       ...(job.pluginId ? { pluginId: job.pluginId } : {}),
+      ...(icon ? { icon } : {}),
       log: job.log ? [...job.log] : []
     })
   } finally {

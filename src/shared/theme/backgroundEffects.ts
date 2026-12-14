@@ -10,7 +10,7 @@ export type ResolvedBackgroundEffect = (BackgroundEffectDefinition | SceneryEffe
   source?: string
 }
 
-export const DEFAULT_BACKGROUND_EFFECT = 'ink-ferry'
+export const DEFAULT_BACKGROUND_EFFECT = 'none'
 export const MAX_BACKGROUND_EFFECTS_PER_PACK = 8
 
 /** 主壳、Quick、开屏及独立窗统一解析用户背景与主题包背景的优先级。 */
@@ -22,7 +22,7 @@ export function resolveThemeBackground(theme: Pick<ThemeTokens, 'packId' | 'back
 }
 
 export const BUILTIN_BACKGROUND_EFFECTS: readonly ResolvedBackgroundEffect[] = [
-  { id: DEFAULT_BACKGROUND_EFFECT, name: '烟江行舟', nameEn: 'Ink River', description: '远山留白，舟子撑篙划过江面的细纹', renderer: 'scenery', logoStyle: 'ripple' },
+  { id: 'ink-ferry', name: '烟江行舟', nameEn: 'Ink River', description: '远山留白，舟子撑篙划过江面的细纹', renderer: 'scenery', logoStyle: 'ripple' },
   { id: 'summer-coast', name: '晴空海岸', nameEn: 'Summer Coast', description: '双色流星掠过云峰，海鸟在粼粼浪尖上滑翔', renderer: 'scenery', logoStyle: 'aurora' },
   { id: 'fold', name: '空间折叠', nameEn: 'Spatial Fold', description: '折面交错展开，光线沿边缘流动', renderer: 'preset', preset: 'fold', logoStyle: 'fold' },
   { id: 'aurora', name: '极光绸缎', nameEn: 'Aurora Silk', description: '青绿与淡金的绸带缓缓交叠', renderer: 'preset', preset: 'aurora', logoStyle: 'aurora' },
@@ -129,8 +129,6 @@ export function listBackgroundEffects(packs: readonly ThemePack[] = []): Resolve
 }
 
 export function resolveBackgroundEffect(selection: string | undefined, packs: readonly ThemePack[] = []): ResolvedBackgroundEffect | null {
-  if (selection === 'none') return null
-  const effects = listBackgroundEffects(packs)
-  return effects.find((effect) => effect.id === selection)
-    ?? effects.find((effect) => effect.id === DEFAULT_BACKGROUND_EFFECT)!
+  if (!selection || selection === 'none') return null
+  return listBackgroundEffects(packs).find(effect => effect.id === selection) ?? null
 }

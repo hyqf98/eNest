@@ -88,17 +88,18 @@ export function constrainDetachedBounds(bounds: WindowRect): WindowRect {
 }
 
 function appearance(): NonNullable<DetachedPluginState['appearance']> {
-  const general = settingsStore.getAll().general
+  const general = settingsStore.getPluginAppearance()
   const theme = resolveThemeTokens('auto')
-  const selectedTheme = settingsStore.getTheme()
-  const packs = themePackRegistry.list()
+  const legacy = !theme.appearance || theme.appearance.theme.legacy ? settingsStore.getTheme() : null
+  const effect = theme.appearance?.background.effect ?? legacy?.backgroundEffect
+  const packs = legacy || effect?.startsWith('plugin:') ? themePackRegistry.list() : []
   return {
     resolved: theme.appearance,
-    theme: theme.mode, tokens: theme.tokens, animationLevel: theme.appearance?.animation.effective ?? general.animationLevel ?? 'medium',
-    backgroundEffect: theme.appearance ? resolveBackgroundEffect(theme.appearance.background.effect, packs) : resolveBackgroundEffect(selectedTheme.backgroundEffect, packs),
-    background: theme.appearance && !theme.appearance.theme.legacy ? theme.appearance.background.media : resolveThemeBackground(selectedTheme, packs),
+    theme: theme.mode, tokens: theme.tokens, animationLevel: theme.appearance?.animation.effective ?? general.animationLevel,
+    backgroundEffect: resolveBackgroundEffect(effect, packs),
+    background: legacy ? resolveThemeBackground(legacy, packs) : theme.appearance?.background.media ?? null,
     fontFamily: general.fontFamily, fontFamilyEn: general.fontFamilyEn,
-    fontSizeScale: general.fontSizeScale, locale: general.locale
+    fontSizeScale: general.fontSizeScale, locale: settingsStore.getLocale()
   }
 }
 function layout(entry: DetachedRecord): void {

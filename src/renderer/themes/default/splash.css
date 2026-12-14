@@ -89,7 +89,7 @@
 }
 
 :root[data-anim='low'] .app-boot {
-  transition-duration: 0.2s;
+  transition: none;
 }
 
 :root[data-anim='high'] .app-boot {

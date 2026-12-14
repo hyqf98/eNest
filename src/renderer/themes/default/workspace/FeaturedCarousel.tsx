@@ -1,5 +1,5 @@
 /** 精选轮播分别管理滚动层与截图内容；空闲时自动翻页，悬停或操作时暂停阅读计时。 */
-import { memo, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
@@ -28,10 +28,21 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
   const [previewOpen, setPreviewOpen] = useState(false)
   const [screenshots, setScreenshots] = useState<Record<string, string>>({})
   const carousel = useProductCarousel(items, paused || previewOpen, continuous)
-  const { index, select } = carousel
+  const { index, select, instant } = carousel
+  const prepared = useRef(false)
+  useLayoutEffect(() => {
+    if (prepaint || !mediaVisible || carousel.documentVisible) prepared.current = prepaint
+  }, [prepaint, mediaVisible, carousel.documentVisible])
+  const keepPrepared = prepaint || (mediaVisible && prepared.current && !carousel.documentVisible)
 
+  /** 卡片正文与标题一律进详情；打开的入口只有右下角那个 CTA 图标。 */
   const openPlugin = (plugin: PluginPresentation, origin: HTMLElement | null) => {
-    // 已安装且启用才直接打开；未安装、已停用都进详情，安装只由详情页发起。
+    if (onDetail) onDetail(plugin.id, origin)
+    else if (plugin.installed && plugin.enabled !== false) onOpen(plugin.id)
+  }
+
+  /** 右下角 CTA：已安装且启用才直接打开，其余进详情。 */
+  const runPrimary = (plugin: PluginPresentation, origin: HTMLElement | null) => {
     if (plugin.installed && plugin.enabled !== false) onOpen(plugin.id)
     else if (onDetail) onDetail(plugin.id, origin)
   }
@@ -82,7 +93,8 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
           const interactive = active && !clone
           const distance = Math.abs(itemIndex - index)
           // A direct swipe can cross several slides before the target commits.
-          const retainMedia = prepaint ? interactive : mediaVisible && carousel.mediaVisible && (carousel.mediaInteracting || Math.min(distance, items.length - distance) <= 1)
+          const retainMedia = keepPrepared ? interactive : mediaVisible && carousel.mediaVisible &&
+            (carousel.mediaInteracting || (instant ? interactive : Math.min(distance, items.length - distance) <= 1))
           const cta = plugin.installed
             ? plugin.enabled === false ? t('plugin.detail') : t('plugin.open')
             : t('plugin.install')
@@ -143,7 +155,7 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
                   {clone ? <span className="product-cta">{ctaIcon}</span> : (
                     <button type="button" className="product-cta" tabIndex={interactive ? 0 : -1}
                       title={cta} aria-label={`${plugin.name} · ${cta}`}
-                      onClick={(event) => { if (interactive) openPlugin(plugin, event.currentTarget.closest<HTMLElement>('.product-slide')) }}>{ctaIcon}</button>
+                      onClick={(event) => { if (interactive) runPrimary(plugin, event.currentTarget.closest<HTMLElement>('.product-slide')) }}>{ctaIcon}</button>
                   )}
                   {/* 升级角标：市场里有更高版本时出现，点击直接走宿主的 updatePlugin 标准流程。
                       只有已安装且 latestVersion 高于当前 version 才显示——未安装的走「安装」CTA。 */}
@@ -182,7 +194,7 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
                   {plugin.installed && <span className="product-state">{plugin.enabled === false ? t('plugin.disabled') : t('plugin.installed')}</span>}
                 </div>
               </div>
-              <ProductVisual plugin={plugin} active={interactive} autoRotate={continuous && !paused} mediaVisible={retainMedia} screenshot={screenshots[plugin.id]}
+              <ProductVisual plugin={plugin} active={interactive} instant={instant} autoRotate={!instant && !paused} mediaVisible={retainMedia} screenshot={screenshots[plugin.id]}
                 onScreenshotChange={clone ? undefined : (source) => setScreenshots(current =>
                   current[plugin.id] === source ? current : { ...current, [plugin.id]: source })}
                 onPreviewChange={clone ? undefined : setPreviewOpen} />

@@ -408,8 +408,8 @@
   white-space: nowrap;
 }
 .plugin-launch-caption { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); letter-spacing: .045em; }
-:root[data-anim='low'] .plugin-launch-state { animation-duration: .18s; }
-:root[data-anim='low'] .plugin-launch-mark i { animation-duration: 1.6s; }
+:root[data-anim='low'] .plugin-launch-state,
+:root[data-anim='low'] .plugin-launch-mark i { animation: none; }
 :root[data-anim='high'] .plugin-launch-state { animation-duration: .34s; }
 :root[data-anim='high'] .plugin-launch-mark i { animation-duration: .95s; }
 @keyframes plugin-launch-enter {

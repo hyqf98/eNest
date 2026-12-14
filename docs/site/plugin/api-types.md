@@ -2130,7 +2130,7 @@ export interface AppearanceDiagnostic {
 /** 主题模式：浅色 / 深色 / 跟随系统 */
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-/** 动画效果强度：low 几乎无动画 / medium 默认 / high 加强动效 */
+/** 动画效果强度：low 静态开屏（内置主题默认） / medium 标准动效 / high 加强动效 */
 export type AnimationLevel = 'low' | 'medium' | 'high';
 
 /** 辅助窗口加载不可信的插件包内资源，不因此获得完整插件 API。 */

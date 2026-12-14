@@ -4,6 +4,7 @@ import gsap from 'gsap'
 import type { HomeCatalogItem, HomeDetail } from '@shared/types/home'
 import type { PluginPresentation } from '@renderer/themes/default/workspace/pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
+import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
 import { CategoryChips } from '@renderer/themes/default/workspace/CategoryChips'
 import { SegmentTabs } from '@renderer/themes/default/workspace/SegmentTabs'
 import { FeaturedCarousel } from '@renderer/themes/default/workspace/FeaturedCarousel'
@@ -51,7 +52,7 @@ function DefaultWorkspaceDetail({ state, controller, origin }: {
   const rootRef = useRef<HTMLDivElement>(null)
   // 关详情只返回宿主目录路由；市场/已安装是主题本地筛选，返回时保持原列表。
   const close = useCallback(() => { void controller.navigate({ page: 'catalog' }) }, [controller])
-  const requestClose = usePluginDetailMotion(rootRef, plugin.id, origin, close, state.appearance?.appearance.layout.detailTransition ?? 'card')
+  const requestClose = usePluginDetailMotion(rootRef, plugin.id, origin, close, state.appearance?.appearance.layout.detailTransition ?? 'none')
   const { t, locale } = useI18n()
   const english = locale === 'en-US'
   const [actionError, setActionError] = useState<string>()
@@ -196,16 +197,18 @@ export function DefaultWorkspace({ controller, onCommit }: {
     return () => window.clearTimeout(expiry)
   }, [preparingHome, frameRequest])
   const prepaint = preparingHome && expiredFrame !== frameRequest
+  const reducedMotion = useReducedMotion()
+  const animateEntrance = !reducedMotion && state.appearance?.appearance.animation.continuous === true
   const pluginReturn = useRef(false)
   useLayoutEffect(() => {
-    if (!mounted || state.visible) return
-    if (state.tabs?.view === 'plugin') pluginReturn.current = true
-    if (state.tabs?.view === 'settings') pluginReturn.current = false
+    if (!mounted || (state.visible && animateEntrance)) return
+    if (!animateEntrance || state.tabs?.view === 'settings') pluginReturn.current = false
+    else if (state.tabs?.view === 'plugin') pluginReturn.current = true
     if (pluginReturn.current) prepareWorkspaceEntrance(scrollRef.current)
-    else if (scrollRef.current) gsap.set(scrollRef.current, { clearProps: 'transform' })
-  }, [mounted, state.visible, state.tabs?.view])
+    else if (scrollRef.current?.style.transform) gsap.set(scrollRef.current, { clearProps: 'transform' })
+  }, [mounted, state.visible, state.tabs?.view, animateEntrance])
   useLayoutEffect(() => {
-    if (!mounted || !state.visible || !pluginReturn.current) return
+    if (!animateEntrance || !state.visible || !pluginReturn.current) return
     pluginReturn.current = false
     let context: gsap.Context | undefined
     const cancel = whenVisibleFrame(() => {
@@ -213,20 +216,20 @@ export function DefaultWorkspace({ controller, onCommit }: {
       context = gsap.context(() => { playWorkspaceEntrance(scrollRef.current) }, scrollRef)
     })
     return () => { cancel(); context?.revert() }
-  }, [mounted, state.visible])
+  }, [animateEntrance, state.visible])
 
   const loadingInView = useRef(false)
   useLayoutEffect(() => {
     const shouldPlay = loadingInView.current && catalogReady && state.visible
     loadingInView.current = !catalogReady && state.visible
-    if (!shouldPlay) return
+    if (!animateEntrance || !shouldPlay) return
     let context: gsap.Context | undefined
     const cancel = whenVisibleFrame(() => {
       if (!scrollRef.current) return
       context = gsap.context(() => { playWorkspaceEntrance(scrollRef.current, { cardsOnly: true }) }, scrollRef)
     })
     return () => { cancel(); context?.revert() }
-  }, [catalogReady, state.visible])
+  }, [catalogReady, state.visible, animateEntrance])
 
   // 搜索态与目录态是同一块原生视图里的两种内容。从目录切进结果时若不做编排，
   // 结果列表会整块硬切出来；这里让范围条先落、结果行再按序跟上。
@@ -234,10 +237,10 @@ export function DefaultWorkspace({ controller, onCommit }: {
   useLayoutEffect(() => {
     const entered = searching && !previousSearch.current
     previousSearch.current = searching
-    if (!state.visible || !entered) return
+    if (!animateEntrance || !state.visible || !entered) return
     const context = gsap.context(() => { playSearchResultsIn(scrollRef.current) }, scrollRef)
     return () => context.revert()
-  }, [searching, state.visible])
+  }, [searching, state.visible, animateEntrance])
 
   useLayoutEffect(() => { onCommit(state) }, [onCommit, state])
 

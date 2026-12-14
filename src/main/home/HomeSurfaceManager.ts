@@ -1010,10 +1010,13 @@ queueMicrotask(() => {
   setHomeEventSink(payload => homeSurfaceManager.handleShellEvent(payload))
   pluginRegistry.onInstalledChanged(() => homeSurfaceManager.refreshInstalledSource())
 })
+function usingBuiltinTheme(): boolean {
+  const { theme } = getAppearance()
+  return theme.source === DEFAULT_THEME_IDENTITY.source && theme.id === DEFAULT_THEME_IDENTITY.id && appearanceService.isActiveThemeAvailable()
+}
 appearanceService.subscribeAppearance(({ appearance }) => homeSurfaceManager.updateAppearance(appearance))
 homeSurfaceManager.onFault(message => {
-  const { theme } = getAppearance()
-  if (theme.source === DEFAULT_THEME_IDENTITY.source && theme.id === DEFAULT_THEME_IDENTITY.id && appearanceService.isActiveThemeAvailable()) return
+  if (usingBuiltinTheme()) return
   void appearanceService.recoverToBuiltin(message)
     .catch(error => logWarn('home', `paired fallback failed: ${String(error)}`))
 })
@@ -1031,7 +1034,7 @@ function requestHomeSurface(automatic: boolean, recover = false): Promise<void> 
     homeRetry = (automatic ? homeSurfaceManager.ensure() : homeSurfaceManager.retry(recover))
       .catch(async error => {
         // A safety panel opened during preparation also cancels automatic fallback.
-        if (homeSurfaceManager.isRecoverySuspended) throw error
+        if (homeSurfaceManager.isRecoverySuspended || (automatic && usingBuiltinTheme())) throw error
         logWarn('home', `home failed; trying paired default fallback: ${(error as Error).message}`)
         await appearanceService.recoverToBuiltin('配套首页未能完成加载')
       })

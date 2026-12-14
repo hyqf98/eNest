@@ -226,8 +226,8 @@ function snapshot(key: string): ThemeSettingsSnapshot {
       gap: appearance.layout.gap,
       contentWidth: appearance.layout.contentWidth,
       columns: appearance.layout.columns,
-      settingsTransition: appearance.layout.settingsTransition ?? 'slide',
-      detailTransition: appearance.layout.detailTransition ?? 'card',
+      settingsTransition: appearance.layout.settingsTransition ?? 'none',
+      detailTransition: appearance.layout.detailTransition ?? 'none',
     },
     splash: { type: appearance.splash?.type ?? 'brand', opacity: appearance.splash?.opacity ?? 0.55 },
   }

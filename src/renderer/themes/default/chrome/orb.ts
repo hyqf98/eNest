@@ -6,6 +6,7 @@
  * 同步到 root[data-anim] / root[data-theme] + token 变量；CSS 动效与配色按档位、主题缩放。
  */
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
+import { DEFAULT_ANIMATION_LEVEL, isAnimationLevel, resolveAnimationLevel } from '@shared/theme/animationLevel'
 import type { ThemeChromeSnapshot as OrbState } from '@shared/types/themeChrome'
 import { applyLevelToDefaults } from '@renderer/gsap/marketMotion'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
@@ -31,7 +32,7 @@ const COLLAPSE_DELAY_MS = 260
  * 时长从元素实际 computed style 读取，避免按档位硬编码落后于 CSS 改动。
  */
 function narrowDelayMs(): number {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0
+  if (currentAnimLevel() === 'low' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0
   const nodes = [document.getElementById('orb-panel'), document.querySelector('.orb-item')]
   let longest = 0
   for (const node of nodes) {
@@ -52,13 +53,8 @@ function narrowDelayMs(): number {
 const STAGGER_BASE_MS = 40
 const STAGGER_STEP_MS = 38
 
-function isAnimLevel(v: unknown): v is AnimationLevel {
-  return v === 'low' || v === 'medium' || v === 'high'
-}
-
 function currentAnimLevel(): AnimationLevel {
-  const v = document.documentElement.dataset.anim
-  return isAnimLevel(v) ? v : 'medium'
+  return resolveAnimationLevel(document.documentElement.dataset.anim)
 }
 
 function applyAnimLevel(level: AnimationLevel): void {
@@ -72,7 +68,7 @@ function applyAnimLevel(level: AnimationLevel): void {
 function readUrlAnim(): AnimationLevel | null {
   try {
     const q = new URLSearchParams(window.location.search).get('anim')
-    return isAnimLevel(q) ? q : null
+    return isAnimationLevel(q) ? q : null
   } catch {
     return null
   }
@@ -149,7 +145,7 @@ let state: OrbState = {
   view: 'home',
   tabStyle: 'orb',
   activeTabId: null,
-  animationLevel: 'medium',
+  animationLevel: DEFAULT_ANIMATION_LEVEL,
   theme: { mode: 'light', tokens: {} },
   profile: null,
   tabs: [],
@@ -912,7 +908,7 @@ function applyState(next: OrbState): void {
       tabStyle: next.tabStyle
     })
   }
-  if (isAnimLevel(next.animationLevel)) applyAnimLevel(next.animationLevel)
+  if (isAnimationLevel(next.animationLevel)) applyAnimLevel(next.animationLevel)
   if (next.theme) applyTheme(next.theme)
   syncPanel()
   if (!readyRequested) {

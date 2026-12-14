@@ -228,7 +228,7 @@
 .product-preview button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 
 :root[data-anim='low'] .product-visual,
-:root[data-anim='low'] .product-preview { --gallery-duration: 160ms; --gallery-scale: 1.004; }
+:root[data-anim='low'] .product-preview { --gallery-duration: 0ms; --gallery-scale: 1; }
 :root[data-anim='medium'] .product-visual,
 :root[data-anim='medium'] .product-preview { --gallery-duration: 260ms; --gallery-scale: 1.012; }
 :root[data-anim='high'] .product-visual,

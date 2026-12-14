@@ -72,14 +72,15 @@ export function useGeneralSettings() {
     void (async () => {
       setLoadingGeneral(true)
       try {
-        const settings = await shellApi.getSettings()
+        const settings = await shellApi.getSettings('general')
         if (cancelled) return
         const general = pickGeneral(settings)
         setCloseBehavior(general.closeBehavior)
         setNotifyPosition(general.notifyPosition)
-        setLogRetentionDays(normalizeLoggingSettings(settings.general?.logging as Partial<LoggingSettings> | undefined).retentionDays)
+        const logging = normalizeLoggingSettings(settings.general?.logging as Partial<LoggingSettings> | undefined)
+        setLogRetentionDays(logging.retentionDays)
         // 记下显示行数，改保留天数时原样带上：logging 整体替换，漏了会被重置成默认。
-        logVisibleLinesRef.current = normalizeLoggingSettings(settings.general?.logging as Partial<LoggingSettings> | undefined).visibleLines
+        logVisibleLinesRef.current = logging.visibleLines
         // 代理：优先专用 getProxy，回落 settings.general.proxy
         try {
           const proxy = shellApi.getProxy

@@ -4,13 +4,14 @@
  */
 import gsap from 'gsap'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
+import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import {
   getMotionTokens,
   msToSec,
   type MotionLevelTokens,
 } from '@renderer/gsap/motionTokens'
 
-let animLevel: AnimationLevel = 'medium'
+let animLevel: AnimationLevel = DEFAULT_ANIMATION_LEVEL
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -85,14 +86,14 @@ export function cancelNotifyMotion(el: HTMLElement): void { gsap.killTweensOf(el
 
 export function notifyIn(el: HTMLElement, position: 'top' | 'center' | 'bottom-right'): void {
   gsap.killTweensOf(el)
-  if (prefersReducedMotion()) { gsap.set(el, { autoAlpha: 1, clearProps: 'transform' }); return }
   const t = getEffectiveMotionTokens()
+  if (t.level === 'low') { gsap.set(el, { autoAlpha: 1, clearProps: 'transform' }); return }
   gsap.fromTo(el, {
     autoAlpha: 0,
     x: position === 'bottom-right' ? dy(18) : 0,
     // 顶部弹框从上方落下；右下角从右侧滑入。旧 top 位置同顶部语义。
     y: position === 'bottom-right' ? dy(6) : dy(-12),
-    scale: t.level === 'low' ? 1 : 0.975,
+    scale: 0.975,
   }, {
     autoAlpha: 1, x: 0, y: 0, scale: 1, duration: d(0.27), ease: t.ease.enter,
     overwrite: true, clearProps: 'transform',
@@ -101,11 +102,12 @@ export function notifyIn(el: HTMLElement, position: 'top' | 'center' | 'bottom-r
 
 export function notifyOut(el: HTMLElement): Promise<void> {
   gsap.killTweensOf(el)
-  if (prefersReducedMotion()) { gsap.set(el, { autoAlpha: 0 }); return Promise.resolve() }
+  const motion = getEffectiveMotionTokens()
+  if (motion.level === 'low') { gsap.set(el, { autoAlpha: 0 }); return Promise.resolve() }
   return new Promise(resolve => {
     gsap.to(el, {
-      autoAlpha: 0, y: dy(6), scale: getEffectiveMotionTokens().level === 'low' ? 1 : 0.985,
-      duration: d(0.16), ease: getEffectiveMotionTokens().ease.exit, overwrite: true,
+      autoAlpha: 0, y: dy(6), scale: 0.985,
+      duration: d(0.16), ease: motion.ease.exit, overwrite: true,
       onComplete: resolve, onInterrupt: resolve,
     })
   })

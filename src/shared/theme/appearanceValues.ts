@@ -1,7 +1,9 @@
 /** 解析、迁移和声明校验共享同一组语义默认值与安全值规则，不依赖宿主或渲染运行时。 */
 import type { AppearanceColorMode, AppearanceSettings, AppearanceSplash, ThemeIdentity, ThemeNotificationStyle, ThemeVariant } from '@shared/types/appearance'
 import { BUILTIN_THEME_SOURCE, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
-import type { AnimationLevel, BackgroundConfig } from '@shared/types/appearanceRegistration'
+import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
+import { DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
+import type { BackgroundConfig } from '@shared/types/appearanceRegistration'
 import { parseThemeColor } from '@shared/theme/colors'
 import { isSafeAppearanceBackgroundColor } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { isPluginAssetPath } from '@shared/plugin/contract'
@@ -17,8 +19,6 @@ export const THEME_PROFILE_LEGACY: ThemeIdentity = {
 export const THEME_HOME_LEGACY = { source: BUILTIN_THEME_SOURCE, id: 'home', variant: DEFAULT_THEME_IDENTITY.id }
 
 export const COLOR_MODES: AppearanceColorMode[] = ['light', 'dark']
-
-export const ANIMATION_LEVELS: AnimationLevel[] = ['low', 'medium', 'high']
 
 export const TOKEN_KEYS = new Set<string>([
   '--bg', '--surface', '--surface-2', '--surface-3', '--text', '--text-2',
@@ -194,19 +194,19 @@ export const HOST_BASE: Record<AppearanceColorMode, ThemeVariant> = {
     tokens: {},
     fonts: { body: '', heading: '', mono: '', scale: 1 },
     components: { controlRadius: 10, cardRadius: 14, panelRadius: 18, borderWidth: 1 },
-    background: { media: null, effect: 'orbit', texture: 'none', intensity: 1, speed: 1, direction: 0, warmth: 0.5, grain: 0.12, scale: 1, wash: 0.35 },
+    background: { media: null, effect: DEFAULT_BACKGROUND_EFFECT, texture: 'none', intensity: 1, speed: 1, direction: 0, warmth: 0.5, grain: 0.12, scale: 1, wash: 0.35 },
     layout: { variant: 'default', tabStyle: 'classic', tabOpacity: 0, cardOpacity: 0.82, tabAutoHide: false, orbDock: 'left', density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 3 },
     notifications: { ...DEFAULT_NOTIFICATION_STYLE },
-    animation: 'medium',
+    animation: DEFAULT_ANIMATION_LEVEL,
   },
   dark: {
     tokens: {},
     fonts: { body: '', heading: '', mono: '', scale: 1 },
     components: { controlRadius: 10, cardRadius: 14, panelRadius: 18, borderWidth: 1 },
-    background: { media: null, effect: 'orbit', texture: 'none', intensity: 1, speed: 1, direction: 0, warmth: 0.5, grain: 0.12, scale: 1, wash: 0.35 },
+    background: { media: null, effect: DEFAULT_BACKGROUND_EFFECT, texture: 'none', intensity: 1, speed: 1, direction: 0, warmth: 0.5, grain: 0.12, scale: 1, wash: 0.35 },
     layout: { variant: 'default', tabStyle: 'classic', tabOpacity: 0, cardOpacity: 0.82, tabAutoHide: false, orbDock: 'left', density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 3 },
     notifications: { ...DEFAULT_NOTIFICATION_STYLE },
-    animation: 'medium',
+    animation: DEFAULT_ANIMATION_LEVEL,
   },
 }
 

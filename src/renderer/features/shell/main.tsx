@@ -22,7 +22,7 @@ if (!container) throw new Error('#root not found')
 installScrollActivity()
 
 configureLocalePersistence({
-  read: async () => ((await shellApi.getSettings()).general as { locale?: unknown } | undefined)?.locale,
+  read: async () => (await shellApi.getSettings('startup')).general?.locale,
   write: async locale => { await shellApi.setSettings({ general: { locale } }) },
 })
 

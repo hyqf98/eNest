@@ -135,6 +135,34 @@ test('reduced motion waits for both configuration and workspace readiness withou
   assert.equal(f.playback.length, 0)
 })
 
+test('low shows a static splash until both hydration and Home are ready, without an exit capture', t => {
+  const splash = fixture(t)
+  splash.appearance.animation.effective = 'low'
+  const prepareExit = () => assert.fail('static launch must not request a transition frame')
+  splash.render({ hydrated: false, ready: true, prepareExit })
+  assert.equal(splash.completed, 0)
+  const tree = splash.render({ hydrated: true, ready: false, prepareExit })
+  assert.match(tree.props.className, /splash--low/)
+  assert.equal(splash.completed, 0)
+  splash.render({ ready: true, prepareExit })
+  splash.render({ ready: false, prepareExit })
+  splash.render({ ready: true, prepareExit })
+  assert.equal(splash.completed, 1)
+  assert.equal(splash.playback.length, 0)
+})
+
+test('switching to low stops active playback but keeps an unprepared Home hidden', t => {
+  const splash = fixture(t)
+  splash.render({ ready: false })
+  splash.appearance.animation.effective = 'low'
+  splash.render({ ready: false })
+  assert.equal(splash.playback[0].disposed, true)
+  assert.equal(splash.completed, 0)
+  splash.render({ ready: true })
+  assert.equal(splash.completed, 1)
+  assert.equal(splash.playback.length, 1)
+})
+
 test('preview keeps its ready default and reduced-motion Escape dismissal', t => {
   const normal = fixture(t)
   normal.render({ preview: true })

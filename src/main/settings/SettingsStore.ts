@@ -30,6 +30,7 @@ import { DEFAULT_PLUGIN_MEMORY_MONITOR, normalizePluginMemoryMonitor } from '@sh
 import { DEFAULT_LOGGING_SETTINGS, LOG_VISIBLE_LINES_MAX, LOG_VISIBLE_LINES_MIN, normalizeLoggingSettings } from '@shared/types/logging'
 import { emptyOpenWithRoutes, validOpenWithValue, type OpenWithRoutes } from '@shared/types/openWith'
 import type { AppearanceSettings, LegacyAppearanceBackup } from '@shared/types/appearance'
+import { DEFAULT_ANIMATION_LEVEL, resolveAnimationLevel } from '@shared/theme/animationLevel'
 import { migrateAppearanceSettings, THEME_PROFILE_LEGACY, themeProfileKey } from '@shared/theme/appearance'
 import { migratePluginShortcuts } from './pluginShortcutMigration'
 
@@ -77,7 +78,7 @@ const DEFAULTS: SettingsData = {
     pluginMemoryMonitor: { ...DEFAULT_PLUGIN_MEMORY_MONITOR },
     logging: { ...DEFAULT_LOGGING_SETTINGS },
     tabStyle: 'classic',
-    animationLevel: 'medium',
+    animationLevel: DEFAULT_ANIMATION_LEVEL,
     fontFamily: '',
     fontFamilyEn: '',
     fontSizeScale: 1,
@@ -241,6 +242,22 @@ export class SettingsStore {
     return this.data.general.locale
   }
 
+  getGeneralPreferences() {
+    this.ensureLoaded()
+    const { locale, dataRoot, closeBehavior, notifyPosition, proxy, logging, pluginMemoryMonitor, launchAtLogin } = this.data.general
+    return structuredClone({ locale, dataRoot, closeBehavior, notifyPosition, proxy, logging, pluginMemoryMonitor, launchAtLogin })
+  }
+
+  getStoredPluginSettings(): SettingsData['plugins'] {
+    this.ensureLoaded()
+    return structuredClone(this.data.plugins)
+  }
+
+  getLegacyAnimationLevel() {
+    this.ensureLoaded()
+    return resolveAnimationLevel(this.data.general.animationLevel)
+  }
+
   getQuickLauncherSettings(): QuickLauncherSettings {
     this.ensureLoaded()
     return structuredClone(this.data.general.quickLauncher ?? defaultQuickLauncher())
@@ -252,10 +269,10 @@ export class SettingsStore {
   }
 
   /** Small appearance snapshot for native plugin documents; excludes history and window state. */
-  getPluginAppearance(): Pick<GeneralSettings, 'fontFamily' | 'fontFamilyEn' | 'fontSizeScale' | 'animationLevel' | 'customFonts'> {
+  getPluginAppearance() {
     this.ensureLoaded()
     const { fontFamily, fontFamilyEn, fontSizeScale, animationLevel, customFonts } = this.data.general
-    return { fontFamily, fontFamilyEn, fontSizeScale, animationLevel, customFonts: structuredClone(customFonts ?? []) }
+    return { fontFamily, fontFamilyEn, fontSizeScale, animationLevel: resolveAnimationLevel(animationLevel), customFonts: structuredClone(customFonts ?? []) }
   }
 
   getPluginLaunchRevision(): number { return this.pluginLaunchRevision }

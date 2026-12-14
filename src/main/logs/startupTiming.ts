@@ -8,6 +8,7 @@ type StartupPhase =
   | 'registry-metadata-ready'
   | 'dev-registrations-ready'
   | 'shell-window-created'
+  | 'shell-dom-ready'
   | 'shell-did-finish-load'
   | 'shell-window-shown'
   | 'shell-first-paint'

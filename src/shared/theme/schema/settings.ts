@@ -1,12 +1,12 @@
 /** 主题设置只能绑定宿主预定义的外观语义；字段类型、默认值和控件提示须与目标约束一致。 */
 import type { ThemeBackgroundKey, ThemeColorToken, ThemeComponentKey, ThemeFieldCondition, ThemeFontKey, ThemeLayoutKey, ThemeNotificationKey, ThemeSettingBinding, ThemeSettingOptionPreview, ThemeSettingPresentation, ThemeSettingValue, ThemeSettingsField, ThemeSettingsSchema, ThemeSplashKey } from '@shared/types/appearance'
-import type { AnimationLevel } from '@shared/types/appearanceRegistration'
+import { isAnimationLevel } from '@shared/theme/animationLevel'
 import { backgroundPalette, isSafePalettePaint } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { isPluginAssetPath } from '@shared/plugin/contract'
 import { parseThemeColor } from '@shared/theme/colors'
 import { BUILTIN_THEME_SOURCE } from '@shared/theme/builtinThemes'
 import { LAYOUT_OPACITY, type LayoutOpacityKey } from '@shared/theme/layoutOpacity'
-import { ANIMATION_LEVELS, backgroundConfig, color, exactObject, fail, FONT_STACK, MEDIA_EFFECT, numberInRange, optionalText, SAFE_ID, safeVariantId, SPLASH_TYPES, text, TOKEN_KEYS, validTabStyle } from '@shared/theme/appearanceValues'
+import { backgroundConfig, color, exactObject, fail, FONT_STACK, MEDIA_EFFECT, numberInRange, optionalText, SAFE_ID, safeVariantId, SPLASH_TYPES, text, TOKEN_KEYS, validTabStyle } from '@shared/theme/appearanceValues'
 import { BACKGROUND_KEYS, FONT_KEYS, LAYOUT_KEYS, SPLASH_KEYS, BACKGROUND_KINDS, NOTIFICATION_KEYS, notificationValueAllowed, validSettingsTransition, validDetailTransition } from '@shared/theme/schema/variant'
 
 const FIELD_TYPES = new Set(['color', 'slider', 'switch', 'select', 'font', 'media', 'token'])
@@ -186,7 +186,7 @@ export function defaultValueMatchesField(field: ThemeSettingsField, value: Theme
 function semanticChoiceAllowed(binding: ThemeSettingBinding, value: unknown, paletteIds?: ReadonlySet<string>): boolean {
   if (binding.target === 'layout' && binding.key === 'settingsTransition') return validSettingsTransition(value)
   if (binding.target === 'layout' && binding.key === 'detailTransition') return validDetailTransition(value)
-  if (binding.target === 'animation') return ANIMATION_LEVELS.includes(value as AnimationLevel)
+  if (binding.target === 'animation') return isAnimationLevel(value)
   if (binding.target === 'splash' && binding.key === 'type') return SPLASH_TYPES.has(String(value))
   if (binding.target === 'background') {
     if (binding.key === 'kind') return BACKGROUND_KINDS.has(String(value))

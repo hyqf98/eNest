@@ -30,8 +30,8 @@ export function PaperSplash({ appearance, hydrated, onDone, preview = false, rea
       strokes: Array.from(root.querySelectorAll('[data-paper-stroke]')),
       labels: Array.from(root.querySelectorAll('[data-paper-label]')),
     }, complete, initialReady, { exitStyle: choreography?.exitStyle, tempo: choreography?.tempo, prepareExit })
-  }, [appearance.animation.effective, choreography?.exitStyle, choreography?.tempo, prepareExit])
-  useSplashLifecycle(startPlayback, { hydrated, onDone, preview, ready })
+  }, [choreography?.exitStyle, choreography?.tempo, prepareExit])
+  useSplashLifecycle(startPlayback, { hydrated, level: appearance.animation.effective, onDone, preview, ready })
 
   const style = {
     ...appearance.tokens,

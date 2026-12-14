@@ -137,19 +137,27 @@ export function InstallProgressPanel() {
       } else if (payload.type === 'install-progress') {
         revision++
         setJobs(previous => {
+          const existing = previous.find(item => item.id === payload.jobId)
           const job: InstallProgressItem = { id: payload.jobId, name: payload.name, status: 'active', progress: payload.progress, step: payload.step,
             ...(payload.phase ? { phase: payload.phase } : {}), ...(payload.cancellable ? { cancellable: true } : {}),
+            // 图标只随队列快照下发；整条覆盖时保留已有的，否则进行中卡片的图标会消失。
+            ...(existing?.icon ? { icon: existing.icon } : {}),
             ...(payload.log ? { log: payload.log } : {}) }
-          return previous.some(item => item.id === job.id) ? previous.map(item => item.id === job.id ? job : item) : [...previous, job]
+          return existing ? previous.map(item => item.id === job.id ? job : item) : [...previous, job]
         })
       } else if (payload.type === 'install-result') {
         revision++
         // 与宿主浮层同一口径：已结束任务作为历史保留，只按条数上限丢弃最早的记录。
-        setJobs(previous => [{ id: payload.jobId, name: payload.name, status: payload.ok ? 'done' as const : 'failed' as const,
-          progress: payload.ok ? 100 : previous.find(item => item.id === payload.jobId)?.progress ?? 0, error: payload.error,
-          ...(payload.pluginId ? { pluginId: payload.pluginId } : {}),
-          ...(payload.log ? { log: payload.log } : {}) },
-        ...previous.filter(item => item.id !== payload.jobId)].slice(0, 20))
+        setJobs(previous => {
+          const icon = payload.icon ?? previous.find(item => item.id === payload.jobId)?.icon
+          return [{ id: payload.jobId, name: payload.name, status: payload.ok ? 'done' as const : 'failed' as const,
+            progress: payload.ok ? 100 : previous.find(item => item.id === payload.jobId)?.progress ?? 0,
+            ...(payload.error ? { error: payload.error } : {}),
+            ...(payload.pluginId ? { pluginId: payload.pluginId } : {}),
+            ...(icon ? { icon } : {}),
+            ...(payload.log ? { log: payload.log } : {}) },
+          ...previous.filter(item => item.id !== payload.jobId)].slice(0, 20)
+        })
       }
     })
     void shellApi.getInstallQueue?.().then(queue => {

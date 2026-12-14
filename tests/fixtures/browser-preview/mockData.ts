@@ -10,6 +10,7 @@ import type { ShellSettingsData } from '@shared/types/shellSettings'
 import { DEFAULT_PLUGIN_UI } from '@shared/types/plugin/presentation'
 import { mockPluginIcon } from './mockPluginIcon'
 import { DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
+import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 
 const DEFAULT_INSTALLED: string[] = []
 
@@ -172,7 +173,7 @@ export const DEFAULT_SETTINGS: ShellSettingsData = {
     closeBehavior: 'minimize-tray',
     notifyPosition: 'center',
     tabStyle: 'classic',
-    animationLevel: 'medium',
+    animationLevel: DEFAULT_ANIMATION_LEVEL,
     fontFamily: '',
     fontFamilyEn: '',
     fontSizeScale: 1,

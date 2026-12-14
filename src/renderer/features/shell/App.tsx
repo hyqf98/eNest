@@ -65,18 +65,20 @@ export default function App() {
   }, [quick, hydrated, startupSplashVisible])
 
   const firstPaintReported = useRef(false)
+  const awaitingFirstPaint = startupSplashVisible || workspaceReady || startupStatus === 'error'
+  const firstPaintScenery = startupSplashVisible ? scenery : undefined
   useEffect(() => {
-    if (quick || firstPaintReported.current || (!startupSplashVisible && !workspaceReady && startupStatus !== 'error')) return
+    if (quick || firstPaintReported.current || !awaitingFirstPaint) return
     const controller = new AbortController()
     void (async () => {
-      if (startupSplashVisible) await warmScenery(scenery)
-      await waitForSettingsPaint(controller.signal)
-      if (controller.signal.aborted) return
+      if (firstPaintScenery) await warmScenery(firstPaintScenery)
+      const painted = await waitForSettingsPaint(controller.signal, null)
+      if (!painted || controller.signal.aborted) return
       firstPaintReported.current = true
       shellApi.reportFirstPaint?.()
     })()
     return () => controller.abort()
-  }, [quick, startupSplashVisible, workspaceReady, startupStatus, scenery])
+  }, [quick, awaitingFirstPaint, firstPaintScenery])
 
   useEffect(() => {
     const openLink = (event: MouseEvent): void => {
@@ -180,7 +182,7 @@ export default function App() {
     void (async () => {
       try {
         if (!quick && !settingsReadRef.current) {
-          settingsReadRef.current = shellApi.getSettings().finally(() => { settingsReadRef.current = null })
+          settingsReadRef.current = shellApi.getSettings('startup').finally(() => { settingsReadRef.current = null })
         }
         const [, settings] = await Promise.all([hydrateAppearance(), settingsReadRef.current])
         if (cancelled) return

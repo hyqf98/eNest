@@ -2,7 +2,7 @@
 import { useCallback, useRef } from 'react'
 import { playSplash, type SplashHandles } from '@renderer/themes/default/motion/splashMotion'
 import type { HomeResolvedAppearance } from '@shared/types/home'
-import { useSplashLifecycle } from '@renderer/themes/default/useSplashLifecycle'
+import { useSplashLifecycle, type StartSplash } from '@renderer/themes/default/useSplashLifecycle'
 import { BUILTIN_BACKGROUND_EFFECTS } from '@shared/theme/backgroundEffects'
 import { backgroundAtmosphereStyle } from '@renderer/components/backgroundAtmosphere'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
@@ -33,7 +33,7 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
   const subtitle = choreography?.subtitle ?? '可组合的桌面工作台'
   // markStyle: 'none' 表示主题不想要标识组装，整块标记留空。
   const hideMark = choreography?.markStyle === 'none'
-  const startPlayback = useCallback((complete: () => void, initialReady: boolean) => {
+  const startPlayback = useCallback<StartSplash>((complete, initialReady, animatedLevel) => {
     const root = rootRef.current
     if (!root) return
     const handles: SplashHandles = {
@@ -45,10 +45,10 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
       wordChars: Array.from(root.querySelectorAll('.splash-word-char')),
       sub: root.querySelector('.splash-sub'),
     }
-    return playSplash(handles, complete, level, logoStyle, initialReady,
+    return playSplash(handles, complete, animatedLevel, logoStyle, initialReady,
       { exitStyle: choreography?.exitStyle, tempo: choreography?.tempo, prepareExit })
-  }, [level, logoStyle, choreography?.exitStyle, choreography?.tempo, prepareExit])
-  useSplashLifecycle(startPlayback, { hydrated, onDone, preview, ready })
+  }, [logoStyle, choreography?.exitStyle, choreography?.tempo, prepareExit])
+  useSplashLifecycle(startPlayback, { hydrated, level, onDone, preview, ready })
 
   return (
     <div className={`splash splash--${level}${hasUnifiedBackground ? ' splash--effect' : ''}${splash?.type === 'none' ? ' splash--theme' : ''}${photo?.playable ? ' splash--photo' : ''}`} ref={rootRef}

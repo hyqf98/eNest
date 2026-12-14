@@ -1,7 +1,7 @@
 import type { AppearanceBackground, AppearanceComponents, AppearanceFonts, AppearanceLayout, AppearanceSplash, PluginDetailTransition, SettingsPageTransition, SplashChoreography, ThemeColorToken, ThemeNotificationKey, ThemeNotificationStyle, ThemeVariant } from '@shared/types/appearance'
-import type { AnimationLevel } from '@shared/types/appearanceRegistration'
+import { isAnimationLevel } from '@shared/theme/animationLevel'
 import { LAYOUT_OPACITY, LAYOUT_OPACITY_KEYS, type LayoutOpacityKey } from '@shared/theme/layoutOpacity'
-import { ANIMATION_LEVELS, color, exactObject, fail, fontStack, HOST_BASE, MEDIA_EFFECT, numberInRange, object, optionalBackground, safeVariantId, SPLASH_EXIT_STYLES, SPLASH_MARK_STYLES, SPLASH_SUBTITLE_MAX, SPLASH_TEMPO_RANGE, SPLASH_TYPES, text, TOKEN_KEYS, validTabStyle } from '@shared/theme/appearanceValues'
+import { color, exactObject, fail, fontStack, HOST_BASE, MEDIA_EFFECT, numberInRange, object, optionalBackground, safeVariantId, SPLASH_EXIT_STYLES, SPLASH_MARK_STYLES, SPLASH_SUBTITLE_MAX, SPLASH_TEMPO_RANGE, SPLASH_TYPES, text, TOKEN_KEYS, validTabStyle } from '@shared/theme/appearanceValues'
 
 export const BACKGROUND_KEYS = new Set<string>(['texture', 'intensity', 'speed', 'direction', 'effect', 'media', 'warmth', 'grain', 'scale', 'wash', 'kind', 'palette', 'color', 'opacity', 'fit'])
 export const FONT_KEYS = new Set<string>(['body', 'heading', 'mono', 'scale', 'cjk', 'latin'])
@@ -122,9 +122,7 @@ export function validateThemeVariant(value: unknown, path: string, source: strin
     contentWidth: numberInRange(layoutBag.contentWidth, `${path}.layout.contentWidth`, 640, 1920),
     columns: numberInRange(layoutBag.columns, `${path}.layout.columns`, 1, 6),
   }
-  const animation = ANIMATION_LEVELS.includes(bag.animation as AnimationLevel)
-    ? bag.animation as AnimationLevel
-    : fail(`${path}.animation is invalid`)
+  const animation = isAnimationLevel(bag.animation) ? bag.animation : fail(`${path}.animation is invalid`)
   const notifications = bag.notifications === undefined ? undefined : notificationStyle(bag.notifications, `${path}.notifications`)
   const splash = bag.splash === undefined ? undefined : splashStyle(bag.splash, `${path}.splash`, source)
   return { tokens, fonts, components, background, layout, ...(notifications ? { notifications } : {}), ...(splash ? { splash } : {}), animation }

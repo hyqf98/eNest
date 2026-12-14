@@ -3,7 +3,7 @@
  * 注册协议、IPC 与插件能力，再创建壳窗口。普通退出等待资源收尾，开发信号退出优先释放全局热键。
  */
 import '@main/paths/startupProfile'
-import { registerNotificationHandlers } from '@main/window/notificationOverlay'
+import { registerNotificationHandlers, showNotification } from '@main/window/notificationOverlay'
 import { registerInstallSurfaceHandlers } from '@main/window/installSurface'
 import { registerModalSurfaceHandlers } from '@main/window/modalSurface'
 import { disposeNativeClipboard } from '@main/clipboard/nativeClipboard'
@@ -276,7 +276,11 @@ void app.whenReady().then(async () => {
     initLogService()
     logInfo('main', 'ready')
     // 日志在目录就绪后才落盘；启动耗时仍从 Electron 实际 ready 的时刻计算。
-    markStartupPhase('app-ready', undefined, appReadyAt)
+    const packagedMac = app.isPackaged && process.platform === 'darwin'
+    const translatedMac = packagedMac && app.runningUnderARM64Translation
+    const location = packagedMac ? (app.isInApplicationsFolder() ? 'applications' : 'external')
+      : app.isPackaged ? 'packaged' : 'development'
+    markStartupPhase('app-ready', `version=${app.getVersion()} platform=${process.platform} arch=${process.arch} location=${location} translatedMac=${translatedMac}`, appReadyAt)
     if (migration !== 'skipped') logInfo('main', `legacy root ${migration}`)
     await settingsStore.load()
     // 设置就绪后才能按用户的保留天数清理过期日志，并应用显示行数上限。
@@ -445,6 +449,17 @@ void app.whenReady().then(async () => {
       const timer = setTimeout(() => {
         win.removeListener('closed', cancel)
         if (shuttingDown || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return
+        if (translatedMac) {
+          const english = settingsStore.getLocale() === 'en-US'
+          try {
+            showNotification(win, {
+              title: english ? 'Running the Intel version of eNest' : '正在运行 Intel 版 eNest',
+              body: english ? 'Translation may slow startup. Quit eNest from the menu bar, then open the Apple silicon version.'
+                : '这台 Mac 需要转译 Intel 版，启动可能较慢。请从菜单栏退出 eNest，再打开 Apple 芯片版。',
+              level: 'warn', duration: 8000,
+            }, { owner: win, source: 'eNest' })
+          } catch (error) { logWarn('startup', `architecture notice unavailable: ${String(error)}`) }
+        }
         void scanApplications(false).catch(error => logWarn('quick', `app scan failed: ${String(error)}`))
       }, 1000)
       timer.unref()

@@ -39,13 +39,13 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
   const handleDetail = () => {
     if (busy) return
     if (onDetail) onDetail(plugin.id, cardRef.current)
-    // 未安装时没有「打开」可走：进不了详情就什么都不做，绝不在这里直接派发安装。
+    // 已经安装但宿主没提供详情入口时，打开插件总比什么都不做强。
     else if (!disabled && plugin.installed) onOpen(plugin.id)
   }
 
+  /** 右下角主按钮：安装了才在这里直接打开；未安装（含已停用）进详情，安装由详情页发起。 */
   const handleAction = () => {
     if (busy) return
-    // 已安装的主操作是打开；未安装（含已停用）一律进详情，安装只由详情页发起。
     if (plugin.installed && !disabled) onOpen(plugin.id)
     else handleDetail()
   }
@@ -97,9 +97,10 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
       /* 安装/卸载时卡片自己给反馈（转圈换成卡片动效），操作类型写在属性上供样式区分。 */
       data-busy={uninstalling ? 'uninstall' : updating ? 'update' : toggling ? 'toggle' : undefined}
       onClick={(event) => {
-        // 内部控件各自处理动作；卡片留白和描述遵循主操作。
+        // 卡片正文一律进详情：已安装的插件也先看详情，想用它再点右下角主按钮。
+        // 内部控件各自处理动作，点按钮不触发这里。
         if ((event.target as HTMLElement).closest('button, a, input, select, textarea')) return
-        handleAction()
+        handleDetail()
       }}
     >
       {plugin.installed ? (

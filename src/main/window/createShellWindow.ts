@@ -146,6 +146,19 @@ export function createShellWindow(): BaseWindow {
     applyShellBounds(mainWindow, shellView)
   })
 
+  let prepared = false
+  const prepareWindow = () => {
+    if (prepared || win.isDestroyed()) return
+    prepared = true
+    if (restored?.maximized) win.maximize()
+    trackMainWindowState(win)
+    win.show()
+  }
+  contents.once('dom-ready', () => {
+    if (win.isDestroyed()) return
+    markStartupPhase('shell-dom-ready')
+    if (app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32')) prepareWindow()
+  })
   contents.once('did-finish-load', () => {
     if (win.isDestroyed()) return
     markStartupPhase('shell-did-finish-load')
@@ -154,9 +167,7 @@ export function createShellWindow(): BaseWindow {
       shellShowTimer = setTimeout(() => showShellAfterPaint('timeout'), FIRST_PAINT_FALLBACK_MS)
       shellShowTimer.unref?.()
     }
-    if (restored?.maximized) win.maximize()
-    trackMainWindowState(win)
-    win.show()
+    prepareWindow()
   })
 
   win.on('closed', () => {

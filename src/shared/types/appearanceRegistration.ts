@@ -85,7 +85,7 @@ export interface ThemeTokens {
 /** Tab 呈现方式：classic 顶栏条 / orb 左侧悬浮圆形轨道 */
 export type TabStyle = 'classic' | 'orb'
 
-/** 动画效果强度：low 几乎无动画 / medium 默认 / high 加强动效 */
+/** 动画效果强度：low 静态开屏（内置主题默认） / medium 标准动效 / high 加强动效 */
 export type AnimationLevel = 'low' | 'medium' | 'high'
 
 /** 自定义字体元数据（二进制另存：Electron 写 ~/.eNest/fonts/，mock 存 localStorage dataURL） */

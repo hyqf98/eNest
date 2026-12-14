@@ -8,6 +8,7 @@ import { startBackgroundEffect } from '@renderer/background/backgroundEffect'
 import { bindBackgroundVideoPlayback } from '@renderer/background/videoPlayback'
 import { retainBackgroundResource } from '@renderer/background/backgroundLifetime'
 import { validateBackgroundEffects } from '@shared/theme/backgroundEffects'
+import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import { bindSceneryLayer } from '@renderer/themes/default/scenery/sceneryLayer'
 import { backgroundAtmosphereStyle, syncBackgroundAtmosphere, syncBackgroundAtmosphereTheme } from '@renderer/components/backgroundAtmosphere'
 import { bindPluginDragSource } from '@renderer/features/plugin-window/pluginWindowDrag'
@@ -47,7 +48,7 @@ function syncBackground(): void {
   const appearance = current?.appearance
   syncBackgroundAtmosphereTheme(root, appearance?.background)
   const effect = appearance?.backgroundEffect
-  const level = appearance?.animationLevel ?? 'medium'
+  const level = appearance?.animationLevel ?? DEFAULT_ANIMATION_LEVEL
   const reduced = reducedMotion.matches
   const continuous = appearance?.resolved?.animation.continuous ?? true
   const theme = appearance?.resolved?.theme

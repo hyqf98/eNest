@@ -15,6 +15,7 @@ import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
 import type { PluginTab } from '@shared/types/plugin/tabs'
 import type { ProxyConfig } from '@shared/types/proxy'
 import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
+import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import type {
   HardwareAccelSetResult,
   HardwareAccelState,
@@ -319,7 +320,7 @@ export function createMockApi(): ShellApi {
         view: 'home',
         tabStyle: 'classic',
         activeTabId: null,
-        animationLevel: 'medium',
+        animationLevel: DEFAULT_ANIMATION_LEVEL,
         theme: { mode: 'light', tokens: {} },
         profile: null,
         tabs: []
@@ -547,10 +548,12 @@ export function createMockApi(): ShellApi {
     async listMissingDevPlugins() {
       return []
     },
-    async getSettings() {
+    async getSettings(scope) {
       settings = readMockSettings()
+      if (scope === 'startup') return { general: { locale: settings.general?.locale } }
+      if (scope === 'plugins') return { plugins: settings.plugins }
       return {
-        ...settings,
+        ...(scope === 'general' ? {} : settings),
         general: {
           ...settings.general,
           pluginMemoryMonitor: normalizePluginMemoryMonitor(settings.general?.pluginMemoryMonitor as Partial<PluginMemoryMonitorSettings> | undefined)

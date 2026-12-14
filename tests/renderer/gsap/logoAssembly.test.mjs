@@ -28,7 +28,7 @@ const mark = splash.match(/<svg className="splash-mark"[\s\S]*?<\/svg>/)[0]
   .replaceAll('strokeLinejoin=', 'stroke-linejoin=')
   .replace(/pathLength=\{1\}/g, 'pathLength="1"')
 const fixture = `<div class="splash"><div class="splash-stage">${mark}<div class="splash-word">${[...'eNest'].map(c => `<span class="splash-word-char">${c}</span>`).join('')}</div><div class="splash-sub">可组合的桌面工作台</div></div></div>`
-const sources = ['./motionTokens.ts', './marketMotion.ts', '../themes/default/motion/logoAssembly.ts', '../themes/default/motion/splashMotion.ts'].map(browserSource).join('\n')
+const sources = ['../../shared/theme/animationLevel.ts', './motionTokens.ts', './marketMotion.ts', '../themes/default/motion/logoAssembly.ts', '../themes/default/motion/splashMotion.ts'].map(browserSource).join('\n')
 
 test('five logo assemblies preserve the original mark and cleanly replay in real Chrome', {
   skip: chrome ? false : 'Set ENEST_CHROME_EXECUTABLE for real SVG/GSAP checks', timeout: 60_000,
@@ -178,7 +178,7 @@ test('five logo assemblies preserve the original mark and cleanly replay in real
       assert.deepEqual(finished, { hiddenPaused: true, completed: 1, restored: true, handlers: 0 })
     })
 
-    await t.test('hidden documents pause the launch timeline and low animation starts from the complete mark', async () => {
+    await t.test('hidden documents pause the launch timeline and switching to low restores the static mark', async () => {
       const result = await page.evaluate(() => {
         const cleanup = playSplash(handles(), () => {}, 'medium', 'fold')
         Object.defineProperty(document, 'hidden', { configurable: true, value: true })
@@ -189,13 +189,10 @@ test('five logo assemblies preserve the original mark and cleanly replay in real
         const visiblePlaying = !lastSplashTimeline.paused()
         cleanup()
         applyLevelToDefaults('low')
-        window.disposeLow = playSplash(handles(), () => {}, 'low', 'ripple')
-        lastSplashTimeline.pause()
         return { hiddenPaused, visiblePlaying, hexVisible: getComputedStyle(mark.querySelector('.splash-hex')).opacity }
       })
       assert.deepEqual(result, { hiddenPaused: true, visiblePlaying: true, hexVisible: '1' })
       assert.deepEqual(await page.locator('.splash-mark').screenshot(), originalPixels)
-      await page.evaluate(() => disposeLow())
       assert.equal(await page.evaluate(() => visibilityHandlers.size), 0)
     })
   } finally { await browser.close() }

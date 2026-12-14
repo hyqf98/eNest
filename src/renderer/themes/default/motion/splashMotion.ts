@@ -104,7 +104,7 @@ function exitTween(target: Element, exitStyle: SplashChoreographyOptions['exitSt
 export function playSplash(
   h: SplashHandles,
   onDone: () => void,
-  level: AnimationLevel = 'medium',
+  level: Exclude<AnimationLevel, 'low'>,
   style: BackgroundEffectPreset = 'fold',
   ready = true,
   choreography: SplashChoreographyOptions = {},
@@ -115,24 +115,6 @@ export function playSplash(
   const assembly = mark ? createLogoAssembly(mark, style) : null
   const context = gsap.context(() => {
     const timeline = gsap.timeline({ defaults: { ease: ease('power3.out') }, onComplete: gate.complete })
-
-    const labels = [...h.wordChars, ...(h.sub ? [h.sub] : [])]
-    if (level === 'low') {
-      // 低档不再静态跳过：完整 Logo 编排照播，只由 low tokens 把时长压到约 1 秒、位移收到 ≤6px。
-      // "低" 的语义是轻量快速过渡，不是没有动画（系统减少动态效果才会整段跳过）。
-      const duration = d(0.4) * 4 * tempo
-      const clock = { age: 0 }
-      assembly?.render(0)
-      gsap.set(labels, { autoAlpha: 0, y: dy(4) })
-      timeline.to(clock, { age: 2.3, duration, ease: ease('none'),
-        onUpdate: () => assembly?.render(clock.age),
-      }, 0)
-        .to(labels, { autoAlpha: 1, y: 0, duration: d(0.24), stagger: d(0.1) / 8 }, duration * 0.6)
-        .call(gate.hold).addPause(`+=${d(0.04)}`, gate.wait)
-        .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.18) * tempo, ease('power1.out')))
-      gate.attach(timeline)
-      return
-    }
 
     // Each phase uses the shared duration budget. The scalar keeps the approved
     // nine-piece choreography intact without creating an independent RAF loop.

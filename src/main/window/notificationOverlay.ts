@@ -29,12 +29,11 @@ function visibleEntries(layer: Layer): NotificationItem[] {
 }
 function state(layer: Layer): NotificationOverlayState {
   const { win } = layer.host
-  const raw = settingsStore.getAll().general.animationLevel
   const theme = resolveThemeTokens('auto')
   return {
     items: visibleEntries(layer), position: layer.position,
     widthRange: NOTIFICATION_WIDTH_RANGE[layer.position],
-    animationLevel: theme.appearance?.animation.effective ?? (raw === 'low' || raw === 'high' ? raw : 'medium'),
+    animationLevel: theme.appearance?.animation.effective ?? settingsStore.getLegacyAnimationLevel(),
     theme,
     appearance: theme.appearance,
     // 页面计时以「卡片真的画在屏幕上」为前提：窗口可见、未最小化，且这一层视图已被测量后打开。
@@ -142,7 +141,7 @@ function hostFor(win: BaseWindow): Host {
 
 /** Only the card-sized native regions intercept input; the surrounding plugin remains interactive. */
 function defaultNotifyPosition(): NotificationPosition {
-  return settingsStore.getAll().general.notifyPosition === 'bottom-right' ? 'bottom-right' : 'center'
+  return settingsStore.getGeneralPreferences().notifyPosition === 'bottom-right' ? 'bottom-right' : 'center'
 }
 export function showNotification(win: BaseWindow | null | undefined, payload: unknown, context: { owner: object; source?: string; signal?: AbortSignal }): number {
   if (!win || win.isDestroyed() || context.signal?.aborted) throw new Error('notification container unavailable')

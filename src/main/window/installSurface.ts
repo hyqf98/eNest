@@ -166,7 +166,7 @@ function publish(surface: Surface): void {
     const state: InstallSurfaceState = { dragging: surface.dragging, jobs: ordered, theme: mode, tokens,
       presentation: { id: surface.presentationId, closing: surface.phase === 'closing' },
       locale: settingsStore.getAll().general.locale === 'en-US' ? 'en-US' : 'zh-CN',
-      animation: appearance?.animation.effective ?? settingsStore.getPluginAppearance().animationLevel ?? 'medium', appearance }
+      animation: appearance?.animation.effective ?? settingsStore.getLegacyAnimationLevel(), appearance }
     surface.view.webContents.send(IpcChannels.InstallSurfaceState, state)
   }
   raiseTransientViews(surface.win)
@@ -254,10 +254,15 @@ function receive(payload: ShellEventPayload): void {
         ...(payload.phase ? { phase: payload.phase } : {}),
         // 进度事件不带 cancellable 时不覆盖已有值：安装阶段的事件可能省略它，任务本身仍可取消。
         ...(payload.cancellable || previous?.cancellable ? { cancellable: true } : {}),
+        // 图标只在队列快照里下发；进度事件覆盖整条记录时会把它抹掉，这里原样继承。
+        ...(previous?.icon ? { icon: previous.icon } : {}),
         ...(payload.log ? { log: payload.log } : previous?.log ? { log: previous.log } : {}) })
     } else {
+      // 结果事件自带图标时用它，否则沿用任务进行中已经拿到的那个：历史卡片要和进行中长得一样。
+      const icon = payload.icon ?? previous?.icon
       finish(surface, { id: payload.jobId, name: payload.name, status: payload.ok ? 'done' : 'failed', progress: payload.ok ? 100 : previous?.progress ?? 0,
         ...(payload.error ? { error: payload.error } : {}), ...(payload.pluginId ? { pluginId: payload.pluginId } : {}),
+        ...(icon ? { icon } : {}),
         ...(payload.log ? { log: payload.log } : {}) })
     }
     publish(surface)

@@ -115,8 +115,13 @@ export function UpdateDialog() {
     })
   }, [])
 
-  // 下载完成即由主进程自动保存并重启，界面不再提供第二次点击。
-  const installing = status === 'downloaded'
+  // 下载完成后等用户决定：想立刻用新版本就点「立即重启」，手头还有事就点「稍后」。
+  // 稍后关掉弹框不影响状态，设置页的更新入口仍能点重启。
+  const installing = saving && status === 'downloaded'
+
+  const handleRestart = useCallback(() => {
+    void useUpdateDialogStore.getState().restartAfterSave()
+  }, [])
 
   const handleRetry = useCallback(() => {
     const check = shellApi.checkForUpdates
@@ -200,10 +205,10 @@ export function UpdateDialog() {
         </div>
 
         <footer className="update-actions" data-update-actions>
-          <button className="btn btn-ghost" type="button" onClick={requestClose} disabled={saving || installing}>
+          <button className="btn btn-ghost" type="button" onClick={requestClose} disabled={installing}>
             {t('update.dialog.later')}
           </button>
-          {/* 全程只需点一次「立即更新」：下载、校验、替换都由主进程完成，完成后自动重启。 */}
+          {/* 下载、校验、替换都由主进程完成；重启这一步留给用户按自己的时间点。 */}
           {status === 'available' && (
             <button className="btn btn-primary" type="button" onClick={handleDownload}>
               {t('update.dialog.download')}
@@ -215,8 +220,8 @@ export function UpdateDialog() {
             </button>
           )}
           {status === 'downloaded' && (
-            <button className="btn btn-primary" type="button" disabled>
-              {t('update.dialog.restarting')}
+            <button className="btn btn-primary" type="button" onClick={handleRestart} disabled={installing}>
+              {installing ? t('update.dialog.restarting') : t('update.dialog.restart')}
             </button>
           )}
           {status === 'error' && (

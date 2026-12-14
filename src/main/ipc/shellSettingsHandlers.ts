@@ -49,7 +49,13 @@ export function registerShellSettingsHandlers(): void {
     for (const key of ['sessionTabs', 'sessionActivePluginId', 'mainWindowState']) Reflect.deleteProperty(visibleGeneral, key)
     return { ...rest, general: visibleGeneral }
   }
-  handleShellIpc(IpcChannels.ShellGetSettings, () => visibleSettings(settingsStore.getAll()))
+  handleShellIpc(IpcChannels.ShellGetSettings, (_event, scope: unknown) => {
+    if (scope === 'startup') return { general: { locale: settingsStore.getLocale() } }
+    if (scope === 'general') return { general: settingsStore.getGeneralPreferences() }
+    if (scope === 'plugins') return { plugins: settingsStore.getStoredPluginSettings() }
+    if (scope !== undefined) throw new Error('Invalid settings scope')
+    return visibleSettings(settingsStore.getAll())
+  })
   handleShellIpc(IpcChannels.FileSearchPreferences, (event, request) => configureFileSearch(request, () => !event.sender.isDestroyed() && getTrustedSurfaceRole(event.sender.id) === 'shell' && getShellWebContents() === event.sender && event.senderFrame === event.sender.mainFrame))
 
   handleShellIpc(IpcChannels.ShellSetSettings, async (_e, partial) => {
@@ -70,7 +76,7 @@ export function registerShellSettingsHandlers(): void {
     }
     // locale 变更检测：变化时向所有已打开插件广播 locale-change
     // （preload → enest.i18n.onLocaleChange）
-    const prevLocale = settingsStore.getAll().general.locale
+    const prevLocale = settingsStore.getLocale()
     const nextLocale = (
       partial as { general?: { locale?: unknown } } | undefined
     )?.general?.locale
@@ -239,7 +245,7 @@ export function registerShellSettingsHandlers(): void {
   /** 读系统实际注册状态；与持久化偏好不一致时以系统为准回写（用户可能在系统设置里改过）。 */
   handleShellIpc(IpcChannels.ShellGetLoginItem, async () => {
     const state = getLoginItemState()
-    const persisted = settingsStore.getAll().general.launchAtLogin === true
+    const persisted = settingsStore.getGeneralPreferences().launchAtLogin === true
     if (state.supported && state.enabled !== persisted) {
       // 用户可能在系统设置里改过自启，回写失败会让两处长期不一致，值得留一条记录。
       try { await settingsStore.setAll({ general: { launchAtLogin: state.enabled } }) }
@@ -262,7 +268,7 @@ export function registerShellSettingsHandlers(): void {
   // —— 网络代理 ——
 
   handleShellIpc(IpcChannels.ShellGetProxy, () => {
-    const fromSettings = (settingsStore.getAll().general as { proxy?: unknown }).proxy
+    const fromSettings = settingsStore.getGeneralPreferences().proxy
     return fromSettings ? normalizeProxy(fromSettings) : getActiveProxy()
   })
 

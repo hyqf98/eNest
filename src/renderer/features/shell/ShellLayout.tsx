@@ -53,7 +53,7 @@ export function ShellLayout({ onSettingsPainted, onSettingsExited }: {
   const settingsLeaving = useShellStore((s) => s.settingsLeaving && s.view === 'home')
   const view = settingsLeaving ? 'settings' : requestedView
   const stageRef = useRef<HTMLDivElement>(null)
-  const settingsTransition = useAppearanceStore((s) => s.appearance.layout.settingsTransition ?? 'slide')
+  const settingsTransition = useAppearanceStore((s) => s.appearance.layout.settingsTransition ?? 'none')
   useSettingsExitMotion(stageRef, settingsLeaving ? 'leaving' : view === 'settings' ? 'active' : 'idle', settingsTransition, prepareIncomingHome, onSettingsExited)
   useLayoutEffect(() => {
     if (!settingsLeaving) return

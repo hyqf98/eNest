@@ -51,7 +51,6 @@ export function whenVisibleFrame(callback: () => void): () => void {
  * 1200px 屏约 240px，1440px 屏约 288px，都能明确读成一次横向入场。
  */
 function slideDistance(): number {
-  if (tokens().level === 'low') return dy(6)
   if (typeof window === 'undefined') return 240
   const width = window.innerWidth || 0
   return Math.max(140, Math.min(380, Math.round(width * 0.2)))
@@ -65,7 +64,7 @@ function slideDistance(): number {
  * 「完整内容在右边稍微偏出」，不会露出视图底色。
  */
 export function prepareWorkspaceEntrance(root: HTMLElement | null): void {
-  if (!root) return
+  if (!root || tokens().level === 'low') return
   gsap.set(root, { x: slideDistance() })
 }
 
@@ -85,8 +84,7 @@ export function prepareWorkspaceEntrance(root: HTMLElement | null): void {
 export function playWorkspaceEntrance(root: HTMLElement | null, options: { cardsOnly?: boolean } = {}): gsap.core.Timeline | null {
   if (!root) return null
   const level = tokens()
-  const low = level.level === 'low'
-  const timeline = gsap.timeline()
+  if (level.level === 'low') return null
   /*
    * 缓动不用 power3.out。它在开头就吃掉大部分距离（进度 0.25 时位移只剩 18%），
    * 整块滑动会读成「瞬移到位、然后慢慢收尾」。整块位移需要可见的行程，
@@ -95,39 +93,31 @@ export function playWorkspaceEntrance(root: HTMLElement | null, options: { cards
    * 时长贴着全局预算上限取（medium 档 dClamp 上限 0.45），不为了这段动画突破
    * 统一动画预算——行程本身已经够长，靠拉时长反而会和后续操作抢时间。
    */
-  const slideEase = low ? ease('power2.out') : level.level === 'high' ? 'power2.out' : 'power1.out'
-  const done = { duration: low ? d(0.18) : d(0.45), ease: slideEase }
+  const slideEase = level.level === 'high' ? 'power2.out' : 'power1.out'
 
   if (options.cardsOnly === true) {
     const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-plugin-card]'))
     if (!cards.length) return null
     // 卡片自带不透明表面，淡入不会露出页面底色。
-    timeline.fromTo(cards, low ? { autoAlpha: 0 } : { y: dy(7), autoAlpha: 0 }, {
-      ...done, duration: low ? d(0.14) : d(0.3), y: 0, autoAlpha: 1,
+    return gsap.timeline().fromTo(cards, { y: dy(7), autoAlpha: 0 }, {
+      ease: slideEase, duration: d(0.3), y: 0, autoAlpha: 1,
       stagger: { amount: level.stagger.standardList }, clearProps: 'transform,opacity,visibility',
     }, 0)
-    return timeline
   }
 
-  /*
-   * 整块内容一个补间，**只动 x，不动 opacity**。
-   * 低档也不做透明淡入：首页是浅色底，透明度归零的那一帧就是用户说的「闪白」。
-   * 低档改成几乎瞬时的短位移，既保留「内容从右边来」的方向感，又不留下空底。
-   */
-  timeline.fromTo(root,
+  return gsap.timeline().fromTo(root,
     { x: slideDistance() },
-    { x: 0, duration: done.duration, ease: done.ease, clearProps: 'transform' }, 0)
-  return timeline
+    { x: 0, duration: d(0.45), ease: slideEase, clearProps: 'transform' }, 0)
 }
 
 /** 搜索范围与结果列表：从输入框切到结果态时按行落位，避免整块硬切。 */
 export function playSearchResultsIn(root: HTMLElement | null): void {
   if (!root) return
   const level = tokens()
+  if (level.level === 'low') return
   const scopes = root.querySelector('.home-search-scopes')
   const rows = root.querySelectorAll('.home-search-result')
   if (!scopes && !rows.length) return
-  if (level.level === 'low') return
   if (scopes) gsap.fromTo(scopes, { y: dy(4), autoAlpha: 0 }, {
     y: 0, autoAlpha: 1, duration: d(0.22), ease: ease('power2.out'), clearProps: 'transform,opacity,visibility',
   })
@@ -140,10 +130,7 @@ export function playSearchResultsIn(root: HTMLElement | null): void {
 export function animateTabIn(el: HTMLElement | null): void {
   if (!el) return
   const t = tokens()
-  if (t.level === 'low') {
-    gsap.fromTo(el, { autoAlpha: 0.4 }, { autoAlpha: 1, duration: d(0.12), ease: t.ease.enter })
-    return
-  }
+  if (t.level === 'low') return
   if (t.level === 'high') {
     gsap.fromTo(
       el,

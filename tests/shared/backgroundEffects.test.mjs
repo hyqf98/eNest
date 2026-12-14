@@ -24,14 +24,13 @@ const pack = (id = 'night', backgroundEffects = [preset, video]) => ({ id, name:
 
 test('built-ins retain their selected names, default, and explicit off state', () => {
   assert.deepEqual(effects.listBackgroundEffects().map(effect => effect.id), ['ink-ferry', 'summer-coast', 'fold', 'aurora', 'orbit', 'ripple'])
-  assert.equal(effects.DEFAULT_BACKGROUND_EFFECT, 'ink-ferry')
+  assert.equal(effects.DEFAULT_BACKGROUND_EFFECT, 'none')
   assert.equal(effects.resolveBackgroundEffect('ink-ferry').renderer, 'scenery')
   assert.equal(effects.resolveBackgroundEffect('summer-coast').renderer, 'scenery')
   assert.equal(effects.resolveBackgroundEffect('summer-coast').name, '晴空海岸')
   assert.equal(effects.resolveBackgroundEffect('ripple').name, '液态波纹')
-  // 已移除的内置动效（土星环影、风暴纬度、柔光方格）仍可能留在用户保存的设置里：必须回落到默认，不能崩溃或返回空。
   for (const selection of [undefined, '', 'missing', 'plugin:orphaned', 'saturn', 'saturn-storm', 'prism']) {
-    assert.equal(effects.resolveBackgroundEffect(selection).id, 'ink-ferry')
+    assert.equal(effects.resolveBackgroundEffect(selection), null)
   }
   assert.equal(effects.resolveBackgroundEffect('none'), null)
   const listed = effects.listBackgroundEffects()

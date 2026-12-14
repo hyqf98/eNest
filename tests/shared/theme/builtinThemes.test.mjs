@@ -125,7 +125,10 @@ test('the default theme preserves Daymist without scenery, the other palettes, f
       assert.equal(appearance.fonts.mono, DEFAULT_MONO_FONT)
       assert.equal(appearanceStyleProperties(appearance)['--font-size-base'], '14px')
       assert.deepEqual(appearance.components, { controlRadius: 10, cardRadius: 18, panelRadius: 24, borderWidth: 1 })
-      assert.equal(appearance.background.effect, 'ink-ferry')
+      assert.equal(appearance.background.effect, 'none')
+      assert.deepEqual(appearance.animation, { requested: 'low', effective: 'low', continuous: false })
+      assert.equal(appearance.layout.settingsTransition, 'none')
+      assert.equal(appearance.layout.detailTransition, 'none')
       assert.equal(appearance.layout.contentWidth, 1520)
       assert.equal(appearance.background.kind, 'gradient')
       assert.equal(appearance.background.palette, 'theme')
@@ -143,6 +146,16 @@ test('the default theme preserves Daymist without scenery, the other palettes, f
     assert.deepEqual(backgroundGroup.fields.map(field => field.key), ['backgroundType', 'backgroundPalette', 'backgroundColor', 'media', 'backgroundOpacity', 'backgroundFit', 'backgroundEffect', 'splashType', 'splashMedia', 'splashOpacity'])
     const surfacesGroup = pack.settings.groups.find(group => group.id === 'surfaces')
     assert.deepEqual(surfacesGroup.fields.map(field => field.key), ['radius', 'cardRadius', 'panelRadius', 'borderWidth', 'notificationLayout', 'notificationAccent', 'notificationShadow', 'notificationRadius', 'notificationBorderWidth', 'notificationDensity'])
+  }
+})
+
+test('explicit motion, scenery and transition choices override the quiet defaults', () => {
+  for (const motion of ['medium', 'high']) {
+    const appearance = resolveDefault('light', { motion, backgroundEffect: 'ink-ferry', settingsTransition: 'slide', detailTransition: 'pop' })
+    assert.deepEqual(appearance.animation, { requested: motion, effective: motion, continuous: true })
+    assert.equal(appearance.background.effect, 'ink-ferry')
+    assert.equal(appearance.layout.settingsTransition, 'slide')
+    assert.equal(appearance.layout.detailTransition, 'pop')
   }
 })
 
@@ -196,7 +209,7 @@ test('fallback publishes only the selected owner’s paints even before the regi
   const foreignPaint = 'linear-gradient(90deg, #000, #fff)'
   const foreign = { ...BUILTIN_THEME_PACKS[0], source: 'com.example.other', palettes: [{ id: 'own', name: 'Own', css: foreignPaint }] }
   assert.equal(fallback.animation.continuous, false)
-  assert.equal(fallback.background.effect, 'ink-ferry')
+  assert.equal(fallback.background.effect, 'none')
   assert.deepEqual([...declaredPalettePaints(undefined, fallback.theme)], [paint])
   assert.deepEqual([...declaredPalettePaints(foreign, fallback.theme)], [paint])
   assert.equal(declaredPalettePaints(foreign, unavailable), undefined)

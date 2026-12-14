@@ -473,6 +473,32 @@
 .detail-gallery-arrow:hover { border-color: var(--link); background: var(--surface-3); }
 .detail-gallery-arrow:active { background: color-mix(in srgb, var(--link) 12%, var(--surface-2)); }
 
+/* 列表里的翻页按钮浮在截图左右两侧：截图铺满弹层宽度，指针通常停在图上，
+   翻页时把手移回标题行再移回来，比直接点图边上的按钮费事。
+   舞台本身 overflow: hidden，按钮必须整块落在舞台内，所以用正偏移而不是骑在边线上。 */
+.detail-gallery-stage-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  translate: 0 -50%;
+  transition: background var(--detail-gallery-duration), border-color var(--detail-gallery-duration), opacity var(--detail-gallery-duration);
+}
+.detail-gallery-stage-arrow.is-previous { left: 12px; }
+.detail-gallery-stage-arrow.is-next { right: 12px; }
+.detail-gallery-stage-arrow:hover { border-color: var(--link); background: var(--surface); }
+.detail-gallery-stage-arrow:active { background: color-mix(in srgb, var(--link) 12%, var(--surface)); }
+
 .detail-gallery-stage,
 .detail-gallery-preview-stage {
   position: relative;

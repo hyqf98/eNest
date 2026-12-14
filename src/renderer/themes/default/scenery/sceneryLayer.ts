@@ -16,6 +16,7 @@ export function visibleScenery(background: HomeResolvedAppearance['background'])
 export async function warmScenery(effect: Scene | undefined): Promise<void> {
   if (!effect) return
   const image = new Image()
+  image.fetchPriority = 'high'
   image.src = effect === 'ink-ferry' ? river : coast
   let deadline: number | undefined
   try {

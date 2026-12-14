@@ -155,7 +155,7 @@ export interface ShellApi {
   getThemeSettingsSnapshot(key: string): Promise<ThemeSettingsSnapshot>
   setThemeSettingsActive(input: { key?: string; active: boolean; bounds?: { x: number; y: number; width: number; height: number } }): Promise<boolean>
   dispatchThemeSettingsAction(key: string, action: ThemeSettingsAction): Promise<ThemeSettingsActionResult>
-  getSettings(): Promise<ShellSettingsData>
+  getSettings(scope?: 'startup' | 'general' | 'plugins'): Promise<ShellSettingsData>
   fileSearchPreferences?(request: import('./fileSearch').FileSearchPreferenceRequest): Promise<import('./fileSearch').FileSearchPreferences>
   searchFiles?: import('./fileSearch').SearchFiles
   setSettings(settings: Partial<ShellSettingsData>): Promise<void>

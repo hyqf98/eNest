@@ -78,7 +78,7 @@ export function themeTokensToInjectScript(
   const fonts = (general.customFonts ?? []).filter(font => selected.has(font.family)).slice(0, 8).map(font => ({ family: font.family, fileName: font.fileName }))
   const payload = JSON.stringify({ mode: resolved.mode, tokens: appearance ? appearanceStyleProperties(appearance, { baseFontSize: 13 }) : resolved.tokens,
     themeId: appearance?.theme.id, layout: appearance?.layout.variant,
-    transparent: Boolean(opts?.transparent), animationLevel: appearance?.animation.effective ?? general.animationLevel ?? 'medium',
+    transparent: Boolean(opts?.transparent), animationLevel: appearance?.animation.effective ?? general.animationLevel,
     font: appearance?.fonts.body ?? [general.fontFamilyEn, general.fontFamily].filter(Boolean).join(', '), fontScale: appearance?.fonts.scale ?? Math.max(.9, Math.min(1.3, Number(general.fontSizeScale) || 1)), fonts })
   return `(${applyPluginTheme})(${payload}, ${JSON.stringify(scrollbarCss)})`
 }

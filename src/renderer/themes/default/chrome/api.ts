@@ -1,5 +1,6 @@
 // 将原生独立表面与内嵌经典标签适配到同一受限接口；不把主壳 store 引入原生导航文档。
 import type { OrbRailState } from '@shared/types/ipc/orbRail'
+import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import type { ThemeChromeApi, ThemeChromePart, ThemeChromeSnapshot } from '@shared/types/themeChrome'
 
 interface LocalChromeActions {
@@ -21,7 +22,7 @@ export function createDefaultChromeApi(surface: ThemeChromePart, local: LocalChr
   }
   let state: OrbRailState = {
     view: 'home', tabStyle: surface === 'rail' ? 'orb' : 'classic', activeTabId: null,
-    animationLevel: 'medium', theme: { mode: 'light', tokens: {} }, profile: null, tabs: []
+    animationLevel: DEFAULT_ANIMATION_LEVEL, theme: { mode: 'light', tokens: {} }, profile: null, tabs: []
   }
   let eventRevision = 0
   let readRevision = 0

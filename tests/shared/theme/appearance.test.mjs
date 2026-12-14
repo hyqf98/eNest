@@ -384,7 +384,7 @@ test('existing default edits and intentional reset never re-import archived appe
   assert.equal(defaults.tokens['--link'], '#122420')
   assert.equal(defaults.layout.tabStyle, 'classic')
   assert.equal(defaults.layout.contentWidth, 1520)
-  assert.equal(defaults.background.effect, 'ink-ferry')
+  assert.equal(defaults.background.effect, 'none')
   assert.equal(defaults.background.palette, 'theme')
   assert.equal(defaults.background.media.value, backgroundPalette('theme').css)
   assert.deepEqual(defaults.splash, { type: 'brand', media: null, opacity: 0.55 })
@@ -402,7 +402,7 @@ test('legacy background effect identities and retired disabled-background choice
   for (const effect of ['prism', 'saturn', 'saturn-storm']) {
     previous.theme.backgroundEffect = effect
     const settings = migrateAppearanceSettings(undefined, previous)
-    assert.equal(resolveAppearance({ settings }).background.effect, 'ink-ferry')
+    assert.equal(resolveAppearance({ settings }).background.effect, 'none')
     const profile = settings.profiles[themeProfileKey(DEFAULT_THEME_IDENTITY)]
     assert.equal(profile.values.backgroundEffect, undefined)
     assert.deepEqual(profile.quarantined['values.backgroundEffect'].value, effect)

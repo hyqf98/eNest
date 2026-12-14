@@ -92,18 +92,6 @@ test('visibility changes cannot bypass the workspace-ready gate', t => {
   assert.equal(f.completed, 1)
 })
 
-test('low animation also retains its completed logo while waiting', t => {
-  const f = fixture(t, { ready: false, level: 'low' })
-  assert.deepEqual(f.rendered, [{ age: 2.3, reduced: true }])
-  f.advance()
-  assert.equal(f.timeline.paused(), true)
-  assert.equal(f.root.autoAlpha, 1)
-  assert.equal(f.completed, 0)
-  f.playback.setReady(true)
-  f.advance()
-  assert.equal(f.completed, 1)
-})
-
 test('default-ready callers keep the original complete animation and visibility pause', t => {
   const f = fixture(t, { hidden: true })
   assert.equal(f.timeline.paused(), true)

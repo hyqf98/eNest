@@ -118,7 +118,7 @@ export function RuntimeLogCard() {
     // 日志目录随数据根变化，每次进入卡片时重新取，打开文件夹才不会开到旧位置。
     void shellApi.getPaths?.().then(paths => setLogsDir(paths.logs)).catch(() => {})
     // 行数上限每次进入时从设置读一次：用户可能在通用页改过，或另一处已改。
-    void shellApi.getSettings?.().then(settings => {
+    void shellApi.getSettings?.('general').then(settings => {
       const logging = settings?.general?.logging
       if (!logging) return
       if (typeof logging.retentionDays === 'number') retentionRef.current = logging.retentionDays

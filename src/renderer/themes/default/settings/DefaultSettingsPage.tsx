@@ -40,7 +40,7 @@ export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: 
   const settingsTab = useShellStore((s) => s.settingsTab)
   const setSettingsTab = useShellStore((s) => s.setSettingsTab)
   const plugins = useShellStore((s) => s.plugins)
-  const transition = useAppearanceStore(state => state.appearance.layout.settingsTransition ?? 'slide')
+  const transition = useAppearanceStore(state => state.appearance.layout.settingsTransition ?? 'none')
   const { t, locale } = useI18n()
   const installed = useMemo(() => plugins.filter(plugin => plugin.installed), [plugins])
   const panelTab = useDeferredValue(settingsTab)

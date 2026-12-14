@@ -280,8 +280,8 @@ export const useShellStore = create<ShellState>((set, get) => ({
       // 空路径打开系统目录选择器。加载只做登记，不替用户打开插件：
       // 留在开发者页由用户自己点「启动调试」，避免刚选完目录就被拉走。
       const plugin = await shellApi.loadDevPlugin(dirPath.trim(), options)
+      // 加载成功不弹提示：插件会立刻出现在开发者列表里，列表本身就是回执。
       get().appendLog('info', `[dev] loaded ${plugin.id} from ${plugin.rootPath ?? dirPath}`)
-      toastStore.getState().push(`已加载本地插件「${plugin.name}」`)
       await get().refreshPlugins()
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -290,7 +290,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
         return
       }
       get().appendLog('warn', `[dev] load failed: ${msg}`)
-      toastStore.getState().push(`加载本地插件失败：${msg}`)
+      toastStore.getState().push(`加载本地插件失败：${msg}`, 'error')
     }
   },
 

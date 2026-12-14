@@ -182,9 +182,10 @@ export function useSettingsEntryMotion(ready: boolean, preset: SettingsPageTrans
        */
       await reveal?.()
       if (signal.aborted) return
+      const finish = () => { settled.current = true; timeline = undefined; clean() }
+      if (mode === 'none' && reveal) { finish(); return }
       await waitForSettingsPaint(signal)
       if (signal.aborted) return
-      const finish = () => { settled.current = true; timeline = undefined; clean() }
       if (mode === 'none' || (reveal && !outgoing)) { finish(); return }
       timeline = gsap.timeline({ defaults: settingsTiming(mode, true), onComplete: finish })
       if (outgoing) {

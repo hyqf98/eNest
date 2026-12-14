@@ -409,7 +409,7 @@
 .product-carousel[data-single] .product-viewport { padding: 12px 0; }
 .product-carousel[data-single] .product-slide { flex-basis: 100%; }
 
-:root[data-anim='low'] .product-carousel { --product-duration: 160ms; }
+:root[data-anim='low'] .product-carousel { --product-duration: 0ms; }
 :root[data-anim='low'] .product-viewport { scroll-behavior: auto; }
 :root[data-anim='medium'] .product-carousel { --product-duration: 180ms; }
 :root[data-anim='high'] .product-carousel { --product-duration: 260ms; }

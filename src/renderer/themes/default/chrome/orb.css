@@ -690,7 +690,7 @@ body {
 }
 
 /* Low still communicates the switch, with a short fade and minimal movement. */
-:root[data-anim="low"] .orb-dock { --orb-dock-duration: 160ms; }
+:root[data-anim="low"] .orb-dock { --orb-dock-duration: 0ms; }
 :root[data-anim="high"] .orb-dock { --orb-dock-duration: 280ms; }
 
 /* 设置钮不显示选中态外圈（与顶部 Tab 模式的设置入口保持一致） */
@@ -715,28 +715,16 @@ body {
 }
 
 /* ========== Animation intensity (data-anim) ========== */
-/* low 减少幅度和时长，保留外圈、轻微缩放与展开过渡。 */
-:root[data-anim="low"] .orb-rail {
-  --orb-selected-scale: 1.02;
-  --orb-hover-scale: 1.045;
-  --orb-hover-x: 1px;
-  --orb-press-scale: 0.985;
-  --orb-feedback-duration: 160ms;
-}
-:root[data-anim="low"] .orb-handle,
-:root[data-anim="low"] .orb-panel,
-:root[data-anim="low"] .orb-item,
-:root[data-anim="low"] .orb-close {
-  transition-duration: 180ms;
-  transition-timing-function: ease-out;
+:root[data-anim="low"] :is(.orb-rail, .orb-dock) {
+  --orb-selected-scale: 1;
+  --orb-hover-scale: 1;
+  --orb-hover-x: 0px;
+  --orb-press-scale: 1;
+  --orb-feedback-duration: 0ms;
 }
 :root[data-anim="low"] .orb-dock .orb-face:hover {
-  transform: scale(1.035);
+  transform: none;
 }
-:root[data-anim="low"] .orb-item {
-  transform: translateX(-3px) scale(0.98);
-}
-:root[data-anim="low"] .orb-rail.expanded .orb-item { transform: none; }
 
 /* high 增强展开和悬停；状态外圈仍与其它档一致。 */
 :root[data-anim="high"] .orb-rail {
@@ -808,6 +796,11 @@ body {
 :root[data-anim] .orb-rail.plugin-drag-session .orb-face {
   transform: none;
   transition: background var(--orb-feedback-duration, 180ms) ease;
+}
+
+:root[data-anim="low"] .orb-rail :is(.orb-handle, .orb-panel, .orb-item, .orb-close),
+:root[data-anim="low"] .orb-rail:not(.expanded) :is(.orb-handle, .orb-panel, .orb-item) {
+  transition: none;
 }
 
 /* 系统减少动态只取消运动，选中/悬停的外圈始终保留。 */

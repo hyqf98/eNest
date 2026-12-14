@@ -36,6 +36,7 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
   const [cycle, setCycle] = useState(0)
   const [announcement, setAnnouncement] = useState('')
   const reducedMotion = useReducedMotion()
+  const instant = !continuous || reducedMotion
   const itemIds = items.map((item) => item.id).join('|')
   const suspended = paused || !visible || !documentVisible
   const suspendedRef = useRef(suspended)
@@ -161,10 +162,16 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
     const target = ((next % count) + count) % count
     const direction = Math.sign(next - indexRef.current)
     stop()
-    syncPresentation()
     commit(target)
     setCycle((value) => value + 1)
     if (!automatic) setAnnouncement(`${target + 1} / ${count} · ${itemsRef.current[target].name}`)
+    if (instant || getEffectiveMotionTokens().level === 'low') {
+      viewport.scrollTo({ left: position(viewport, target), behavior: 'instant' })
+      syncPresentation()
+      setMoving(false)
+      return
+    }
+    syncPresentation()
     // 同一个产品可以出现在首尾镜像中；选择离当前位置最近的实例，保持跨边界方向。
     let physical = target
     let distance = Infinity
@@ -190,7 +197,7 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
       setMoving(false)
     }
     viewport.style.scrollSnapType = 'none'
-    if (reducedMotion || getEffectiveMotionTokens().level === 'low' || distance < 1) {
+    if (distance < 1) {
       viewport.scrollTo({ left, behavior: 'instant' })
       finish()
       return
@@ -210,7 +217,7 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
       })
     }
     if (suspendedRef.current) tween.current?.pause()
-  }, [commit, reducedMotion, stop, syncPresentation])
+  }, [commit, instant, stop, syncPresentation])
 
   const settle = useCallback(() => {
     if (tween.current || drag.current?.moved) return
@@ -244,6 +251,10 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
   }, [nearest, select])
 
   const onScroll = () => {
+    if (instant && !moving && !drag.current && viewportRef.current) {
+      const current = slides.current.find(slide => slide.node.dataset.productIndex === String(indexRef.current))
+      if (current && Math.abs(current.left - viewportRef.current.scrollLeft) < 1 && current.reveal === 1) return
+    }
     if (!presentationFrame.current) presentationFrame.current = requestAnimationFrame(() => {
       presentationFrame.current = 0
       syncPresentation()
@@ -325,17 +336,14 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
     else settle()
   }, [suspended, settle])
 
-  // 系统要求减少动态效果时，立即收敛位移，不留下半页或透明度残值。
-  useEffect(() => {
-    if (reducedMotion) select(indexRef.current, true)
-  }, [reducedMotion, select])
+  useLayoutEffect(() => {
+    if (instant && tween.current) select(indexRef.current, true)
+  }, [instant, select])
 
-  // 自动阅读与动效强度解耦：低档仍然轮播并显示进度，只是切换不走位移补间。
-  //
   // 窗口失焦（切到别的应用）**不再**暂停轮播：精选是橱窗内容，用户回来后
   // 应该看到画面在动，而不是停在离开时那一屏。仍然尊重真正表示"别打扰"的意图：
   // 减少动态效果、页面不可见（隐藏/最小化）、悬停、键盘聚焦、拖动中。
-  const running = continuous && items.length > 1 && !reducedMotion && !suspended && !hovered && !focused && !moving && !dragging && !touching
+  const running = !instant && items.length > 1 && !suspended && !hovered && !focused && !moving && !dragging && !touching
   useEffect(() => {
     if (!running) return
     const timer = setTimeout(() => select(indexRef.current + 1, true), PRODUCT_DWELL_MS)
@@ -398,7 +406,7 @@ export function useProductCarousel(items: PluginPresentation[], paused: boolean,
   }
 
   return {
-    rootRef, viewportRef, index, indexRef, select, running, cycle,
+    rootRef, viewportRef, index, indexRef, select, running, cycle, instant, documentVisible,
     mediaVisible: intersecting && documentVisible,
     mediaInteracting: dragging || touching || (moving && !tween.current),
     announcement, dragging, onScroll, onKeyDown, onPointerDown, onPointerMove, endDrag,

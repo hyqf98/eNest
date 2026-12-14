@@ -3,6 +3,7 @@ import type { ThemePackV2 } from '@shared/types/appearance'
 import type { PluginContributes } from '@shared/types/plugin/contributions'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { THEME_TOKEN_PRESETS } from '@shared/theme/presets'
+import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import { BUILTIN_BACKGROUND_EFFECTS, DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
 import { DEFAULT_BACKGROUND_PALETTES } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { LAYOUT_OPACITY } from '@shared/theme/layoutOpacity'
@@ -24,7 +25,7 @@ const background = {
   warmth: 0.5, grain: 0.12, scale: 1, wash: 0.35,
   kind: 'gradient' as const, palette: 'theme', color: DAYMIST_SOLID_COLOR, opacity: 0.85, fit: 'cover' as const,
 }
-const layout = { variant: 'default', tabStyle: 'classic' as const, settingsTransition: 'slide' as const, detailTransition: 'pop' as const, density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 3 }
+const layout = { variant: 'default', tabStyle: 'classic' as const, settingsTransition: 'none' as const, detailTransition: 'none' as const, density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 3 }
 const notifications = { layout: 'card' as const, accent: 'stripe' as const, radius: 16, borderWidth: 1, density: 1, shadow: 'soft' as const }
 const splash = { type: 'brand' as const, media: null, opacity: 0.55 }
 const tokenLabels = {
@@ -43,8 +44,8 @@ function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
 const lightTokens = defaultTokens('light')
 const pack: ThemePackV2 = {
   id: 'default', name: 'eNest 默认主题', nameEn: 'eNest Default', source: DEFAULT_THEME_IDENTITY.source, mode: 'system', version: 5,
-  description: '烟江行舟配暖纸墨绿，晴空海岸配云白海蓝。手动微调的颜色优先。',
-  descriptionEn: 'Ink River pairs warm paper with ink green. Summer Coast pairs cloud white with sea blue. Custom colors take priority.',
+  description: '默认使用静态渐变背景。可选烟江行舟、晴空海岸等背景动效，手动微调的颜色优先。',
+  descriptionEn: 'A static gradient by default, with optional backgrounds including Ink River and Summer Coast. Custom colors take priority.',
   schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE],
   /*
    * 内置主题不声明 quick / settingsPage / chrome.classic：
@@ -53,8 +54,8 @@ const pack: ThemePackV2 = {
    * chrome 只保留 rail / dock，它们指向真实存在的 orb-overlay.html。
    */
   variants: {
-    light: { tokens: lightTokens, fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: 'medium' },
-    dark: { tokens: defaultTokens('dark'), fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: 'medium' },
+    light: { tokens: lightTokens, fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: DEFAULT_ANIMATION_LEVEL },
+    dark: { tokens: defaultTokens('dark'), fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: DEFAULT_ANIMATION_LEVEL },
   },
   settings: {
     version: 8,
@@ -127,9 +128,9 @@ const pack: ThemePackV2 = {
           { key: 'density', label: '内容密度', labelEn: 'Content density', type: 'slider', default: 1, min: 0.8, max: 1.2, step: 0.01, binding: { target: 'layout', key: 'density' } },
           { key: 'gap', label: '内容间距', labelEn: 'Content gap', type: 'slider', default: 16, min: 0, max: 32, step: 1, binding: { target: 'layout', key: 'gap' } },
           { key: 'columns', label: '目录列数', labelEn: 'Catalog columns', type: 'slider', default: 3, min: 1, max: 6, step: 1, binding: { target: 'layout', key: 'columns' } },
-          { key: 'motion', label: '动画强度', labelEn: 'Motion intensity', type: 'select', default: 'medium', help: '低档减少过渡与轮播动效，高档启用完整动画', helpEn: 'Low reduces transitions and carousel motion; high enables the full animation set.', options: [{ label: '低', labelEn: 'Low', value: 'low' }, { label: '中', labelEn: 'Medium', value: 'medium' }, { label: '高', labelEn: 'High', value: 'high' }], binding: { target: 'animation', key: 'level' } },
+          { key: 'motion', label: '动画强度', labelEn: 'Motion intensity', type: 'select', default: DEFAULT_ANIMATION_LEVEL, help: '低档使用静态开屏，关闭首页入场动画和自动轮播。中、高档播放开屏动画。', helpEn: 'Low uses a static splash and turns off home entrance motion and autoplay. Medium and high animate the splash.', options: [{ label: '低', labelEn: 'Low', value: 'low' }, { label: '中', labelEn: 'Medium', value: 'medium' }, { label: '高', labelEn: 'High', value: 'high' }], binding: { target: 'animation', key: 'level' } },
           { key: 'settingsTransition', label: '设置页切换', labelEn: 'Settings page transition', type: 'select', default: layout.settingsTransition,
-            help: '从窗口右边缘逐渐展开设置。切换标签时标题和标签栏不动，只有正文按标签顺序过渡。', helpEn: 'Reveal settings from the right window edge. When switching tabs, only the content changes, following the tab order.',
+            help: '控制进出设置页和切换设置标签时的过渡。默认直接切换。', helpEn: 'Controls transitions when entering or leaving settings and switching tabs. Off by default.',
             options: [{ label: '边缘渐入', labelEn: 'Edge reveal', value: 'slide' }, { label: '交叉淡化', labelEn: 'Crossfade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' }], binding: { target: 'layout', key: 'settingsTransition' } },
           { key: 'detailTransition', label: '插件详情弹出', labelEn: 'Plugin detail transition', type: 'select', default: layout.detailTransition,
             help: '用于插件市场的详情窗口，关闭时沿原方向收起。', helpEn: 'Applies to marketplace details. Closing follows the opening path in reverse.',

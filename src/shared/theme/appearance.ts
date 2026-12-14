@@ -16,13 +16,13 @@ import type {
   ThemeVariant,
 } from '@shared/types/appearance'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
+import { resolveAnimationLevel } from '@shared/theme/animationLevel'
 import { backgroundPalette, paletteById } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { sceneryColors } from '@shared/theme/defaultTheme/sceneryColors'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { resolveThemePalette } from '@shared/theme/presets'
 import { LAYOUT_OPACITY, LAYOUT_OPACITY_KEYS, layoutOpacityValue } from '@shared/theme/layoutOpacity'
 import {
-  ANIMATION_LEVELS,
   APPEARANCE_SCHEMA_VERSION,
   DEFAULT_APPEARANCE_SPLASH,
   DEFAULT_NOTIFICATION_STYLE,
@@ -141,10 +141,6 @@ function resolveBackgroundMedia(background: AppearanceBackground, palettes?: Rea
   if (background.kind === 'image' || background.kind === 'video') background.effect = 'none'
 }
 
-function animationLevel(value: unknown, fallback: AnimationLevel = 'medium'): AnimationLevel {
-  return ANIMATION_LEVELS.includes(value as AnimationLevel) ? value as AnimationLevel : fallback
-}
-
 function diagnosticsFor(profile: ThemeProfile): Diagnostic[] {
   return Object.keys(profile.quarantined ?? {}).map(key => ({
     path: `profile.${key}`,
@@ -241,7 +237,7 @@ export function resolveAppearance(input: {
   resolveBackgroundMedia(resolved.background, pack.palettes)
   const scene = pack.source === DEFAULT_THEME_IDENTITY.source ? sceneryColors(resolved.background.effect, mode) : undefined
   resolved.tokens = { ...resolved.tokens, ...scene, ...customColors, ...profile.colors[mode] }
-  const requestedAnimation = animationLevel(resolved.animation)
+  const requestedAnimation = resolveAnimationLevel(resolved.animation)
   const result: ResolvedAppearance = {
     version: APPEARANCE_SCHEMA_VERSION,
     revision: settings.revision,

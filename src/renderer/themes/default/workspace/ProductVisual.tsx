@@ -10,6 +10,7 @@ import '@renderer/themes/default/workspace/productVisual.css'
 interface Props {
   plugin: PluginPresentation
   active: boolean
+  instant?: boolean
   autoRotate?: boolean
   mediaVisible?: boolean
   screenshot?: string
@@ -59,15 +60,15 @@ function GalleryImage({ url, visible, requested, label, eager, onReady, onFailed
 }
 
 /** 真实截图图库；失效图片自动跳过，没有截图时只展示插件身份。 */
-export function ProductVisual({ plugin, active, autoRotate, mediaVisible = true, screenshot, onScreenshotChange, onPreviewChange }: Props) {
+export function ProductVisual({ plugin, active, instant, autoRotate, mediaVisible = true, screenshot, onScreenshotChange, onPreviewChange }: Props) {
   const sources = [...new Set(plugin.screenshots?.map(source => source.trim()).filter(Boolean))].slice(0, 8)
   // Keep slide geometry and selection in the parent, not hidden decoded images/dialogs.
   if (!mediaVisible) return <figure className={`product-visual ${sources.length ? 'product-screenshot' : 'product-identity'}`}
     data-product-gallery data-media-resident="false" aria-hidden="true" />
-  return <ProductGallery key={`${plugin.id}\u0000${sources.join('\u0000')}`} plugin={plugin} active={active} autoRotate={autoRotate} sources={sources} screenshot={screenshot} onScreenshotChange={onScreenshotChange} onPreviewChange={onPreviewChange} />
+  return <ProductGallery key={`${plugin.id}\u0000${sources.join('\u0000')}`} plugin={plugin} active={active} instant={instant} autoRotate={autoRotate} sources={sources} screenshot={screenshot} onScreenshotChange={onScreenshotChange} onPreviewChange={onPreviewChange} />
 }
 
-function ProductGallery({ plugin, active, autoRotate = true, sources, screenshot, onScreenshotChange, onPreviewChange }: Props & { sources: string[] }) {
+function ProductGallery({ plugin, active, instant, autoRotate = true, sources, screenshot, onScreenshotChange, onPreviewChange }: Props & { sources: string[] }) {
   const { locale } = useI18n()
   const english = locale === 'en-US'
   const [selected, setSelected] = useState<string | undefined>(sources[0])
@@ -100,9 +101,14 @@ function ProductGallery({ plugin, active, autoRotate = true, sources, screenshot
   const nextLabel = english ? 'Next screenshot' : '下一张截图'
 
   useLayoutEffect(() => {
-    setFrames(current => current.pendingReady && current.pendingReady !== source
-      ? { displayed: current.displayed, outgoing: current.outgoing } : current)
-  }, [source])
+    setFrames(current => {
+      if (instant && current.outgoing) {
+        return { displayed: current.pendingReady && current.pendingReady === source ? source : current.displayed }
+      }
+      return current.pendingReady && current.pendingReady !== source
+        ? { displayed: current.displayed, outgoing: current.outgoing } : current
+    })
+  }, [source, instant])
 
   const finishFade = useCallback((outgoing: string) => {
     setFrames(current => {
@@ -115,13 +121,13 @@ function ProductGallery({ plugin, active, autoRotate = true, sources, screenshot
   }, [])
 
   useEffect(() => {
-    if (!frames.outgoing) return
+    if (instant || !frames.outgoing) return
     const rawDuration = figureRef.current ? getComputedStyle(figureRef.current).getPropertyValue('--gallery-duration').trim() : '420ms'
     const duration = parseFloat(rawDuration) * (rawDuration.endsWith('ms') ? 1 : 1000)
     const outgoing = frames.outgoing
     const timer = setTimeout(() => finishFade(outgoing), duration === 0 ? 0 : (Number.isFinite(duration) ? duration : 420) + 50)
     return () => clearTimeout(timer)
-  }, [frames.outgoing, frames.displayed, finishFade])
+  }, [frames.outgoing, frames.displayed, finishFade, instant])
 
   useEffect(() => {
     if (!active) setPreviewOpen(false)
@@ -224,6 +230,7 @@ function ProductGallery({ plugin, active, autoRotate = true, sources, screenshot
     if (url !== source) return
     setFrames(current => {
       if (current.displayed === url || current.pendingReady === url) return current
+      if (instant) return { displayed: url }
       // A reversal can reuse both live layers and their current opacity.
       if (current.outgoing === url) return { displayed: url, outgoing: current.displayed }
       // Finish the current crossfade before handing off to the newest decoded

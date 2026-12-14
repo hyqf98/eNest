@@ -19,6 +19,7 @@ import { IpcChannels } from '@shared/types/ipc'
 import { type OrbRailProjection, type OrbRailState } from '@shared/types/ipc/orbRail'
 import type { HomeTabsSnapshot } from '@shared/types/home'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
+import { DEFAULT_ANIMATION_LEVEL, isAnimationLevel } from '@shared/theme/animationLevel'
 import {
   getMainWindow,
   getShellBounds,
@@ -66,7 +67,7 @@ let lastState: OrbRailState = {
   view: 'home',
   tabStyle: 'classic',
   activeTabId: null,
-  animationLevel: 'medium',
+  animationLevel: DEFAULT_ANIMATION_LEVEL,
   theme: { mode: 'light', tokens: {} },
   profile: null,
   tabs: [],
@@ -99,19 +100,12 @@ export function buildHomeTabsSnapshot(): HomeTabsSnapshot {
   }
 }
 
-function isAnimLevel(v: unknown): v is AnimationLevel {
-  return v === 'low' || v === 'medium' || v === 'high'
-}
-
 /** 从 settingsStore 读当前动画档位（主进程为唯一事实来源） */
-function readAnimLevel(): AnimationLevel {
+function readAnimLevel(theme: ResolvedThemeCss): AnimationLevel {
   try {
-    const effective = readTheme().appearance?.animation.effective
-    if (effective) return effective
-    const raw = settingsStore.getAll().general.animationLevel
-    return isAnimLevel(raw) ? raw : 'medium'
+    return theme.appearance?.animation.effective ?? settingsStore.getLegacyAnimationLevel()
   } catch {
-    return 'medium'
+    return DEFAULT_ANIMATION_LEVEL
   }
 }
 
@@ -212,12 +206,8 @@ function applyClassicBounds(): void {
 }
 
 /** 圆轨停靠边：以主题解析结果为准（settingsStore 唯一事实来源），缺省左侧 */
-function readOrbDock(): 'left' | 'right' {
-  try {
-    return readTheme().appearance?.layout.orbDock === 'right' ? 'right' : 'left'
-  } catch {
-    return 'left'
-  }
+function readOrbDock(theme = readTheme()): 'left' | 'right' {
+  return theme.appearance?.layout.orbDock === 'right' ? 'right' : 'left'
 }
 
 /**
@@ -270,9 +260,10 @@ function applyDockBounds(): void {
 
 /** URL query 携带 part / 动画档位 / 主题模式 / 停靠边：首帧即正确，无闪变 */
 function loadPart(view: WebContentsView, part: 'rail' | 'dock'): void {
-  const anim = readAnimLevel()
-  const themeMode = readTheme().mode
-  const dock = readOrbDock()
+  const theme = readTheme()
+  const anim = readAnimLevel(theme)
+  const themeMode = theme.mode
+  const dock = readOrbDock(theme)
   const devUrl = process.env.ELECTRON_RENDERER_URL
   if (devUrl) {
     const base = devUrl.replace(/\/$/, '')
@@ -480,12 +471,13 @@ export function layoutOrbRailViews(): void {
 }
 
 export function setOrbRailState(state: OrbRailProjection): void {
+  const theme = readTheme()
   // animationLevel / theme / profile 不信任 renderer：一律以 settingsStore 为准，
   // 避免主壳 hydrate 前的默认值覆盖真实档位/主题
   const next = {
     ...state,
-    animationLevel: readAnimLevel(),
-    theme: readTheme(),
+    animationLevel: readAnimLevel(theme),
+    theme,
     profile: readProfile(),
     // rail-entries 插槽贡献以主进程 contributions 表为唯一事实来源，不信任 renderer
     contribEntries: readRailContribEntries()
@@ -530,7 +522,7 @@ export function refreshOrbRailContribEntries(): void {
 
 /** 设置页改动画档位：即时推给两个视图（独立文档不随主壳 data-anim 联动） */
 export function setOrbAnimationLevel(level: AnimationLevel): void {
-  if (!isAnimLevel(level) || lastState.animationLevel === level) return
+  if (!isAnimationLevel(level) || lastState.animationLevel === level) return
   lastState = { ...lastState, animationLevel: level }
   broadcastState()
 }

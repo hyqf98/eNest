@@ -27,7 +27,7 @@ export function usePluginSettings() {
   const refreshPluginSettings = useCallback(async () => {
     if (!pluginSettingsMounted.current) return
     const revision = ++pluginSettingReadRevision.current
-    const settings = await shellApi.getSettings()
+    const settings = await shellApi.getSettings('plugins')
     if (!pluginSettingsMounted.current || revision !== pluginSettingReadRevision.current) return
     confirmedPluginSettings.current = settings.plugins ?? {}
     publishPluginSettings()
@@ -84,7 +84,7 @@ export function usePluginSettings() {
           if (shellApi.setPluginSetting) {
             await shellApi.setPluginSetting(pluginId, key, value)
           } else {
-            const settings = await shellApi.getSettings()
+            const settings = await shellApi.getSettings('plugins')
             const bag = { ...(settings.plugins?.[pluginId] ?? {}), [key]: value }
             await shellApi.setSettings({
               plugins: { ...(settings.plugins ?? {}), [pluginId]: bag },

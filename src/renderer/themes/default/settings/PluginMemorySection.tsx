@@ -90,7 +90,7 @@ export function PluginMemorySection() {
     setSettingsLoading(true)
     setSettingsError(null)
     try {
-      const settings = await shellApi.getSettings()
+      const settings = await shellApi.getSettings('general')
       if (!mounted.current || version !== settingsVersion.current) return
       const next = normalizePluginMemoryMonitor(settings.general?.pluginMemoryMonitor as Partial<PluginMemoryMonitorSettings> | undefined)
       confirmed.current = next

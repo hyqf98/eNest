@@ -9,7 +9,7 @@ import type { HardwareAccelSetResult, HardwareAccelState, LoginItemSetResult, Lo
 
 /** 主壳可维护全局设置与宿主集成；主题的设置页只使用其独立的受限桥。 */
 export const settingsBridge = {
-  getSettings: () => ipcRenderer.invoke(IpcChannels.ShellGetSettings),
+  getSettings: scope => ipcRenderer.invoke(IpcChannels.ShellGetSettings, scope),
   fileSearchPreferences: request => ipcRenderer.invoke(IpcChannels.FileSearchPreferences, request),
   setSettings: (settings: Partial<ShellSettingsData>) =>
     ipcRenderer.invoke(IpcChannels.ShellSetSettings, settings),

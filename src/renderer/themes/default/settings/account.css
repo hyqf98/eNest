@@ -32,7 +32,7 @@
 .account-details div { display: flex; justify-content: space-between; gap: 12px; }
 .account-details dd { margin: 0; color: var(--text); }
 .account-secondary { width: 100%; padding: 12px; border-radius: 10px; border: var(--appearance-border-width, 1px) solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: calc(13px * var(--appearance-font-scale, 1)); cursor: pointer; }
-:root[data-anim="low"] .account-spinner { animation-duration: 2.4s; }
+:root[data-anim="low"] .account-spinner { animation: none; }
 @keyframes account-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .account-spinner { animation: none; } .account-provider { transition: none; } }
 @media (max-width: 620px) { .account-page { padding: 20px 0; } .account-card { padding: 28px 23px 22px; } }

@@ -114,12 +114,29 @@ function ScreenshotGallery({ name, sources }: { name: string; sources: string[] 
     </div>
   )
 
+  const renderPosition = () => (
+    <span className="detail-gallery-position" aria-live="polite" aria-atomic="true" aria-label={pageLabel}>{selected + 1} <span>/ {sources.length}</span></span>
+  )
+
+  /** 大图预览的切换留在底栏：那是独立对话框，没有列表里的正文流可以借用。 */
   const renderNavigation = () => (
     <div className="detail-gallery-navigation">
       {multiple && <button type="button" className="detail-gallery-arrow" aria-label={t('plugin.screenshots.previous')} title={t('plugin.screenshots.previous')} onClick={() => move(-1)}><ChevronLeftIcon size={20} /></button>}
-      <span className="detail-gallery-position" aria-live="polite" aria-atomic="true" aria-label={pageLabel}>{selected + 1} <span>/ {sources.length}</span></span>
+      {renderPosition()}
       {multiple && <button type="button" className="detail-gallery-arrow" aria-label={t('plugin.screenshots.next')} title={t('plugin.screenshots.next')} onClick={() => move(1)}><ChevronRightIcon size={20} /></button>}
     </div>
+  )
+
+  /**
+   * 列表里的切换按钮浮在图片左右两侧，而不是缩在标题行里。
+   * 截图铺满弹层宽度，鼠标通常在图上看图；按钮贴边浮起，翻页时不用把手移回右上角。
+   * 按钮必须是 .detail-gallery-open 的兄弟节点：那个铺满舞台的元素本身就是按钮，不能嵌套。
+   */
+  const renderStageArrows = () => multiple && (
+    <>
+      <button type="button" className="detail-gallery-stage-arrow is-previous" aria-label={t('plugin.screenshots.previous')} title={t('plugin.screenshots.previous')} onClick={() => move(-1)}><ChevronLeftIcon size={20} /></button>
+      <button type="button" className="detail-gallery-stage-arrow is-next" aria-label={t('plugin.screenshots.next')} title={t('plugin.screenshots.next')} onClick={() => move(1)}><ChevronRightIcon size={20} /></button>
+    </>
   )
 
   const renderThumbnails = (preview = false) => multiple && (
@@ -145,7 +162,8 @@ function ScreenshotGallery({ name, sources }: { name: string; sources: string[] 
     <section ref={galleryRef} tabIndex={-1} className="detail-gallery" aria-labelledby={headingId} onKeyDown={onKeyDown}>
       <header className="detail-gallery-header">
         <h3 id={headingId}>{t('plugin.screenshots.title')}</h3>
-        {source && renderNavigation()}
+        {/* 页码留在标题行：它说明「现在第几张」，和浮在图上的翻页按钮分工不同。 */}
+        {source && renderPosition()}
       </header>
       {source ? (
         <>
@@ -154,6 +172,7 @@ function ScreenshotGallery({ name, sources }: { name: string; sources: string[] 
               {renderImage()}
               {status === 'loaded' && <span className="detail-gallery-expand" aria-hidden="true">{t('plugin.screenshots.expand')} ↗</span>}
             </button>}
+            {renderStageArrows()}
             {renderImageState()}
           </div>
           {renderThumbnails()}

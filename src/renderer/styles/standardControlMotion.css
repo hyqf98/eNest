@@ -1,4 +1,4 @@
-/* 中档交互过渡与低档按压反馈共存；更强的弹性效果由高档片段补充。 */
+/* 中档交互过渡与低档静态反馈共存；更强的弹性效果由高档片段补充。 */
 
 /* medium：chip hover 轻微上浮（active 配色规则不动） */
 :root[data-anim="medium"] .chip {
@@ -14,11 +14,9 @@
   transition: box-shadow 0.24s ease, filter 0.18s ease, transform 0.08s ease;
 }
 
-/* low：其它表面卡缩小反馈幅度。 */
-
 :root[data-anim="low"] .btn:active,
 :root[data-anim="low"] .chip:active,
 :root[data-anim="low"] .float-btn:active,
 :root[data-anim="low"] .color-swatch-btn:hover {
-  transform: scale(0.985);
+  transform: none;
 }

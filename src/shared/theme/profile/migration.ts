@@ -1,11 +1,11 @@
 /** 迁移旧版外观和背景选择，同时保留已保存的档案与恢复所需的原始快照。 */
 import type { AppearanceColorMode, AppearanceSettings, LegacyAppearanceBackup, ThemeColorToken, ThemeProfile, ThemeSettingValue } from '@shared/types/appearance'
-import type { AnimationLevel, BackgroundConfig, ThemePack } from '@shared/types/appearanceRegistration'
+import type { BackgroundConfig, ThemePack } from '@shared/types/appearanceRegistration'
+import { isAnimationLevel } from '@shared/theme/animationLevel'
 import { backgroundPaletteForCss } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { parseThemeColor } from '@shared/theme/colors'
 import { BUILTIN_THEME_PACKS, BUILTIN_THEME_SOURCE, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import {
-  ANIMATION_LEVELS,
   APPEARANCE_SCHEMA_VERSION,
   backgroundConfig,
   type Bag,
@@ -45,8 +45,7 @@ function safeLegacy(value: unknown): LegacyAppearanceBackup {
       fontFamilyEn: typeof generalBag.fontFamilyEn === 'string' ? generalBag.fontFamilyEn : '',
       fontSizeScale: typeof generalBag.fontSizeScale === 'number' && Number.isFinite(generalBag.fontSizeScale)
         ? Math.max(0.9, Math.min(1.3, generalBag.fontSizeScale)) : 1,
-      animationLevel: ANIMATION_LEVELS.includes(generalBag.animationLevel as AnimationLevel)
-        ? generalBag.animationLevel as AnimationLevel : 'medium',
+      ...(isAnimationLevel(generalBag.animationLevel) ? { animationLevel: generalBag.animationLevel } : {}),
       splashBackground: generalBag.splashBackground && typeof generalBag.splashBackground === 'object'
         ? generalBag.splashBackground as LegacyAppearanceBackup['general']['splashBackground'] : { type: 'brand', opacity: 0.55 },
     },
@@ -115,9 +114,9 @@ function seedDefaultProfile(legacy: LegacyAppearanceBackup, previous?: ThemeProf
   set('fontFamily', legacy.general.fontFamily ?? '')
   set('fontFamilyEn', legacy.general.fontFamilyEn ?? '')
   set('fontScale', legacy.general.fontSizeScale ?? 1)
-  set('motion', legacy.general.animationLevel ?? 'medium')
   if (validTabStyle(legacy.general.tabStyle)) set('tabStyle', legacy.general.tabStyle)
   // 没有显式选择时继承主题声明；不要把某一代的默认动效固化进用户档案。
+  if (legacy.general.animationLevel !== undefined) set('motion', legacy.general.animationLevel)
   if (legacy.theme.backgroundEffect !== undefined) set('backgroundEffect', legacy.theme.backgroundEffect)
   const pendingPackBackground = legacy.theme.backgroundSource === 'pack' || (
     legacy.theme.backgroundSource === undefined && !legacy.theme.background && Boolean(legacy.theme.packId)

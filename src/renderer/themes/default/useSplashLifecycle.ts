@@ -2,19 +2,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
 import type { SplashPlayback } from '@renderer/themes/default/motion/splashMotion'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 
 interface SplashLifecycleOptions {
   hydrated: boolean
+  level: AnimationLevel
   onDone: () => void
   preview: boolean
   ready: boolean
 }
 
-type StartSplash = (complete: () => void, ready: boolean) => SplashPlayback | undefined
+export type StartSplash = (complete: () => void, ready: boolean, level: Exclude<AnimationLevel, 'low'>) => SplashPlayback | undefined
 
 /** Keep readiness updates independent from each choreography's restart inputs. */
-export function useSplashLifecycle(start: StartSplash, { hydrated, onDone, preview, ready }: SplashLifecycleOptions): void {
+export function useSplashLifecycle(start: StartSplash, { hydrated, level, onDone, preview, ready }: SplashLifecycleOptions): void {
   const reducedMotion = useReducedMotion()
+  const animatedLevel = reducedMotion || level === 'low' ? null : level
   const onDoneRef = useRef(onDone)
   onDoneRef.current = onDone
   const readyRef = useRef(ready)
@@ -29,20 +32,20 @@ export function useSplashLifecycle(start: StartSplash, { hydrated, onDone, previ
   }, [])
 
   useLayoutEffect(() => {
-    if (!hydrated || reducedMotion) return
-    const playback = start(complete, readyRef.current)
+    if (!hydrated || !animatedLevel) return
+    const playback = start(complete, readyRef.current, animatedLevel)
     if (!playback) return
     playbackRef.current = playback
     return () => {
       playbackRef.current = null
       playback()
     }
-  }, [hydrated, reducedMotion, start, complete])
+  }, [hydrated, animatedLevel, start, complete])
 
   useLayoutEffect(() => {
     playbackRef.current?.setReady(ready)
-    if (hydrated && reducedMotion && !preview && ready) complete()
-  }, [hydrated, reducedMotion, preview, ready, complete])
+    if (hydrated && !animatedLevel && !preview && ready) complete()
+  }, [hydrated, animatedLevel, preview, ready, complete])
 
   useEffect(() => {
     if (!preview) return
