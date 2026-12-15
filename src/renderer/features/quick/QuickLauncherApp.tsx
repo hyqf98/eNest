@@ -555,6 +555,11 @@ export function QuickLauncherApp() {
     if ((input.meta || input.ctrl) && input.key.toLowerCase() === 'k') { focus(true); return { ok: true } }
     const mode = modeRef.current
     if (mode) {
+      // 插件输入框已清空时再按退格等同 Esc：退回全局搜索，不再吞掉按键。
+      if (input.key === 'Backspace' && !query && !input.meta && !input.ctrl && !input.alt && !input.shift) {
+        if (!trusted) return { ok: false }
+        return { ok: await escapePlugin() }
+      }
       if (input.key === 'Enter' && (input.meta || input.ctrl)) {
         if (!await authorizeCurrent()) return { ok: false }
         return { ok: await execute({ kind: 'plugin-pin', pluginId: mode.pluginId }) }

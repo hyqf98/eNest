@@ -255,6 +255,12 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
     if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return
     const inInput = event.target === inputRef.current
     const hasSelection = inInput && inputRef.current?.selectionStart !== inputRef.current?.selectionEnd
+    if (plugin && event.key === 'Backspace' && inInput && !query && !hasSelection
+      && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+      event.preventDefault()
+      if (!event.repeat) void nativeKey(event)
+      return
+    }
     if (event.key === 'Backspace' && inInput && !query && !hasSelection && inputItems.length) {
       event.preventDefault()
       void dispatch({ type: 'input-clear', id: inputItems[inputItems.length - 1].id })
