@@ -1,17 +1,21 @@
-// 只向启动器发信号，观察 Vite 与 Electron 子进程能否一起释放。
+// 只向启动器发信号，观察 Vite 与 LaunchServices 启动的 Electron 能否一起释放。
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import test from 'node:test'
 
 const enabled = process.platform === 'darwin' && process.env.ENEST_LAUNCHER_SMOKE === '1'
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const processes = () => execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,pgid=,command='], { encoding: 'utf8' }).split('\n')
   .map((line) => line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
   .filter(Boolean).map((m) => ({ pid: Number(m[1]), parent: Number(m[2]), group: Number(m[3]), command: m[4] }))
+const devElectron = (all) => all.find((p) => p.command.startsWith(join(projectRoot, '.cache', 'electron-dev') + '/')
+  && p.command.includes('/eNest.app/Contents/MacOS/Electron ') && p.command.endsWith(` ${projectRoot}`))
 const descendants = (pid, all) => {
   const ids = new Set([pid])
   let previous
@@ -41,9 +45,11 @@ for (const signal of ['SIGTERM', 'SIGHUP']) {
     let owned = []
     try {
       owned = await waitUntil(async () => {
-        const tree = descendants(npm.pid, processes())
-        if (!tree.some((p) => p.command.includes('/eNest.app/Contents/MacOS/Electron'))) return undefined
-        try { if ((await fetch(`http://127.0.0.1:${port}/json/version`)).ok) return tree } catch { /* still booting */ }
+        const all = processes()
+        const tree = descendants(npm.pid, all)
+        const electron = devElectron(all)
+        if (!electron) return undefined
+        try { if ((await fetch(`http://127.0.0.1:${port}/json/version`)).ok) return [...tree, electron] } catch { /* still booting */ }
       })
       const launcher = owned.find((p) => /node .*src\/main\/dev\/devLauncher\.mjs dev/.test(p.command))
       const vite = owned.find((p) => p.parent === launcher?.pid && p.command.includes('electron-vite.js'))
