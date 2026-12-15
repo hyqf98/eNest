@@ -50,7 +50,6 @@ interface Surface {
   topmost: boolean
   placement: NonNullable<AuxiliaryOpen['placement']>
   streamSelection?: { signal: AbortSignal; confirmedAt?: number }
-  inactiveSelection?: AbortSignal
   releaseEscape?: () => void
   edge?: ReturnType<typeof attachTopEdge>
   resources?: ReturnType<typeof createAuxiliaryResources>
@@ -131,7 +130,7 @@ function close(surface: Surface): void {
   if (surface.closed) return
   surface.closed = true
   surface.captureRequest?.abort()
-  surface.releaseEscape?.()
+  releaseSelectionEscape(surface)
   surface.edge?.close(); surface.resources?.close()
   if (surface.timer) clearTimeout(surface.timer)
   if (surface.geometryTimer) clearTimeout(surface.geometryTimer)
@@ -190,29 +189,56 @@ function publishGeometry(surface: Surface): void {
   }, 80)
   surface.geometryTimer.unref?.()
 }
+function releaseSelectionEscape(surface: Surface): void {
+  const release = surface.releaseEscape
+  surface.releaseEscape = undefined
+  release?.()
+}
+/** 全屏选区窗口在未获得焦点时可临时租用 Esc，避免用户必须先点一下选区才能退出。 */
+function selectionOverlayCurrent(surface: Surface): boolean {
+  return surface.placement === 'display' && surface.topmost && widgetWindowCurrent(surface)
+}
+function armSelectionEscape(surface: Surface, allowFocusFallback = true): void {
+  const win = surface.win
+  if (!win || win.isDestroyed() || surface.releaseEscape || win.isFocused() || !selectionOverlayCurrent(surface)) return
+  const release = leaseSelectionEscape(() => {
+    releaseSelectionEscape(surface)
+    if (!win.isDestroyed() && !win.isFocused() && current(surface) && surface.interaction === 'capture') close(surface)
+  })
+  if (release) {
+    surface.releaseEscape = release
+    return
+  }
+  // 全局 Esc 不可用（例如 Wayland 或已被占用）时让选区取得焦点，页面自己的 Esc 处理仍可退出。
+  if (allowFocusFallback) win.focus()
+}
 function setInteraction(surface: Surface, interaction: 'capture' | 'passthrough'): void {
   const win = surface.win!
   const passive = interaction === 'passthrough'
-  if (passive) surface.releaseEscape?.()
+  if (passive) releaseSelectionEscape(surface)
   surface.interaction = interaction
   win.setIgnoreMouseEvents(passive)
   win.setFocusable(!passive)
-  if (passive && win.isFocused()) win.blur()
+  // macOS 的 BrowserWindow.blur() 走 Focus(false) 的 orderOut/orderBack，会把窗口隐藏并压到后面；
+  // 选区交给控制条时看起来像选区被最小化或关闭。只收回可聚焦资格，由下一个窗口或关闭动作接管焦点。
+  if (passive && win.isFocused() && process.platform !== 'darwin') win.blur()
 }
 function showInactive(surface: Surface): void {
   const win = surface.win!
   win.showInactive()
-  const signal = surface.inactiveSelection
-  surface.inactiveSelection = undefined
-  if (!signal || signal.aborted || !surface.topmost || win.isFocused() || !widgetWindowCurrent(surface)) return
-  surface.releaseEscape = leaseSelectionEscape(() => {
-    if (!win.isDestroyed() && !win.isFocused() && current(surface) && surface.interaction === 'capture') close(surface)
-  })
-  if (surface.releaseEscape) {
-    win.once('focus', surface.releaseEscape)
-    win.once('hide', surface.releaseEscape)
-    win.once('minimize', surface.releaseEscape)
-  }
+  armSelectionEscape(surface)
+}
+/**
+ * macOS 的 Chromium 只在视图所属窗口为 key window 时应用网页光标。
+ * 全屏选区以 focus:false 的非激活面板显示，初次不抢焦点；指针首次移入或按下时让面板成为 key window，
+ * 面板不激活 eNest 或切换前台应用，选区页的 crosshair 等 CSS 光标和键盘处理才开始生效。
+ */
+function focusSelectionPanel(surface: Surface, mouseType: string): void {
+  if (process.platform !== 'darwin' || (mouseType !== 'mouseMove' && mouseType !== 'mouseDown')) return
+  const win = surface.win
+  if (!win || win.isDestroyed() || win.isFocused() || surface.placement !== 'display' || surface.capture || surface.edge
+    || surface.interaction !== 'capture') return
+  win.focus()
 }
 function fitBounds(display: Electron.Display, overlay: boolean, previous: Electron.Rectangle, requested: AuxiliaryUpdate['bounds']): Electron.Rectangle {
   const area = overlay ? display.bounds : display.workArea
@@ -379,7 +405,7 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
   }
   const inactiveSelection = input.placement === 'display' && !input.capture && input.interaction === 'capture' && input.focus === false
   const selectionSignal = inactiveSelection ? claimShortcutScreen(scope, display.id, 'select-stream') : undefined
-  const inactiveSignal = selectionSignal ?? (inactiveSelection ? claimShortcutScreen(scope, display.id, 'snapshot') : undefined)
+  if (inactiveSelection && !selectionSignal) claimShortcutScreen(scope, display.id, 'snapshot')
   const id = randomUUID()
   let slot = 0
   while (ownSlots.has(slot)) slot++
@@ -391,7 +417,6 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     transparent: input.transparent === true, topmost: input.alwaysOnTop === true,
     placement: input.placement === 'display' || input.placement === 'top-edge' || input.placement === 'overlay' ? input.placement : 'window', acceptFileDrop: input.acceptFileDrop === true,
     streamSelection: selectionSignal ? { signal: selectionSignal } : undefined,
-    inactiveSelection: inactiveSignal,
     interaction: input.interaction ?? 'capture', captureUsed: false,
     // autoStart 只是「不需要窗口内第二次点击」，打开动作本身已过 assertInteractive，
     // 同时要求前台插件或本次屏幕快捷键的单次授权。
@@ -475,6 +500,9 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
       callback({ responseHeaders: headers })
     })
     const area = display.workArea, requested = input.bounds ?? {}, fullscreen = input.placement === 'display'
+    // macOS 全屏选区、原位贴图、顶部表面和采集控制条使用非激活面板：显示与聚焦只让窗口成为 key window，
+    // 不激活 eNest，也不切换空间或触发其他应用的收起动画。普通交互窗口仍按常规窗口激活。
+    const macPanel = process.platform === 'darwin' && (fullscreen || overlay || surface.capture !== undefined || surface.placement === 'top-edge')
     const bounds = fitBounds(display, overlay, { width: 360, height: 270, x: area.x, y: area.y + 80 }, requested)
     if (!Number.isFinite(requested.x)) bounds.x = Math.floor(area.x + (area.width - bounds.width) / 2)
     // acceptFirstMouse：macOS 上非活动窗口的第一次鼠标按下默认只用来激活窗口、
@@ -484,7 +512,8 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
       ...(fullscreen ? display.bounds : bounds),
       ...(fullscreen || overlay ? { roundedCorners: false, ...(process.platform === 'darwin' ? { enableLargerThanScreen: true } : {}) } : {}),
       title: String(input.title ?? '').slice(0, 200), frame: false, transparent: surface.transparent,
-      ...(surface.placement === 'top-edge' ? { ...topEdgeBounds(display), ...(process.platform === 'darwin' ? { type: 'panel' } : {}) } : {}),
+      ...(surface.placement === 'top-edge' ? topEdgeBounds(display) : {}),
+      ...(macPanel ? { type: 'panel' } : {}),
       resizable: !fullscreen && input.resizable === true, movable: !fullscreen && input.movable !== false,
       fullscreenable: false, skipTaskbar: true, alwaysOnTop: input.alwaysOnTop === true, hasShadow: false, show: false,
       acceptFirstMouse: true,
@@ -497,6 +526,12 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
         nodeIntegration: false, webSecurity: true, backgroundThrottling: !surface.capture, spellcheck: false, navigateOnDragDrop: false }
     })
     surface.win = win
+    // 选区在未聚焦时靠全局 Esc 退出；一旦拿到焦点，页面自己的按键处理接管，交还全局键。
+    // 再次失焦且选区仍可见时重新租用；隐藏、最小化或关闭必须释放，避免占住用户全局 Esc。
+    win.on('focus', () => releaseSelectionEscape(surface))
+    win.on('blur', () => { if (!surface.closed) armSelectionEscape(surface, false) })
+    win.on('hide', () => releaseSelectionEscape(surface))
+    win.on('minimize', () => releaseSelectionEscape(surface))
     setInteraction(surface, surface.interaction)
     registerTrustedSurface(win.webContents, 'auxiliary', surface.url)
     if (surface.placement === 'top-edge') surface.edge = attachTopEdge(win, display, next => {
@@ -522,6 +557,7 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
     // 只在 mouseDown 授权 2 秒会让后续 setBounds / 手势在拖到一半时被拒。
     win.webContents.on('before-mouse-event', (_event, mouse) => {
       if (mouse.type === 'mouseDown' || mouse.type === 'mouseMove' && !surface.edge) grantInput()
+      focusSelectionPanel(surface, mouse.type)
       if (mouse.type === 'mouseDown' || mouse.type === 'mouseUp') surface.edge?.hold(mouse.type === 'mouseDown')
       if (mouse.type === 'mouseDown') {
         clearWidgetGesture()
@@ -548,16 +584,20 @@ export async function openAuxiliaryWindow(pluginId: string, input: AuxiliaryOpen
         if (surface.streamSelection && key.key === 'Enter') surface.streamSelection.confirmedAt = performance.now()
         widgetSpaceDown = key.key === ' '
       }
-      // Full-display overlays must release the desktop even if their renderer is busy.
-      if (key.key === 'Escape' && surface.placement === 'display' && !surface.capture && current(surface)) {
-        setInteraction(surface, 'passthrough')
-        publishGeometry(surface)
-      }
+    })
+    // 选区页自己处理 Escape（编辑文字时先退出输入，否则取消选区）。宿主只在渲染进程失联时兜底让出桌面，
+    // 不能抢在页面之前把窗口切成穿透，否则聚焦状态下的选区既收不到按键又无法再点击。
+    win.on('unresponsive', () => {
+      if (surface.placement !== 'display' || surface.capture || !current(surface)) return
+      setInteraction(surface, 'passthrough')
+      publishGeometry(surface)
     })
     if (input.alwaysOnTop) win.setAlwaysOnTop(true, surface.edge ? 'floating' : 'screen-saver')
     if (process.platform === 'darwin') {
-      // 顶部面板跨空间显示不应切换应用进程类型，否则 AppKit 会连同主窗和 Dock 图标一起短暂隐藏。
-      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: !!surface.edge || input.focus === false })
+      // 默认的进程类型转换会隐藏 Dock 并切换前台/后台类型，桌面窗口和 Dock 会短暂收起再出现，
+      // 截屏/录屏时看起来像误触了其他程序的最小化或关闭。面板的 collectionBehavior 已覆盖跨空间与全屏，
+      // 这里统一跳过转换；仍保留 focus:false 与顶部面板原有的跳过规则。
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: macPanel || input.focus === false })
     }
     if (fullscreen) win.setBounds(display.bounds)
     if (overlay) win.setBounds(bounds)

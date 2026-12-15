@@ -9,6 +9,15 @@ import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import type { ScreenWindowCandidate } from '@shared/types/plugin/screen'
 
+export interface ProcessWindowFrame {
+  id: number
+  name: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 const COMMAND_TIMEOUT_MS = 1500
 const MAX_BUFFER_BYTES = 512 * 1024
 /* 窗口数再多也没有框选价值，且一次截图只需要当前屏的候选。 */
@@ -29,25 +38,52 @@ function selfPids(): string {
   return [...new Set(pids)].join(',')
 }
 
-/** 宿主不做任何裁剪判断，只按目标屏过滤并给出 DIP 坐标。 */
-export function listScreenWindows(display: Electron.Display): Promise<ScreenWindowCandidate[]> {
-  if (process.platform !== 'darwin') return Promise.resolve([])
+/** 调用原生窗口枚举 helper；失败按没有窗口数据降级。 */
+function runWindowList(args: string[]): Promise<string | null> {
+  if (process.platform !== 'darwin') return Promise.resolve(null)
   return new Promise(resolve => {
-    execFile(helperPath(), [selfPids()], {
+    execFile(helperPath(), args, {
       timeout: COMMAND_TIMEOUT_MS,
       maxBuffer: MAX_BUFFER_BYTES,
       encoding: 'utf8'
     }, (error, stdout) => {
-      // 枚举失败等同于没有候选：选区照样能手动拖动，不能因此中断截图。
-      if (error) { resolve([]); return }
-      resolve(parseCandidates(stdout, display))
+      // 枚举失败等同于没有候选：调用方按缺少窗口信息降级，不中断用户操作。
+      if (error) { resolve(null); return }
+      resolve(stdout)
     })
   })
+}
+
+/** 按可执行文件名列出可见窗口的桌面坐标；用于让宿主浮层跟随指定应用窗口。 */
+export async function listProcessWindows(processName: string): Promise<ProcessWindowFrame[]> {
+  const name = processName.trim().slice(0, 120)
+  if (!name) return []
+  const stdout = await runWindowList([selfPids(), name])
+  if (!stdout) return []
+  let parsed: unknown
+  try { parsed = JSON.parse(stdout) } catch { return [] }
+  if (!Array.isArray(parsed)) return []
+  const result: ProcessWindowFrame[] = []
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object') continue
+    const value = item as Record<string, unknown>
+    const x = Number(value.x), y = Number(value.y), width = Number(value.width), height = Number(value.height)
+    if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) continue
+    const name = typeof value.name === 'string' ? value.name.trim().slice(0, 120) : ''
+    result.push({ id: Number(value.id) || 0, name, x, y, width, height })
+  }
+  return result
+}
+
+export function listScreenWindows(display: Electron.Display): Promise<ScreenWindowCandidate[]> {
+  return runWindowList([selfPids()]).then(stdout => stdout ? parseCandidates(stdout, display) : [])
 }
 
 /**
  * 窗口坐标是整块桌面的 DIP，可能为负（屏幕在主屏左侧）。
  * 这里换算成「相对目标屏左上角」的 DIP，并在系统缩放大于 1 时按选区页面的 CSS 像素对齐。
+ * 保持系统枚举顺序（从前到后，最上层窗口在前），只裁掉不满足尺寸或不在目标屏的窗口；
+ * 选区按此顺序取鼠标位置第一个命中的窗口。截断只丢弃后面的低层窗口，不重排。
  */
 export function parseCandidates(raw: string, display: Electron.Display): ScreenWindowCandidate[] {
   let parsed: unknown
@@ -69,6 +105,5 @@ export function parseCandidates(raw: string, display: Electron.Display): ScreenW
     result.push({ id: Number(value.id) || 0, name, x: left - area.x, y: top - area.y, width: right - left, height: bottom - top })
     if (result.length >= MAX_CANDIDATES) break
   }
-  // 小窗口在前：叠在上面的大窗口会盖住下面更精确的小目标，吸附顺序按面积升序更符合直觉。
-  return result.sort((a, b) => a.width * a.height - b.width * b.height)
+  return result
 }

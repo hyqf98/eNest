@@ -54,6 +54,12 @@ static BOOL permitted(NSDictionary *request) {
   if ([request[@"hostTrusted"] boolValue]) return YES;
   return AXIsProcessTrusted();
 }
+/* NSWorkspace 缓存前台应用并依赖运行循环接收切换通知；helper 阻塞读 stdin，
+ * 不跑运行循环会把首次查询时的应用当成永久前台目标，所以每次查询前先处理通知。 */
+static NSRunningApplication *currentFrontmostApplication(void) {
+  [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
+  return NSWorkspace.sharedWorkspace.frontmostApplication;
+}
 static id command(NSDictionary *request) {
   NSString *op = request[@"command"];
   NSPasteboard *board = NSPasteboard.generalPasteboard;
@@ -76,8 +82,8 @@ static id command(NSDictionary *request) {
     capturedToken = nil;
     if (capturedWindow) { CFRelease(capturedWindow); capturedWindow = NULL; }
     if (capturedElement) { CFRelease(capturedElement); capturedElement = NULL; }
-    NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
-    if (!app || [app.bundleIdentifier isEqual:@"com.github.eNest.shell"] || [app.bundleIdentifier hasPrefix:@"com.github.Electron"]) return NSNull.null;
+    NSRunningApplication *app = currentFrontmostApplication();
+    if (!app || [app.bundleIdentifier hasPrefix:@"com.github.eNest.shell"] || [app.bundleIdentifier hasPrefix:@"com.github.Electron"]) return NSNull.null;
     if (!permitted(request)) return NSNull.null;
     AXUIElementRef axApp = AXUIElementCreateApplication(app.processIdentifier);
     AXError windowResult = AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute, (CFTypeRef *)&capturedWindow);
@@ -119,7 +125,7 @@ static id command(NSDictionary *request) {
     for (int i = 0; i < 30; i++) {
       AXUIElementRef focused = NULL;
       AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute, (CFTypeRef *)&focused);
-      matched = focused && CFEqual(focused, capturedWindow) && NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid;
+      matched = focused && CFEqual(focused, capturedWindow) && currentFrontmostApplication().processIdentifier == pid;
       if (focused) CFRelease(focused);
       if (matched) break;
       [NSThread sleepForTimeInterval:0.01];

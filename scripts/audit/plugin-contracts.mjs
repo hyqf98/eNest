@@ -404,7 +404,7 @@ function ipcInventory(preloads, mainFiles) {
 /** 从各自的 preload 入口追踪依赖，再与对应窗口角色的许可集对照。 */
 function restrictedRoles(requests) {
   const roles = {
-    install: 'installPreload', notification: 'notificationPreload', home: 'homePreload',
+    install: 'installPreload', notification: 'notificationPreload', permission: 'permissionGuidePreload', home: 'homePreload',
     detached: 'detachedPluginPreload', modal: 'modalPreload', auxiliary: 'auxiliaryPreload',
     quick: 'quickPreload', orb: 'railPreload', dock: 'dockPreload'
   }

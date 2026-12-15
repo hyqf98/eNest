@@ -16,9 +16,12 @@ let target: { token: string; name: string; capturedAt: number } | null = null
 let captureRevision = 0
 let permissionRequest: Promise<NativeClipboardCapabilities> | null = null
 let changeCountRetryAt = 0
+/** 本进程是否已经调用过带 prompt 的辅助功能 API；系统每个签名只弹一次询问。 */
+let accessibilityPromptRequested = false
 /**
  * 辅助功能授权的三态：granted 已授权；notDetermined 从未请求过；denied 已请求过但仍未授权。
- * 这是操作系统侧（macOS 辅助功能）的状态，由原生 helper 上报，与插件无关，不要按插件权限理解。
+ * macOS 上由宿主用官方 systemPreferences.isTrustedAccessibilityClient 查询 eNest.app 自身，
+ * 本进程内用是否已经弹过系统询问区分「未询问」和「已请求未授权」；与插件无关，不要按插件权限理解。
  */
 export type NativePermissionState = 'granted' | 'notDetermined' | 'denied'
 /** 回传能力时附带授权状态，供插件区分「首次请求」与「已拒绝，只能去系统设置」。 */
@@ -44,7 +47,7 @@ function connect(): ChildProcessWithoutNullStreams {
     ? spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-File', file], { windowsHide: true, stdio: 'pipe' })
     : spawn(file, [], {
       stdio: 'pipe',
-      // 辅助功能的「已请求过」标记写在数据根下，不落 Electron userData；老 helper 忽略这个变量。
+      // 老 helper 的「已请求过」标记仍写在数据根下，供无法使用 Electron 官方接口的兜底路径使用。
       env: { ...process.env, ENEST_PERMISSION_MARKER: join(getAppPaths().data, 'clipboard-permission-requested') }
     })
   const child = helper
@@ -92,7 +95,7 @@ async function request<T>(command: string, values: Record<string, unknown> = {},
  * Electron 这个接口问的正是 eNest.app 自身，与用户在设置里看到的那一项完全对应；
  * 原生 helper 是子进程，授权归属要靠 TCC 的「责任进程」推断，不如直接问宿主可靠。
  */
-function hostTrusted(): boolean {
+function hostTrusted(): boolean | undefined {
   if (process.platform !== 'darwin') return false
   try {
     const trusted = systemPreferences.isTrustedAccessibilityClient(false)
@@ -103,27 +106,51 @@ function hostTrusted(): boolean {
     return trusted
   } catch (error) {
     logWarn('permission', `accessibility self-check failed: ${(error as Error).message}`)
-    return false
+    return undefined
   }
+}
+
+/** macOS 宿主自身的辅助功能结论；官方 API 不可用时返回 undefined 交给 helper 兜底。 */
+function hostAccessibilityState(trusted: boolean | undefined): NativePermissionState | undefined {
+  if (process.platform !== 'darwin' || trusted === undefined) return undefined
+  if (trusted) return 'granted'
+  return accessibilityPromptRequested ? 'denied' : 'notDetermined'
 }
 
 export async function nativeCapabilities(): Promise<NativeClipboardCapabilities> {
   if (permissionRequest) return permissionRequest
+  const trusted = hostTrusted()
+  // 宿主自己的授权结论一并交给 helper：它认不出 eNest.app 的授权，
+  // 只看它会一律报「未授权」，界面就永远显示「开启权限」。
   try {
-    // 宿主自己的授权结论一并交给 helper：它认不出 eNest.app 的授权，
-    // 只看它会一律报「未授权」，界面就永远显示「开启权限」。
-    const value = await request<NativeClipboardCapabilities>('capabilities', { hostTrusted: hostTrusted() })
-    if (!value.paste && hostTrusted()) return { ...value, paste: true, permissionRequired: false, permissionState: 'granted' }
+    const value = await request<NativeClipboardCapabilities>('capabilities', { hostTrusted: trusted === true })
+    const hostState = hostAccessibilityState(trusted)
+    if (hostState) {
+      // macOS 上宿主查询的是 eNest.app 自身，优先级高于原生 helper 的推断。
+      return { ...value, paste: hostState === 'granted', permissionRequired: hostState !== 'granted', permissionState: hostState }
+    }
+    if (!value.paste && trusted === true) return { ...value, paste: true, permissionRequired: false, permissionState: 'granted' }
     return value
   } catch (error) {
-    // helper 不可用时按宿主自己的结论回报；宿主也没授权就报「需要授权 + 未确定」。
-    const trusted = hostTrusted()
+    // helper 不可用时按宿主自己的结论回报；宿主也没授权就报「需要授权 + 未请求」。
+    const hostState = hostAccessibilityState(trusted)
+    if (hostState) {
+      return {
+        files: false,
+        sourceApp: false,
+        paste: hostState === 'granted',
+        permissionRequired: hostState !== 'granted',
+        permissionState: hostState,
+        reason: (error as Error).message
+      }
+    }
+    const trustedFallback = trusted === true
     return {
       files: process.platform === 'linux',
       sourceApp: false,
-      paste: trusted,
-      permissionRequired: process.platform === 'darwin' && !trusted,
-      permissionState: process.platform === 'darwin' ? (trusted ? 'granted' : 'notDetermined') : undefined,
+      paste: trustedFallback,
+      permissionRequired: process.platform === 'darwin' && !trustedFallback,
+      permissionState: process.platform === 'darwin' ? (trustedFallback ? 'granted' : 'notDetermined') : undefined,
       reason: (error as Error).message
     }
   }
@@ -134,8 +161,10 @@ export async function nativeCapabilities(): Promise<NativeClipboardCapabilities>
  * 后台与 MCP 调用只允许用这里；需要用户去授权时由 systemPermissionService 决定怎么引导。
  */
 export async function nativePermissionState(): Promise<NativePermissionState> {
-  // 宿主已授权就直接回报，不必再问 helper。
-  if (hostTrusted()) return 'granted'
+  // macOS 直接问官方接口；宿主已授权/已请求过的结论不依赖 helper 的标记文件。
+  const trusted = hostTrusted()
+  const hostState = hostAccessibilityState(trusted)
+  if (hostState) return hostState
   try {
     const value = await request<string>('permissionState', {}, 1500)
     return value === 'granted' || value === 'denied' ? value : 'notDetermined'
@@ -163,14 +192,21 @@ export function requestNativePermission(): Promise<NativeClipboardCapabilities> 
   if (!permissionRequest) permissionRequest = (async () => {
     if (process.platform === 'darwin') {
       try {
-        // 带 prompt 的这一下同时做两件事：把 eNest 写进「辅助功能」列表，
-        // 并在首次调用时弹一次系统提示。少了它，后面跳系统设置里根本找不到 eNest，
-        // 用户只能看到一堆别的应用，无处可勾。
-        if (systemPreferences.isTrustedAccessibilityClient(true)) {
+        if (systemPreferences.isTrustedAccessibilityClient(false)) {
           return { files: true, sourceApp: false, paste: true, permissionRequired: false, permissionState: 'granted' as const }
         }
+        // 带 prompt 的这一下同时做两件事：把 eNest 写进「辅助功能」列表，
+        // 并在首次调用时弹一次系统提示。少了它，后面跳系统设置里根本找不到 eNest，
+        // 用户只能看到一堆别的应用，无处可勾。每个进程只调用一次，之后改走系统设置。
+        if (!accessibilityPromptRequested) {
+          accessibilityPromptRequested = true
+          logInfo('permission', 'accessibility: issuing one-time system prompt')
+          if (systemPreferences.isTrustedAccessibilityClient(true)) {
+            return { files: true, sourceApp: false, paste: true, permissionRequired: false, permissionState: 'granted' as const }
+          }
+        }
         // 提示已弹出（或此前拒绝过、系统不再弹），此刻仍未授权。
-        return { files: true, sourceApp: false, paste: false, permissionRequired: true, permissionState: 'notDetermined' as const }
+        return { files: true, sourceApp: false, paste: false, permissionRequired: true, permissionState: 'denied' as const }
       } catch { /* 老系统没有该接口，退回 helper */ }
     }
     try {
@@ -188,7 +224,7 @@ export async function capturePasteTarget(): Promise<void> {
   // hostTrusted 必须带上：原生 helper 是独立签名的单独程序，系统「辅助功能」里
   // 授权的对象是 eNest.app，它自己查永远是未授权，会把抓取目标这一步直接放弃。
   try {
-    const value = await request<{ token: string; name: string } | null>('target', { hostTrusted: hostTrusted() }, 900)
+    const value = await request<{ token: string; name: string } | null>('target', { hostTrusted: hostTrusted() === true }, 900)
     if (revision === captureRevision && value?.token && !/^(enest|electron)$/i.test(value.name)) target = { ...value, capturedAt: Date.now() }
   } catch { /* copying remains available */ }
 }
@@ -203,7 +239,7 @@ export async function pasteToOriginal(signal?: AbortSignal, owner?: PasteOwner):
     pasted: false,
     reason: capability.reason || (capability.permissionRequired
       ? capability.permissionState === 'denied'
-        ? '需要在「系统设置 → 隐私与安全性 → 辅助功能」中勾选 eNest，授权后重启 eNest'
+        ? '需要在系统设置 → 隐私与安全性中打开 eNest 的辅助功能授权（macOS 27 起页面显示为「设备控制和数据访问」），授权后如未生效请重启 eNest'
         : '需要在系统设置中允许辅助功能'
       : '当前桌面不支持安全回贴')
   }
@@ -214,7 +250,7 @@ export async function pasteToOriginal(signal?: AbortSignal, owner?: PasteOwner):
   signal?.throwIfAborted()
   if (owner && !owner.isCurrent()) return { pasted: false, reason: '插件入口已变化，已取消回贴' }
   let result: { pasted: boolean; reason?: string }
-  try { result = await request('paste', { target: token, hostTrusted: hostTrusted() }, 3000, signal) }
+  try { result = await request('paste', { target: token, hostTrusted: hostTrusted() === true }, 3000, signal) }
   catch (error) { result = { pasted: false, reason: (error as Error).message } }
   if (!signal?.aborted && (!owner || owner.isCurrent()) && !result.pasted && restore) await Promise.resolve(restore()).catch(() => {})
   return result

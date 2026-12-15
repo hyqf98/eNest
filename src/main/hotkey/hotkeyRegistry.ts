@@ -217,7 +217,7 @@ export function endShortcutCapturesForOwner(ownerWcId: number): void {
 
 export function isShortcutCaptureActive(): boolean { return captures.size > 0 }
 
-/** 仅为本次真实快捷键唤起的可见选区临时处理退出键，绝不替换已有按键或请求系统授权。 */
+/** 仅为当前可见选区窗口临时处理退出键，绝不替换已有按键或请求系统授权。 */
 export function leaseSelectionEscape(dismiss: () => void): (() => void) | undefined {
   if (captures.size || requiresSystemShortcutConfirmation() || getHotkeyOwner('Escape')) return
   const owner: HotkeyOwner = { kind: 'runtime', id: `selection:${randomUUID()}` }

@@ -14,4 +14,5 @@ interface Window {
   enestWindows?: import('@shared/types/plugin-window').PluginWindowsApi
   enestNotifications?: import('@shared/types/notification').NotificationClientApi
   enestNotificationOverlay?: import('@shared/types/notification').NotificationOverlayApi
+  enestPermissionGuide?: import('@shared/types/permissionGuide').PermissionGuideApi
 }

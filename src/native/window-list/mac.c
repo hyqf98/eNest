@@ -3,6 +3,7 @@
  * 窗口名需要屏幕录制授权；未授权时 kCGWindowName 为空，此时退回进程名。
  * 可选参数为逗号分隔的 pid 列表：调用方用它排除自身（宿主主进程、渲染进程、插件进程）。 */
 #include <ApplicationServices/ApplicationServices.h>
+#include <libproc.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,8 @@
 
 static pid_t excluded[MAX_EXCLUDED];
 static int excluded_count = 0;
+/* 可选的可执行文件名过滤：0 表示枚举全部窗口，例如授权引导只关心系统设置窗口。 */
+static const char *target_process = NULL;
 
 /** 解析 "123,456" 形式的排除列表；非法片段直接跳过，不影响其余窗口。 */
 static void parse_excluded(const char *value) {
@@ -59,6 +62,7 @@ static void append_escaped(FILE *out, CFStringRef text) {
 
 int main(int argc, char **argv) {
   if (argc > 1) parse_excluded(argv[1]);
+  if (argc > 2 && argv[2][0]) target_process = argv[2];
   CFArrayRef list = CGWindowListCopyWindowInfo(
     kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
     kCGNullWindowID);
@@ -77,7 +81,16 @@ int main(int argc, char **argv) {
 
     CFNumberRef ownerPid = CFDictionaryGetValue(item, kCGWindowOwnerPID);
     int pidValue = 0;
-    if (ownerPid && CFNumberGetValue(ownerPid, kCFNumberIntType, &pidValue) && is_excluded((pid_t)pidValue)) continue;
+    if (!ownerPid || !CFNumberGetValue(ownerPid, kCFNumberIntType, &pidValue)) continue;
+    if (is_excluded((pid_t)pidValue)) continue;
+    if (target_process) {
+      char executable[PROC_PIDPATHINFO_MAXSIZE];
+      int pathLength = proc_pidpath((pid_t)pidValue, executable, sizeof(executable));
+      if (pathLength <= 0) continue;
+      const char *base = strrchr(executable, '/');
+      base = base ? base + 1 : executable;
+      if (strcmp(base, target_process) != 0) continue;
+    }
 
     CFNumberRef alpha = CFDictionaryGetValue(item, kCGWindowAlpha);
     double alphaValue = 1;

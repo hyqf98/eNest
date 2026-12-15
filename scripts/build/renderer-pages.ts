@@ -10,6 +10,7 @@ const sources = [
   'features/install/install-overlay.html',
   'features/plugin-window/detached-plugin.html',
   'features/notification/notification-overlay.html',
+  'features/permission/permission-guide.html',
   'themes/default/workspace/home.html',
   'features/modal/modal-overlay.html'
 ]

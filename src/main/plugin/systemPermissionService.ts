@@ -6,46 +6,78 @@
  *
  * 支持的权限：屏幕录制、辅助功能、麦克风、摄像头、通知。
  * 平台差异（按 Electron 45 自带类型标注）：
- *  - darwin：屏幕/麦克风/摄像头可查询状态，辅助功能走剪贴板原生辅助程序，通知无可靠查询接口。
+ *  - darwin：屏幕/麦克风/摄像头用 getMediaAccessStatus 查询；辅助功能用 macOS 官方
+ *    isTrustedAccessibilityClient 查询 eNest.app 自身；通知无可靠查询接口。
  *  - win32：麦克风/摄像头可查询，屏幕录制与辅助功能不需要系统授权，通知无查询接口。
- *  - linux：无状态查询接口；Wayland 下屏幕录制的选择器由实际采集触发，其余视为不需要。
+ *  - linux：没有状态查询接口；麦克风/摄像头/屏幕按 unknown 放行，屏幕共享在 Wayland 下由系统选择器授权。
  * 查不到状态的平台一律视为放行，绝不因为查不到就拦截用户操作。
  */
-import { dialog, shell, systemPreferences } from 'electron'
+import { desktopCapturer, dialog, shell, systemPreferences } from 'electron'
+import { release } from 'node:os'
 import { getMainWindow } from '@main/window/createShellWindow'
 import { acquireQuickInteraction } from '@main/window/createQuickWindow'
+import { showPermissionGuide } from '@main/window/permissionGuide'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { isNonInteractive, interactionError, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 import { nativePermissionState, requestNativePermission } from '@main/clipboard/nativeClipboard'
-import { logInfo } from '@main/logs/logService'
+import { logInfo, logWarn } from '@main/logs/logService'
 import type { SystemPermissionKind, SystemPermissionSnapshot, SystemPermissionStatus } from '@shared/types/plugin/permission'
 
 interface KindDescriptor {
   name: string
   /** 系统设置里对应的位置，用于说明框正文和打开按钮 */
   settingsLabel: string
+  /** 系统设置里的权限面板短名称，用于拖入授权卡片 */
+  settingsName: string
   settingsUrl: { darwin?: string; win32?: string }
   /** 该权限为什么会让插件功能失败 */
   effect: string
 }
 
+const PLATFORM = process.platform
+const DARWIN_MAJOR = PLATFORM === 'darwin' ? Number.parseInt(release().split('.')[0] ?? '', 10) : 0
+/** macOS 15（Darwin 24）起屏幕录制面板改名为「屏幕与系统音频录制」，macOS 27 中文名调整为「录屏与系统录音」。 */
+const MAC_SCREEN_PANE = DARWIN_MAJOR >= 27 ? '录屏与系统录音' : DARWIN_MAJOR >= 24 ? '屏幕与系统音频录制' : '屏幕录制'
+/** macOS 27 起辅助功能面板在中文系统里显示为「设备控制和数据访问」。 */
+const MAC_ACCESSIBILITY_PANE = DARWIN_MAJOR >= 27 ? '设备控制和数据访问' : '辅助功能'
+
+function macPrivacyPane(name: string): { settingsLabel: string; settingsName: string } {
+  return { settingsLabel: `系统设置 → 隐私与安全性 → ${name}`, settingsName: name }
+}
+
+function windowsPrivacyPane(name: string): { settingsLabel: string; settingsName: string } {
+  return { settingsLabel: `Windows 设置 → 隐私和安全性 → ${name}`, settingsName: name }
+}
+
+function macLocation(name: string): { settingsLabel: string; settingsName: string } {
+  return { settingsLabel: `系统设置 → ${name}`, settingsName: name }
+}
+
 const DESCRIPTORS: Readonly<Record<SystemPermissionKind, KindDescriptor>> = {
   screen: {
     name: '屏幕录制',
-    settingsLabel: '系统设置 → 隐私与安全性 → 屏幕录制',
+    ...(PLATFORM === 'darwin'
+      ? macPrivacyPane(MAC_SCREEN_PANE)
+      : PLATFORM === 'win32'
+        ? { settingsLabel: 'Windows 设置 → 系统 → 屏幕截图', settingsName: '屏幕录制' }
+        : macLocation('屏幕录制')),
     settingsUrl: { darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture' },
     effect: '截图、录屏和屏幕取色都会得到空白画面'
   },
   accessibility: {
     name: '辅助功能',
-    settingsLabel: '系统设置 → 隐私与安全性 → 辅助功能',
+    ...(PLATFORM === 'darwin' ? macPrivacyPane(MAC_ACCESSIBILITY_PANE) : macLocation('辅助功能')),
     settingsUrl: { darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility' },
     effect: '把内容回贴到其他程序会失败'
   },
   microphone: {
     name: '麦克风',
-    settingsLabel: '系统设置 → 隐私与安全性 → 麦克风',
+    ...(PLATFORM === 'darwin'
+      ? macPrivacyPane('麦克风')
+      : PLATFORM === 'win32'
+        ? windowsPrivacyPane('麦克风')
+        : macLocation('声音 → 麦克风')),
     settingsUrl: {
       darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
       win32: 'ms-settings:privacy-microphone'
@@ -54,7 +86,11 @@ const DESCRIPTORS: Readonly<Record<SystemPermissionKind, KindDescriptor>> = {
   },
   camera: {
     name: '摄像头',
-    settingsLabel: '系统设置 → 隐私与安全性 → 摄像头',
+    ...(PLATFORM === 'darwin'
+      ? macPrivacyPane('摄像头')
+      : PLATFORM === 'win32'
+        ? windowsPrivacyPane('摄像头')
+        : macLocation('声音 → 摄像头')),
     settingsUrl: {
       darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
       win32: 'ms-settings:privacy-webcam'
@@ -63,7 +99,11 @@ const DESCRIPTORS: Readonly<Record<SystemPermissionKind, KindDescriptor>> = {
   },
   notification: {
     name: '通知',
-    settingsLabel: '系统设置 → 通知 → eNest',
+    ...(PLATFORM === 'darwin'
+      ? { settingsLabel: '系统设置 → 通知 → eNest', settingsName: '通知' }
+      : PLATFORM === 'win32'
+        ? { settingsLabel: 'Windows 设置 → 系统 → 通知', settingsName: '通知' }
+        : macLocation('通知')),
     settingsUrl: {
       darwin: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension',
       win32: 'ms-settings:notifications'
@@ -93,48 +133,100 @@ function mediaStatus(kind: 'screen' | 'microphone' | 'camera'): SystemPermission
 async function checkSystemPermission(kind: SystemPermissionKind): Promise<SystemPermissionStatus> {
   if (kind === 'notification') return 'unknown'
   if (kind === 'screen') {
-    if (process.platform === 'darwin') return mediaStatus('screen')
-    // Windows 对屏幕捕获恒放行；Linux 无状态接口，Wayland 由采集时的系统选择器授权。
-    return process.platform === 'linux' ? 'unknown' : 'granted'
+    if (PLATFORM === 'darwin') return mediaStatus('screen')
+    // Windows 对屏幕捕获恒放行；Linux 等其他平台无状态接口，Wayland 由采集时的系统选择器授权。
+    return PLATFORM === 'win32' ? 'granted' : 'unknown'
   }
   if (kind === 'accessibility') {
-    if (process.platform !== 'darwin') return 'not-applicable'
+    if (PLATFORM !== 'darwin') return 'not-applicable'
     // 辅助功能授权问 eNest.app 自己：系统设置里那一项就是它，用户勾的也是它。
     const state = await nativePermissionState()
     return state === 'granted' ? 'granted' : state === 'denied' ? 'denied' : 'not-determined'
   }
-  if (process.platform === 'darwin' || process.platform === 'win32') return mediaStatus(kind)
-  return 'not-applicable'
+  if (PLATFORM === 'darwin' || PLATFORM === 'win32') return mediaStatus(kind)
+  // Linux 等平台没有媒体权限查询接口，按查不到状态放行，不拦截用户操作。
+  return 'unknown'
 }
 
 function blockingReason(kind: SystemPermissionKind, status: SystemPermissionStatus): string | undefined {
   if (status === 'granted' || status === 'unknown' || status === 'not-applicable') return undefined
   const descriptor = DESCRIPTORS[kind]
   if (status === 'restricted') {
-    return `${descriptor.name}权限被这台设备的系统策略锁定，需要管理员在${descriptor.settingsLabel.replace('系统设置 → ', '')}中解除限制。`
+    return `${descriptor.name}权限被这台设备的系统策略锁定，需要管理员在${descriptor.settingsLabel}中解除限制。`
   }
   return `eNest 还没有${descriptor.name}权限，${descriptor.effect}。请到${descriptor.settingsLabel}为 eNest 打开授权。`
 }
 
+/**
+ * 本次进程是否已经触发过 macOS 屏幕录制系统询问。
+ * Electron 的 desktopCapturer.getSources 在 macOS 上会调用 CGRequestScreenCaptureAccess()：
+ * 未授权时前几次调用会反复弹系统提示。eNest 每个进程最多主动触发一次，之后改走系统设置引导。
+ */
+let screenPromptAttempted = false
+
+/**
+ * 取得一次「允许触发系统屏幕录制询问」的资格。
+ * screenService 只在真正调用 desktopCapturer 前调用；成功返回 true 后本进程不再尝试。
+ */
+export function tryClaimScreenPromptAttempt(): boolean {
+  if (PLATFORM !== 'darwin' || screenPromptAttempted) return false
+  screenPromptAttempted = true
+  logInfo('permission', 'screen: issuing one-time system capture permission prompt')
+  return true
+}
+
+interface NativeConsentResult {
+  status: SystemPermissionStatus
+  /** 是否真的发起了一次系统询问（系统弹窗可能仍在等待用户操作）。 */
+  prompted: boolean
+}
+
+/** 麦克风/摄像头系统授权窗并发调用合并，避免用户连续点击弹出多个系统询问。 */
+const mediaConsentRequests = new Map<'microphone' | 'camera', Promise<NativeConsentResult>>()
+
 /** 系统弹窗在 macOS 上每个代码签名只弹一次；已经请求过就直接引导去设置，避免按钮看起来没反应。 */
-async function requestNativeConsent(kind: SystemPermissionKind): Promise<SystemPermissionStatus> {
+async function requestNativeConsent(kind: SystemPermissionKind): Promise<NativeConsentResult> {
   if (kind === 'microphone' || kind === 'camera') {
-    if (process.platform !== 'darwin') return checkSystemPermission(kind)
-    try {
-      const granted = await systemPreferences.askForMediaAccess(kind)
-      return granted ? 'granted' : 'denied'
-    } catch {
-      return checkSystemPermission(kind)
+    if (PLATFORM !== 'darwin') return { status: await checkSystemPermission(kind), prompted: false }
+    let pending = mediaConsentRequests.get(kind)
+    if (!pending) {
+      pending = (async (): Promise<NativeConsentResult> => {
+        try {
+          const granted = await systemPreferences.askForMediaAccess(kind)
+          return granted ? { status: 'granted', prompted: false } : { status: 'denied', prompted: true }
+        } catch {
+          return { status: await checkSystemPermission(kind), prompted: false }
+        }
+      })().finally(() => { mediaConsentRequests.delete(kind) })
+      mediaConsentRequests.set(kind, pending)
     }
+    return pending
   }
   if (kind === 'accessibility') {
-    if (process.platform !== 'darwin') return 'not-applicable'
+    if (PLATFORM !== 'darwin') return { status: 'not-applicable', prompted: false }
+    const before = await nativePermissionState()
+    if (before === 'granted') return { status: 'granted', prompted: false }
+    if (before === 'denied') return { status: 'denied', prompted: false }
     const result = await requestNativePermission()
-    const state = result.permissionState
-    return state === 'granted' ? 'granted' : state === 'denied' ? 'denied' : 'not-determined'
+    const state = result?.permissionState
+    if (state === 'granted') return { status: 'granted', prompted: false }
+    return { status: state === 'denied' ? 'denied' : 'not-determined', prompted: true }
   }
-  // 屏幕录制的系统提示由实际采集触发，这里只查询；通知没有可请求的接口。
-  return checkSystemPermission(kind)
+  if (kind === 'screen' && PLATFORM === 'darwin') {
+    // macOS 只有在应用真的尝试采集屏幕后才会把 eNest 写入权限列表；
+    // 仅打开设置页时列表里没有可勾选的 eNest。1×1 缩略图只用于触发一次系统询问，不读取画面。
+    if (tryClaimScreenPromptAttempt()) {
+      try {
+        await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
+      } catch {
+        // Electron 会在未授权时拒绝；是否授权仍以系统状态查询为准。
+      }
+      return { status: await checkSystemPermission(kind), prompted: true }
+    }
+    return { status: await checkSystemPermission(kind), prompted: false }
+  }
+  // 通知没有可请求的接口。
+  return { status: await checkSystemPermission(kind), prompted: false }
 }
 
 /** 同一权限一分钟内只弹一次说明框，避免用户连续点按钮时反复抢焦点。 */
@@ -143,17 +235,48 @@ const PROMPT_THROTTLE_MS = 60_000
 
 /** 当前平台在设置地址表里的键；Linux 没有对应面板，返回 undefined 由调用方静默跳过。 */
 function settingsTarget(): 'darwin' | 'win32' | undefined {
-  return process.platform === 'darwin' ? 'darwin' : process.platform === 'win32' ? 'win32' : undefined
+  return PLATFORM === 'darwin' ? 'darwin' : PLATFORM === 'win32' ? 'win32' : undefined
+}
+
+function settingsUrl(kind: SystemPermissionKind): string | undefined {
+  const target = settingsTarget()
+  return target ? DESCRIPTORS[kind].settingsUrl[target] : undefined
+}
+
+function hasSettingsTarget(kind: SystemPermissionKind): boolean {
+  return Boolean(settingsUrl(kind))
 }
 
 async function openSettings(kind: SystemPermissionKind): Promise<void> {
-  const target = settingsTarget()
-  if (!target) return
-  const url = DESCRIPTORS[kind].settingsUrl[target]
+  const url = settingsUrl(kind)
   if (!url) return
   await shell.openExternal(url).catch(() => {
     // 系统设置不可用时保持静默；说明框已经给出了操作路径。
   })
+}
+
+/**
+ * 在 macOS 系统设置窗口下方显示可拖入列表的 eNest 授权卡片，并跟随窗口移动。
+ * 不弹说明框、不自动打开设置，供采集被拒或说明框打开设置后复用。
+ */
+export function showScreenPermissionGuide(): void {
+  if (PLATFORM !== 'darwin') return
+  void (async () => {
+    try {
+      const status = await checkSystemPermission('screen')
+      // 已授权时只可能是系统尚未放行本次采集（常见于授权后未重启），不再弹出拖入卡片。
+      if (status === 'granted' || status === 'unknown') return
+      const descriptor = DESCRIPTORS.screen
+      await showPermissionGuide({
+        settingsLabel: descriptor.settingsLabel,
+        settingsName: descriptor.settingsName,
+        openSettings: () => openSettings('screen'),
+        granted: async () => (await checkSystemPermission('screen')) === 'granted'
+      })
+    } catch (error) {
+      logWarn('permission', `cannot show screen permission guide: ${String(error)}`)
+    }
+  })()
 }
 
 /**
@@ -178,6 +301,8 @@ async function presentGuide(
     if (win.isMinimized()) win.restore()
     win.show()
   }
+  const canOpenSettings = hasSettingsTarget(kind)
+  const osName = PLATFORM === 'darwin' ? 'macOS' : PLATFORM === 'win32' ? 'Windows' : '系统'
   const releaseWindow = pluginHost.acquireWindowInteraction(pluginId)
   const releaseQuick = acquireQuickInteraction()
   try {
@@ -187,12 +312,18 @@ async function presentGuide(
       `用途：${summary || descriptor.effect}`,
       `需要的系统权限：${descriptor.name}`,
       ...(upcoming
-        ? ['', '接下来系统会弹出授权框，请选择允许。这个授权由 macOS/Windows 直接管，eNest 不能代替你点「允许」。']
+        ? ['', `接下来系统会弹出授权框，请选择允许。这个授权由 ${osName} 直接管，eNest 不能代替你点「允许」。`]
         : [
           `打开位置：${descriptor.settingsLabel}`,
           '',
-          '这个授权由 macOS/Windows 直接管，eNest 不能代替你点「允许」。',
-          '应用更新后系统可能把 eNest 当成新应用，需要在这里重新打开。'
+          `这个授权由 ${osName} 直接管，eNest 不能代替你点「允许」。`,
+          '应用更新或重新签名后系统可能把 eNest 当成新应用，需要在这里重新打开。',
+          ...(kind === 'screen' && PLATFORM === 'darwin'
+            ? [`如果列表里没有 eNest：把系统设置窗口下方卡片里的 eNest 图标拖进「${descriptor.settingsName}」列表，再打开开关；授权后如果画面仍为空，请完全退出并重新打开 eNest。`]
+            : []),
+          ...(kind === 'notification'
+            ? ['系统通知授权（含横幅、声音和锁屏显示）由系统直接管理，eNest 无法查询当前开关；请在设置里确认 eNest 的通知已打开。']
+            : [])
         ])
     ].join('\n')
     const options: Electron.MessageBoxOptions = {
@@ -200,9 +331,9 @@ async function presentGuide(
       title: upcoming ? '即将请求系统权限' : '需要系统权限',
       message: `「${name}」需要「${descriptor.name}」权限`,
       detail,
-      buttons: [upcoming ? '继续' : '打开系统设置', '暂不'],
+      buttons: [upcoming ? '继续' : canOpenSettings ? '打开系统设置' : '知道了', ...(upcoming || canOpenSettings ? ['暂不'] : [])],
       defaultId: 0,
-      cancelId: 1,
+      cancelId: upcoming || canOpenSettings ? 1 : 0,
       signal,
       noLink: true
     }
@@ -210,7 +341,10 @@ async function presentGuide(
       ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options))
     if (signal?.aborted || result.response !== 0) return false
     if (upcoming) return true
-    await openSettings(kind)
+    if (canOpenSettings) {
+      await openSettings(kind)
+      if (kind === 'screen') showScreenPermissionGuide()
+    }
     return true
   } finally {
     releaseWindow()
@@ -235,6 +369,14 @@ async function waitForGrant(kind: SystemPermissionKind, signal?: AbortSignal): P
     if (status === 'granted' || status === 'not-applicable') return status
   }
   return checkSystemPermission(kind)
+}
+
+function pendingPromptReason(kind: SystemPermissionKind): string {
+  const descriptor = DESCRIPTORS[kind]
+  if (kind === 'screen') {
+    return `已发起系统屏幕录制授权请求，请按系统提示完成授权后重试；如果系统设置列表里没有 eNest，把窗口下方的 eNest 卡片拖进「${descriptor.settingsName}」列表后再打开开关。`
+  }
+  return `已向系统请求${descriptor.name}权限，请按系统提示完成授权，或到${descriptor.settingsLabel}为 eNest 打开授权；完成后重试。`
 }
 
 /**
@@ -262,7 +404,7 @@ export async function assertSystemPermission(
   const last = promptOpenedAt.get(kind) ?? 0
   if (Date.now() - last < PROMPT_THROTTLE_MS) throw interactionError('permission-denied', blocked)
   promptOpenedAt.set(kind, Date.now())
-  const upcoming = kind === 'screen' && status === 'not-determined'
+  const upcoming = kind === 'screen' && status === 'not-determined' && !screenPromptAttempted
   const confirmed = await presentGuide(pluginId, kind, summary, upcoming ? 'upcoming' : 'settings', signal, parent)
   signal?.throwIfAborted()
   if (!confirmed) throw interactionError('permission-denied', blocked)
@@ -287,22 +429,54 @@ export async function requestSystemPermission(
   kind: SystemPermissionKind,
   summary: string
 ): Promise<SystemPermissionSnapshot> {
-  const status = await checkSystemPermission(kind)
-  const blocked = blockingReason(kind, status)
+  if (kind === 'notification') {
+    if (isNonInteractive(pluginId)) {
+      throw interactionError('interaction-required', `「${DESCRIPTORS.notification.name}」权限需要你在插件里亲手操作，宿主才能打开系统设置`)
+    }
+    if (!hasSettingsTarget(kind)) return { kind, status: 'unknown' }
+    await presentGuide(pluginId, kind, summary, 'settings')
+    return { kind, status: 'unknown' }
+  }
+  let status = await checkSystemPermission(kind)
+  let blocked = blockingReason(kind, status)
   if (!blocked) return { kind, status }
   if (isNonInteractive(pluginId)) throw interactionError('permission-denied', blocked)
   // 被设备策略锁定时用户自己改不了，弹说明框只会让人白点一次按钮。
   if (status === 'restricted') throw interactionError('permission-denied', blocked)
   if (status === 'not-determined') {
-    // 麦克风、摄像头的系统授权窗必须在用户手势里主动请求；屏幕录制交给实际采集。
-    const requested = await requestNativeConsent(kind)
-    if (requested === 'granted') return { kind, status: 'granted' }
+    const canPrompt = PLATFORM === 'darwin' && (
+      kind === 'accessibility' ||
+      kind === 'microphone' ||
+      kind === 'camera' ||
+      (kind === 'screen' && !screenPromptAttempted)
+    )
+    if (canPrompt) {
+      if (kind === 'screen') {
+        // 先说明接下来会弹系统授权框，用户确认后再触发唯一一次系统询问。
+        const confirmed = await presentGuide(pluginId, kind, summary, 'upcoming')
+        if (!confirmed) return { kind, status, reason: blocked }
+      }
+      const consent = await requestNativeConsent(kind)
+      status = consent.status
+      blocked = blockingReason(kind, status) ?? blocked
+      if (status === 'granted' || status === 'not-applicable') return { kind, status }
+      // 系统询问窗口仍在屏幕上时不再叠宿主说明框；等用户操作后再点一次，状态已变为已拒绝并进入设置引导。
+      if (consent.prompted && (kind === 'accessibility' || kind === 'screen')) {
+        return { kind, status, reason: pendingPromptReason(kind) }
+      }
+    }
   }
+  const guideStatus = status
+  const guideBlocked = blockingReason(kind, guideStatus) ?? blocked
   const wantsSettings = await presentGuide(pluginId, kind, summary)
-  if (!wantsSettings) return { kind, status, reason: blocked }
+  if (!wantsSettings) return { kind, status: guideStatus, reason: guideBlocked }
   const granted = await waitForGrant(kind)
-  const reason = blockingReason(kind, granted)
-  return reason ? { kind, status: granted, reason } : { kind, status: granted }
+  if (granted === 'granted' || granted === 'not-applicable') return { kind, status: granted }
+  return {
+    kind,
+    status: granted,
+    reason: `已打开${DESCRIPTORS[kind].settingsLabel}，完成授权后请重试；部分系统需要重启 eNest 才会生效。`
+  }
 }
 
 /** 查询接口：只读，不弹框，供插件在界面上显示「去授权」入口。 */

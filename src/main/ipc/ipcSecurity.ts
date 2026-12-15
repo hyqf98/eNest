@@ -2,7 +2,7 @@
 import { ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 
-export type SurfaceRole = 'install' | 'notification' | 'shell' | 'quick' | 'orb' | 'dock' | 'home' | 'detached' | 'modal' | 'auxiliary'
+export type SurfaceRole = 'install' | 'notification' | 'permission' | 'shell' | 'quick' | 'orb' | 'dock' | 'home' | 'detached' | 'modal' | 'auxiliary'
 type SenderEvent = IpcMainEvent | IpcMainInvokeEvent
 const surfaces = new Map<number, { contents: WebContents; role: SurfaceRole; url: string }>()
 /** 浮层自身的通道：状态、关闭结果、中止任务、关闭面板与清除已结束历史。展开入口归壳与工作区。 */
@@ -10,6 +10,7 @@ const installChannels = [IpcChannels.InstallDropState, IpcChannels.InstallDropFi
   IpcChannels.InstallSurfaceCancel, IpcChannels.InstallSurfaceHide, IpcChannels.InstallSurfaceClear]
 const notificationClientChannels = [IpcChannels.NotificationShow, IpcChannels.NotificationDismiss]
 const notificationChannels = new Set<string>([IpcChannels.NotificationDismiss, IpcChannels.NotificationState, IpcChannels.NotificationMeasure, IpcChannels.NotificationOpenLink])
+const permissionChannels = new Set<string>([IpcChannels.PermissionGuideState, IpcChannels.PermissionGuideDrag, IpcChannels.PermissionGuideOpenSettings, IpcChannels.PermissionGuideClose])
 const modalChannels = new Set<string>([IpcChannels.ModalReady, IpcChannels.ModalRespond])
 const auxiliaryChannels = new Set<string>([IpcChannels.AuxiliaryPost, IpcChannels.AuxiliaryContext, IpcChannels.AuxiliaryClose, IpcChannels.AuxiliaryHitRegions, IpcChannels.AuxiliaryDrop, IpcChannels.AuxiliaryPrepareDrag, IpcChannels.AuxiliaryStartDrag, IpcChannels.AuxiliaryPlaceWidget])
 const accountChannels = new Set<string>([IpcChannels.ShellAccountState, IpcChannels.ShellAccountLogin, IpcChannels.ShellAccountCancel, IpcChannels.ShellAccountLogout,
@@ -108,6 +109,7 @@ export function assertSurfaceSender(event: SenderEvent, channel: string): void {
   }
   if (surface.role === 'install' && !(installChannels as readonly string[]).includes(channel)) throw new Error('IPC denied: install surface capability')
   if (surface.role === 'notification' && !notificationChannels.has(channel)) throw new Error('IPC denied: notification surface capability')
+  if (surface.role === 'permission' && !permissionChannels.has(channel)) throw new Error('IPC denied: permission surface capability')
   if (appearanceWrites.has(channel as never) && surface.role !== 'shell') throw new Error('IPC denied: appearance write capability')
   if (accountChannels.has(channel) && surface.role !== 'shell') throw new Error('IPC denied: account capability')
   if (

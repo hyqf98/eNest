@@ -244,6 +244,12 @@ export const NotificationState = 'notification:state'
 export const NotificationMeasure = 'notification:measure'
 export const NotificationOpenLink = 'notification:open-link'
 
+/** 底部权限授权浮条：宿主下发 eNest 包信息，页面只请求原生拖动、打开设置和关闭。 */
+export const PermissionGuideState = 'permission-guide:state'
+export const PermissionGuideDrag = 'permission-guide:drag'
+export const PermissionGuideOpenSettings = 'permission-guide:open-settings'
+export const PermissionGuideClose = 'permission-guide:close'
+
 /** 快捷启动（Quick 小窗） */
 export const QuickToggle = 'quick:toggle'
 export const QuickHide = 'quick:hide'
@@ -493,6 +499,10 @@ export const IpcChannels = {
   NotificationState,
   NotificationMeasure,
   NotificationOpenLink,
+  PermissionGuideState,
+  PermissionGuideDrag,
+  PermissionGuideOpenSettings,
+  PermissionGuideClose,
   QuickToggle,
   QuickHide,
   QuickSearch,
