@@ -168,7 +168,8 @@ function backendFor(pluginId: string): Backend {
   child.on('message', (message: { type?: string; id?: number; method?: string; params?: unknown; ok?: boolean; data?: unknown; error?: string; event?: string }) => {
     try {
       if (!message || typeof message !== 'object') throw new Error('invalid backend message')
-      if (bytes(message) > 8 * 1024 * 1024) throw new Error('plugin backend response exceeds 8 MiB')
+      const messageLimit = message.type === 'host.request' ? 16 * 1024 * 1024 : 8 * 1024 * 1024
+      if (bytes(message) > messageLimit) throw new Error(message.type === 'host.request' ? 'plugin backend host request exceeds 16 MiB' : 'plugin backend response exceeds 8 MiB')
       if (message.type === 'shutdown.complete') return // Actual exit, not an acknowledgment, owns cleanup.
       if (message.type === 'host.request') {
         const id = message.id

@@ -137,6 +137,7 @@ export function bindPluginEventBridge(): void {
         break
       }
       case 'localFiles.inbox': emit(payload.type, payload.data); break
+      case 'localFiles.watch': emit(payload.type, payload.data); break
       case 'auxiliary.closed': {
         emit(payload.type, { windowId: payload.windowId })
         break

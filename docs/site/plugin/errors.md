@@ -16,7 +16,7 @@
 | 消息 / 错误码 | 触发 | 处理 |
 |------|------|------|
 | 错误码 `interaction-required` | 调用了会弹系统窗口、抢焦点的操作，但当前是后台运行或 MCP 工具调用，没有用户手势 | 把该操作挪到可见页面的真实点击里执行；后台流程不能代替用户点掉对话框。消息里会写明是哪个方法 |
-| 错误码 `permission-denied` | 宿主或系统拒绝了操作。消息正文写明缺少哪项系统权限、去哪里打开、缺了会影响什么 | 按消息引导用户到系统设置授权；屏幕录制在部分 macOS 版本上需要重启 eNest 后才生效 |
+| 错误码 `permission-denied` | 宿主或系统拒绝了操作。消息正文写明缺少哪项系统权限、去哪里打开、缺了会影响什么 | 按消息引导用户到系统设置授权；屏幕录制在部分 macOS 版本上需要完全退出并重新启动 eNest 后才生效 |
 | `unknown method: <method>` | 调用了不存在的 method，或主进程映射表未收录 | 核对 [API 参考](api.md) 方法名；升级壳子 |
 | `unauthorized sender` | 发起调用的页面不属于壳子管理的插件 | 正常插件不会出现；检查是否在非插件环境误用 API |
 | `plugin id mismatch` | `request.pluginId` 与发送者实际插件 id 不一致 | 不要手动构造 IPC；使用 `window.enest`（`zapi` 为 deprecated 别名） |
@@ -35,7 +35,7 @@
 | `…的本机后端尚未构建：缺少 …` | 开发态声明了 `backend`，但产物目录没有后端入口（首次构建失败或产物被清理） | 按消息中的源码目录运行构建命令后重载；首次打开或重载时宿主会先自动构建一次 |
 | `Background requires matching built output` | 开发态声明了 `background`，但产物目录缺少匹配的后台页面 | 运行构建命令并确认 `background.entry` 已进入产物；重载插件 |
 | `service setting must be a boolean` | `settings.set` 写清单 `backend.service.setting` 声明的开关键时传了非布尔值 | 开关键直接决定宿主是否拉起常驻进程，只接受 `true` / `false` |
-| `Unsupported service host capability` | 常驻服务进程调用了要求页面实例的宿主控制（文件句柄、选择器、确认框、活动租约等） | 服务模式只开放 `storage.get/set`、`secret.resolve`、`endpoint.allow/revoke`、`log.write`、`network.resolveProxy`；需要句柄或确认的操作交给页面实例后端 |
+| `Unsupported service host capability` | 常驻服务进程调用了要求页面实例的宿主控制（文件句柄、选择器、确认框、活动租约等） | 服务模式只开放 `storage.get/set`、`secret.resolve`、`endpoint.allow/revoke`、`log.write`、`network.resolveProxy`、`network.fetch/open/read/close`；需要文件句柄、选择器或确认框的操作交给页面实例后端 |
 | `Service endpoint must be an explicit loopback HTTP port owned by this service` | 服务进程登记端点时 `pid` 不是自己的进程、地址不是纯 http origin、超出 `loopbackOnly`，或登记数超过 32 | 用 `process.pid` 与 `http://127.0.0.1:<端口>` 形式的地址登记；需要非回环监听须在清单里声明 `loopbackOnly: false` |
 
 ### net.fetch 系列约束
@@ -47,6 +47,15 @@
 | `response body too large` | 非流式响应超 2 MiB，或流式响应的声明大小超 32 MiB；实际流式失败也可能通过 `net.chunk` 终态 error 交付 |
 | `net.fetch timeout` | 默认 15s，`timeoutMs` 范围 1s–120s；已有流式响应后的失败观察 chunk 终态 |
 | `redirect without location` | 重定向响应（3xx）缺少 `Location` 头，无法继续跟随 |
+| `too many redirects` | 连续重定向超过 5 跳 |
+| `network request limit (8) reached` | 当前实例/集成后端同时活动请求（含打开的流）达到 8 个 |
+| `Invalid backend network …` / `Invalid backend write …` | 后端控制参数形状、长度或预算不合法 |
+| `Invalid or closed backend network stream token` | `network.read` 使用了已关闭、未知或属于其它后端的流令牌 |
+| `network stream read timeout` | 后端流式读取在 `timeoutMs` 内没有收到下一块数据 |
+| `Backend write exceeds size limit` / `Backend write sequence mismatch` | 后端原子写入累计超过 `maxBytes` 或 `sequence` 不连续；该写入只能 `abort` 后重开 |
+| `Backend write was committed but its durability is uncertain` | 目标已 rename 但目录同步失败；先检查目标文件再决定是否重试 |
+| `target type cannot be opened` | `localFiles.open` 目标是符号链接、非普通文件/目录、快捷方式、脚本或可执行文件 |
+| `refusing to move a protected directory to trash` | `localFiles.trash` 目标是根目录、用户主目录或其祖先 |
 | `net.fetch failed` | 请求无响应 / 网络层失败的兜底错误 |
 
 ### theme.register 系列

@@ -125,7 +125,7 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `storage.session` | `get/set/remove/clear` | 会话态 KV |
 | `storage.blobs` | `put/get/remove` | deprecated 兼容适配，与 assets 使用同一图片服务与配额，旧 ID 继续可用 |
 | `storage.assets` | `put/list/get/remove` | 推荐图片入口；互斥接收 `{bytes,mime}` 或 `{dataUrl}`，可选 `name/assetId`；单文件32MiB、每插件合计1GiB/10,000项，含旧附件；稳定ID可原样覆盖，`delete`为remove兼容别名，见[存储标准](storage.md) |
-| `storage.files` | `import/list/get/remove/export` | 从已授权句柄导入；按私有 ID 分页、分块读取、删除；`export` 需亲手操作，经原生保存对话框选定位置后导出，不接收路径 |
+| `storage.files` | `import/list/get/remove/export/reveal` | 从已授权句柄导入；按私有 ID 分页、分块读取、删除；`export` 需亲手操作，经原生保存对话框选定位置后导出；`reveal` 需亲手操作，在系统文件管理器中定位私有文件，均不接收路径 |
 | `background` | `call(method, args?, { timeoutMs? }?)` | 调用本插件沙箱后台的私有方法，不是 Node 后端 |
 | `auxiliary` | `open/send/close/list` | `open` 需亲手操作；`send/close/list` 不受限。辅助页只有 `enestAux` |
 | `enestAux` | `placeWidget(rect)` | 选择已启用插件声明的小组件；不返回插件清单或数据 |
@@ -153,6 +153,8 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `localFiles` | `imageInbox(choose/start/stop/revoke/status)` | `choose` 与 `revoke` 需亲手操作；`start`、`stop`、`status` 不受限。管理本机单目录的新图片授权 |
 | `localFiles` | `fromDrop(files)` | 需亲手操作。将本机拖入文件交由用户确认后签发句柄，不将路径字符串当作授权 |
 | `localFiles` | `read(input)` / `list(input)` / `reveal(handleId)` | `reveal` 需亲手操作。读取已选文件、列出授权目录或在文件管理器定位；不支持任意路径访问 |
+| `localFiles` | `open(handleId)` / `trash(handleId)` | 均需亲手操作。用系统默认应用打开或移入回收站；只接受当前实例的普通文件/目录句柄，打开拒绝执行文件与快捷方式，移入回收站不再额外弹确认框 |
+| `localFiles` | `watch({ handleId, relativePath? })` / `unwatch(watchId)` / `onWatch(cb)` | 非交互。监听已授权目录的直接子项；每实例最多 8 个，事件只含单个相对路径段 |
 | `localFiles` | `prepareDrag(input)` / `startDrag(exportId)` / `endDrag()` | `startDrag` 需亲手操作。为已授权句柄准备并启动系统拖出，结束后回收拖出状态 |
 | `sys` | `processes()` / `ports()` / `cpuUsage()` / `kill(pid, opts)` | 本机进程 / 端口 / CPU 占用；`kill` 需亲手操作，执行前弹一次原生确认框，插件的 `confirmed` 参数不能代替 |
 | `shell` | `openExternal(url)` | 需亲手操作。系统浏览器打开 |
@@ -827,7 +829,7 @@ await enest.storage.commit([
 
 ### `storage.assets` / `storage.files`
 
-图片使用 `assets.put/list/get/remove`；`blobs` 和 `assets.delete` 为兼容入口。`files.stream.finish()` 返回的完成文件 ID 使用 `storage.files.list/get/remove/export` 管理：列表默认 100 条、最多 200 条，读取单块最多 512 KiB，删除释放私有输出配额，导出必须由用户在原生保存框选择目标。详细参数、旧数据兼容和提交不确定性见[存储标准](storage.md)，完整类型见 [API 类型](api-types.md)。
+图片使用 `assets.put/list/get/remove`；`blobs` 和 `assets.delete` 为兼容入口。`files.stream.finish()` 返回的完成文件 ID 使用 `storage.files.list/get/remove/export/reveal` 管理：列表默认 100 条、最多 200 条，读取单块最多 512 KiB，删除释放私有输出配额，导出必须由用户在原生保存框选择目标，`reveal` 在系统文件管理器中定位私有文件且需亲手操作。详细参数、旧数据兼容和提交不确定性见[存储标准](storage.md)，完整类型见 [API 类型](api-types.md)。
 
 ### `storage.session.get / set / remove / clear`
 
@@ -907,7 +909,7 @@ await enest.clipboard.writeImage(dataUrl)
 | 方法 | 返回 / 边界 |
 |---|---|
 | `clipboard.capabilities()` | `Promise<{ files, sourceApp, paste, permissionRequired, reason? }>`；布尔字段反映当前平台能力；`permissionRequired` 表示回贴需要辅助功能授权 |
-| `clipboard.requestPermission()` | 同上；请求辅助功能的系统权限，走统一系统权限流程（查状态、缺则弹宿主说明框），需亲手操作 |
+| `clipboard.requestPermission()` | 同上；macOS 请求辅助功能授权（首次触发一次系统询问，之后进入系统设置引导），Linux Wayland 请求桌面 Clipboard portal 授权，Windows 直接返回可用能力；需亲手操作 |
 | `clipboard.writeFiles(paths)` | `Promise<boolean>`；只写文件引用，不复制原件，也不因此获得文件内容读取能力 |
 | `clipboard.paste()` | `Promise<{ pasted: boolean; reason?: string }>`；把当前已复制内容回贴到原应用，需亲手操作，后台与 MCP 调用返回 `interaction-required` |
 | `clipboard.inspectFiles(paths)` | `Promise<Array<{path,exists:boolean\|null,directory?}>>`；未获当前实例文件能力的路径不探测，`exists` 为 `null` |
@@ -1032,9 +1034,9 @@ const shot = await enest.screen.capture({ displayId, bounds: { x, y, width, heig
 |--|--|
 | **系统权限** | 不需要。只读窗口标题与边界，不取窗口内容 |
 | **参数** | `displayId?: number` — 缺省主屏 |
-| **返回** | `Promise<ScreenWindowCandidate[]>`，即 `{id, name, x, y, width, height}`。坐标相对目标屏左上角 `(0,0)`，单位 DIP；已裁成交集并按面积升序，最多 64 条 |
+| **返回** | `Promise<ScreenWindowCandidate[]>`，即 `{id, name, x, y, width, height}`。坐标相对目标屏左上角 `(0,0)`，单位 DIP；已裁成交集并按窗口叠放顺序从前到后排列（最上层在前），最多 64 条；同一位置命中多个窗口时数组靠前的候选位于上层 |
 | **平台差异** | 只有 macOS 能枚举；其他平台与枚举失败都返回空数组 |
-| **不保证** | `name` 在未授予屏幕录制时退回进程名；窗口叠放与最小化状态不反映，候选只是几何提示 |
+| **不保证** | `name` 在未授予屏幕录制时退回进程名；候选只是当次几何快照，窗口移动或最小化后需要重新枚举 |
 
 ```js
 const candidates = await enest.screen.windows(displayId)
@@ -1065,15 +1067,15 @@ const candidates = await enest.screen.windows(displayId)
 
 目标插件在 `launch.registerHandlers({ command })` 收到选中的 `code`、`reason: 'widget'` 及 `payload: { widgetPlacement: { displayId, bounds } }`，`bounds` 为屏幕绝对 DIP，不含来源身份。处理器检查取消信号，使用自己的 `auxiliary.open({ entry, displayId, bounds })` 打开独立窗口。这次选择只覆盖同一显示器、同一范围内的一次可见普通窗口，不包括置顶、捕获、指定父窗或其它操作；隔离与资源限额照常。成功后返回 `{ type: 'done' }`，调用方得到 `placed`；不呈现目标工作台。取消或确认超时不撤销已发生的副作用，迟到时插件应关闭未交付的窗口。
 
-`focus:false` 以不抢焦方式显示；`interaction:'passthrough'` 由原生窗口将鼠标穿透给其他应用，不能用 CSS `pointer-events` 替代。显式切换到 `capture` 或请求聚焦仍需当前交互资格。`contentProtection:true` 只把该辅助窗口排除出屏幕捕获：Windows 10 2004+ 使用 `WDA_EXCLUDEFROMCAPTURE` 完全移除，macOS 设置 `NSWindowSharingNone`（基于 ScreenCaptureKit 的工具仍可能看到），Linux 无等效能力。它不改变捕获行为；控制条和范围框仍应优先放在裁剪区域之外。`parentWindowId` 仅接受本实例的现存非捕获辅助窗口，可让工具栏保持在画布之上。`placement:'display'` 的尺寸只由宿主管理，普通窗口可通过 `send` 的 `bounds` 更新到可见工作区。非捕获窗口默认选择光标所在屏幕，子窗口跟随父窗口的屏幕；录制保留默认主屏行为。
+`focus:false` 以不抢焦方式显示；`interaction:'passthrough'` 由原生窗口将鼠标穿透给其他应用，不能用 CSS `pointer-events` 替代。显式切换到 `capture` 或请求聚焦仍需当前交互资格。macOS 上全屏选区、原位贴图、顶部表面与采集控制条使用非激活面板，显示和聚焦不会激活 eNest、切换桌面空间或改变其他应用窗口状态。`contentProtection:true` 只把该辅助窗口排除出屏幕捕获：Windows 10 2004+ 使用 `WDA_EXCLUDEFROMCAPTURE` 完全移除，macOS 设置 `NSWindowSharingNone`（基于 ScreenCaptureKit 的工具仍可能看到），Linux 无等效能力。它不改变捕获行为；控制条和范围框仍应优先放在裁剪区域之外。`parentWindowId` 仅接受本实例的现存非捕获辅助窗口，可让工具栏保持在画布之上。`placement:'display'` 的尺寸只由宿主管理，普通窗口可通过 `send` 的 `bounds` 更新到可见工作区。非捕获窗口默认选择光标所在屏幕，子窗口跟随父窗口的屏幕；录制保留默认主屏行为。
 
 `placement:'display'` 按目标屏的完整 `bounds` 放置，不按菜单栏或 Dock 扣除后的 `workArea` 拉伸内容。`getContext().viewportBounds` 是辅助页**实际内容区**在全局桌面上的 DIP 矩形；`display` 是目标屏，不是内容区。将全局 DIP 映射到页面时，先减内容区原点，再按 `innerWidth / viewportBounds.width` 和 `innerHeight / viewportBounds.height` 缩放。Wayland 不提供窗口的全局位置，旧宿主也可能不返回 `viewportBounds`，不能把 `(0,0)` 当成实测的副屏原点。
 
 `placement:'overlay'` 用于原位贴图。传入目标 `displayId`、`focus:false` 和完整的 `bounds:{ x, y, width, height }`。坐标为全局桌面逻辑像素，宽高必须为正。宿主按完整屏幕裁定位置，不避开任务栏，不套用普通窗口的 80 × 60 下限。该窗口不能带 `capture`。从选区换算时应分别取整左右、上下边界再相减，避免贴边时错位。
 
-真实屏幕快捷键打开的同屏置顶选区初显时可用 `focus:false` 保留原应用焦点。对这一次可见、接收鼠标的 `display` 选区，宿主会尝试临时注册 Esc 关闭，最多保留 60 秒。选区获得焦点、隐藏、关闭或改为穿透时立即释放。按键冲突或系统要求再次授权时跳过注册，选区页须保留鼠标取消入口。
+真实屏幕快捷键打开的同屏置顶选区初显时可用 `focus:false` 保留原应用焦点。macOS 上这类全屏 `display` 选区以非激活面板显示：初次显示不抢焦点，指针首次移动或按下时面板才成为 key window，不激活 eNest 也不切换前台应用；此后选区页的 CSS 光标（如 `cursor: crosshair`）和键盘处理才实际生效。对这一次可见、接收鼠标的 `display` 选区，宿主会尝试临时注册 Esc 关闭，最多保留 60 秒。选区获得焦点、隐藏、关闭或改为穿透时立即释放。按键冲突或系统要求再次授权时跳过注册，选区页须保留鼠标取消入口。
 
-窗口移动、缩放和屏幕变化后，主页面收到 `auxiliary.changed`（`state.bounds/viewportBounds/display/interaction`），辅助页收到 `onMessage` 的 `{type:'enest:surface-changed',state}`。非录制全屏辅助页收到 Esc 时，宿主直接恢复鼠标穿透，不依赖页面响应。目标屏移除、重排、旋转或改变缩放时，全屏辅助页也先恢复鼠标穿透并校正位置；捕获窗口关闭。其他屏幕的变化或单纯的工作区变化不打断本屏的选区或录制。插件应同步取消未完成的指针操作，并保留可关闭的工具栏。
+窗口移动、缩放和屏幕变化后，主页面收到 `auxiliary.changed`（`state.bounds/viewportBounds/display/interaction`），辅助页收到 `onMessage` 的 `{type:'enest:surface-changed',state}`。非录制全屏辅助页自行处理 Esc（编辑文字时先退出输入）并关闭；选区未获焦时由宿主临时租用的全局 Esc 关闭。渲染进程失联时，宿主才兜底恢复鼠标穿透。目标屏移除、重排、旋转或改变缩放时，全屏辅助页也先恢复鼠标穿透并校正位置；捕获窗口关闭。其他屏幕的变化或单纯的工作区变化不打断本屏的选区或录制。插件应同步取消未完成的指针操作，并保留可关闭的工具栏。
 
 声明 `activation.resident` 的插件可恢复非捕获辅助窗口，但必须 `focus:false`；全屏页还必须鼠标穿透，不能在开机恢复时自动接管桌面。辅助页真实原生点击/按键提供短时、绑定当前实例的交互资格；MCP 和索引回填不会继承该资格。文件选择/保存对话框优先附着本插件可见的辅助窗口，不为弹出对话框而拉起主窗口。停止、禁用、卸载、升级与退出回收整个实例的所有辅助窗口。
 
@@ -1225,7 +1227,7 @@ kind 取 `screen`（屏幕录制）、`accessibility`（辅助功能，剪贴板
 | 方法 | 说明 |
 |------|------|
 | `permission.status(kind)` | 纯查询：只读状态，不弹任何系统窗口、不打开设置。返回 `Promise<{ kind, status, reason? }>`；`status` 为 `granted` / `not-determined` / `denied` / `restricted` / `unknown` / `not-applicable`。`reason` 只在受阻时给出，可直接展示。后台与 MCP 调用可用 |
-| `permission.request(kind)` | 先查状态，缺权限时弹宿主说明框（写明插件、用途、缺哪项、去系统设置的哪一页）。返回结构同上。麦克风与摄像头在尚未询问时会在本次调用里触发系统授权窗。需亲手操作 |
+| `permission.request(kind)` | 先查状态，缺权限时弹宿主说明框（写明插件、用途、缺哪项、去系统设置的哪一页）。返回结构同上。麦克风与摄像头在尚未询问时会在本次调用里触发系统授权窗；辅助功能与屏幕录制每个进程最多触发一次系统询问，之后进入系统设置引导；通知在 macOS/Windows 直接打开通知设置页并仍返回 `unknown`。需亲手操作 |
 
 ```js
 const { status, reason } = await enest.permission.status('screen')
@@ -1237,7 +1239,7 @@ if (status !== 'granted' && status !== 'not-applicable') {
 await enest.permission.request('screen')
 ```
 
-说明框的按钮只有「打开系统设置」和「暂不」。宿主自己触发的提醒同一项权限一分钟内只弹一次；插件主动调 `request` 不受这个限制，每次都弹，因为那是用户点了按钮才发起的。后台运行与 MCP 调用不会弹任何窗口，状态为 `denied` 或 `restricted` 时返回 `permission-denied`，尚未询问过时返回 `interaction-required`。
+说明框按场景使用「打开系统设置」「继续」「知道了」等按钮，默认焦点在继续授权或打开设置上，用户点「暂不」只取消本次操作。宿主自己触发的提醒同一项权限一分钟内只弹一次；插件主动调 `request` 不受这个限制，每次都弹，因为那是用户点了按钮才发起的。后台运行与 MCP 调用不会弹任何窗口，状态为 `denied` 或 `restricted` 时返回 `permission-denied`，尚未询问过时返回 `interaction-required`。
 
 ---
 
@@ -1848,6 +1850,12 @@ if (!api) {
 `localFiles.onInbox(callback)` 是 `localFiles.inbox` 的类型化订阅，返回取消订阅函数；单独订阅不会读取或启动监听。宿主拒绝以硬链接或伪装图片扩展名消费目录外的数据。
 
 `localFiles.read({ handleId, encoding: 'text' | 'dataUrl', maxBytes? })` 直接读取用户已选定并授予句柄的文件，返回 UTF-8 文本字符串或带 MIME 的 data URL 字符串。文本默认 2 MiB、data URL 默认 16 MiB，调用方可设置 `maxBytes`，最大 32 MiB；每插件最多两次并发读取。只接受普通文件，不跟随符号链接；关闭或重载后原句柄失效。官方插件的文本导入、图片预览通过此接口读取，不持久化系统路径或句柄。
+
+`localFiles.open(handleId)` 只接受当前实例的普通文件或目录句柄，**需亲手操作**，后台与 MCP 调用返回 `interaction-required`。打开前按 `lstat` 拒绝符号链接、按扩展名拒绝快捷方式与脚本/可执行文件，并检查常见可执行文件头；目录向外打开。成功以系统默认应用受理为准并返回 `true`；系统拒绝或未关联应用时抛出错误消息。宿主不额外弹确认框，用户点击本身就是手势。
+
+`localFiles.trash(handleId)` 将可写句柄指向的普通文件或目录移入系统回收站/废纸篓，**需亲手操作**，不需要再追加原生确认框。只接受 `access: 'write'` 的句柄；拒绝文件系统根目录、主目录及其祖先。成功后吊销指向该路径及子树的当前插件句柄，并停止对应目录监听（收到 `closed` / `changed` 事件）；不保证可恢复。后台与 MCP 调用返回 `interaction-required`；系统回收站不可用或移动失败时抛出错误，此时原文件与句柄仍保留。
+
+`localFiles.watch({ handleId, relativePath? })` 监听已授权目录（可用 `relativePath` 缩进其子目录，必须仍位于句柄授权根内）的**直接子项**变化，非交互、后台同样可用。目录不能是符号链接；每实例最多 8 个监听，单目录初始项与事件去重上限 16,384，待处理路径最多 256，事件按 300ms 去抖。成功返回 `{ watchId }`；`localFiles.onWatch(cb)` 收到 `changed` / `created` / `removed`（带相对被监听目录的单个路径段 `relativePath`）或 `overflow`（短时间内变化过多，1 秒内合并一次）；`closed` 带 `reason: 'released' | 'changed' | 'closed'`，表示句柄释放、目录身份/监听失效或实例/插件关闭，之后监听自动移除。符号链接、子目录内部变化与文件内容级 diff 不报告；达到事件预算、原生监听报错或目录被替换时以 `closed` 收尾，不保证不丢事件。`unwatch(watchId)` 立即释放并返回是否命中；监听随句柄释放和实例生命周期回收，不能跨重载复用，引用句柄或目录路径也不能替代授权。
 
 数据库插件自己的文件选择适配器组合通用 `files.pick/save`（后端控制）或 `localFiles.pick/pickSave`（页面），不再存在宿主 `db.pickSqliteFile` / `db.pickImportFile`。句柄用途与代次规则不变，不要保存句柄跨重启复用。
 

@@ -109,6 +109,11 @@ export const systemApi = {
     },
     list: (input) => call('localFiles.list', [input]),
     reveal: (handleId) => call('localFiles.reveal', [handleId]),
+    open: (handleId) => call<boolean>('localFiles.open', [handleId]),
+    trash: (handleId) => call<boolean>('localFiles.trash', [handleId]),
+    watch: (input) => call<{ watchId: string }>('localFiles.watch', [input]),
+    unwatch: (watchId) => call<boolean>('localFiles.unwatch', [watchId]),
+    onWatch: (callback) => subscribePluginEvent('localFiles.watch', callback),
     prepareDrag: (input) => call('localFiles.prepareDrag', [input]),
     startDrag: (exportId) => call('localFiles.startDrag', [exportId]),
     endDrag: () => call('localFiles.endDrag', [])

@@ -71,7 +71,7 @@ enest.onEnter(async ({ code, type, payload, input }) => {
 
 - 该插件的私有 `history.query` 返回 `{items,total,nextCursor}`；`history.get` 按需读取图片，变更通过 `background.event` 中的 `history.changed` 通知。宿主不再发送 `clipboard-history-changed`。
 - 后台用 `enestBackground.host.private` 的文档/blob 保存数据，接收 `clipboard.changed` 原生快照；文件记录保存引用，不复制原件。历史查询、排序和修剪不是宿主工作。
-- 原生 `clipboard.readText/readImage/writeText/writeImage/writeFiles` 保留；宿主自己的写入不回送原生观察器。`clipboard.capabilities()` 返回平台能力；`requestPermission()` 请求辅助功能的系统权限，走统一系统权限流程，不开启持续观察。
+- 原生 `clipboard.readText/readImage/writeText/writeImage/writeFiles` 保留；宿主自己的写入不回送原生观察器。`clipboard.capabilities()` 返回平台能力；`requestPermission()` 按平台请求回贴/剪贴板授权（macOS 辅助功能、Linux Wayland Clipboard portal；Windows 无需授权），不开启持续观察。
 - 持续观察由插件在清单里声明 `background.events: ["clipboard.changed"]`、并由用户打开绑定的事件开关。插件启用且开关为真时才订阅原生变化；禁用或手动停止后台会释放订阅；停用期间的内容不会补采。
 
 回贴分为插件复制与原生 `enest.clipboard.paste()` 两步；后者需要用户亲手点击，后台与 MCP 调用会被拒绝，且不接收历史 ID、窗口 ID、进程 ID 或键盘脚本。目标只由宿主在 Quick 呼出前捕获。复制失败不要继续回贴；复制成功后，目标失效或平台不能恢复原窗口时返回 `{pasted:false,reason}`，提示手动粘贴。Wayland 不承诺原窗口恢复。

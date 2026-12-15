@@ -1,6 +1,6 @@
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import type { AuxiliaryEvent } from '@shared/types/auxiliary'
-import type { LocalImageInboxEvent } from '@shared/types/local-files'
+import type { LocalImageInboxEvent, LocalFileWatchEvent } from '@shared/types/local-files'
 import type { ShellNotice } from '@shared/types/notice'
 import type { QuickInputAction } from '@shared/types/plugin-tools'
 import type { PluginLaunchMode } from '@shared/types/plugin/presentation'
@@ -10,6 +10,7 @@ export type PluginEventPayload =
   | { type: 'quick-query-cancel'; reqId: string }
   | AuxiliaryEvent
   | { type: 'localFiles.inbox'; data: LocalImageInboxEvent }
+  | { type: 'localFiles.watch'; data: LocalFileWatchEvent }
   | { type: 'deadline-task-change'; taskId: string }
   | { type: 'backend.event'; event: string; data: unknown }
   | { type: 'background.event'; event: string; data: unknown }

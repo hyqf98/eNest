@@ -474,6 +474,19 @@ export interface EnestPluginApi {
             entries: LocalFileHandle[];
         }>;
         reveal(handleId: string): Promise<boolean>;
+        /** 用系统默认应用打开授权目标（普通文件或目录）；需亲手操作，拒绝可执行文件与快捷方式。 */
+        open(handleId: string): Promise<boolean>;
+        /** 将授权目标移入系统回收站/废纸篓并吊销相关句柄；需亲手操作，不再额外弹确认框。 */
+        trash(handleId: string): Promise<boolean>;
+        /** 监听已授权目录的直接子项变化；v1 仅非递归，最多 8 个/实例。 */
+        watch(input: {
+            handleId: string;
+            relativePath?: string;
+        }): Promise<{
+            watchId: string;
+        }>;
+        unwatch(watchId: string): Promise<boolean>;
+        onWatch(callback: (event: LocalFileWatchEvent) => void): Unsubscribe;
         prepareDrag(input: {
             handleIds: string[];
         }): Promise<{
@@ -849,6 +862,17 @@ export type LocalImageInboxEvent = {
     error: string;
 };
 
+/** 已授权目录的只读监听事件；只含相对被监听目录的单个路径段，不暴露绝对路径。 */
+export type LocalFileWatchEvent = {
+    watchId: string;
+    kind: 'changed' | 'created' | 'removed' | 'overflow';
+    relativePath?: string;
+} | {
+    watchId: string;
+    kind: 'closed';
+    reason: 'released' | 'changed' | 'closed';
+};
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export type McpToolHandlers = Record<string, McpToolHandler>;
@@ -1012,6 +1036,7 @@ export interface CaptureDisplay {
 /**
  * 截图选区的吸附候选：目标屏上某个窗口落在屏内的可见矩形。
  * 坐标相对目标屏左上角，单位是桌面逻辑像素（DIP），可直接除以 scaleFactor 换成选区页的 CSS 像素。
+ * 数组按窗口叠放顺序从前到后排列：同一位置命中多个窗口时，越靠前的候选越位于上层。
  */
 export interface ScreenWindowCandidate {
     /** 系统窗口号，只用于同一屏内区分候选，不能当长期标识保存。 */
@@ -2426,6 +2451,8 @@ export interface PluginStoredFilesApi {
     remove(id: string): Promise<boolean>;
     /** 只向用户在原生保存对话框确认的目标导出；取消返回 `null`。 */
     export(id: string, options?: PluginStoredFileExportOptions): Promise<PluginStoredFileExportResult | null>;
+    /** 在系统文件管理器中定位已完成的私有文件；不返回路径，需亲手操作，不存在返回 `false`。 */
+    reveal(id: string): Promise<boolean>;
 }
 
 export interface PluginAssetsApi {

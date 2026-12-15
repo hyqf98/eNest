@@ -1,16 +1,17 @@
 /** 管理用户选定目标产生的实例文件句柄；授权与刷新按归属校验，插件不能凭路径直接读写。 */
 import { randomUUID } from 'node:crypto'
-import { constants, existsSync, realpathSync, statSync } from 'node:fs'
+import { constants, existsSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { lstat, open, realpath, readdir, rename, stat } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { app, dialog, nativeImage, shell } from 'electron'
-import type { LocalFileHandle, LocalFilePickOptions } from '@shared/types/local-files'
+import type { LocalFileHandle, LocalFilePickOptions, LocalFileWatchEvent } from '@shared/types/local-files'
 import type { ClipboardFileInspection } from '@shared/types/plugin-tools'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { acquireQuickInteraction } from '@main/window/createQuickWindow'
 import { getAuxiliaryDialogParent } from '@main/window/pluginAuxiliaryWindows'
 import { acquirePluginActivity } from '@main/plugin/activityRegistry'
-import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
+import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 
 interface Grant { path: string; root: string; writable: boolean; temporary: boolean; pendingCreate?: boolean }
@@ -80,6 +81,9 @@ export async function grantLocalFile(
 
 export function releaseLocalFileHandles(pluginId: string, handles: Pick<LocalFileHandle, 'id'>[]): void {
   const bag = grants.get(pluginId)
+  const ids = new Set(handles.map(handle => handle.id))
+  const active = watches.get(pluginId)
+  if (active) for (const watch of [...active.values()]) if (ids.has(watch.handleId)) stopLocalWatch(watch, 'released', true)
   for (const handle of handles) bag?.delete(handle.id)
 }
 
@@ -520,11 +524,226 @@ export function endLocalDrag(pluginId: string): boolean {
   return true
 }
 
+// —— 系统默认应用打开 / 废纸篓 / 已授权目录监听 ——
+
+interface LocalWatch {
+  id: string
+  pluginId: string
+  handleId: string
+  scope: PluginRuntimeScope
+  dir: string
+  identity: { dev: string; ino: string; birth: string }
+  watcher: FSWatcher
+  seen: Set<string>
+  pending: Map<string, ReturnType<typeof setTimeout>>
+  overflowed: boolean
+  overflowTimer?: ReturnType<typeof setTimeout>
+  active: boolean
+}
+const watches = new Map<string, Map<string, LocalWatch>>()
+const OPEN_BLOCKED_EXTENSIONS = new Set([
+  '.lnk', '.url', '.desktop', '.app', '.appimage', '.exe', '.bat', '.cmd', '.com', '.scr', '.msi', '.workflow',
+  '.js', '.jse', '.vbs', '.vbe', '.wsf', '.wsh', '.hta', '.ps1', '.reg'
+])
+const WATCH_DEBOUNCE_MS = 300
+const WATCH_MAX_EVENTS = 256
+const WATCH_MAX_WATCHERS = 8
+const WATCH_MAX_ENTRIES = 16384
+
+function watchBag(pluginId: string): Map<string, LocalWatch> {
+  let bag = watches.get(pluginId)
+  if (!bag) { bag = new Map(); watches.set(pluginId, bag) }
+  return bag
+}
+
+function publishWatch(pluginId: string, event: LocalFileWatchEvent): void {
+  const scope = getRuntimeScope(pluginId)
+  if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) return
+  pluginHost.sendEvent(pluginId, { type: 'localFiles.watch', data: event })
+}
+
+function stopLocalWatch(watch: LocalWatch, reason: 'released' | 'changed' | 'closed', notify: boolean): void {
+  if (!watch.active) return
+  watch.active = false
+  for (const timer of watch.pending.values()) clearTimeout(timer)
+  watch.pending.clear()
+  if (watch.overflowTimer) clearTimeout(watch.overflowTimer)
+  watch.seen.clear()
+  try { watch.watcher.close() } catch { /* already closed */ }
+  const bag = watches.get(watch.pluginId)
+  if (bag?.get(watch.id) === watch) bag.delete(watch.id)
+  if (bag && !bag.size) watches.delete(watch.pluginId)
+  if (notify) publishWatch(watch.pluginId, { watchId: watch.id, kind: 'closed', reason })
+}
+
+async function directoryIdentity(path: string): Promise<{ dev: string; ino: string; birth: string }> {
+  const info = await lstat(path, { bigint: true })
+  if (!info.isDirectory() || await realpath(path) !== path) throw new Error('watched directory changed')
+  return { dev: String(info.dev), ino: String(info.ino), birth: String(info.birthtimeNs) }
+}
+
+function looksExecutable(head: Buffer): boolean {
+  if (head.length >= 2 && head[0] === 0x4d && head[1] === 0x5a) return true
+  if (head.length >= 4 && head.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]))) return true
+  if (head.length >= 4) {
+    const magic = head.readUInt32BE(0)
+    if ([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca].includes(magic)) return true
+  }
+  return false
+}
+
+/** 仅以当前实例句柄打开用户已授权的普通文件或目录。 */
+export async function openLocalFile(pluginId: string, handleId: string): Promise<boolean> {
+  assertInteractive(pluginId)
+  if (typeof handleId !== 'string' || !handleId || handleId.length > 512) throw new Error('invalid or expired local file handle')
+  const assertOwner = guardOwner(pluginId)
+  const path = await resolveLocalFileHandle(pluginId, handleId)
+  assertOwner()
+  const info = await lstat(path).catch(() => null)
+  if (!info || info.isSymbolicLink() || (!info.isFile() && !info.isDirectory())) throw new Error('target type cannot be opened')
+  if (OPEN_BLOCKED_EXTENSIONS.has(extname(path).toLowerCase())) throw new Error('target type cannot be opened')
+  if (info.isFile()) {
+    const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)).catch(() => null)
+    if (!file) throw new Error('target type cannot be opened')
+    try {
+      const head = Buffer.alloc(1024)
+      const { bytesRead } = await file.read(head, 0, head.length, 0)
+      assertOwner()
+      if (looksExecutable(head.subarray(0, bytesRead))) throw new Error('target type cannot be opened')
+    } finally { await file.close() }
+  }
+  assertOwner()
+  const error = await shell.openPath(path)
+  assertOwner()
+  if (error) throw new Error(error)
+  return true
+}
+
+/** 移入系统废纸篓并吊销目标及子树上的本插件句柄；需亲自点击，不再追加确认框。 */
+export async function trashLocalFile(pluginId: string, handleId: string): Promise<boolean> {
+  assertInteractive(pluginId)
+  if (typeof handleId !== 'string' || !handleId || handleId.length > 512) throw new Error('invalid or expired local file handle')
+  const assertOwner = guardOwner(pluginId)
+  const scope = getRuntimeScope(pluginId)
+  const path = await resolveLocalFileHandle(pluginId, handleId, 'write')
+  assertOwner()
+  const info = await lstat(path).catch(() => null)
+  if (!info || info.isSymbolicLink() || (!info.isFile() && !info.isDirectory())) throw new Error('invalid or expired local file handle')
+  const home = resolve(homedir())
+  if (dirname(path) === path || inside(path, home)) throw new Error('refusing to move a protected directory to trash')
+  const bag = grants.get(pluginId)
+  await shell.trashItem(path)
+  for (const [id, grant] of [...(bag ?? new Map())]) {
+    if (grant.path === path || inside(path, grant.path)) bag?.delete(id)
+  }
+  for (const watch of [...(watches.get(pluginId)?.values() ?? [])]) {
+    if (watch.scope === scope && (watch.dir === path || inside(path, watch.dir))) stopLocalWatch(watch, 'changed', true)
+  }
+  return true
+}
+
+/** 监听已授权目录的直接子项变化；只返回相对单个路径段。 */
+export async function startLocalWatch(pluginId: string, input: { handleId?: unknown; relativePath?: unknown }): Promise<{ watchId: string }> {
+  const scope = getRuntimeScope(pluginId)
+  if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) throw new Error('plugin runtime unavailable')
+  const handleId = input?.handleId
+  if (typeof handleId !== 'string' || !handleId || handleId.length > 512) throw new Error('Invalid file handle')
+  if (input.relativePath !== undefined && (typeof input.relativePath !== 'string' || input.relativePath.length > 4096 || input.relativePath.includes('\0'))) {
+    throw new Error('Invalid directory path')
+  }
+  const assertOwner = guardOwner(pluginId)
+  const grant = grants.get(pluginId)?.get(handleId)
+  if (!grant) throw new Error('invalid or expired local file handle')
+  const base = await resolveLocalFileHandle(pluginId, handleId)
+  assertOwner()
+  const raw = resolve(base, typeof input.relativePath === 'string' ? input.relativePath : '.')
+  if (!inside(grant.root, raw)) throw new Error('directory is outside selected scope')
+  const rawInfo = await lstat(raw).catch(error => { if (error.code === 'ENOENT') return null; throw error })
+  if (!rawInfo || rawInfo.isSymbolicLink() || !rawInfo.isDirectory()) throw new Error('not a directory')
+  const dir = await realpath(raw)
+  if (!inside(grant.root, dir)) throw new Error('directory is outside selected scope')
+  const identity = await directoryIdentity(dir)
+  const names = await readdir(dir)
+  if (names.length > WATCH_MAX_ENTRIES) throw new Error('directory too large to watch')
+  const bag = watchBag(pluginId)
+  if (bag.size >= WATCH_MAX_WATCHERS) throw new Error('local file watch limit (8) reached')
+  const watchId = randomUUID()
+  const entry: LocalWatch = {
+    id: watchId, pluginId, handleId, scope, dir, identity,
+    watcher: null as unknown as FSWatcher, seen: new Set(names), pending: new Map(),
+    overflowed: false, active: true
+  }
+  const grantBag = grants.get(pluginId)
+  const valid = (): boolean => entry.active && scope.isCurrent() && !scope.isClosing && !scope.signal.aborted
+    && grants.get(pluginId) === grantBag && grants.get(pluginId)?.has(handleId) === true
+  const stillSame = async (): Promise<boolean> => {
+    try {
+      const current = await directoryIdentity(dir)
+      return current.dev === identity.dev && current.ino === identity.ino && current.birth === identity.birth
+    } catch { return false }
+  }
+  const failChanged = (): void => stopLocalWatch(entry, 'changed', true)
+  const emitOverflow = (): void => {
+    if (!valid() || entry.overflowed) return
+    entry.overflowed = true
+    for (const timer of entry.pending.values()) clearTimeout(timer)
+    entry.pending.clear()
+    publishWatch(pluginId, { watchId, kind: 'overflow' })
+    entry.overflowTimer = setTimeout(() => { entry.overflowed = false }, 1000)
+    entry.overflowTimer.unref?.()
+  }
+  const inspect = async (name: string): Promise<void> => {
+    entry.pending.delete(name)
+    if (!valid()) return
+    if (!(await stillSame())) { if (valid()) failChanged(); return }
+    const target = resolve(dir, name)
+    const info = await lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error })
+    if (!valid()) return
+    if (info?.isSymbolicLink() || (info && !info.isFile() && !info.isDirectory())) return
+    let kind: 'changed' | 'created' | 'removed'
+    if (info && entry.seen.has(name)) kind = 'changed'
+    else if (info) { entry.seen.add(name); kind = 'created' }
+    else if (entry.seen.has(name)) { entry.seen.delete(name); kind = 'removed' }
+    else return
+    publishWatch(pluginId, { watchId, kind, relativePath: name })
+  }
+  const schedule = (name: string): void => {
+    if (!valid() || entry.overflowed) return
+    if (!name || name.length > 255 || name === '.' || name === '..' || name.includes('/') || name.includes('\\') || name.includes('\0')) {
+      void stillSame().then(ok => { if (!ok && valid()) failChanged() })
+      return
+    }
+    const previous = entry.pending.get(name)
+    if (previous) clearTimeout(previous)
+    if (!previous && entry.pending.size >= WATCH_MAX_EVENTS) { emitOverflow(); return }
+    entry.pending.set(name, setTimeout(() => { void inspect(name).catch(() => { if (valid()) failChanged() }) }, WATCH_DEBOUNCE_MS))
+  }
+  entry.watcher = watch(dir, { persistent: false }, (_event, name) => {
+    if (!valid()) return
+    if (name === null || name === undefined) { void stillSame().then(ok => { if (!ok && valid()) failChanged() }); return }
+    schedule(String(name))
+  })
+  entry.watcher.on('error', () => { if (valid()) failChanged() })
+  entry.watcher.unref?.()
+  bag.set(watchId, entry)
+  return { watchId }
+}
+
+export function stopLocalWatchById(pluginId: string, watchId: string): boolean {
+  if (typeof watchId !== 'string' || !watchId || watchId.length > 128) throw new Error('Invalid watch id')
+  const entry = watches.get(pluginId)?.get(watchId)
+  if (!entry) return false
+  stopLocalWatch(entry, 'released', false)
+  return true
+}
+
 export function releaseLocalFiles(pluginId: string): void {
   owners.delete(pluginId)
   for (const release of activePickers.get(pluginId) ?? []) release()
   activePickers.delete(pluginId)
   endLocalDrag(pluginId)
+  for (const watch of [...(watches.get(pluginId)?.values() ?? [])]) stopLocalWatch(watch, 'closed', false)
+  watches.delete(pluginId)
   grants.delete(pluginId)
   exportsByPlugin.delete(pluginId)
 }

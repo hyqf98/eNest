@@ -45,4 +45,6 @@ export interface PluginStoredFilesApi {
   remove(id: string): Promise<boolean>
   /** 只向用户在原生保存对话框确认的目标导出；取消返回 `null`。 */
   export(id: string, options?: PluginStoredFileExportOptions): Promise<PluginStoredFileExportResult | null>
+  /** 在系统文件管理器中定位已完成的私有文件；不返回路径，需亲手操作，不存在返回 `false`。 */
+  reveal(id: string): Promise<boolean>
 }

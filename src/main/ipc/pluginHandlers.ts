@@ -37,7 +37,7 @@ import { clearPluginStorage, commitPluginStorage, flushPluginStorage, getPluginS
 import type { PluginStorageOperation } from '@shared/types/storage'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { hideQuickWindow } from '@main/window/createQuickWindow'
-import { pickLocalFiles, readLocalFile, localFilesFromDrop, listLocalFiles, revealLocalFile, prepareLocalDrag, startLocalDrag, endLocalDrag } from '@main/plugin/localFiles'
+import { pickLocalFiles, readLocalFile, localFilesFromDrop, listLocalFiles, revealLocalFile, openLocalFile, trashLocalFile, startLocalWatch, stopLocalWatchById, prepareLocalDrag, startLocalDrag, endLocalDrag } from '@main/plugin/localFiles'
 import type { LocalFilePickOptions, PluginInputContext } from '@shared/types/local-files'
 import { socketClose, socketConnect, socketList, socketSend, socketServeWs, type SocketConnectInput } from '@main/net/socketBridge'
 import { renameLocalFile, renameLocalFiles, pickLocalSaveFile } from '@main/plugin/localFiles'
@@ -129,6 +129,10 @@ const METHOD_INTERACTIVE: Record<string, boolean> = {
   'localFiles.release': false,
   'localFiles.list': false,
   'localFiles.reveal': true,
+  'localFiles.open': true,
+  'localFiles.trash': true,
+  'localFiles.watch': false,
+  'localFiles.unwatch': false,
   'localFiles.prepareDrag': false,
   // A prepared export is already a caller-owned capability; asking during dragstart cancels the gesture.
   'localFiles.startDrag': false,
@@ -381,6 +385,16 @@ async function dispatch(
     }
     case 'localFiles.list': return listLocalFiles(pluginId, asObj(args) as { handleId: string; relativePath?: string })
     case 'localFiles.reveal': return revealLocalFile(pluginId, String(args[0] ?? ''))
+    case 'localFiles.open': return openLocalFile(pluginId, String(args[0] ?? ''))
+    case 'localFiles.trash': return trashLocalFile(pluginId, String(args[0] ?? ''))
+    case 'localFiles.watch': {
+      const o = asObj(args)
+      return startLocalWatch(pluginId, {
+        handleId: o.handleId != null ? o.handleId : args[0],
+        relativePath: o.relativePath
+      })
+    }
+    case 'localFiles.unwatch': return stopLocalWatchById(pluginId, String(args[0] ?? ''))
     case 'localFiles.prepareDrag': return prepareLocalDrag(pluginId, asObj(args).handleIds as string[])
     case 'localFiles.startDrag': return startLocalDrag(pluginId, String(args[0] ?? ''))
     case 'localFiles.endDrag': return endLocalDrag(pluginId)

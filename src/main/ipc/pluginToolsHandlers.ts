@@ -6,10 +6,10 @@ import { pluginHost } from '@main/plugin/PluginHost'
 import { bindQuickInputHost, clearQuickInput, configureQuickInput, escapeQuickInput } from '@main/plugin/quickInputService'
 import { savePluginFile } from '@main/plugin/pluginFiles'
 import { getPluginBlob, putPluginBlob, removePluginBlob, putPluginAsset, listPluginAssets, getPluginAsset, removePluginAsset } from '@main/plugin/pluginAssets'
-import { listPluginStoredFiles, getPluginStoredFile, removePluginStoredFile, exportPluginStoredFile } from '@main/plugin/pluginFileStreams'
+import { listPluginStoredFiles, getPluginStoredFile, removePluginStoredFile, exportPluginStoredFile, revealPluginStoredFile } from '@main/plugin/pluginFileStreams'
 import { getMainWindow, sendShellEvent } from '@main/window/createShellWindow'
 import { hideQuickWindow, showQuickWindow, getQuickShowRevision } from '@main/window/createQuickWindow'
-import { nativeCapabilities, pasteToOriginal, type PasteOwner } from '@main/clipboard/nativeClipboard'
+import { nativeCapabilities, pasteToOriginal, requestNativePermission, type PasteOwner } from '@main/clipboard/nativeClipboard'
 import { assertSystemPermission, requestSystemPermission } from '@main/plugin/systemPermissionService'
 import { inspectGrantedFilePaths, localFilesFromDrop, revealLocalFile } from '@main/plugin/localFiles'
 import { resolvePluginPath } from '@main/plugin/pluginPathResolve'
@@ -30,7 +30,7 @@ export const PLUGIN_TOOL_INTERACTIVE: Record<string, boolean> = {
   'quickInput.configure': false, 'quickInput.release': false, 'quickInput.escape': false, 'quickInput.readContext': false, 'ui.openSettings': true,
   'storage.blobs.put': false, 'storage.blobs.get': false, 'storage.blobs.remove': false,
   'storage.assets.put': false, 'storage.assets.list': false, 'storage.assets.get': false, 'storage.assets.remove': false, 'storage.assets.delete': false,
-  'storage.files.list': false, 'storage.files.get': false, 'storage.files.remove': false, 'storage.files.export': true,
+  'storage.files.list': false, 'storage.files.get': false, 'storage.files.remove': false, 'storage.files.export': true, 'storage.files.reveal': true,
   'shell.saveFile': true, 'shell.saveTextFile': true,
   'shell.resolvePath': false,
   'clipboard.capabilities': false, 'clipboard.requestPermission': true,
@@ -110,12 +110,20 @@ export async function dispatchPluginTool(pluginId: string, method: string, args:
     case 'storage.files.get': return getPluginStoredFile(pluginId, String(args[0] ?? ''), args[1] as PluginStoredFileReadOptions | undefined)
     case 'storage.files.remove': return removePluginStoredFile(pluginId, String(args[0] ?? ''))
     case 'storage.files.export': return exportPluginStoredFile(pluginId, String(args[0] ?? ''), args[1] as PluginStoredFileExportOptions | undefined)
+    case 'storage.files.reveal': return revealPluginStoredFile(pluginId, String(args[0] ?? ''))
     case 'shell.saveFile': case 'shell.saveTextFile': return savePluginFile(pluginId, first)
     case 'shell.resolvePath': return resolvePluginPath(pluginId, first as PluginPathResolveInput)
     case 'clipboard.capabilities': return nativeCapabilities()
     // 请求辅助功能授权：统一由系统权限服务弹说明框、跳系统设置，插件只拿最终状态。
     case 'clipboard.requestPermission': {
       assertInteractive(pluginId)
+      if (process.platform === 'linux') {
+        // Linux Wayland 的剪贴板授权走桌面 portal，由原生 helper 的 requestPermission 完成。
+        const requested = await requestNativePermission()
+        const permissionState = requested.paste ? 'granted' as const
+          : requested.permissionState ?? (requested.permissionRequired ? 'denied' as const : 'notDetermined' as const)
+        return { ...await nativeCapabilities(), permissionState }
+      }
       const snapshot = await requestSystemPermission(pluginId, 'accessibility', '回贴内容到其他程序')
       return { ...await nativeCapabilities(), permissionState: snapshot.status === 'granted' ? 'granted' as const : snapshot.status === 'denied' ? 'denied' as const : 'notDetermined' as const }
     }

@@ -6,7 +6,7 @@ import type { AuxiliaryApi } from './auxiliary'
 import type { FileStreamsApi, ImportedPrivateFile } from './file-stream'
 import type { DeadlineTaskStart, DeadlineTaskSnapshot } from './deadline-task'
 import type { VaultSetResult } from './vault'
-import type { LocalFileHandle, LocalFilePickOptions, LocalImageInboxEvent, LocalImageInboxState, PluginInputContext } from './local-files'
+import type { LocalFileHandle, LocalFilePickOptions, LocalFileWatchEvent, LocalImageInboxEvent, LocalImageInboxState, PluginInputContext } from './local-files'
 import type { PluginToastOptions } from './notification'
 import type { LogLevel } from './logging'
 import type { McpToolHandlers } from './mcp'
@@ -386,6 +386,14 @@ export interface EnestPluginApi {
     takeInboxImage(token: string): Promise<ImportedPrivateFile>
     list(input: { handleId: string; relativePath?: string }): Promise<{ directory: LocalFileHandle; entries: LocalFileHandle[] }>
     reveal(handleId: string): Promise<boolean>
+    /** 用系统默认应用打开授权目标（普通文件或目录）；需亲手操作，拒绝可执行文件与快捷方式。 */
+    open(handleId: string): Promise<boolean>
+    /** 将授权目标移入系统回收站/废纸篓并吊销相关句柄；需亲手操作，不再额外弹确认框。 */
+    trash(handleId: string): Promise<boolean>
+    /** 监听已授权目录的直接子项变化；v1 仅非递归，最多 8 个/实例。 */
+    watch(input: { handleId: string; relativePath?: string }): Promise<{ watchId: string }>
+    unwatch(watchId: string): Promise<boolean>
+    onWatch(callback: (event: LocalFileWatchEvent) => void): Unsubscribe
     prepareDrag(input: { handleIds: string[] }): Promise<{ exportId: string }>
     startDrag(exportId: string): Promise<boolean>
     endDrag(): Promise<boolean>

@@ -88,25 +88,38 @@ export async function fetchForPlugin(pluginId: string, input: unknown, manifest:
     })
   }
   try {
-    // 有限次手动跟随重定向，每一跳都重新校验协议，阻断 SSRF
+    // 有限次手动跟随重定向：每跳重校验协议，跨源剥离凭据头，303/301/302 按标准改写方法
     let res: Response | null = null
-    for (let hop = 0; hop < 5; hop++) {
-      res = await electronNet.fetch(url, {
-        method,
-        headers: requestHeaders,
-        body: method === 'GET' || method === 'HEAD' ? undefined : (binaryBody ?? req.body),
+    let currentUrl = url
+    let currentMethod = method
+    let currentHeaders = { ...requestHeaders }
+    let currentBody: string | Uint8Array | undefined = method === 'GET' || method === 'HEAD' ? undefined : (binaryBody ?? req.body)
+    for (let redirects = 0; ; redirects++) {
+      res = await electronNet.fetch(currentUrl, {
+        method: currentMethod,
+        headers: currentHeaders,
+        body: currentBody,
         signal: controller.signal,
         redirect: 'manual'
       })
-      if (res.status >= 300 && res.status < 400) {
-        await res.body?.cancel()
-        const loc = res.headers.get('location')
-        if (!loc) throw new Error('redirect without location')
-        url = new URL(loc, url).href
-        if (!schemeOk(url)) throw new Error(`only ${schemeName} urls allowed`)
-        continue
+      if (!(res.status >= 300 && res.status < 400)) break
+      await res.body?.cancel()
+      const loc = res.headers.get('location')
+      if (!loc) throw new Error('redirect without location')
+      if (redirects >= 5) throw new Error('too many redirects')
+      const nextUrl = new URL(loc, currentUrl).href
+      if (!schemeOk(nextUrl)) throw new Error(`only ${schemeName} urls allowed`)
+      const toGet = ((res.status === 301 || res.status === 302) && currentMethod === 'POST')
+        || (res.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD')
+      if (toGet) {
+        currentMethod = 'GET'
+        currentBody = undefined
+        currentHeaders = Object.fromEntries(Object.entries(currentHeaders).filter(([key]) => !['content-type', 'content-length', 'transfer-encoding'].includes(key.toLowerCase())))
       }
-      break
+      if (new URL(nextUrl).origin !== new URL(currentUrl).origin) {
+        currentHeaders = Object.fromEntries(Object.entries(currentHeaders).filter(([key]) => !['authorization', 'cookie', 'proxy-authorization'].includes(key.toLowerCase())))
+      }
+      currentUrl = nextUrl
     }
     if (!res) throw new Error('net.fetch failed')
     const headers: Record<string, string> = {}
@@ -116,7 +129,7 @@ export async function fetchForPlugin(pluginId: string, input: unknown, manifest:
     const contentType = (headers['content-type'] ?? '').toLowerCase()
     const isSse = streamMode && contentType.includes('text/event-stream')
     // HEAD / 204/304 无响应体，直接返回
-    if (method === 'HEAD' || res.status === 204 || res.status === 304) {
+    if (currentMethod === 'HEAD' || res.status === 204 || res.status === 304) {
       return { status: res.status, headers, body: '', streamed: false, reqId }
     }
     const reader = res.body?.getReader()

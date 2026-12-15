@@ -26,6 +26,7 @@ import { getAppPaths, retainAppPaths } from '@main/paths/pathsService'
 import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { captureProcessOutput, emitCrash } from './processLogCapture'
+import { PluginBackendNetwork } from '@main/net/pluginBackendNetwork'
 import { desiredServiceSetting, serviceDeclarationOf } from './pluginServiceDeclaration'
 
 /** 自动重启的退避间隔；用尽后停在 failed，等用户重新开启或应用重启。 */
@@ -45,6 +46,8 @@ interface ServiceProcess {
   address: string
   /** 本进程登记的回环端点释放函数；进程退出时全部撤销 */
   endpoints: Map<string, () => void>
+  /** 本进程启动的后端网络请求与流；关闭或退出时中止 */
+  network: PluginBackendNetwork
   exit: Promise<void>
   resolveExit: () => void
   unregister: () => void
@@ -114,7 +117,7 @@ export function serviceStatus(pluginId: string): PluginServiceStatus {
  * 读自己的 KV 配置、解保险库引用、登记回环端点（让插件页面能访问服务）、写日志。
  * 不提供文件句柄、选择器与确认框：那些都要求一个可交互的页面实例。
  */
-const SERVICE_HOST_METHODS: ReadonlySet<string> = new Set(['storage.get', 'storage.set', 'secret.resolve', 'endpoint.allow', 'endpoint.revoke', 'log.write', 'network.resolveProxy'])
+const SERVICE_HOST_METHODS: ReadonlySet<string> = new Set(['storage.get', 'storage.set', 'secret.resolve', 'endpoint.allow', 'endpoint.revoke', 'log.write', 'network.resolveProxy', 'network.fetch', 'network.open', 'network.read', 'network.close'])
 
 function handleHostRequest(process: ServiceProcess, message: { id?: number; method?: unknown; params?: unknown }): void {
   const reply = (result: object): void => { if (!process.exited) { try { process.child.postMessage({ type: 'host.response', id: message.id, ...result }) } catch { /* 进程正在退出 */ } } }
@@ -143,7 +146,8 @@ function handleHostRequest(process: ServiceProcess, message: { id?: number; meth
     return
   }
   void (async () => {
-    if (process.exited || process.closing) throw new Error('Plugin service is closing')
+    if (process.exited) throw new Error('Plugin service is closing')
+    if (process.closing && message.method !== 'network.close') throw new Error('Plugin service is closing')
     if (message.method === 'storage.get' || message.method === 'storage.set') {
       const { getPluginStorageValue, setPluginStorageValue } = await import('@main/db/pluginStorage')
       const key = String(params.key ?? '')
@@ -169,6 +173,10 @@ function handleHostRequest(process: ServiceProcess, message: { id?: number; meth
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Invalid backend network URL')
       return { proxy: await session.defaultSession.resolveProxy(url.href) }
     }
+    if (message.method === 'network.fetch') return process.network.fetch(params)
+    if (message.method === 'network.open') return process.network.open(params)
+    if (message.method === 'network.read') return process.network.read(params)
+    if (message.method === 'network.close') return process.network.close(params)
     throw new Error('Unsupported service host capability')
   })().then(
     data => reply({ ok: true, data }),
@@ -218,9 +226,15 @@ function startService(pluginId: string): void {
   const releasePaths = retainAppPaths()
   let resolveExit!: () => void
   const exit = new Promise<void>(resolve => { resolveExit = resolve })
-  const service: ServiceProcess = {
+  let service!: ServiceProcess
+  const network = new PluginBackendNetwork({
+    pluginId,
+    getManifest: () => pluginRegistry.getManifest(pluginId),
+    assertCurrent: () => { if (!service || service.exited || service.closing) throw new Error('Plugin service is closing') }
+  })
+  service = {
     pluginId, buildRevision: build, child, exited: false, closing: false, intentional: false,
-    restarts: current?.restarts ?? 0, address: '', endpoints: new Map(), exit, resolveExit,
+    restarts: current?.restarts ?? 0, address: '', endpoints: new Map(), network, exit, resolveExit,
     unregister: () => {}, releasePaths, startedAt: Date.now()
   }
   if (current?.restartTimer) { clearTimeout(current.restartTimer); delete current.restartTimer }
@@ -238,6 +252,8 @@ function startService(pluginId: string): void {
     // 非主动停止的退出单独落一条崩溃记录；下面的重启警告只说明「将要重启」，不说明「为什么退出」。
     if (!service.intentional) emitCrash('plugin-service', pluginId,
       `service exited unexpectedly code=${Number.isFinite(code) ? code : 'none'} after ${Math.round((Date.now() - service.startedAt) / 1000)}s restarts=${service.restarts}`)
+    service.network.beginClose()
+    void service.network.dispose().catch(() => {})
     for (const release of service.endpoints.values()) release()
     service.endpoints.clear()
     service.unregister(); service.releasePaths()
@@ -264,7 +280,8 @@ function startService(pluginId: string): void {
     if (service.exited) return
     try {
       if (!message || typeof message !== 'object') throw new Error('invalid service message')
-      if (Buffer.byteLength(JSON.stringify(message)) > 64 * 1024) throw new Error('service message exceeds 64 KiB')
+      if (message.type !== 'host.request' && Buffer.byteLength(JSON.stringify(message)) > 64 * 1024) throw new Error('service message exceeds 64 KiB')
+      if (message.type === 'host.request' && Buffer.byteLength(JSON.stringify(message)) > 16 * 1024 * 1024) throw new Error('service host request exceeds 16 MiB')
       if (message.type === 'host.request') { handleHostRequest(service, message); return }
       if (message.type === 'shutdown.complete') return
       if (message.type === 'service.ready') {
@@ -302,6 +319,7 @@ export async function stopService(pluginId: string, reason = 'service stopped'):
   service.intentional = true
   if (!service.closing) {
     service.closing = true
+    service.network.beginClose()
     try { service.child.postMessage({ type: 'shutdown', reason, deadlineAt: Date.now() + 900 }) } catch { /* 进程可能已退出，exit 事件负责收尾 */ }
   }
   let grace: ReturnType<typeof setTimeout> | undefined

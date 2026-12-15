@@ -4,11 +4,14 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import type { PluginRuntimeScope } from './PluginRuntimeScope'
 import { PluginBackendFiles } from './pluginBackendFiles'
+import { PluginBackendWrites } from './pluginBackendWrites'
+import { pluginRegistry } from './PluginRegistry'
+import { PluginBackendNetwork } from '@main/net/pluginBackendNetwork'
 import type { LocalFilePickOptions } from '@shared/types/local-files'
 import { runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 
 const methods = new Set(['secret.resolve', 'dialog.confirm', 'files.resolve', 'files.directoryTarget',
-  'files.pick', 'files.save', 'files.exportDirectory', 'files.export', 'files.open', 'files.read', 'files.close', 'storage.get', 'storage.set', 'log.write'])
+  'files.pick', 'files.save', 'files.exportDirectory', 'files.export', 'files.open', 'files.read', 'files.close', 'files.openWrite', 'files.write', 'files.commit', 'files.abort', 'network.fetch', 'network.open', 'network.read', 'network.close', 'storage.get', 'storage.set', 'log.write'])
 const text = (value: unknown, max: number): string => {
   if (typeof value !== 'string' || !value || value.length > max || value.includes('\0')) throw new Error('Invalid backend capability argument')
   return value
@@ -25,6 +28,8 @@ export class PluginBackendCapabilities {
   private exportOpenings = 0
   private pending = new Set<Promise<unknown>>()
   private files: PluginBackendFiles
+  private writes: PluginBackendWrites
+  private network: PluginBackendNetwork
 
   constructor(private scope: PluginRuntimeScope, private assertCurrent: () => void) {
     this.files = new PluginBackendFiles(async handleId => {
@@ -32,13 +37,27 @@ export class PluginBackendCapabilities {
       this.assertCurrent()
       return resolveLocalFileHandle(this.scope.owner.pluginId, handleId, 'read')
     }, assertCurrent)
+    this.writes = new PluginBackendWrites(this.scope.owner.pluginId, assertCurrent)
+    this.network = new PluginBackendNetwork({
+      pluginId: this.scope.owner.pluginId,
+      getManifest: () => pluginRegistry.getManifest(this.scope.owner.pluginId),
+      assertCurrent,
+      acquireActivity: () => this.scope.acquireActivity('backend network'),
+      signal: this.scope.signal
+    })
   }
 
   supports(method: unknown): method is string { return typeof method === 'string' && methods.has(method) }
-  beginClose(): void { this.abort.abort(new Error('Plugin backend is closing')) }
+  beginClose(): void {
+    this.abort.abort(new Error('Plugin backend is closing'))
+    this.network.beginClose()
+  }
 
   async request(method: string, params: Record<string, unknown>): Promise<unknown> {
     if (method === 'files.close') return this.files.close(params.token)
+    // 取消写入不要求运行代次仍有效，关闭期间也要能释放临时文件。
+    if (method === 'files.abort') return this.writes.abort(params)
+    if (method === 'network.close') return this.network.close(params)
     this.assertCurrent()
     const request = runHostRpc(this.scope, () => this.dispatch(method, params))
     if (method === 'files.exportDirectory') this.pending.add(request)
@@ -50,6 +69,12 @@ export class PluginBackendCapabilities {
     const id = this.scope.owner.pluginId
     if (method === 'files.open') return this.files.open(params.handleId)
     if (method === 'files.read') return this.files.read(params)
+    if (method === 'files.openWrite') return this.writes.open(params)
+    if (method === 'files.write') return this.writes.write(params)
+    if (method === 'files.commit') return this.writes.commit(params)
+    if (method === 'network.fetch') return this.network.fetch(params)
+    if (method === 'network.open') return this.network.open(params)
+    if (method === 'network.read') return this.network.read(params)
     if (method === 'secret.resolve') {
       const { resolveSecret } = await import('@main/vault/secretVault')
       this.assertCurrent()
@@ -142,6 +167,8 @@ export class PluginBackendCapabilities {
     // In-flight creation must settle before the last resource enumeration.
     await Promise.allSettled([...this.pending])
     await this.files.dispose()
+    await this.writes.dispose()
+    await this.network.dispose()
     const results = await Promise.allSettled([...this.exports].map(async ([directory, timer]) => {
       clearTimeout(timer)
       await rm(directory, { recursive: true, force: true })

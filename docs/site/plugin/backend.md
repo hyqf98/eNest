@@ -69,7 +69,7 @@ eNest **0.0.1** 的插件可以在自己的发布包中携带 Node.js 后端。�
 { event: 'upload.received', data: { … } }                    // 转发给本插件页面的 service.event
 ```
 
-`mode: 'service'` 时 `wcId` 恒为 `0`、`pageOrigin` 为 `null`。服务进程能调用的宿主控制能力**只有**与页面实例无关的几项：`storage.get/set`、`secret.resolve`、`endpoint.allow/revoke`、`log.write`、`network.resolveProxy`。文件句柄、选择器与确认框都要求一个可交互的页面实例，服务进程调用会得到 `Unsupported service host capability`。
+`mode: 'service'` 时 `wcId` 恒为 `0`、`pageOrigin` 为 `null`。服务进程能调用的宿主控制能力**只有**与页面实例无关的几项：`storage.get/set`、`secret.resolve`、`endpoint.allow/revoke`、`log.write`、`network.resolveProxy`、`network.fetch/open/read/close`。文件句柄、选择器与确认框都要求一个可交互的页面实例，服务进程调用会得到 `Unsupported service host capability`。服务发来的普通消息整条最多 64 KiB，`host.request` 最多 16 MiB；超限消息被丢弃。
 
 `endpoint.allow` 用于让插件自己的页面访问该服务（页面 CSP 只放行宿主登记的回环端点）：`pid` 必须是服务进程自己的 PID，地址必须是 `loopbackOnly` 允许的纯 http origin。它不构成端口所有权的系统级隔离。
 
@@ -231,10 +231,15 @@ port.on('message', ({ data: request }) => {
 | `process.untrack` | `{ pid }`；确认退出或 PID 已复用后才移除，不能通过消息放弃仍存活的自有进程 |
 | `endpoint.allow` | `{ token, url, kind: 'subFrame' \| 'webSocket', pid }`；最多 32 个；仅无凭据、无 fragment、显式端口的 loopback URL。子页面限 `http:`，套接字限 `ws:`；主机限 `127.0.0.1` / `localhost`，PID 必须是精确确认的当前后端或其存活后代 |
 | `endpoint.revoke` | `{ token }`；幂等撤销，关闭期间仍可调用 |
-| `network.resolveProxy` | `{ url }` → `{ proxy }`；仅无凭据 HTTP(S) URL，最长 8192 字符；返回当前宿主 session 的代理解析结果，不代发网络请求 |
+| `network.resolveProxy` | `{ url }` → `{ proxy }`；仅无凭据 HTTP(S) URL，最长 8192 字符；返回当前宿主 session 的代理解析结果；供 SSH/RDP 等自建协议栈自行使用代理，普通 HTTP 请求直接用下面的 `network.*` |
+| `network.fetch` | `{ url, method?, headers?, body?, bodyBase64?, auth?, timeoutMs?, maxBytes? }` → `{ status, headers, bodyBase64, size }`；走宿主 Electron 网络栈与用户代理，协议限制、`auth.secretRef` 注入与页面 `net.fetch` 一致；请求体 ≤8 MiB，响应默认上限 2 MiB、最大 4 MiB；返回头名为小写 |
+| `network.open` | 同 `network.fetch` 参数；`maxBytes` 默认 256 MiB、最大 2 GiB → `{ streamId, status, headers, declaredSize? }`；声明大小超限立即拒绝；每个后端最多 8 个活动请求/流 |
+| `network.read` | `{ streamId, maxBytes? }` → `{ bytes: Uint8Array, bytesRead, done }`；单次最多 256 KiB，累计超过流上限报 `response body too large`；流保持打开期间占用当前实例活动租约 |
+| `network.close` | `{ streamId }` → `boolean`；幂等取消上游并释放配额，关闭期间仍可用 |
 | `secret.resolve` | `{ ref }` → `string \| null`；只解析本插件保险库引用，明文不能转发页面 |
 | `dialog.confirm` | `{ title, message, detail? }` → `boolean`；宿主标明真实来源，不要求插件在屏，但必须来自当前实例代次，新鲜原生确认；`confirmed: true` 无效 |
 | `files.open/read/close` | 打开 `{ handleId }` → `{ token, name, size }`；读取 `{ token, offset, length }` → `{ bytes: Uint8Array, bytesRead }`；关闭 `{ token }`，幂等 |
+| `files.openWrite/write/commit/abort` | 打开 `{ handleId, name?, maxBytes? }` → `{ token, name, maxBytes }`；写入 `{ token, sequence, bytes }`；提交 `{ token }` → `{ name, size }`；取消 `{ token }` → `boolean`；见下方原子写入说明 |
 | `files.resolve` | `{ handleId, access?: 'read' \| 'write' }` → 已授权路径；仅本机后端可用，不返回页面 |
 | `files.directoryTarget` | `{ handleId, name }` → 已授权目录内的单个目标路径 |
 | `files.pick/save` | `{ options }` → 文件句柄列表 / 保存句柄或 null；复用原生选择器与归属校验；`save` 的可选 `defaultName` 由插件指定，省略时不预设文件类型 |
@@ -257,6 +262,10 @@ await hostCall(owner, 'log.write', { level: 'info', source: 'sync', message: `�
 
 文件流最多 64 个打开 token、8 个在途读取、单块 256KiB；使用普通文件 FD、拒绝最终符号链接，读前/读后比较 dev/ino/size/mtime/ctime。关闭或代次失效时拒绝新读取并等待在途读取后关闭 FD。大文件不能通过整文件缓冲规避限制。导出临时目录最多 32 个，1 小时过期或后端回收时删除；活动目录不能跨后端代次共享。`files.close` 在协作关闭期间仍可用。
 
+`files.openWrite` 只写授权句柄目标：普通文件句柄直接作为目标，目录句柄必须给出单段 `name` 由宿主解析为目录内目标。目标不能是符号链接或非普通文件；默认上限 1 GiB、最大 2 GiB，每个后端最多 4 个并发写入。宿主在同目录创建随机临时文件（`wx`、权限 0o600，已有目标保留原权限位），`files.write` 必须从 `sequence: 0` 顺序递增，单块最多 256 KiB，不得并发写入同一 token；无效序号、超限或写入失败都会使该次写入只能 `abort`，防止拼出损坏内容。`files.commit` 先等待写入、fsync 并关闭 FD，再次拒绝被替换为符号链接或非普通文件的目标，然后原子 rename；目录同步失败会报“已提交但持久性不确定”，不要盲目重试。`files.abort` 幂等删除临时文件；`files.openWrite/write/commit` 要求当前后端代次，`files.abort` 在协作关闭期间仍可用。关闭、崩溃或代次失效时宿主关闭 FD 并清理残留临时文件；临时文件位于用户目录，异常退出可能留下 `.enest-write-*.tmp`，不属于业务数据。
+
+`network.*` 与页面 `net.fetch` 共享同一套安全边界，但不依赖页面存在：仅允许 manifest 协议范围（明文 HTTP 需 `net.allowInsecure: true`），支持 `GET/POST/PUT/PATCH/DELETE/HEAD`，请求头总大小 ≤64 KiB，单次请求/流超时默认 15 秒、可在 1–120 秒内设置，每个后端最多 8 个活动请求（含打开的流），`auth.secretRef` 从本插件保险库解引用并注入请求头且不返回后端；没有跳过 TLS 校验的选项。重定向由主进程手动跟随最多 5 跳，每跳重新校验协议；跨源重定向剥离 `Authorization` / `Cookie` / `Proxy-Authorization`，301/302 的 POST 与 303 的非 GET/HEAD 按标准改为 GET 并移除请求体相关头，307/308 保留方法与请求体。`network.open` 读取期间每次 `network.read` 都受 `timeoutMs` 空闲超时限制；流结束、超过 `maxBytes`、调用 `network.close`、后端关闭或代次失效都会取消上游并释放活动租约。流式读取返回的字节是复制后的 `Uint8Array`，调用方不需要保留分片引用。
+
 控制资源绑定当前 `pluginId + generation + wcId`，调用方不能在参数里替换归属。子进程登记结合 PID、启动时间与真实父子链，避免 PID 复用误归属，并用于占用统计及关闭回收。进程退出时须解除登记；关联端点也会撤销。`endpoint.allow` 的子页面模式放行对应回环源及其资源，WebSocket 模式仅放行对应 origin 与 path；均不放行任意外网导航。插件负责确保 URL 确实指向自身服务，并校验一次性 token 与 `context.pageOrigin`；该能力不构成端口所有权的操作系统级隔离。
 
 长任务先取得 `activity.acquire`，请求在 30 秒内返回任务编号，完成或取消后在 `finally` 中释放租约，使用事件报告进度。活动租约防止正常空闲休眠，并不阻止用户主动关闭、重载或退出应用；任务仍应保存可恢复状态。
@@ -267,8 +276,8 @@ await hostCall(owner, 'log.write', { level: 'info', source: 'sync', message: `�
 | --- | --- |
 | 同时等待的请求 | 每个通用后端最多 32 个；超出立即拒绝 |
 | 后端控制请求 | 每个通用后端最多 64 个在途 `host.request`；重复 ID、非法消息或超预算会终止后端 |
-| 请求大小 | `args` 的 JSON 字节预算最多 4 MiB |
-| 后端发来的消息大小 | 回复、事件或控制请求整条消息的 JSON 字节预算最多 8 MiB；超限终止后端 |
+| 请求大小 | `args` 的 JSON 字节预算最多 4 MiB；页面发往后端的业务请求不承载大文件，文件与网络大数据走 `host.request`/`host.response` |
+| 后端发来的消息大小 | 普通回复、事件或控制请求整条消息最多 8 MiB；`host.request` 最多 16 MiB（为 `network.fetch/open` 的 base64 请求体留足空间）；超限终止后端 |
 | 请求超时 | 默认 30 秒，可按请求设置 250ms–24h；超时终止该后端，并拒绝该进程的其它在途请求 |
 | JavaScript 堆 | 进程以 `--max-old-space-size=256` 启动；不是原生内存或总 RSS 的硬上限 |
 | 正在执行的请求 | 持有当前实例的活动租约；回复或进程退出后释放 |

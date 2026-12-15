@@ -18,3 +18,8 @@ export type PluginInputContext = 'workbench' | 'terminal' | 'editor' | 'overlay'
 /** 用户选定的单层新图片收件目录；路径及身份只保存在本机宿主。 */
 export interface LocalImageInboxState { name: string | null; active: boolean }
 export type LocalImageInboxEvent = { token: string; name: string } | { error: string }
+
+/** 已授权目录的只读监听事件；只含相对被监听目录的单个路径段，不暴露绝对路径。 */
+export type LocalFileWatchEvent =
+  | { watchId: string; kind: 'changed' | 'created' | 'removed' | 'overflow'; relativePath?: string }
+  | { watchId: string; kind: 'closed'; reason: 'released' | 'changed' | 'closed' }

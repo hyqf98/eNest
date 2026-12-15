@@ -20,7 +20,8 @@ export const storageApi = {
       list: options => call('storage.files.list', [options]),
       get: (id, options) => call('storage.files.get', [id, options]),
       remove: id => call('storage.files.remove', [id]),
-      export: (id, options) => call('storage.files.export', [id, options])
+      export: (id, options) => call('storage.files.export', [id, options]),
+      reveal: id => call('storage.files.reveal', [id])
     },
     blobs: {
       put: input => call('storage.blobs.put', [input]),

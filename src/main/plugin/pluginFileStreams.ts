@@ -405,6 +405,21 @@ export function exportPluginStoredFile(pluginId: string, id: string, options: Pl
     } finally { await source.close() }
   })
 }
+export function revealPluginStoredFile(pluginId: string, id: string): Promise<boolean> {
+  const scope = owner(pluginId), fileId = validId(id)
+  return storedTask(scope, async () => {
+    const { assertInteractive, assertInteractionEpoch, getInteractionEpoch } = await import('@main/plugin/pluginInteractionPolicy')
+    const { shell } = await import('electron')
+    const epoch = getInteractionEpoch(scope)
+    const check = (): void => { currentStored(scope); assertInteractionEpoch(scope, epoch); assertInteractive(scope) }
+    check()
+    const record = await findStored(scope, fileId)
+    if (!record) return false
+    check()
+    shell.showItemInFolder(record.path)
+    return true
+  })
+}
 export async function disposeFileStreams(): Promise<void> {
   await Promise.allSettled([...outputs.values()].map(abort))
   await Promise.allSettled([...storedQueues.values()].map(queue => queue.tail))
