@@ -68,7 +68,7 @@ docs/site/
 
 ## 下载与发行
 
-当前已发布版本为 `0.0.2`，附件在 [v0.0.2 发行页](https://github.com/hyqf98/eNest/releases/tag/v0.0.2)。下载页按平台链接其中的安装包：macOS 两种架构的 `.dmg`、Windows 的 `.exe` 与免安装 `.zip`、Linux 的 `.AppImage` 与 `.deb`。安装包未做代码签名与公证。
+当前已发布版本为 `0.0.3`，附件在 [v0.0.3 发行页](https://github.com/hyqf98/eNest/releases/tag/v0.0.3)。下载页按平台链接其中的安装包：macOS 两种架构的 `.dmg`、Windows 的 `.exe` 与免安装 `.zip`、Linux 的 `.AppImage` 与 `.deb`。安装包未做代码签名与公证。
 
 发布新版本后，依据真实发行记录更新状态、平台附件、签名状态和兼容性说明。不要把 `package.json` 中的开发版本当成已发布版本，不猜测附件 URL、包体大小或最低系统要求；没有对应平台附件时应明确说明。
 
