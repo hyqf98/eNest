@@ -108,7 +108,9 @@
 .settings-release-notes-body { box-sizing: border-box; height: 160px; padding: 4px 16px 12px; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; scrollbar-gutter: stable; user-select: text; }
 .settings-release-notes-body:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 .settings-release-notes-body > .desc { margin: 0; }
-.page-settings :is(.s-card, .account-card) {
+/* 设置卡片与标签栏共用同一层玻璃材质：标签栏是导航容器，但用户看到它应当是「同一套卡片」。
+ * 两者的填充、模糊、描边、投影都由这组变量按「卡片透明度」一起变化。 */
+.page-settings :is(.s-card, .account-card, .settings-tabs) {
   isolation: isolate;
   border-color: var(--settings-glass-edge);
   background: transparent;
@@ -116,7 +118,7 @@
   -webkit-backdrop-filter: none;
 }
 /* 模糊仅放在圆角材质层，卡片内控件和弹层不成为滤镜后代。 */
-.page-settings :is(.s-card, .account-card)::before {
+.page-settings :is(.s-card, .account-card, .settings-tabs)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -128,7 +130,7 @@
   box-shadow: 0 6px 24px var(--settings-glass-shadow);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .page-settings :is(.s-card, .account-card)::before {
+  .page-settings :is(.s-card, .account-card, .settings-tabs)::before {
     background: var(--settings-glass-fill);
     backdrop-filter: blur(var(--settings-glass-blur)) saturate(var(--settings-glass-saturation));
     -webkit-backdrop-filter: blur(var(--settings-glass-blur)) saturate(var(--settings-glass-saturation));
@@ -145,34 +147,42 @@
 /* 减少透明/高对比是可达性要求，优先级高于用户设置：此时强制实色可读。 */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .page-settings { --settings-glass-fill: var(--surface); --settings-glass-blur: 0px; --settings-glass-saturation: 1; --settings-inset-surface: var(--surface-2); --settings-inset-raised: var(--surface); --settings-inset-edge: var(--border); }
-  .page-settings :is(.s-card, .account-card)::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .page-settings :is(.s-card, .account-card, .settings-tabs)::before { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 /* 设置卡片不随 hover 位移，避免原生选择器和磨砂采样跟着跳动。 */
 :root[data-anim] .page-settings .s-card:hover { transform: none; }
 /*
- * 标签栏跟随「卡片透明度」：它不是卡片，而是压在背景上的一个导航控件，
- * 所以用卡内嵌套表面的那一组变量，而不是卡片自己的玻璃层。
- * 区别在两端：卡片可以完全透出背景动效（线性到 0），标签栏承载全部页签的文字，
- * 完全透明后只剩几个字裸浮在动效上，所以保留一层极淡的底（--settings-inset-surface 自带基线）。
- * 描边则直接跟卡片走，两者始终像同一套材质。不加模糊：磨砂会把它糊成一条色带。
- * 此前它写死 --surface-2，卡片调透明后整页只剩它一块实色。
+ * 标签栏与下方设置卡片是同一套材质：同样的玻璃层（填充、模糊、投影）、同样的描边与圆角。
+ * 玻璃层由下面 .s-card 那组规则通过 ::before 绘制，这里只补它作为导航容器的排布。
+ * 2026-12-16 之前它刻意用卡内嵌套表面、不加模糊，结果整条缩成一条窄色带，与卡片不像一套。
  */
 .page-settings .settings-tabs {
   margin-bottom: 16px;
   gap: 4px;
   padding: 4px;
-  border-color: var(--settings-glass-edge);
-  background: var(--settings-inset-surface);
+  border-radius: var(--radius-lg);
 }
-/* 当前标签比底板更实一档，保证「选中」在低透明度下仍可辨。 */
-.page-settings .settings-tabs button.active { background: var(--settings-inset-raised); border-color: var(--settings-inset-edge); box-shadow: none; }
+/*
+ * 当前标签要一眼可辨。底板和卡片是同一层白色玻璃，所以不能靠「更白」来区分：
+ * 选中态叠一层由文字色派生的柔和晕染（浅色主题是淡灰、深色主题是淡白，两种主题自动成立），
+ * 再配一条更实的边框。晕染不随「卡片透明度」变淡——卡片调到全透明时选中标识必须还在。
+ */
+.page-settings .settings-tabs button.active {
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+  border-color: color-mix(in srgb, var(--text) 26%, transparent);
+  box-shadow: none;
+}
+:root[data-theme="dark"] .page-settings .settings-tabs button.active {
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+  border-color: color-mix(in srgb, var(--text) 32%, transparent);
+}
 /* 设置页内所有会画底的控件都统一到这一组透明度变量。
    为什么要一段收口规则：这些控件的底色分散在十几个文件里，各自被
    媒体背景、氛围、主题卡、面板等规则以不同特异性覆盖过，
    逐个核对很容易漏掉一处，而漏掉的那一处就是卡片调透明后唯一的白块。
    这里用 !important 一次性压到同一组变量，新增控件只要落进选择器就自动跟随。
-   浮层（下拉弹层、右键菜单、建议列表）不在其中：它们压在半透明背景上必须不透明。 */
-.page-settings .settings-tabs,
+   浮层（下拉弹层、右键菜单、建议列表）不在其中：它们压在半透明背景上必须不透明。
+   标签栏也不在其中：它的底色由上面 ::before 的玻璃层负责，被 !important 压成嵌套表面色就不再是卡片。 */
 .page-settings .segmented,
 .page-settings .settings-combo,
 /* 独立下拉才铺底色。合并控件里的下拉必须排除：容器已经画了圆角框和底色，
@@ -206,8 +216,8 @@
 .page-settings textarea:not(.settings-combo *, .expand-search *, .runtime-log-lines *) {
   background: var(--settings-inset-surface) !important;
 }
-/* 抬高一层的那几个（选中态、开关、卡片本身）用更实的变量。 */
-.page-settings .settings-tabs button.active,
+/* 抬高一层的那几个（选中态、开关、卡片本身）用更实的变量。
+   标签栏的选中态不在其中：它压在同色的玻璃底板上，靠 !important 的嵌套表面色分不出来，见上面的晕染规则。 */
 .page-settings .segmented button.active,
 .page-settings .switch,
 .page-settings input[type='checkbox'],

@@ -78,6 +78,59 @@ test('all setting surface CSS is theme-owned without retired compatibility impor
   for (const preserved of ['--settings-glass-blur: calc(var(--settings-card-opacity) * 20px)', '.page-settings', '::before', 'backdrop-filter', 'data-anim', 'prefers-reduced-transparency']) assert.ok(css.includes(preserved), preserved)
 })
 
+test('settings tab bar shares the card glass material instead of drawing its own strip', () => {
+  const css = theme('settings.css')
+  const base = theme('settingsBase.css')
+  // 玻璃层（填充、模糊、投影）画在 ::before 上；标签栏必须和卡片落在同一组选择器里，
+  // 否则它退回「容器自己涂一层嵌套表面色」的窄色带，与下方卡片不像一套。
+  const glassSelector = '.page-settings :is(.s-card, .account-card, .settings-tabs)'
+  for (const rule of [`${glassSelector} {`, `${glassSelector}::before {`]) assert.ok(css.includes(rule), rule)
+  // 把底色压到嵌套表面变量的收口规则带 !important，标签栏一旦落进去玻璃层就被盖掉。
+  // 选择器列表中间夹着行内注释，所以要按整条规则块界定（上一个 } 到 { 之间），不能只看声明前的那几行。
+  const declaration = css.indexOf('background: var(--settings-inset-surface) !important;')
+  assert.ok(declaration > 0, 'collapse rule should exist')
+  const open = css.lastIndexOf('{', declaration)
+  const collapseSelectors = css.slice(css.lastIndexOf('}', open) + 1, open)
+  assert.ok(/\.page-settings \.segmented,/.test(collapseSelectors), 'collapse rule should still cover the other controls')
+  assert.ok(!/^\.page-settings \.settings-tabs,/m.test(collapseSelectors), 'tab bar must not be collapsed to the inset surface')
+  // 标签栏不再自己画底色或描边：材质全部来自玻璃层
+  const tabRule = css.match(/\.page-settings \.settings-tabs \{([^}]*)\}/)
+  assert.ok(tabRule, 'tab bar rule should exist')
+  for (const own of [/background/, /border-color/]) assert.doesNotMatch(tabRule[1], own, `tab bar must not set ${own}`)
+  assert.match(tabRule[1], /border-radius: var\(--radius-lg\)/, 'tab bar uses the card radius')
+  // 圆角与卡片同源：卡片用 --radius-lg
+  assert.match(base, /\.s-card \{[^}]*border-radius: var\(--radius-lg\)/, 'card uses --radius-lg')
+  // 单独给标签栏涂底的规则已删除，不再回来
+  assert.equal(existsSync(join(root, 'src/renderer/themes/default/settings/tabsAtmosphere.css')), false, 'tabsAtmosphere.css removed')
+  assert.ok(!read('src/renderer/styles/app.css').includes('tabsAtmosphere.css'), 'no import of the removed stylesheet')
+})
+
+test('settings tab active state stays visible on the same-coloured glass board', () => {
+  const css = theme('settings.css')
+  // 底板和选中 tab 原先都是「白色 × 卡片透明度」，叠在一起对比度为 1.00，白底下看不出选中。
+  // 选中态改为由文字色派生的晕染，两种主题自动成立，且不随卡片透明度变淡。
+  const light = css.match(/\.page-settings \.settings-tabs button\.active \{([^}]*)\}/)
+  assert.ok(light, 'active tab rule should exist')
+  assert.match(light[1], /background: color-mix\(in srgb, var\(--text\) \d+%, transparent\)/, 'active tab uses a text-derived tint')
+  assert.doesNotMatch(light[1], /--settings-inset-raised|--settings-glass-fill/, 'active tab must not rely on "more white than the board"')
+  assert.match(light[1], /border-color: color-mix\(in srgb, var\(--text\) \d+%, transparent\)/, 'active tab has a visible border')
+  // 晕染里不能引用卡片透明度：卡片调到全透明时选中标识必须还在
+  const tint = Number(light[1].match(/background: color-mix\(in srgb, var\(--text\) (\d+)%/)?.[1])
+  assert.ok(tint >= 12, `active tint too faint (${tint}%), it disappears on a light board`)
+  // 深色主题单独加深一档
+  const dark = css.match(/:root\[data-theme="dark"\] \.page-settings \.settings-tabs button\.active \{([^}]*)\}/)
+  assert.ok(dark, 'dark theme active tab rule should exist')
+  assert.match(dark[1], /background: color-mix\(in srgb, var\(--text\) (\d+)%/, 'dark theme uses the same text-derived tint')
+  // 带 !important 的收口规则会把晕染盖成嵌套表面色，选中态不能落在那两组里
+  for (const declaration of ['background: var(--settings-inset-surface) !important;', 'background: var(--settings-inset-raised) !important;']) {
+    const at = css.indexOf(declaration)
+    assert.ok(at > 0, declaration)
+    const open = css.lastIndexOf('{', at)
+    const selectors = css.slice(css.lastIndexOf('}', open) + 1, open)
+    assert.ok(!/\.settings-tabs button\.active/.test(selectors), `active tab must not be collapsed by: ${declaration}`)
+  }
+})
+
 test('moving keyboard presentation does not bypass suspension restoration or commit late captures', async () => {
   const module = { exports: {} }
   vm.runInNewContext(ts.transpileModule(theme('shortcutCapture.ts'), {

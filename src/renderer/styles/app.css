@@ -7,7 +7,6 @@
 @import '@renderer/themes/default/settings/cardAtmosphere.css';
 @import '@renderer/themes/default/workspace/atmosphereSurfaces.css';
 @import './pluginAtmosphere.css';
-@import '@renderer/themes/default/settings/tabsAtmosphere.css';
 @import './controlAtmosphere.css';
 @import '@renderer/themes/default/settings/fieldAtmosphere.css';
 @import '@renderer/themes/default/workspace/atmosphereText.css';
