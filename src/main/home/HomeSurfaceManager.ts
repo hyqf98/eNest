@@ -445,8 +445,8 @@ export class HomeSurfaceManager {
       const index = runtime.readyWaiters.indexOf(onReady)
       if (index < 0) return
       runtime.readyWaiters.splice(index, 1)
-      if (this.current !== runtime || runtime.retired) return
-      this.suspendForRecovery()
+        if (this.current !== runtime || runtime.retired) return
+        this.suspendForRecovery(`home did not report ready within ${this.loadTimeout}ms`)
     }, this.loadTimeout)
     timer.unref?.()
     runtime.readyWaiters.push(onReady)
@@ -532,7 +532,7 @@ export class HomeSurfaceManager {
     const runtime = this.current ?? this.preparing
     if (!runtime) {
       try { await this.retry() }
-      catch (error) { this.suspendForRecovery(); throw error }
+        catch (error) { this.suspendForRecovery(`navigation before the workspace was available: ${(error as Error).message}`); throw error }
       return
     }
     const preparingFlight = runtime === this.preparing ? this.retryFlight : null
@@ -555,8 +555,8 @@ export class HomeSurfaceManager {
         if (routeKey(this.desiredRoute) === routeKey(route)) this.desiredRoute = { ...runtime.route }
         this.setRuntimeVisible(this.desiredVisible)
         this.publishRuntimeState(runtime)
-      } else if (runtime === this.current && !runtime.retired) this.suspendForRecovery()
-      throw error
+        } else if (runtime === this.current && !runtime.retired) this.suspendForRecovery(`navigation failed: ${(error as Error).message}`)
+        throw error
     }
   }
 
@@ -639,15 +639,17 @@ export class HomeSurfaceManager {
           this.setRuntimeVisible(this.desiredVisible)
           this.publishRuntimeState(runtime)
           return
-        } catch { /* 回到目录页仍被拒绝，按下面的工作区故障处理 */ }
-      }
-      if (runtime === this.current && !runtime.retired) this.suspendForRecovery()
+          } catch { /* 回到目录页仍被拒绝，按下面的工作区故障处理 */ }
+        }
+        if (runtime === this.current && !runtime.retired) this.suspendForRecovery(`workspace failed to load: ${(error as Error).message}`)
     }
   }
 
-  suspendForRecovery(): void {
+  suspendForRecovery(reason?: string): void {
     this.recoverySuspended = true
     this.recoveryRevision++
+    // 这个状态只在内存里，页面看到的是固定文案；真正的原因必须落盘，否则持久化日志里一条错误都没有。
+    logWarn('home', `workspace suspended for recovery${reason ? `: ${reason}` : ''}`)
     this.closePreparing()
     if (this.current) this.cancelNavigation(this.current, new Error('Workspace is suspended for recovery'))
     this.setRuntimeVisible(false)
@@ -676,9 +678,9 @@ export class HomeSurfaceManager {
     }
     if (!this.windowVisible) return
     if (!runtime.visible) this.setRuntimeVisible(true)
-    if (!this.isPresented) {
-      if (!this.recoverySuspended) this.suspendForRecovery()
-      throw new Error('Workspace presentation failed')
+      if (!this.isPresented) {
+        if (!this.recoverySuspended) this.suspendForRecovery('home view could not be shown above the shell')
+        throw new Error('Workspace presentation failed')
     }
   }
 
@@ -792,7 +794,7 @@ export class HomeSurfaceManager {
     }
     if (nextVisible !== current.visible) {
       if (nextVisible && !this.transition.present(current.view)) {
-        this.suspendForRecovery()
+        this.suspendForRecovery('home view could not be presented above the shell')
         return
       }
       current.activityRevision++

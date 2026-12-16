@@ -1,6 +1,7 @@
 /** 在主壳后预画同一首页，限时取帧。输入资格、路由校验和正式显示仍归首页管理器。 */
 import { screen, type NativeImage, type WebContentsView } from 'electron'
 import { getMainWindow, isViewAboveShell } from '@main/window/createShellWindow'
+import { logWarn } from '@main/logs/logService'
 import { SETTINGS_FRAME_BUDGET_MS } from '@shared/theme/settingsTransitionFrame'
 
 const CAPTURE_BUDGET_MS = SETTINGS_FRAME_BUDGET_MS - 40
@@ -44,6 +45,15 @@ async function wakeAndPaint(view: WebContentsView, deadline: number): Promise<bo
   return await within(painted, Math.min(PAINT_SIGNAL_MS, deadline - performance.now())) === true
 }
 
+/** 被另一块视图完全盖住的 WebContentsView，原生层即使可见，Chromium 仍按「隐藏」处理：
+ *  请求动画帧不跑、页面可见性为 hidden、capturePage 取不到帧。预画期间临时解除节流，
+ *  离开预画状态（释放或正式显示）时恢复，首页切走后照旧不占后台。 */
+function setPaintThrottling(view: WebContentsView, throttled: boolean): void {
+  try {
+    if (!view.webContents.isDestroyed()) view.webContents.setBackgroundThrottling(throttled)
+  } catch { /* 渲染进程正在退出 */ }
+}
+
 export class HomeTransition {
   private staged?: WebContentsView
   private sample?: { revision: number; appearance: number; content: boolean; matchesBounds(): boolean }
@@ -62,11 +72,13 @@ export class HomeTransition {
       if (parent.children[0] !== view) throw new Error('Home underlay unavailable')
       view.setVisible(true)
       if (!view.getVisible()) throw new Error('Home underlay hidden')
+      setPaintThrottling(view, false)
       this.staged = view
       this.expiry = setTimeout(() => this.release(view), 2000)
       this.expiry.unref?.()
       return true
-    } catch {
+    } catch (error) {
+      logWarn('home', `prepaint stage failed: ${(error as Error).message}`)
       try { view.setVisible(false); parent.addChildView(view) } catch { /* 窗口正在关闭 */ }
       return false
     }
@@ -77,6 +89,7 @@ export class HomeTransition {
     clearTimeout(this.expiry)
     this.staged = undefined
     this.sample = undefined
+    setPaintThrottling(view, true)
     return true
   }
 
@@ -100,7 +113,10 @@ export class HomeTransition {
       }
       if (!view.getVisible()) view.setVisible(true)
       if (this.isPresented(view)) return true
-    } catch { /* 窗口正在关闭 */ }
+      logWarn('home', 'present failed: home view is not above the shell after showing')
+    } catch (error) {
+      logWarn('home', `present failed: ${(error as Error).message}`)
+    }
     try { view.setVisible(false) } catch { /* 已销毁 */ }
     return false
   }
@@ -136,6 +152,7 @@ export class HomeTransition {
       if (hasContent(frame)) return true
       sawBlank = true
     }
+    if (request.available()) logWarn('home', `prepaint produced no frame within ${CAPTURE_BUDGET_MS}ms (blank sample: ${sawBlank})`)
     return false
   }
 
