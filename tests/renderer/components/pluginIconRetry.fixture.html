@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>PluginIcon 失败重试夹具</title>
+<!-- 内联空图标：否则浏览器会自动请求 /favicon.ico，开发服务器没有这个文件，会留下一句与被测控件无关的 404。 -->
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 24px; }
+  #root > div { display: inline-grid; place-items: center; width: 72px; height: 72px; margin-right: 16px; background: #fff; }
+  .plugin-icon { width: 48px; height: 48px; display: inline-grid; place-items: center; border-radius: 12px; background: #e4e4e7; overflow: hidden; }
+  #svg-data { display: none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="./pluginIconRetry.fixture.tsx"></script>
+</body>
+</html>

@@ -10,6 +10,9 @@ import './pluginIcon.css'
 
 export type PluginIconSlot = 'card' | 'featured' | 'tab'
 
+/** 首次失败后的等待；每次重试翻倍，到上限后停。给开机初期网络未就绪、代理未连上这类瞬时失败留出恢复窗口。 */
+const RETRY_DELAYS_MS = [2000, 5000, 10000, 20000] as const
+
 interface Props {
   /** 图标 URL；缺省或加载失败时回退 glyph */
   src?: string
@@ -33,12 +36,23 @@ interface Props {
 export function PluginIcon({ src, fallbackSrc, glyph, style, slot = 'card', size, className, alt, fit }: Props) {
   const [failed, setFailed] = useState(false)
   const [failedFallback, setFailedFallback] = useState<string>()
+  /** 每次重试自增；只用来让 <img> 重新挂载，URL 本身不变（目录地址按段数严格解析，不能附加参数）。 */
+  const [attempt, setAttempt] = useState(0)
   const image = src && !failed ? src : fallbackSrc !== src && fallbackSrc !== failedFallback ? fallbackSrc : undefined
 
   useEffect(() => {
     setFailed(false)
     setFailedFallback(undefined)
+    setAttempt(0)
   }, [src])
+
+  // 失败后按退避间隔重试：图标地址不含版本号，目录刷新时 src 不变，
+  // 不主动重试的话一次瞬时失败会让卡片在整个运行期都停在字形上。
+  useEffect(() => {
+    if (!failed || !src || attempt >= RETRY_DELAYS_MS.length) return
+    const timer = setTimeout(() => { setFailed(false); setAttempt(value => value + 1) }, RETRY_DELAYS_MS[attempt])
+    return () => clearTimeout(timer)
+  }, [failed, src, attempt])
 
   const objectFit = fit ?? PLUGIN_ICON_OBJECT_FIT
   const classes = ['plugin-icon', `plugin-icon-${slot}`, objectFit === 'contain' ? 'plugin-icon-contain' : '', className].filter(Boolean).join(' ')
@@ -55,7 +69,7 @@ export function PluginIcon({ src, fallbackSrc, glyph, style, slot = 'card', size
     <span className={classes} style={sized} aria-hidden={alt ? undefined : true}>
       {image ? (
         <img
-          key={image}
+          key={`${image}#${attempt}`}
           src={image}
           alt={alt ?? ''}
           loading={slot === 'tab' ? 'eager' : 'lazy'}

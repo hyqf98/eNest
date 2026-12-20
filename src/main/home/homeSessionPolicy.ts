@@ -12,6 +12,7 @@ import {
   CATALOG_README_LIMIT, catalogResourceKey, catalogResourceMime, type CatalogResource
 } from '@main/plugin/market/catalogResources'
 import { resolveAppearanceResource } from '@main/theme/appearanceResources'
+import { logWarn } from '@main/logs/logService'
 import { PROTOCOL } from '@shared/shell/application'
 import { BUILT_IN_HOME_SOURCE, validateHomeContribution } from './homeContract'
 import { isHomeBuildCurrent, type ResolvedHomePage } from './homeRegistry'
@@ -159,7 +160,12 @@ export async function serveHomeResource(page: ResolvedHomePage, request: Request
           'Content-Type': resource.mime, 'Content-Length': String(resource.body.byteLength),
           'Content-Security-Policy': homeCsp(page), 'Cache-Control': 'no-store'
         } }), page)
-      } catch { return new Response('not found', { status: 404 }) }
+      } catch (error) {
+        // 远程目录图片取不到时首页只会看到 404，卡片退回字形；原因（超时、代理、限流）只在这里拿得到，
+        // 不记下来就无从判断是网络还是登记问题。按「插件 + 资源类型」聚合成一条，避免首屏几十个图标刷屏。
+        logWarn('home', `catalog ${slot.kind} unavailable: ${slot.pluginId} — ${(error as Error).message}`)
+        return new Response('not found', { status: 404 })
+      }
     }
     resourceMime = catalogResourceMime(slot.path, slot.kind)
     if (!resourceMime) return new Response('forbidden', { status: 403 })
