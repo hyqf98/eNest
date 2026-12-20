@@ -12,9 +12,12 @@ const require = createRequire(import.meta.url)
 const sourceRoot = fileURLToPath(new URL('../../../../src/', import.meta.url))
 
 function fixture() {
-  const state = { fetches: 0, remote: [], changes: 0, kv: new Map() }
+  const state = { fetches: 0, remote: [], changes: 0, settled: [], kv: new Map() }
   const mocks = {
-    '@main/plugin/market/marketClient': { fetchRemoteMarket: async () => { state.fetches++; return structuredClone(state.remote) } },
+    '@main/plugin/market/marketClient': { fetchRemoteMarket: async () => {
+      state.fetches++
+      return state.fetch ? await state.fetch() : structuredClone(state.remote)
+    } },
     '@main/db/sqliteService': { kvGet: k => state.kv.get(k) ?? null, kvSet: (k, v) => state.kv.set(k, v) },
     '@main/logs/logService': { logInfo() {}, logWarn() {} },
   }
@@ -30,7 +33,7 @@ function fixture() {
     return exports
   }
   const { PluginMarketCatalog } = load('@main/plugin/market/pluginMarketCatalog')
-  return { state, catalog: new PluginMarketCatalog(() => { state.changes++ }) }
+  return { state, catalog: new PluginMarketCatalog(() => { state.changes++ }, changed => { state.settled.push(changed) }) }
 }
 
 test('启动路径只联网一次，之后读缓存；手动刷新才重新联网', async () => {
@@ -57,6 +60,29 @@ test('内容没变时不通知首页；手动刷新与进行中的请求共用',
   assert.equal(state.changes, 1, '同样的内容不应重复通知')
   await Promise.all([catalog.refreshRemoteMarket(true), catalog.refreshRemoteMarket(true), catalog.getMarketStatus(true)])
   assert.equal(state.fetches, 3, '前面串行两次各发一次，并发的三个共用一次')
+})
+
+test('加载阶段区分 loading、ready、error，并在每次请求结束时通知一次', async () => {
+  const gate = Promise.withResolvers()
+  const { state, catalog } = fixture()
+  state.fetch = () => gate.promise
+  assert.equal(catalog.getMarketLoadState(), 'idle')
+  const loading = catalog.refreshRemoteMarket(true)
+  assert.equal(catalog.getMarketLoadState(), 'loading')
+  gate.resolve([{ id: 'a', name: 'A', version: '1.0.0' }])
+  await loading
+  assert.equal(catalog.getMarketLoadState(), 'ready')
+  assert.deepEqual(state.settled, [true])
+
+  state.fetch = async () => [{ id: 'a', name: 'A', version: '1.0.0' }]
+  await catalog.refreshRemoteMarket(true)
+  assert.equal(catalog.getMarketLoadState(), 'ready')
+  assert.deepEqual(state.settled, [true, false], '内容没变也要通知加载完成')
+
+  state.fetch = async () => []
+  await catalog.refreshRemoteMarket(true)
+  assert.equal(catalog.getMarketLoadState(), 'error')
+  assert.deepEqual(state.settled, [true, false, false], '加载失败也要通知完成')
 })
 
 test('磁盘缓存：启动读回上次结果，联网失败时目录仍可用', async () => {

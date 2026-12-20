@@ -37,6 +37,8 @@ export interface DefaultWorkspaceState {
   input: QuickImageContext[]
   inputBusy: boolean
   loading: boolean
+  marketLoading: boolean
+  marketError: boolean
   refreshing: boolean
   busy: ReadonlySet<string>
   message?: string
@@ -79,7 +81,8 @@ function persistBasePage(page: 'catalog' | 'installed'): void {
 export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, callbacks: Callbacks = {}) {
   let state: DefaultWorkspaceState = {
     runtimeGeneration: 0, route: { page: 'catalog' }, basePage: readBasePage(), query: '', category: '全部',
-    scope: 'all', searching: false, input: [], inputBusy: false, loading: true, refreshing: false, busy: new Set(), visible: false,
+    scope: 'all', searching: false, input: [], inputBusy: false, loading: true, marketLoading: false, marketError: false,
+    refreshing: false, busy: new Set(), visible: false,
   }
   const listeners = new Set<() => void>()
   let disposed = false
@@ -99,6 +102,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   let inputEpoch = 0, inputReadRevision = 0, pendingInputs = 0, openedSequence = 0
   let directoryRevision = '', directoryDirty = true, directorySequence = 0
   let directoryFlight: Promise<void> | undefined
+  let marketResolved = false
   let directoryItems: HomeSearchEntry[] = [], nativeItems: WorkspaceCommand[] = [], nameEntries: HomeSearchEntry[] = []
   let nativeByHandle = new Map<string, WorkspaceCommand>()
   /*
@@ -180,7 +184,16 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   }
   const acceptCatalog = (catalog: HomeCatalog) => {
     if (disposed || catalog.revision < (state.catalog?.revision ?? -1)) return
-    patch({ catalog })
+    const market = catalog.marketState
+    if (market === 'loading') {
+      patch(marketResolved ? { catalog } : { catalog, marketLoading: true, marketError: false })
+      return
+    }
+    if (market) marketResolved = true
+    patch({
+      catalog,
+      ...(market ? { marketLoading: false, marketError: market === 'error' } : {})
+    })
   }
   const cancelReadme = () => { readmeController?.abort(); readmeController = undefined }
 
@@ -403,12 +416,19 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
 
   async function refreshCatalog(reason: 'manual' | 'boot' = 'manual') {
     const sequence = ++refreshSequence
+    const wasMarketLoading = state.marketLoading
     patch({ refreshing: true })
     try {
       const catalog = await bridge.refresh({ reason })
       if (!disposed && sequence === refreshSequence) { acceptCatalog(catalog); invalidateSearchDirectory() }
     } catch {
-      if (!disposed && sequence === refreshSequence) patch({ message: message('刷新失败，本地目录仍可使用。', 'Refresh failed. Your local library is still available.') })
+      if (!disposed && sequence === refreshSequence) {
+        if (wasMarketLoading) marketResolved = true
+        patch({
+          message: message('刷新失败，本地目录仍可使用。', 'Refresh failed. Your local library is still available.'),
+          ...(wasMarketLoading ? { marketLoading: false, marketError: true } : {})
+        })
+      }
     } finally {
       if (!disposed && sequence === refreshSequence) patch({ refreshing: false })
     }
@@ -586,11 +606,12 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     if (appearance.status === 'fulfilled') acceptAppearance(appearance.value)
     if (config.status === 'fulfilled') { patch({ config: config.value }); callbacks.applyConfig?.(config.value) }
     if (catalog.status === 'fulfilled') acceptCatalog(catalog.value)
+    else { marketResolved = true; patch({ marketLoading: false, marketError: true }) }
     if (tabs.status === 'fulfilled') patch({ tabs: tabs.value })
     void usageSession.initialize().catch(() => undefined)
     patch({ loading: false })
     if (!state.appearance) { patch({ message: message('外观服务暂时不可用，请从宿主重试。', 'Appearance is unavailable. Retry from the host.') }); return }
-    if (config.status === 'rejected' || catalog.status === 'rejected') patch({ message: message('部分数据读取失败，可刷新重试。', 'Some data failed to load. Refresh to retry.') })
+    if (config.status === 'rejected') patch({ message: message('部分数据读取失败，可刷新重试。', 'Some data failed to load. Refresh to retry.') })
     bootstrapping = false
     pendingCommands.splice(0).forEach(handleCommand)
     await afterPaint()

@@ -184,7 +184,7 @@ test('home directory reuses unchanged handles without rereading summaries and re
   assert.equal(stale.error, 'search result expired')
 })
 
-test('boot catalog is immediate and offline; manual refresh is the only network path', async () => {
+test('boot catalog is immediate and exposes remote market state; manual refresh is the only network path', async () => {
   const commands = [
     { kind: 'plugin', id: 'p1', title: 'Plugin', subtitle: '', pluginId: 'p1', code: 'feature' },
     { kind: 'app', id: 'app', title: 'App', subtitle: '/private/App.app', path: '/private/App.app' }
@@ -198,11 +198,14 @@ test('boot catalog is immediate and offline; manual refresh is the only network 
         : null,
     getAssetManifest: id => id === 'installed' ? { icon: 'assets/icon.svg' } : null,
     getRemoteMarket: () => [{ id: 'remote' }],
-    refreshRemoteMarket: async force => { state.refreshes = [force] }
+    getMarketLoadState: () => state.marketState ?? 'idle',
+    refreshRemoteMarket: async force => { state.marketState = 'ready'; state.refreshes = [force] }
   }
   const api = await load({ commands, registry: pluginRegistry })
+  state.marketState = 'loading'
   const boot = await api.getHomeCatalog()
   assert.deepEqual(state.refreshes ?? [], [])
+  assert.equal(boot.marketState, 'loading')
   assert.equal(boot.items.length, 2)
   assert.equal(boot.items[0].pluginId, 'installed')
   assert.equal('assetUrl' in boot.items[0], false)
@@ -213,7 +216,12 @@ test('boot catalog is immediate and offline; manual refresh is the only network 
   assert.equal(boot.items[1].color, undefined)
   const refreshed = await api.getHomeCatalog('manual')
   assert.deepEqual(state.refreshes, [true])
+  assert.equal(refreshed.marketState, 'ready')
   assert.equal(refreshed.items.length, 2)
+  state.marketState = 'error'
+  const failed = await api.getHomeCatalog()
+  assert.equal(failed.marketState, 'error')
+  assert.deepEqual(state.refreshes, [true], 'boot read never starts another network request')
 })
 
 test('remote catalog, detail and search publish only controlled slots and positive byte sizes', async () => {

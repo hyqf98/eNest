@@ -90,9 +90,9 @@ function DefaultWorkspaceDetail({ state, controller, origin }: {
     </section>} />
 }
 
-const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins, categoryKeys, category, seg, loading, gridRef, controller, onOpen, onDetail, onUpdate, homeCardEntries }: {
+const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins, categoryKeys, category, seg, loading, marketError, gridRef, controller, onOpen, onDetail, onUpdate, homeCardEntries }: {
   plugins: PluginPresentation[]; categoryKeys: string[]; category: string; seg: 'browse' | 'installed'
-  loading: boolean
+  loading: boolean; marketError: boolean
   gridRef: RefObject<HTMLDivElement>; controller: DefaultWorkspaceController
   onOpen: (id: string) => void; onDetail: (id: string, origin?: HTMLElement | null) => void
   onUpdate: (id: string) => Promise<void>
@@ -110,14 +110,17 @@ const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins,
     onUninstall={onUninstall} onSetEnabled={onSetEnabled} onUpdate={onUpdate} />, [onOpen, onDetail, onUninstall, onSetEnabled, onUpdate])
   return <>
     {/* 插件扩展：只提交 pluginId + cardId，启动 code 仍由宿主按声明解析。 */}
-    {seg === 'browse' && category === '全部' && <HomeCardsSection entries={homeCardEntries} english={english}
+    {!loading && seg === 'browse' && category === '全部' && <HomeCardsSection entries={homeCardEntries} english={english}
       onOpen={(pluginId, cardId) => void controller.action({ type: 'openHomeCard', pluginId, cardId }).catch(controller.reportError)} />}
-    <div className="home-toolbar"><SegmentTabs value={seg} onChange={value => controller.setBasePage(value === 'installed' ? 'installed' : 'catalog')} /><CategoryChips categories={categoryKeys.map(label)} value={label(category)} onChange={value => controller.setCategory(categoryKeys.find(key => label(key) === value) ?? '全部')} /></div>
+    {!loading && <div className="home-toolbar"><SegmentTabs value={seg} onChange={value => controller.setBasePage(value === 'installed' ? 'installed' : 'catalog')} /><CategoryChips categories={categoryKeys.map(label)} value={label(category)} onChange={value => controller.setCategory(categoryKeys.find(key => label(key) === value) ?? '全部')} /></div>}
     <section className="market-catalog" aria-label={seg === 'installed' ? t('market.installedPlugins') : t('market.browse')}>
-      <div className="sr-only" aria-live="polite">{t('market.pluginsCount', { n: list.length })}</div>
+      <div className="sr-only" aria-live="polite">{loading ? '' : t('market.pluginsCount', { n: list.length })}</div>
       <div className="market-category-list" ref={gridRef} aria-busy={loading}>
-        {loading ? <div className="market-loading" role="status"><span className="market-loading-icon" aria-hidden="true"><i /><i /><i /></span><strong>{english ? 'Preparing the marketplace' : '正在准备插件市场'}</strong><span>{english ? 'Installed and local plugins stay available' : '已安装与本地插件保持可用'}</span></div>
-          : list.length === 0 ? <div className="empty"><strong>{seg === 'installed' && category === '全部' ? t('market.emptyInstalled') : t('market.emptySearch')}</strong><span>{t('market.emptyHint')}</span><button className="btn btn-ghost" type="button" onClick={() => { controller.setCategory('全部'); controller.setBasePage('catalog') }}>{t('market.viewAll')}</button></div>
+        {loading ? <div className="market-loading" role="status"><span className="market-loading-icon" aria-hidden="true"><i /><i /><i /></span><strong>{t('market.loading')}</strong><span>{t('market.loadingHint')}</span></div>
+          : list.length === 0 ? <div className="empty"><strong>{marketError || seg === 'installed' && category === '全部' ? t('market.emptyInstalled') : t('market.emptySearch')}</strong>
+            {!marketError && <span>{t('market.emptyHint')}</span>}
+            {!marketError && <button className="btn btn-ghost" type="button" onClick={() => { controller.setCategory('全部'); controller.setBasePage('catalog') }}>{t('market.viewAll')}</button>}
+          </div>
             : groups.map(group => <MarketCategoryView key={group.key} category={label(group.key)} plugins={group.plugins} renderPlugin={renderPlugin} />)}
       </div>
     </section>
@@ -151,24 +154,32 @@ export function DefaultWorkspace({ controller, onCommit }: {
     presentationsRef.current = { entries, items: stableItems }
     return stableItems
   }, [state.catalog])
+  const marketLoading = state.loading || state.marketLoading
+  // 首次市场加载失败时只保留本机已经安装的插件，隐藏缓存中的远程条目。
+  const visiblePlugins = useMemo(() => state.marketError ? plugins.filter(plugin => plugin.installed) : plugins, [plugins, state.marketError])
   const seg = state.basePage === 'installed' ? 'installed' : 'browse'
   const searching = state.scope === 'files' || Boolean(state.query.trim() || state.input.length)
   const categoryKeys = useMemo(() => {
-    const keys = new Set(plugins.map(plugin => plugin.category))
+    const keys = new Set(visiblePlugins.map(plugin => plugin.category))
     return ['全部', ...Object.keys(CATEGORY_I18N).filter(key => keys.has(key)), ...Array.from(keys).filter(key => !CATEGORY_I18N[key])]
-  }, [plugins])
-  const installedCount = plugins.filter(plugin => plugin.installed).length
+  }, [visiblePlugins])
+  const installedCount = visiblePlugins.filter(plugin => plugin.installed).length
+  const catalogSummary = marketLoading
+    ? undefined
+    : state.marketError
+      ? t('market.installedCount', { n: installedCount })
+      : english ? `${visiblePlugins.length} plugins · ${installedCount} installed` : `${visiblePlugins.length} 个插件 · 已安装 ${installedCount} 个`
   /*
    * 插件扩展卡片：目录项里的 `homeCards` 是插件的声明式入口。
    * 只在「浏览 + 全部分类」时出现，与精选区同一层语义；搜索态下列表被结果替代，这里不再插入。
    * 上限 12 条：再多会把插件目录挤出首屏，而这一区只是快捷入口。
    */
-  const homeCardEntries = useMemo<HomeCardEntry[]>(() => plugins
+  const homeCardEntries = useMemo<HomeCardEntry[]>(() => visiblePlugins
     .flatMap(plugin => (plugin.homeCards ?? []).map(card => ({ pluginId: plugin.id, pluginName: plugin.name, card })))
-    .slice(0, 12), [plugins])
+    .slice(0, 12), [visiblePlugins])
   const detailOpen = state.route.page === 'detail'
   const detail = detailOpen ? state.detail : undefined
-  const carouselItems = useMemo(() => plugins.filter(plugin => plugin.featured).slice(0, 5), [plugins])
+  const carouselItems = useMemo(() => visiblePlugins.filter(plugin => plugin.featured).slice(0, 5), [visiblePlugins])
   const onUpdate = useCallback((pluginId: string) => controller.manage({ type: 'updatePlugin', pluginId }, pluginId), [controller])
   const handleOpen = useCallback((pluginId: string) => { void controller.action({ type: 'openPlugin', pluginId }).catch(controller.reportError) }, [controller])
   const handleDetailOrigin = useCallback((pluginId: string | undefined, element?: HTMLElement | null) => {
@@ -186,7 +197,7 @@ export function DefaultWorkspace({ controller, onCommit }: {
   useLayoutEffect(() => {
     scrollRef.current?.parentElement?.scrollTo({ top: 0, behavior: 'auto' })
   }, [seg, state.category, searching])
-  const catalogReady = !state.loading && Boolean(state.appearance)
+  const catalogReady = !marketLoading && Boolean(state.appearance)
   const mounted = Boolean(state.appearance)
   const frameRequest = state.frameRequest ?? 0
   const preparingHome = mounted && !state.visible && (frameRequest > 0 || (state.tabs?.view ?? 'home') === 'home')
@@ -262,7 +273,7 @@ export function DefaultWorkspace({ controller, onCommit }: {
     )}
     <section className="page page-home" aria-label={t('nav.market')} data-scrollbar="auto-hide">
       <div className="home-scroll" ref={scrollRef}>
-        <header className="market-page-heading"><div><h1>{english ? 'Plugin marketplace' : '插件市场'}</h1><p>{english ? `${plugins.length} plugins · ${installedCount} installed` : `${plugins.length} 个插件 · 已安装 ${installedCount} 个`}</p></div>
+        <header className="market-page-heading"><div><h1>{english ? 'Plugin marketplace' : '插件市场'}</h1>{catalogSummary && <p>{catalogSummary}</p>}</div>
           <div className="market-heading-actions">
             <InstallSourceDialog onSubmit={controller.installSource}>
               <button type="button" className="market-icon-btn market-install" title={t('market.installTitle')} aria-label={t('market.installTitle')}><PackagePlusIcon size={15} /></button>
@@ -274,15 +285,22 @@ export function DefaultWorkspace({ controller, onCommit }: {
         </header>
         <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} />
         {state.message && <div className="market-source-notice default-workspace-notice" role="status"><span>{state.message}</span><button type="button" className="btn btn-ghost btn-sm" onClick={controller.dismissMessage}>{english ? 'Dismiss' : '关闭提示'}</button></div>}
-        {!searching && seg === 'browse' && state.category === '全部' && carouselItems.length > 0 && (
+        {state.marketError && <div className="market-source-notice default-workspace-notice" role="alert">
+          <span>{t('market.loadFailed')}</span>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={state.refreshing} onClick={() => void controller.refreshCatalog()}>
+            {state.refreshing ? t('market.retrying') : t('market.retry')}
+          </button>
+        </div>}
+        {!searching && !marketLoading && !state.marketError && seg === 'browse' && state.category === '全部' && carouselItems.length > 0 && (
           <section className="market-featured" aria-label={english ? 'Recommended by the plugin repository' : '插件仓库推荐'}>
             <div className="market-featured-heading"><h2>{english ? 'Featured plugins' : '精选推荐'}</h2><span>{english ? 'From the plugin repository' : '来自插件仓库'}</span></div>
             <FeaturedCarousel items={carouselItems} onOpen={handleOpen} onDetail={handleDetail} onUpdate={onUpdate}
               paused={detailOpen || !state.visible} continuous={state.appearance.appearance.animation.continuous} mediaVisible={state.visible} prepaint={prepaint} />
           </section>
         )}
-        {!searching && <DefaultWorkspaceCatalog plugins={plugins} categoryKeys={categoryKeys} category={state.category} seg={seg}
-          loading={state.loading} gridRef={gridRef} controller={controller} onOpen={handleOpen} onDetail={handleDetail} onUpdate={onUpdate} homeCardEntries={homeCardEntries} />}
+        {!searching && <DefaultWorkspaceCatalog plugins={visiblePlugins} categoryKeys={categoryKeys} category={state.category} seg={seg}
+          loading={marketLoading} marketError={state.marketError} gridRef={gridRef} controller={controller} onOpen={handleOpen}
+          onDetail={handleDetail} onUpdate={onUpdate} homeCardEntries={homeCardEntries} />}
       </div>
       {detail && <DefaultWorkspaceDetail key={detail.pluginId} state={state} controller={controller} origin={originRef.current?.pluginId === detail.pluginId ? originRef.current.element : null} />}
     </section>

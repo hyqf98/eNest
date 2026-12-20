@@ -15,6 +15,7 @@ import './workspaceStyles.css'
 import './detail.css'
 import './market.css'
 import '@renderer/styles/appearance.css'
+import '@renderer/styles/appleVisualRefresh.css'
 
 const container = document.getElementById('home-root')
 if (!container) throw new Error('#home-root not found')

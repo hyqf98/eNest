@@ -100,12 +100,26 @@ export function catalogItems(): HomeCatalogItem[] {
   return pluginRegistry.list().map(summary => catalogItem(summary, pluginRegistry.getCatalogResources(summary.id)))
 }
 
+function currentMarketState(): HomeCatalog['marketState'] {
+  const state = typeof pluginRegistry.getMarketLoadState === 'function' ? pluginRegistry.getMarketLoadState() : 'idle'
+  return state === 'loading' || state === 'ready' || state === 'error' ? state : undefined
+}
+
+function currentCatalog(): HomeCatalog {
+  const marketState = currentMarketState()
+  return {
+    items: catalogItems(),
+    revision: nextHomeDataRevision(),
+    ...(marketState ? { marketState } : {})
+  }
+}
+
 export function getHomeCatalog(reason: 'manual' | 'boot' = 'boot'): Promise<HomeCatalog> {
   // Boot/read paths are offline-first. Only explicit refresh awaits the market.
-  if (reason !== 'manual') return Promise.resolve({ items: catalogItems(), revision: nextHomeDataRevision() })
+  if (reason !== 'manual') return Promise.resolve(currentCatalog())
   return pluginRegistry.refreshRemoteMarket(true)
     .catch(error => logWarn('home', `market refresh failed: ${(error as Error).message}`))
-    .then(() => ({ items: catalogItems(), revision: nextHomeDataRevision() }))
+    .then(currentCatalog)
 }
 
 export async function getHomeDetail(id: string): Promise<HomeDetail | null> {

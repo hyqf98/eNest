@@ -2584,6 +2584,11 @@ export type HomeSearchScope = 'all' | 'installed' | 'market' | 'action' | 'app' 
 export interface HomeCatalog {
     items: HomeCatalogItem[];
     revision: number;
+    /**
+     * 远程市场最近一次加载的状态。旧提供者可以省略该字段；
+     * `loading` 表示本地快照已可读，宿主仍在拉取远程目录。
+     */
+    marketState?: 'loading' | 'ready' | 'error';
 }
 
 export interface HomeDetail {

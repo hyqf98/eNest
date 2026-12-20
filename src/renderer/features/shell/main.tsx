@@ -14,6 +14,7 @@ import '@renderer/themes/default/workspace/detail.css'
 import '@renderer/themes/default/splash.css'
 import '@renderer/themes/default/workspace/market.css'
 import '@renderer/styles/appearance.css'
+import '@renderer/styles/appleVisualRefresh.css'
 
 const container = document.getElementById('root')
 if (!container) throw new Error('#root not found')

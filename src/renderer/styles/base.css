@@ -19,7 +19,7 @@ body {
   color: var(--text);
   /* 启动期防白闪：跟随系统深浅色，主题水合后立即交给 --bg。
      写死深色会让浅色主题在首帧闪黑，也会在圆角外露出深色。 */
-  background: #f6f6f4;
+  background: var(--page-paint, var(--bg));
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   user-select: none;
@@ -28,14 +28,14 @@ body {
 @media (prefers-color-scheme: dark) {
   html,
   body {
-    background: #17191b;
+    background: var(--page-paint, var(--bg));
   }
 }
 
 /* 主题水合后再交给 tokens 的 --bg */
 :root[data-theme] body,
 :root[data-theme] html {
-  background: var(--bg);
+  background: var(--page-paint, var(--bg));
 }
 
 /*

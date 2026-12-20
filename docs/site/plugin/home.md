@@ -41,7 +41,7 @@ if (!result.ok) console.error(result.error)
 
 只有专用工作区页面注入 `window.enestWorkspace`，`window.enestHome` 是同一桥接的兼容别名。SDK 的 `EnestWorkspaceApi`、`EnestHomeApi` 及相关类型由真实 preload/shared 契约生成；类型存在不代表普通插件拥有该桥接。
 
-宿主在开屏期间**隐藏预热**当前主题的工作区。低档使用静态开屏，同样等待首页就绪。首次启动直接使用源码内置主题，不再等待主题选择向导；后续恢复有效的已选插件主题。请先订阅，再并发读取首屏配置/目录并完成渲染，正常发送 `ready` 和路由 ACK；不要等待可见事件才初始化，否则会造成双方等待。首次可见时复用这一实例，无需再请求同一批首屏数据。可见事件用于暂停后台动效、恢复动画及交互，不是提前跳过确认协议的依据。首屏目录已由宿主读取本地及缓存数据，不需要另外持久化完整设置或跨代次快照。
+宿主在开屏期间**隐藏预热**当前主题的工作区。低档使用静态开屏，同样等待首页就绪。首次启动直接使用源码内置主题，不再等待主题选择向导；后续恢复有效的已选插件主题。请先订阅，再并发读取首屏配置/目录并完成渲染，正常发送 `ready` 和路由 ACK；不要等待可见事件才初始化，否则会造成双方等待。首次可见时复用这一实例，无需再请求同一批首屏数据。可见事件用于暂停后台动效、恢复动画及交互，不是提前跳过确认协议的依据。首屏目录已由宿主读取本地及缓存数据，不等待远程市场，也不需要另外持久化完整设置或跨代次快照。
 
 | API | 内容 |
 | --- | --- |
@@ -49,11 +49,11 @@ if (!result.ok) console.error(result.error)
 | `ackNavigation({ requestId, generation, ok })` | 收到 navigate 后完成 DOM 与数据渲染，再确认路由已就绪 |
 | `getAppearance()` / `onAppearance(cb)` | 读取或订阅脱敏渲染快照，包含 `generation` 与外观 `revision` |
 | `getConfig()` | 语言、目录排序及缓存状态；不包含完整设置 |
-| `getCatalog()` | 立即读取本地与缓存市场目录，不发起网络请求 |
+| `getCatalog()` | 立即读取本地与缓存市场目录，不发起网络请求；`marketState` 表示远程市场正处于 `loading`、`ready` 或 `error` |
 | `getDetail(pluginId)` | 公开详情、包大小及受限 README/截图引用；不返回权限列表 |
 | `search({ query, phase: 'catalog', knownRevision? })` | 读取安全启动目录与市场描述符；同 revision 返回 `unchanged: true`，不重复传目录。静态声明、用户别名与持久插件索引读取不唤醒业务 UI |
 | `search({ query, phase: 'providers', queryRevision })` | 请求当前搜索会话的动态来源；只允许活动首页，结果与取消按表面隔离，不取消 Quick 的查询 |
-| `refresh({ reason })` | `boot` 仅缓存读取；显式 `manual` 才等待宿主市场刷新 |
+| `refresh({ reason })` | `boot` 仅重读本地快照和当前市场状态；显式 `manual` 才等待宿主市场刷新并返回最终状态 |
 | `action(request)` | 请求受控启动、安装、更新、启停、卸载、设置及刷新 |
 | `onCommand(cb)` | 订阅 navigate、settingsChanged、searchDirectoryChanged、可见性、刷新及安装命令 |
 
@@ -86,7 +86,7 @@ if (!workspace) throw new Error('请在 eNest 主题工作区打开此页面')
 const installed = await installedPlugins(workspace)
 ```
 
-首屏用 `getCatalog()`；收到 `refresh` 命令要保留其 `reason`：`boot` 只重读本地快照，不能升级为联网刷新；用户点击刷新才用 `manual`。无参数 `refresh()` 兼容手动刷新，不用于初始化。详情按 `pluginId` 调用 `getDetail`，条目不存在时为 `null`；图标、截图、README 使用返回的受限资源地址，不自行拼接远端地址。安装、更新和卸载仍走 `action`，不属于读取接口。
+首屏用 `getCatalog()`；若宿主仍在拉取远程目录，返回值会带 `marketState: 'loading'`，同时本地和缓存条目已经可用，主题无需阻塞 `ready`。请求结束后宿主发送一条 `refresh` 命令，主题按 `boot` 重读目录即可取得 `ready` 或 `error`；旧提供者省略该字段时，主题应按已完成处理。收到 `refresh` 命令要保留其 `reason`：`boot` 只重读本地快照，不能升级为联网刷新；用户点击刷新才用 `manual`。无参数 `refresh()` 兼容手动刷新，不用于初始化。详情按 `pluginId` 调用 `getDetail`，条目不存在时为 `null`；图标、截图、README 使用返回的受限资源地址，不自行拼接远端地址。安装、更新和卸载仍走 `action`，不属于读取接口。
 
 ### 默认首页与 Quick 搜索
 

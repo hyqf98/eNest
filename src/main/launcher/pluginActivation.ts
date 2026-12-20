@@ -28,6 +28,8 @@ interface Job {
   timer?: ReturnType<typeof setTimeout>; detach(): void
   settledListeners: Set<() => void>
   nonInteractive: boolean; draining?: boolean; detachRetirement?: () => void
+  /** 同一构建内的文档换代（开发页整页重载）等待新文档就绪，最多顺延一次。 */
+  documentReloads?: number; documentReload?: Promise<void>
 }
 const registrations = new Map<string, Registration>()
 const jobs = new Map<string, Job>()
@@ -89,10 +91,47 @@ function cancel(job: Job, reason: string): void {
   } else finish(job)
   // A dispatched handler owns its slot until its actual ACK or runtime retirement.
 }
+/** 开发页整页重载只换文档、不换构建：尚未分发的打开请求等待新文档就绪。 */
+function waitForReloadedDocument(job: Job, runtime: McpRuntime): Promise<void> | null {
+  if (job.documentReloads || job.dispatched || job.cancelled || job.settled) return null
+  const build = runtime.buildRevision
+  const replacement = new Promise<void>((resolve, reject) => {
+    let finished = false
+    const clean = () => {
+      job.settledListeners.delete(settled)
+      job.controller.signal.removeEventListener('abort', aborted)
+      if (timer) clearTimeout(timer)
+    }
+    const done = () => { if (!finished) { finished = true; clean(); resolve() } }
+    const failed = (error: Error) => { if (!finished) { finished = true; clean(); reject(error) } }
+    const settled = () => failed(new Error('Plugin activation cancelled'))
+    const aborted = () => failed(job.controller.signal.reason instanceof Error ? job.controller.signal.reason : new Error('Plugin activation cancelled'))
+    const timer = setTimeout(() => failed(new Error('Plugin runtime retired')), 15_000)
+    timer.unref?.()
+    job.settledListeners.add(settled)
+    job.controller.signal.addEventListener('abort', aborted, { once: true })
+    const check = () => {
+      if (finished || job.settled) return clean()
+      const next = pluginHost.getMcpRuntime(job.pluginId)
+      if (!next || next.scope !== runtime.scope || next.documentEpoch <= runtime.documentEpoch) return
+      if (next.buildRevision !== build || pluginRegistry.getBuildRevision(job.pluginId) !== build) return failed(new Error('Plugin runtime retired'))
+      done()
+    }
+    // 退休通知只负责叫醒检查；真正确认新文档的是 getMcpRuntime 的当前文档校验。
+    const off = pluginHost.onMcpRuntimeRetired(id => { if (id === job.pluginId) setTimeout(check, 0) })
+    const previous = job.detach
+    job.detach = () => { previous(); off() }
+    check()
+  })
+  job.documentReloads = (job.documentReloads ?? 0) + 1
+  job.documentReload = replacement
+  return replacement
+}
 function waitReady(pluginId: string, runtime: McpRuntime, signal: AbortSignal): Promise<Registration> {
   return new Promise((resolve, reject) => {
     const callbacks = ready.get(pluginId) ?? new Set<() => void>()
-    const clean = () => { callbacks.delete(check); if (!callbacks.size) ready.delete(pluginId); signal.removeEventListener('abort', abort) }
+    let offRetired = () => {}
+    const clean = () => { callbacks.delete(check); if (!callbacks.size) ready.delete(pluginId); signal.removeEventListener('abort', abort); offRetired() }
     const abort = () => { clean(); reject(signal.reason ?? new Error('Activation cancelled')) }
     const check = () => {
       if (signal.aborted) return abort()
@@ -102,6 +141,8 @@ function waitReady(pluginId: string, runtime: McpRuntime, signal: AbortSignal): 
     }
     callbacks.add(check); ready.set(pluginId, callbacks)
     signal.addEventListener('abort', abort, { once: true }); check()
+    // 文档换代后新文档会重新注册；旧记录因代次不符被忽略，这里等待新记录到达。
+    offRetired = pluginHost.onMcpRuntimeRetired(id => { if (id === pluginId) setTimeout(check, 0) })
   })
 }
 
@@ -163,7 +204,7 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
           () => !job.settled && !job.cancelled && options.guard?.() === true)
         const resident = options.reason === 'resident-restore' || options.reason === 'resident-setting'
         const context = kind === 'index-sync' ? 'index-sync' : resident ? 'resident' : 'command'
-        const runtime = await pluginHost.ensureRunningForActivation(pluginId, context, job.controller.signal)
+        let runtime = await pluginHost.ensureRunningForActivation(pluginId, context, job.controller.signal)
         job.runtime = runtime
         if (job.cancelled || options.guard?.() === false) throw new Error('Plugin activation retired')
         if (job.nonInteractive) {
@@ -172,34 +213,46 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
           pluginHost.restrictMcpInteraction(pluginId, runtime)
         }
         if (kind === 'index-sync' && !isIndexSyncActivation(runtime.scope)) throw new Error('Index synchronization context changed')
-        const registration = await waitReady(pluginId, runtime, job.controller.signal)
+        let registration = await waitReady(pluginId, runtime, job.controller.signal)
         job.registration = registration
-        if (job.cancelled || options.guard?.() === false || !same(runtime, pluginHost.getMcpRuntime(pluginId))) throw new Error('Plugin activation retired')
+        if (job.documentReload) {
+          await job.documentReload
+          job.documentReload = undefined
+          if (job.cancelled || options.guard?.() === false) throw new Error('Plugin activation retired')
+          const reloaded = pluginHost.getMcpRuntime(pluginId)
+          if (!reloaded || reloaded.scope !== runtime.scope) throw new Error('Plugin runtime retired')
+          job.runtime = runtime = reloaded
+          job.registration = registration = await waitReady(pluginId, reloaded, job.controller.signal)
+        }
+        if (job.cancelled || options.guard?.() === false || !same(job.runtime, pluginHost.getMcpRuntime(pluginId))) throw new Error('Plugin activation retired')
         // 首屏读取设置/历史可能早于视图准备或常驻命令。只在就绪时限内等普通请求，不接管原生对话框。
         const mayWaitForStartup = foregroundCommand || kind === 'prepare-view' || (resident && !hasNativeInteraction())
-        if (mayWaitForStartup && !(job.nonInteractive ? hasNativeInteraction() : hasNonInteractiveLease(runtime.scope)) && getHostRpcCount(runtime.scope)) {
-          await Promise.race([whenHostRpcIdle(runtime.scope), new Promise<never>((_, reject) => {
+        if (mayWaitForStartup && !(job.nonInteractive ? hasNativeInteraction() : hasNonInteractiveLease(job.runtime.scope)) && getHostRpcCount(job.runtime.scope)) {
+          await Promise.race([whenHostRpcIdle(job.runtime.scope), new Promise<never>((_, reject) => {
             const abort = () => reject(new Error('Plugin activation cancelled'))
             if (job.controller.signal.aborted) abort()
             else job.controller.signal.addEventListener('abort', abort, { once: true })
           })])
-          if (job.cancelled || options.guard?.() === false || !same(runtime, pluginHost.getMcpRuntime(pluginId))) throw new Error('Plugin activation retired')
+          if (job.cancelled || options.guard?.() === false || !same(job.runtime, pluginHost.getMcpRuntime(pluginId))) throw new Error('Plugin activation retired')
         }
         // Do not interrupt an in-flight native dialog or a non-interactive MCP job.
-        if ((job.nonInteractive ? hasNativeInteraction() : hasNonInteractiveLease(runtime.scope)) || kind !== 'index-sync' && getHostRpcCount(runtime.scope)) throw new Error('Plugin has pending native requests')
+        if ((job.nonInteractive ? hasNativeInteraction() : hasNonInteractiveLease(job.runtime.scope)) || kind !== 'index-sync' && getHostRpcCount(job.runtime.scope)) throw new Error('Plugin has pending native requests')
         if (!registration.handlers.has(kind)) {
-          if (kind === 'prepare-view') { setActivationContext(runtime.scope, context); finish(job); return }
+          const preparedRuntime = job.runtime
+          if (kind === 'prepare-view' && preparedRuntime) { setActivationContext(preparedRuntime.scope, context); finish(job); return }
           throw new Error(`Plugin has no ${kind} handler`)
         }
-        if (!job.nonInteractive) job.releaseActivation = acquireActivation(runtime.scope, job.controller.signal)
+        const activeRuntime = job.runtime
+        if (!activeRuntime) throw new Error('Plugin runtime retired')
+        if (!job.nonInteractive) job.releaseActivation = acquireActivation(activeRuntime.scope, job.controller.signal)
         if (kind !== 'index-sync') {
-          setActivationContext(runtime.scope, context)
+          setActivationContext(activeRuntime.scope, context)
           if (resident) pluginHost.setResidentLease(pluginId, options.enabled !== false)
-          if (options.widgetPlacement) releaseInteraction = grantWidgetOpen(runtime.scope, options.widgetPlacement, job.controller.signal)
-          else if (!job.nonInteractive && (!resident || options.interactive === true)) releaseInteraction = grantAuxiliaryInteraction(runtime.scope, 60_000)
+          if (options.widgetPlacement) releaseInteraction = grantWidgetOpen(activeRuntime.scope, options.widgetPlacement, job.controller.signal)
+          else if (!job.nonInteractive && (!resident || options.interactive === true)) releaseInteraction = grantAuxiliaryInteraction(activeRuntime.scope, 60_000)
           if (attachShortcut) {
             const releaseGesture = releaseInteraction
-            const releaseShortcut = attachShortcut(runtime.scope)
+            const releaseShortcut = attachShortcut(activeRuntime.scope)
             releaseInteraction = () => { releaseShortcut(); releaseGesture() }
           }
         }
@@ -209,7 +262,7 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
         job.timer.unref?.()
         job.dispatched = true
         options.onDispatch?.()
-        runtime.contents.send(IpcChannels.PluginActivationDispatch, {
+        activeRuntime.contents.send(IpcChannels.PluginActivationDispatch, {
           requestId: job.id, registrationId: registration.id, kind, reason: options.reason, deadlineAt: Date.now() + duration,
           ...(options.shortcut ? { shortcutDisplayId: options.shortcut.display.id } : {}),
           code: options.code, type: options.type, payload: options.payload, input: options.input, entryId: options.entryId, enabled: options.enabled
@@ -462,6 +515,16 @@ export function registerPluginActivationHandlers(): void {
     registrations.delete(pluginId)
     const job = jobs.get(pluginId)
     if (job) {
+      // 开发页整页重载（如 Vite 依赖重优化）只换文档、不换构建。
+      // 尚未分发的打开请求等待新文档就绪，不把这次换代当成启动失败。
+      if (reason === 'navigation' && job.runtime && !job.dispatched && !job.settled && !job.cancelled) {
+        const reload = waitForReloadedDocument(job, job.runtime)
+        if (reload) {
+          reload.catch(() => {})
+          for (const listener of ready.get(pluginId) ?? []) listener()
+          return
+        }
+      }
       cancel(job, 'Plugin runtime retired')
       if (job.nonInteractive && job.dispatched && job.runtime) {
         if (!job.detachRetirement) {

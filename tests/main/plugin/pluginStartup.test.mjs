@@ -142,9 +142,13 @@ test('市场状态和刷新共享一次提交，同版本元数据变化不使�
   await registry.refreshRemoteMarket(true)
   state.remote = []
   assert.equal((await registry.getMarketStatus(true)).state, 'offline')
+  assert.equal(registry.getMarketLoadState(), 'error')
   assert.deepEqual(registry.getRemoteEntry(plugin.id).tags, ['new'])
   assert.equal(registry.getCatalogRevision(), 2)
-  assert.deepEqual(state.events, [{ type: 'market-changed' }, { type: 'market-changed' }])
+  assert.deepEqual(state.events, [
+    { type: 'market-changed' }, { type: 'market-changed' },
+    { type: 'market-settled' }, { type: 'market-settled' }
+  ])
   assert.equal(registry.getInstalledRevision(), 0)
   assert.equal(installedNotifications, 0)
   assert.equal(registry.getInstalledDescriptors(), descriptors)

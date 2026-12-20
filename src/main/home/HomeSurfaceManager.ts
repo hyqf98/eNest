@@ -103,7 +103,8 @@ function homeInstallCommand(payload: ShellEventPayload): import('@shared/types/h
       error: detail
     }
   }
-  if (payload.type === 'market-changed' || payload.type === 'plugins-changed' || payload.type === 'uninstall-result') {
+  if (payload.type === 'market-changed' || payload.type === 'market-settled'
+    || payload.type === 'plugins-changed' || payload.type === 'uninstall-result') {
     return { type: 'refresh', reason: 'boot', revision: Date.now() % 2147483647 }
   }
   // General directory changes reach each current/preparing view via bindHomeContents.

@@ -16,6 +16,7 @@ import '@renderer/styles/highControlMotion.css'
 import '@renderer/styles/controlGlow.css'
 import '@renderer/styles/reducedMotion.css'
 import '@renderer/styles/appearance.css'
+import '@renderer/styles/appleVisualRefresh.css'
 
 configureLocalePersistence({
   read: async () => window.enestQuickHost?.getLocale()

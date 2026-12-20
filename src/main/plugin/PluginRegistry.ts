@@ -163,10 +163,13 @@ export class PluginRegistry {
   private dev = new Map<string, PluginSummary>()
   private devManifests = new Map<string, PluginManifest>()
   private catalogRevision = 0
-  private market = new PluginMarketCatalog(() => {
-    this.catalogRevision++
-    sendShellEvent({ type: 'market-changed' })
-  })
+  private market = new PluginMarketCatalog(
+    () => {
+      this.catalogRevision++
+      sendShellEvent({ type: 'market-changed' })
+    },
+    changed => { if (!changed) sendShellEvent({ type: 'market-settled' }) }
+  )
   /** ensureInstalled 进行中的远程下载，避免并发重复拉同一插件 */
   private installing = new Map<string, Promise<PluginSummary>>()
   private scanInFlight: Promise<void> | null = null
@@ -577,6 +580,8 @@ private removeThemePackContributions(pluginId: string): void {
   refreshRemoteMarket(force = false): Promise<void> { return this.market.refreshRemoteMarket(force) }
 
   getRemoteMarket(): MarketPluginSummary[] { return this.market.getRemoteMarket() }
+
+  getMarketLoadState(): 'idle' | 'loading' | 'ready' | 'error' { return this.market.getMarketLoadState() }
 
   /** 启动时读磁盘市场快照；须在 kvStore 初始化后、首次 scan 前调用。 */
   loadCachedMarket(): void { this.market.loadCachedMarket() }

@@ -1,0 +1,614 @@
+/* 默认主题的统一 macOS 视觉层。只改变呈现和交互反馈，不改变页面结构与业务动作。 */
+
+:root {
+  --apple-glass: color-mix(in srgb, var(--surface) 72%, transparent);
+  --apple-glass-strong: color-mix(in srgb, var(--surface) 86%, transparent);
+  --apple-edge: color-mix(in srgb, var(--border-strong) 78%, transparent);
+  --apple-focus: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+  --apple-control-height: 34px;
+}
+
+html,
+body {
+  background: var(--page-paint, var(--bg));
+}
+
+button,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  color: var(--accent-contrast);
+  background: color-mix(in srgb, var(--accent) 72%, transparent);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .page-home .market-source-notice,
+  .page-home .home-card,
+  .page-home .home-search-result,
+  .page-home .product-slide,
+  .page-home .card,
+  .detail-modal,
+  .detail-gallery-preview,
+  .page-settings :is(.s-card, .account-card, .settings-tabs) {
+    backdrop-filter: blur(22px) saturate(1.16);
+    -webkit-backdrop-filter: blur(22px) saturate(1.16);
+  }
+}
+
+/* Shared controls */
+.btn,
+.ui-select-trigger,
+.ui-icon-btn,
+.market-icon-btn,
+.chip,
+.segmented,
+.switch,
+.settings-combo,
+.color-swatch-btn {
+  border-radius: var(--appearance-control-radius, var(--radius-sm));
+}
+
+/* Host chrome surfaces share one material language. Plugin documents keep their own stylesheets. */
+.titlebar,
+.home-tab,
+.tab,
+.home-strip-tab,
+.window-controls,
+.notify-card,
+.quick-shell,
+.quick-access-actions,
+.quick-categories-slot {
+  border-color: var(--apple-edge);
+}
+
+.home-tab,
+.tab,
+.home-strip-tab {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 34%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-strong) 72%, transparent);
+}
+
+.home-tab:hover,
+.tab:hover,
+.home-strip-tab:hover {
+  background: color-mix(in srgb, var(--surface) 64%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, var(--border-strong));
+}
+
+.home-tab.active,
+.tab.active,
+.home-strip-tab.active {
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--border-strong)), 0 2px 8px color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.window-controls > button {
+  border-radius: 50%;
+}
+
+.notify-card,
+.quick-shell,
+.quick-access-actions,
+.quick-categories-slot {
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(20px) saturate(1.14);
+  -webkit-backdrop-filter: blur(20px) saturate(1.14);
+}
+
+.quick-shell {
+  border: 1px solid var(--apple-edge);
+}
+
+.btn,
+.ui-select-trigger,
+.market-icon-btn,
+.ui-icon-btn {
+  min-height: var(--apple-control-height);
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease, transform .12s ease;
+}
+
+.btn:active:not(:disabled),
+.ui-icon-btn:active:not(:disabled),
+.market-icon-btn:active:not(:disabled),
+.chip:active:not(:disabled) {
+  transform: scale(.97);
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 84%, var(--text));
+  box-shadow: 0 2px 7px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.btn-ghost {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border-color: var(--apple-edge);
+  color: var(--text-2);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--apple-glass-strong);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-strong));
+  color: var(--text);
+}
+
+.btn:focus-visible,
+.ui-select-trigger:focus-visible,
+.ui-icon-btn:focus-visible,
+.market-icon-btn:focus-visible,
+.chip:focus-visible,
+.switch:focus-visible,
+.settings-combo:focus-within,
+.color-swatch-btn:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--apple-focus);
+}
+
+.segmented {
+  padding: 3px;
+  gap: 3px;
+  background: color-mix(in srgb, var(--surface-2) 68%, transparent);
+  border-color: var(--apple-edge);
+}
+
+.segmented button {
+  border-radius: calc(var(--appearance-control-radius, var(--radius-sm)) - 3px);
+}
+
+.segmented button.active {
+  background: var(--apple-glass-strong);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--text) 10%, transparent), inset 0 0 0 .5px var(--apple-edge);
+}
+
+.switch {
+  border-color: color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--surface-3) 92%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.switch.on {
+  background: var(--accent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.switch::after {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .22), 0 0 0 .5px rgba(0, 0, 0, .08);
+}
+
+.ui-select-trigger,
+.settings-combo,
+.page-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']),
+.page-settings textarea {
+  background: color-mix(in srgb, var(--surface) 64%, var(--surface-2));
+  border-color: var(--apple-edge);
+}
+
+.ui-select-trigger:hover:not(:disabled),
+.page-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']):hover,
+.page-settings textarea:hover {
+  background: color-mix(in srgb, var(--surface) 76%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-strong));
+}
+
+/* Workspace */
+.default-workspace {
+  background: var(--page-paint, var(--bg));
+}
+
+.page-home .home-scroll {
+  padding-top: calc(var(--titlebar-h, 36px) + 36px * var(--appearance-density, 1));
+  padding-bottom: calc(92px * var(--appearance-density, 1));
+}
+
+.market-page-heading {
+  align-items: flex-end;
+  margin-bottom: 24px;
+}
+
+.market-page-heading h1 {
+  font-size: calc(30px * var(--appearance-font-scale, 1));
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
+
+.market-page-heading p {
+  margin-top: 6px;
+  color: var(--text-3);
+}
+
+.market-heading-actions {
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--apple-edge);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 54%, transparent);
+  box-shadow: var(--shadow-soft);
+}
+
+.market-heading-actions .market-icon-btn,
+.market-icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.market-heading-actions .market-icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+}
+
+.market-heading-actions .market-manage {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.market-search-header {
+  margin-bottom: 20px;
+}
+
+.search-wrap {
+  width: min(100%, 620px);
+}
+
+.search-box {
+  min-height: 42px;
+  padding: 4px 8px 4px 14px;
+  border: 1px solid var(--apple-edge);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 68%, transparent);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--text) 6%, transparent);
+  backdrop-filter: blur(18px) saturate(1.12);
+  -webkit-backdrop-filter: blur(18px) saturate(1.12);
+}
+
+.search-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border-strong));
+  box-shadow: var(--apple-focus), 0 5px 20px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.page-home .home-toolbar {
+  margin: 14px 0 22px;
+  gap: 14px 28px;
+}
+
+.page-home .home-toolbar .segmented {
+  gap: 18px;
+}
+
+.page-home .home-toolbar .chip.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.market-category-list {
+  gap: 38px;
+}
+
+.market-category-head {
+  min-height: 30px;
+  margin-bottom: 14px;
+}
+
+.market-category-title h2,
+.market-featured-heading h2,
+.home-cards-heading h2 {
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.market-category-count,
+.market-featured-heading > span,
+.home-cards-heading > span {
+  color: var(--text-3);
+}
+
+.market-category-toggle {
+  min-height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface) 52%, transparent);
+  border: 1px solid var(--apple-edge);
+}
+
+.page-home .card {
+  border-color: var(--apple-edge);
+  border-radius: calc(var(--appearance-card-radius, 18px) + 2px);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 7%, transparent), inset 0 1px rgba(255, 255, 255, .38);
+}
+
+.page-home .card:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-strong));
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--text) 11%, transparent), inset 0 1px rgba(255, 255, 255, .44);
+}
+
+.page-home .card-body {
+  padding: calc(20px * var(--appearance-density, 1));
+  gap: calc(14px * var(--appearance-density, 1));
+}
+
+.page-home .card-icon {
+  border: 0;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--surface-2) 78%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-strong) 64%, transparent);
+}
+
+.card-tags > span {
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+  color: var(--text-2);
+}
+
+.page-home .card-actions .card-action-icon.ui-icon-btn {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 50%, transparent);
+}
+
+.page-home .card-actions .card-action-icon.ui-icon-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.home-card,
+.home-search-result {
+  border-color: var(--apple-edge);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 66%, transparent);
+}
+
+.home-card:hover,
+.home-search-result:hover,
+.home-search-result.is-selected {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-strong));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.product-slide {
+  border-color: var(--apple-edge);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--text) 9%, transparent), inset 0 1px rgba(255, 255, 255, .42);
+}
+
+.product-icon {
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-2) 78%, transparent);
+  box-shadow: inset 0 0 0 1px var(--apple-edge);
+}
+
+/* Plugin detail */
+.detail-backdrop {
+  background: color-mix(in srgb, var(--bg) 52%, rgba(22, 24, 30, .34));
+  backdrop-filter: blur(18px) saturate(1.08);
+  -webkit-backdrop-filter: blur(18px) saturate(1.08);
+}
+
+.detail-modal {
+  width: min(900px, 94vw);
+  max-height: 88vh;
+  border-color: var(--apple-edge);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  box-shadow: var(--shadow-float);
+}
+
+.detail-header {
+  padding: 24px 26px 20px;
+  border-bottom-color: var(--apple-edge);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 58%), color-mix(in srgb, var(--surface) 52%, transparent);
+}
+
+.detail-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 19px;
+  background: color-mix(in srgb, var(--surface-2) 78%, transparent);
+  box-shadow: inset 0 0 0 1px var(--apple-edge), 0 10px 24px color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.detail-meta h2 {
+  font-size: calc(22px * var(--appearance-font-scale, 1));
+  font-weight: 700;
+}
+
+.detail-chip {
+  min-height: 25px;
+  padding: 4px 10px;
+  border-color: var(--apple-edge);
+  background: color-mix(in srgb, var(--surface-2) 74%, transparent);
+}
+
+.detail-actions .detail-action-icon.ui-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface) 42%, transparent);
+}
+
+.detail-actions .detail-action-icon:first-child.ui-icon-btn {
+  background: var(--accent-soft);
+}
+
+.detail-body {
+  padding: 22px 28px 32px;
+}
+
+.detail-launch {
+  margin: 0 calc(-1 * var(--detail-body-pad-x, 28px)) 22px;
+  padding: 16px var(--detail-body-pad-x, 28px);
+  border-bottom-color: var(--apple-edge);
+  background: color-mix(in srgb, var(--surface-2) 42%, transparent);
+}
+
+.detail-gallery {
+  border-bottom-color: var(--apple-edge);
+}
+
+.detail-gallery-stage,
+.detail-gallery-preview-stage {
+  background: color-mix(in srgb, var(--surface-2) 74%, transparent);
+}
+
+/* Settings */
+.page-settings {
+  background: var(--page-paint, var(--bg));
+}
+
+.page-settings .settings-shell {
+  max-width: 1040px;
+  padding: 28px clamp(24px, 4vw, 52px) 132px;
+}
+
+.page-settings .settings-tabs {
+  margin-bottom: 22px;
+  padding: 5px;
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--surface) 52%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.page-settings .settings-tabs :is(.settings-tab, .tabs-more-toggle) {
+  height: 34px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.page-settings .settings-tabs button.active {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border-color: var(--apple-edge);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.page-settings .s-card,
+.page-settings .account-card {
+  border-radius: 20px;
+  border-color: var(--apple-edge);
+  background: color-mix(in srgb, var(--surface) 68%, transparent);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.page-settings .s-card {
+  padding: calc(26px * var(--settings-density, 1));
+  margin-bottom: calc(22px * var(--settings-density, 1));
+}
+
+.page-settings .s-card h2 {
+  font-size: calc(17px * var(--appearance-font-scale, 1));
+  letter-spacing: -.02em;
+}
+
+.page-settings .field {
+  border-top-color: color-mix(in srgb, var(--border) 76%, transparent);
+}
+
+.page-settings .btn,
+.page-settings .ui-select-trigger,
+.page-settings input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']),
+.page-settings textarea,
+.page-settings .settings-combo {
+  border-radius: 11px;
+}
+
+.page-settings .btn {
+  min-height: 36px;
+  height: 36px;
+  font-weight: 600;
+}
+
+.page-settings .switch {
+  width: 44px;
+  height: 26px;
+  min-width: 44px;
+}
+
+.page-settings .switch::after {
+  width: 20px;
+  height: 20px;
+}
+
+.page-settings .switch.on::after {
+  transform: translateX(17px);
+}
+
+.page-settings .segmented {
+  border-radius: 13px;
+}
+
+.page-settings .theme-card,
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn),
+.page-settings .appearance-slider-cluster {
+  border-radius: 14px;
+  border-color: var(--apple-edge);
+  background: color-mix(in srgb, var(--surface-2) 62%, transparent);
+}
+
+.page-settings .theme-card:hover,
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+/* Splash */
+.splash--theme,
+.splash--effect,
+.paper-splash {
+  background: var(--page-paint, var(--bg));
+}
+
+.splash-bg {
+  background: var(--page-paint, var(--splash-bg, var(--bg)));
+}
+
+.splash-stage {
+  gap: 16px;
+  padding: 32px;
+  border: 1px solid color-mix(in srgb, var(--splash-text, var(--text)) 12%, transparent);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--splash-bg, var(--bg)) 34%, transparent);
+  box-shadow: 0 24px 70px color-mix(in srgb, var(--text) 10%, transparent), inset 0 1px rgba(255,255,255,.24);
+  backdrop-filter: blur(24px) saturate(1.18);
+  -webkit-backdrop-filter: blur(24px) saturate(1.18);
+}
+
+.splash-mark {
+  filter: drop-shadow(0 10px 22px color-mix(in srgb, var(--splash-accent, var(--accent)) 24%, transparent));
+}
+
+.splash-word {
+  font-weight: 700;
+  letter-spacing: -.05em;
+}
+
+@media (max-width: 720px) {
+  .page-settings .settings-shell { padding-inline: 18px; }
+  .page-home .home-scroll { padding-inline: 24px; }
+  .market-page-heading h1 { font-size: calc(26px * var(--appearance-font-scale, 1)); }
+  .detail-modal { width: 96vw; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .ui-select-trigger,
+  .ui-icon-btn,
+  .market-icon-btn,
+  .chip { transition: none; }
+}

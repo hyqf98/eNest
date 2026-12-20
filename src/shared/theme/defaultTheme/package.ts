@@ -5,17 +5,16 @@ import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { THEME_TOKEN_PRESETS } from '@shared/theme/presets'
 import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import { BUILTIN_BACKGROUND_EFFECTS, DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
-import { DEFAULT_BACKGROUND_PALETTES } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { LAYOUT_OPACITY } from '@shared/theme/layoutOpacity'
-import { DAYMIST_PALETTE, DAYMIST_SOLID_COLOR, DAYMIST_TOKENS } from './daymist'
+import { DAYMIST_PALETTE, DAYMIST_SOLID_COLOR, DAYMIST_TOKENS, MACOS_GLASS_PALETTES } from './daymist'
 
 export const DEFAULT_THEME_IDENTITY = Object.freeze({ source: 'enest.builtin', id: 'default' } as const)
-export const DEFAULT_BODY_FONT = '"Inter", "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
-export const DEFAULT_MONO_FONT = '"JetBrains Mono", "SF Mono", ui-monospace, monospace'
+export const DEFAULT_BODY_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
+export const DEFAULT_MONO_FONT = '"SF Mono", "JetBrains Mono", ui-monospace, monospace'
 
 const fonts = {
   body: DEFAULT_BODY_FONT, heading: DEFAULT_BODY_FONT, mono: DEFAULT_MONO_FONT,
-  latin: '"Inter", "SF Pro Display", system-ui, sans-serif',
+  latin: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif',
   cjk: '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
   scale: 1,
 }
@@ -23,17 +22,11 @@ const components = { controlRadius: 10, cardRadius: 18, panelRadius: 24, borderW
 const background = {
   media: null, effect: DEFAULT_BACKGROUND_EFFECT, texture: 'none', intensity: 1, speed: 1, direction: 0,
   warmth: 0.5, grain: 0.12, scale: 1, wash: 0.35,
-  kind: 'gradient' as const, palette: 'theme', color: DAYMIST_SOLID_COLOR, opacity: 0.85, fit: 'cover' as const,
+  kind: 'gradient' as const, palette: 'macos-warm', color: DAYMIST_SOLID_COLOR, opacity: 0.85, fit: 'cover' as const,
 }
 const layout = { variant: 'default', tabStyle: 'classic' as const, settingsTransition: 'none' as const, detailTransition: 'none' as const, density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 3 }
 const notifications = { layout: 'card' as const, accent: 'stripe' as const, radius: 16, borderWidth: 1, density: 1, shadow: 'soft' as const }
 const splash = { type: 'brand' as const, media: null, opacity: 0.55 }
-const tokenLabels = {
-  '--bg': ['页面背景色', 'Page background'], '--surface': ['卡片颜色', 'Card color'], '--surface-2': ['次级表面', 'Secondary surface'], '--surface-3': ['浮层表面', 'Overlay surface'],
-  '--text': ['文字颜色', 'Text color'], '--text-2': ['次要文字', 'Secondary text'], '--text-3': ['弱化文字', 'Muted text'], '--accent': ['主按钮 / 强调色', 'Primary / accent'],
-  '--ok': ['成功色', 'Success'], '--warning': ['警告色', 'Warning'], '--danger': ['危险色', 'Danger'], '--border': ['边框', 'Border'], '--border-strong': ['强边框', 'Strong border'], '--link': ['链接颜色', 'Link color'],
-} as const satisfies Record<string, readonly [string, string]>
-
 function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
   const tokens: Record<string, string> = { ...THEME_TOKEN_PRESETS[mode], ...DAYMIST_TOKENS[mode] }
   // Link color follows accent until a theme/profile explicitly overrides it.
@@ -44,9 +37,9 @@ function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
 const lightTokens = defaultTokens('light')
 const pack: ThemePackV2 = {
   id: 'default', name: 'eNest 默认主题', nameEn: 'eNest Default', source: DEFAULT_THEME_IDENTITY.source, mode: 'system', version: 5,
-  description: '默认使用静态渐变背景。可选烟江行舟、晴空海岸等背景动效，手动微调的颜色优先。',
-  descriptionEn: 'A static gradient by default, with optional backgrounds including Ink River and Summer Coast. Custom colors take priority.',
-  schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE],
+  description: '默认使用 macOS 风格暖色渐变和玻璃材质。可选烟江行舟、晴空海岸等背景动效。',
+  descriptionEn: 'Uses a macOS-style warm gradient and glass surfaces by default, with optional backgrounds including Ink River and Summer Coast.',
+  schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE, ...MACOS_GLASS_PALETTES],
   /*
    * 内置主题不声明 quick / settingsPage / chrome.classic：
    * 这三条路径的选择器都会对 `enest.builtin` 直接返回 null（来源被保留给壳内实现），
@@ -58,26 +51,31 @@ const pack: ThemePackV2 = {
     dark: { tokens: defaultTokens('dark'), fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: DEFAULT_ANIMATION_LEVEL },
   },
   settings: {
-    version: 8,
+    version: 9,
     groups: [
       {
-        id: 'colors', title: '色彩微调', titleEn: 'Color tuning',
-        description: '当前浅色或深色模式独立保存；透明边框保留 Alpha。',
-        descriptionEn: 'Saved separately for the current light or dark mode; transparent borders keep their alpha.',
-        fields: Object.entries(tokenLabels).map(([token, [label, labelEn]]) => ({
-          key: `color${token.slice(2).split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')}`,
-          label, labelEn, type: 'token' as const, default: token === '--link' ? lightTokens['--accent'] : lightTokens[token],
-          binding: { target: 'token' as const, key: token as keyof typeof tokenLabels },
-        })),
+        id: 'visual', title: 'macOS 外观预设', titleEn: 'macOS appearance presets',
+        description: '用一张预设统一背景渐变、玻璃材质和前景层次，减少逐项调色。',
+        descriptionEn: 'Use one preset for the background gradient, glass material and surface hierarchy instead of tuning colors one by one.',
+        fields: [{
+          key: 'visualPreset', label: '外观预设', labelEn: 'Appearance preset', type: 'select' as const, default: background.palette,
+          presentation: 'cards' as const,
+          options: [
+            { label: '系统蓝玻璃', labelEn: 'System blue glass', value: 'theme', description: '清爽的系统蓝与中性灰，适合长时间使用。', descriptionEn: 'System blue with neutral gray for long sessions.' },
+            { label: '暖色玻璃', labelEn: 'Warm glass', value: 'macos-warm', description: '加入杏色和粉色暖光，页面保持轻盈。', descriptionEn: 'Adds apricot and rose warmth while keeping the surface light.' },
+            { label: '玫瑰晨光', labelEn: 'Rose dawn', value: 'macos-rose', description: '柔和的晨光渐变，适合浅色模式。', descriptionEn: 'A soft dawn gradient for light mode.' },
+            { label: '冰蓝玻璃', labelEn: 'Ice glass', value: 'macos-ice', description: '蓝紫冷光与半透明层次，接近 macOS 系统材质。', descriptionEn: 'Cool blue-violet light with translucent system-like layers.' },
+            { label: '石墨玻璃', labelEn: 'Graphite glass', value: 'macos-graphite', description: '深色石墨背景，保留蓝色操作强调。', descriptionEn: 'Graphite surfaces with a blue action accent.' },
+          ],
+          binding: { target: 'background' as const, key: 'palette' as const },
+        }],
       },
       {
         id: 'background', title: '背景与启动画面', titleEn: 'Background and splash',
-        description: '氛围色与媒体背景共用一处；启动画面在共享背景动效关闭后独立生效。',
-        descriptionEn: 'Atmosphere colors and media backgrounds share one place; the splash takes effect on its own once the shared background effect is off.',
+        description: '默认使用渐变和玻璃层次。图片或视频只在确有需要时启用。',
+        descriptionEn: 'Gradients and glass layers are used by default. Enable an image or video only when needed.',
         fields: [
-          { key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select', default: background.kind, options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '渐变氛围', labelEn: 'Gradient', value: 'gradient' }, { label: '纯色', labelEn: 'Solid color', value: 'color' }, { label: '图片', labelEn: 'Image', value: 'image' }, { label: '视频', labelEn: 'Video', value: 'video' }], binding: { target: 'background', key: 'kind' } },
-          { key: 'backgroundPalette', label: '氛围配色', labelEn: 'Atmosphere palette', type: 'select', default: background.palette, options: [...DEFAULT_BACKGROUND_PALETTES, DAYMIST_PALETTE].map(palette => ({ label: palette.name, labelEn: palette.nameEn, value: palette.id })), binding: { target: 'background', key: 'palette' }, visibleWhen: { field: 'backgroundType', equals: 'gradient' } },
-          { key: 'backgroundColor', label: '自定义纯色', labelEn: 'Custom solid color', type: 'color', default: background.color, binding: { target: 'background', key: 'color' }, visibleWhen: { field: 'backgroundType', equals: 'color' } },
+          { key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select', default: background.kind, options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '渐变氛围', labelEn: 'Gradient', value: 'gradient' }, { label: '图片', labelEn: 'Image', value: 'image' }, { label: '视频', labelEn: 'Video', value: 'video' }], binding: { target: 'background', key: 'kind' } },
           // 图片/视频与背景动效互斥：动效开启时媒体层画不出来，媒体生效时动效被跳过。
           // 两边都只禁用不清空，用户切回另一侧时原配置还在。
           { key: 'media', label: '背景图片或视频', labelEn: 'Background image or video', type: 'media', default: null, binding: { target: 'background', key: 'media' }, disabledWhen: { field: 'backgroundEffect', equals: 'none', not: true } },

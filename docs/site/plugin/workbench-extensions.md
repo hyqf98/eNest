@@ -47,6 +47,8 @@ ZIP **根目录直接**包含 `extension.json`、`backend/index.cjs`；可选项
 
 数据库编辑器按 `descriptor.editor.mode` 选择 `sql`、`json` 或 `text`；协议语义 `language` 与通用编辑模式分开，SQL 方言由 `descriptor.editor` 声明。中间件以 `descriptor.completionRules` 声明目标名、Header 等建议。需要可执行的自定义提示时在清单**顶层**声明 `"completion": true`：数据库提供 `driver.complete(input, catalog)`，SQL 可补充通用 Worker 候选；中间件导出 `completion(input)`，按用户显式请求补充名称和 Header。候选呈现与快捷键在工作台，协议词表、模板与对象查询在驱动。不要为收集候选向用户索取凭据或执行写入。
 
+数据库查询结果可用 `format` 与可选的纯数据 `formatMeta` 描述形状。`key-value` 和 `document` 分别对应键值、文档视图；驱动声明 `timeSeries` 且结果包含时间列时可进入时序视图。`formatMeta` 只放 `version`、`defaultView`、`keyType`、`timeColumn`、`metricColumns`、`documentIdColumn` 等描述字段，不传组件名、样式或可执行内容。未知格式、缺少适用列以及 Quick 小窗回退到通用结果网格。专用视图与关系表格共用结果标签、来源说明、导出、错误和助手上下文，不接管查询或事务规则。
+
 `descriptor.settings` 可声明 `text`、`number`、`boolean`、`select` 字段。特殊交互可在清单顶层的 `views` 声明 `{ "id":"brokers", "title":"Broker 拓扑", "type":"view", "entry":"views/brokers/index.html", "actions":["overview"] }`；专属设置页使用 `type: "settings"`。页面用外部脚本和样式文件。工作台通过受限 iframe 传入 `enest.extension.view.v1` 和一个 `MessagePort`；页面发送 `{id,action,input}`，接收 `{id,value}` 或 `{id,error}`，并可接收 `theme` 消息。页面不能直接获取 eNest preload、连接凭据、任意文件或网络地址。业务操作仍由父工作台验证清单、会话和写入确认，页面退出即撤销委托。
 
 初次握手及后续的 `theme` 消息均携带 `theme.dark` 和 `theme.tokens`。自绘页面使用 `--surface`、`--surface-2`、`--text`、`--text-2`、`--border` 与所在工作台对齐。输入框可使用 `--border-strong`（旧工作台回退到 `--border`），危险操作可使用 `--danger`。主按钮背景与文字用配对的 `--accent`、`--accent-contrast`；不要写死深色模式的文字颜色。

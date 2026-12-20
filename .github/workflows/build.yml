@@ -46,6 +46,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 版本校验要读全部 v* 标签才能判断「不回头」，浅克隆拿不到。
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -61,18 +64,9 @@ jobs:
         shell: bash
         env:
           RELEASE_REF: ${{ github.ref }}
-        run: |
-          node <<'NODE'
-          const pkg = require('./package.json')
-          const lock = require('./package-lock.json')
-          if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) {
-            throw new Error('Package and lockfile versions differ')
-          }
-          const ref = process.env.RELEASE_REF
-          if (ref.startsWith('refs/tags/') && ref !== `refs/tags/v${pkg.version}`) {
-            throw new Error(`Release tag ${ref} does not match package version ${pkg.version}`)
-          }
-          NODE
+        # 版本四处一致、不低于已有最高标签、更新日志有对应小节。
+        # 版本回头会让 releases/latest 指到旧包，必须在这里拦住。
+        run: node scripts/packaging/verify-release-version.mjs
 
       - name: Cache Electron and packaging tools
         uses: actions/cache@v4

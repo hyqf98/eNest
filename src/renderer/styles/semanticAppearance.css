@@ -21,7 +21,7 @@
 :where(:root[data-appearance-theme][data-appearance-legacy='false']) :is(.s-input,.ui-input) { border-radius:var(--radius-sm); }
 :where(:root[data-appearance-theme][data-appearance-legacy='false']) .segmented { border-radius:calc(var(--appearance-control-radius) + 12px); }
 :where(:root[data-appearance-theme][data-appearance-legacy='false']) .segmented button { border-radius:calc(var(--appearance-control-radius) + 2px); }
-.appearance-backdrop { position:absolute; inset:0; overflow:hidden; pointer-events:none; background:linear-gradient(var(--appearance-bg-direction,28deg),color-mix(in srgb,#c28a46 calc(var(--appearance-bg-warmth,.5) * 14%),transparent),transparent 64%),var(--bg); }
+.appearance-backdrop { position:absolute; inset:0; overflow:hidden; pointer-events:none; background:linear-gradient(var(--appearance-bg-direction,28deg),color-mix(in srgb,#f2b58f calc(var(--appearance-bg-warmth,.5) * 18%),transparent),transparent 64%),var(--bg); }
 .appearance-backdrop::before,
 .appearance-backdrop::after { content:''; position:absolute; inset:-12%; pointer-events:none; }
 .appearance-backdrop::before { opacity:var(--appearance-bg-intensity,.42); background:linear-gradient(var(--appearance-bg-direction,28deg),color-mix(in srgb,var(--accent) 38%,transparent),transparent 70%); transform:rotate(0); }

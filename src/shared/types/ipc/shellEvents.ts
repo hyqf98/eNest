@@ -24,6 +24,7 @@ export type ShellEventPayload =
   | { type: 'plugin-open-settings'; pluginId: string }
   | { type: 'plugins-changed' }
   | { type: 'market-changed' }
+  | { type: 'market-settled' }
   | { type: 'plugin-ready'; pluginId: string; generation: number }
   | { type: 'plugin-log'; pluginId: string; level: 'info' | 'warn'; message: string }
   | { type: 'plugin-tabs'; revision: number; tabs: Array<{id: string; title: string; icon?: string | null; glyph?: string; color?: string; badge?: string; status: 'loading' | 'ready' | 'error' | 'hibernated'}>; activeTabId: string | null }

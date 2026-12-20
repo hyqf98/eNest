@@ -8,36 +8,36 @@ import { compositeThemeColor, parseThemeColor } from '@shared/theme/colors'
 
 export const THEME_TOKEN_PRESETS: Record<'light' | 'dark', Record<string, string>> = {
   light: {
-    '--bg': '#f6f6f4',
+    '--bg': '#f5f5f7',
     '--surface': '#ffffff',
-    '--surface-2': '#eeefed',
-    '--surface-3': '#e5e7e4',
-    '--border': 'rgba(41,44,46,0.08)',
-    '--border-strong': 'rgba(41,44,46,0.16)',
-    '--text': '#292c2e',
-    '--text-2': '#666c70',
-    '--text-3': '#82888b',
-    '--accent': '#bd542b',
-    '--ok': '#318469',
-    '--warning': '#a86a12',
-    '--danger': '#c54f46',
-    '--link': '#bd542b'
+    '--surface-2': '#eef0f5',
+    '--surface-3': '#e5e7ed',
+    '--border': 'rgba(30,30,34,0.10)',
+    '--border-strong': 'rgba(30,30,34,0.18)',
+    '--text': '#1d1d1f',
+    '--text-2': '#5f6066',
+    '--text-3': '#86868b',
+    '--accent': '#007aff',
+    '--ok': '#34c759',
+    '--warning': '#ff9f0a',
+    '--danger': '#ff3b30',
+    '--link': '#007aff'
   },
   dark: {
-    '--bg': '#17191b',
-    '--surface': '#202326',
-    '--surface-2': '#292d31',
-    '--surface-3': '#33383d',
-    '--border': 'rgba(242,243,243,0.09)',
-    '--border-strong': 'rgba(242,243,243,0.16)',
-    '--text': '#f2f3f3',
-    '--text-2': '#adb3b8',
-    '--text-3': '#7e878f',
-    '--accent': '#e98654',
-    '--ok': '#77bfa4',
-    '--warning': '#e0b25f',
-    '--danger': '#e79589',
-    '--link': '#e98654'
+    '--bg': '#1c1c1e',
+    '--surface': '#2c2c2e',
+    '--surface-2': '#363638',
+    '--surface-3': '#444446',
+    '--border': 'rgba(255,255,255,0.12)',
+    '--border-strong': 'rgba(255,255,255,0.20)',
+    '--text': '#f5f5f7',
+    '--text-2': '#b8b8bd',
+    '--text-3': '#8e8e93',
+    '--accent': '#0a84ff',
+    '--ok': '#30d158',
+    '--warning': '#ff9f0a',
+    '--danger': '#ff453a',
+    '--link': '#0a84ff'
   }
 }
 

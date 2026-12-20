@@ -155,6 +155,49 @@ test('hidden prewarm keeps both paint barriers and reuses the initial catalog at
   } finally { context.dispose() }
 })
 
+test('startup market loading owns the catalog area, then resolves to the full catalog or installed-only fallback', async () => {
+  const installed = { pluginId: 'todos', name: 'Todos', installed: true, enabled: true, category: '效率' }
+  const remote = { pluginId: 'remote-kit', name: 'Remote Kit', installed: false, enabled: true, category: '开发' }
+  let refreshed = { revision: 2, items: [installed, remote], marketState: 'ready' }
+  const context = fixture({
+    getCatalog: async () => ({ revision: 1, items: [installed], marketState: 'loading' }),
+    refresh: async () => refreshed,
+  })
+  const { DefaultWorkspace } = uiModule()
+  try {
+    await context.controller.start()
+    assert.equal(context.state().marketLoading, true)
+    let html = renderToStaticMarkup(createElement(DefaultWorkspace, { controller: context.controller }))
+    assert.match(html, /market-loading-icon/)
+    assert.match(html, /正在加载插件市场|Loading the plugin marketplace/)
+    assert.doesNotMatch(html, /data-plugin-card/)
+
+    context.command({ type: 'refresh', reason: 'boot', revision: 1 })
+    await nextTurn()
+    assert.equal(context.state().marketLoading, false)
+    assert.equal(context.state().marketError, false)
+    html = renderToStaticMarkup(createElement(DefaultWorkspace, { controller: context.controller }))
+    assert.doesNotMatch(html, /market-loading-icon/)
+    assert.match(html, /Todos/)
+    assert.match(html, /Remote Kit/)
+
+    refreshed = { revision: 3, items: [installed, remote], marketState: 'error' }
+    context.command({ type: 'refresh', reason: 'boot', revision: 1 })
+    await nextTurn()
+    assert.equal(context.state().marketError, true)
+    html = renderToStaticMarkup(createElement(DefaultWorkspace, { controller: context.controller }))
+    assert.match(html, /插件市场加载失败|plugin marketplace failed to load/)
+    assert.match(html, /Todos/)
+    assert.doesNotMatch(html, /Remote Kit/, 'failed market load falls back to installed plugins only')
+
+    refreshed = { revision: 4, items: [installed, remote], marketState: 'ready' }
+    await context.controller.refreshCatalog('manual')
+    html = renderToStaticMarkup(createElement(DefaultWorkspace, { controller: context.controller }))
+    assert.doesNotMatch(html, /插件市场加载失败|plugin marketplace failed to load/)
+    assert.match(html, /Remote Kit/)
+  } finally { context.dispose() }
+})
+
 test('appearance changes preserve query/category/results and only apply rendering data', async () => {
   const context = fixture()
   await context.controller.start()
