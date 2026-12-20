@@ -247,9 +247,11 @@
 /* 宽档行里的复合控件：内容需要吸收剩余宽度时才铺满整列（路径、地址这类长文本），
    纯「下拉 + 图标」没有可延展的内容，铺满只会留一大片空白。
    数据目录这类「只读文字 + 图标」的容器也按内容收窄：路径本身有省略号，
-   不需要先占满 400px 再省略。 */
+   不需要先占满 400px 再省略。端口类（.settings-combo-port）虽然有输入框，
+   但端口是固定窄列、没有可延展内容，同样按内容收窄。 */
 .page-settings .field.field-wide > :nth-child(2) { justify-self: stretch; width: 100%; }
 .page-settings .field.field-wide > .settings-combo:not(:has(input, textarea)),
+.page-settings .field.field-wide > .settings-combo-port,
 .page-settings .field.field-wide > .data-root-control:not(:has(input, textarea)) {
   justify-self: end;
   width: auto;
@@ -314,6 +316,10 @@
    本规则特异性高于组件自己的 .expand-search-input，所以内边距、字号都要在这里写回组件的值，
    否则文字会贴边、字号也会大一号。 */
 .page-settings .expand-search input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { height: auto; min-height: 0; padding: 0 8px 0 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: calc(12.5px * var(--appearance-font-scale, 1)); }
+/* 端口类合并控件（.settings-combo-port）里的端口紧跟冒号：去掉上面通用规则给的左内边距，
+   字体与字号取自只读前缀，「地址 : 端口」才读作一个整体。同理必须写在这里：
+   settingsCombo.css 里的同类规则特异性压不过上面那条 (0,6,0) 的通用输入框规则。 */
+.page-settings .settings-combo-port input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { padding-left: 2px; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 /* 下面两条是「独立控件」的聚焦表现。复合控件（合并控件、图标展开搜索框）的内部不参与：
    它们的边框与圆角已清掉，外框和聚焦环都由容器画。内部若再画环，会画成一个没有圆角的矩形
    叠在容器外框上——下拉选中一项后收起时尤其明显（Radix 会把焦点交还触发器并命中 :focus-visible）。

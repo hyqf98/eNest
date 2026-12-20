@@ -223,6 +223,21 @@
   min-width: 0;
 }
 
+/* 只读前缀 + 固定窄列 + 图标（本机端口类设置，如 Everything 端口）：
+   没有可延展的内容，整行按内容取宽。这一类里虽然有输入框，但不需要吸收剩余宽度，
+   所以 settings.css 里「含输入框才铺满右列」的规则要靠这个类单独排除。
+   端口紧跟在冒号之后，窄列继承来的左内边距要去掉；字体与字号取自只读前缀，
+   同一行里「地址 : 端口」才读作一个整体。这两条写在 settings.css（设置页作用域）里才能压过
+   那里的通用输入框规则，见 settings.css 的 .settings-combo-port。 */
+.settings-combo.settings-combo-port {
+  width: auto;
+  padding-right: 3px;
+}
+
+/* 动作图标之间留一点间隔，地址、端口本身仍用基础间距。 */
+.settings-combo.settings-combo-port > .ui-icon-btn { margin-left: 6px; }
+.settings-combo.settings-combo-port > .ui-icon-btn + .ui-icon-btn { margin-left: 0; }
+
 /* 窄屏：容器仍占满可用宽度，单行不折行。 */
 @media (max-width: 580px) {
   .settings-combo:not(.settings-combo-actions) { width: 100%; }

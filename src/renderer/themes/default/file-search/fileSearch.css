@@ -27,4 +27,5 @@
 .file-search-settings-roots { display: grid; justify-items: stretch; gap: 6px; min-width: 0; width: 100%; }
 .file-search-settings-roots .settings-combo { width: 100%; }
 .file-search-root-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; flex-wrap: wrap; }
-.file-search-settings-roots .file-search-port { flex: 1 1 auto; width: auto; min-width: 4ch; text-align: right; }
+/* 端口行的端口与代理、MCP 端口共用固定窄列（settingsCombo.css 的 .settings-combo-narrow），紧跟只读地址。
+   此前它单独 flex:1 吃掉剩余宽度，地址与端口被拉开两百多像素，按钮孤零零贴在最右。 */
