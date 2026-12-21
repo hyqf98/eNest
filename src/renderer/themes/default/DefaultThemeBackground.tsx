@@ -35,9 +35,11 @@ function Media({ media, paused, animate, launch }: { media: BackgroundConfig; pa
   }, [media.type, media.value, animate, launch])
   useEffect(() => { resourceRef.current?.setPaused(paused) }, [paused])
   const style = { objectFit: media.fit, opacity: media.opacity }
+  // 首页媒体来自宿主授权的独立资源域，允许卡片从已加载的画面取色。
+  const crossOrigin = media.value.startsWith('enest-home://appearance/media/') ? 'anonymous' : undefined
   return media.type === 'video'
-    ? <video ref={videoRef} className="app-bg-media" style={style} muted loop playsInline aria-hidden />
-    : <img ref={imageRef} className="app-bg-media" style={style} alt="" draggable={false} aria-hidden />
+    ? <video ref={videoRef} crossOrigin={crossOrigin} className="app-bg-media" style={style} muted loop playsInline aria-hidden />
+    : <img ref={imageRef} crossOrigin={crossOrigin} className="app-bg-media" style={style} alt="" draggable={false} aria-hidden />
 }
 
 /** Original eNest background engine, packaged with the default theme. */

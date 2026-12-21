@@ -86,7 +86,7 @@ export function usePluginDetailMotion(rootRef: RefObject<HTMLDivElement | null>,
     const backdrop = root?.querySelector<HTMLElement>('[data-detail-backdrop]')
     if (!root || !modal || !backdrop) return
     const style = openingPreset === 'card' && !sourceRect(origin) ? 'pop' : openingPreset
-    const parts = style === 'card' ? Array.from(modal.querySelectorAll<HTMLElement>('[data-detail-meta],[data-detail-actions],[data-detail-body],.detail-launch')) : []
+    const parts = style === 'card' ? Array.from(modal.querySelectorAll<HTMLElement>('[data-detail-meta],[data-detail-actions],[data-detail-body],.detail-launch,.detail-back,.detail-header > [data-detail-icon]')) : []
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const returnFocus = active && active !== document.body && !root.contains(active) ? active :
       origin?.querySelector<HTMLElement>(FOCUSABLE) ?? origin

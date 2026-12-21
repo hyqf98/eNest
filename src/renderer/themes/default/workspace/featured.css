@@ -2,12 +2,21 @@
 .product-carousel {
   --product-gap: 18px;
   /* 侧卡露出的宽度：太窄看不出是什么，太宽会把中间卡挤瘦。 */
-  --product-side-w: clamp(140px, 15vw, 210px);
+  --product-side-w: clamp(110px, 11vw, 170px);
   --product-duration: 220ms;
   position: relative;
   margin: 0 0 8px;
   min-width: 0;
   width: 100%;
+  /* 两侧渐隐：遮罩加在轮播外壳上（不是滚动容器），所以不随内容滚动。
+     左右各约一张侧卡的宽度从透明渐到不透明，侧卡在边缘处淡出去，不是被硬切。 */
+  --product-fade: calc(var(--product-side-w) * 0.9);
+  mask-image: linear-gradient(90deg, transparent 0, #000 var(--product-fade), #000 calc(100% - var(--product-fade)), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--product-fade), #000 calc(100% - var(--product-fade)), transparent 100%);
+}
+.product-carousel[data-single] {
+  mask-image: none;
+  -webkit-mask-image: none;
 }
 
 .product-viewport {
@@ -18,7 +27,7 @@
   overflow-y: hidden;
   /* 首尾留白由 JS（applyEdgeSpacers）写成 ::before/::after 的宽度，不用 padding：
      padding 会缩小内容区，让 slide 的 calc(100% - ...) 基准跟着变小，卡宽算塌。 */
-  padding: 12px 0;
+  padding: 16px 0 20px;
   margin: 0;
   box-sizing: border-box;
   border-radius: 16px;
@@ -50,20 +59,22 @@
   display: grid;
   /* 文案区至少 300px，图片区吃掉剩余。两侧都用 minmax(…, …) 且下限不为 0，
      否则窄卡时图片列会被压成 0（实测出现过 `260px 0px`，整卡只剩文字）。 */
-  grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.2fr);
   /* 卡宽 = 视口 W - 两侧各露 sideW - 两个 gap。
      viewport 无横向 padding，所以 100% 就是视口内宽，公式干净。 */
   flex: 0 0 auto;
   width: calc(100% - var(--product-side-w) * 2 - var(--product-gap) * 2);
-  min-height: clamp(272px, 22vw, 326px);
+  min-height: clamp(320px, 30vw, 400px);
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   border-radius: 18px;
   border: 1px solid var(--catalog-edge);
   background: var(--catalog-paint);
   box-shadow: inset 0 1px var(--catalog-gleam), 0 4px 10px var(--catalog-shadow);
   scroll-snap-align: center;
   scroll-snap-stop: always;
+  /* 内容裁在圆角里，截图的层叠底图靠 .product-visual 自己溢出到卡外。 */
+  clip-path: inset(0 round 18px);
   transform: scale(calc(0.92 + var(--product-reveal) * 0.08));
   transition: border-color var(--product-duration) ease, box-shadow var(--product-duration) ease;
 }
@@ -190,19 +201,21 @@
 .product-cta {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  min-width: 40px;
-  min-height: 40px;
-  padding: 0;
+  grid-auto-flow: column;
+  gap: 7px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 18px;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--accent);
   color: var(--accent-contrast, var(--surface));
   font-family: inherit;
-  font-size: 14px;
+  font-size: calc(13.5px * var(--appearance-font-scale, 1));
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 16px color-mix(in srgb, var(--accent) 32%, transparent);
   transition: filter var(--product-duration) ease, transform var(--product-duration) ease;
 }
 /* 主操作只放图标，功能名走悬停提示；图标随圆角一起居中。 */
@@ -210,6 +223,24 @@
 
 .product-cta:hover { filter: brightness(1.07); }
 .product-cta:active { transform: translateY(1px); }
+/* 「详情」是文字链接：和安装同一行，分量轻一档。 */
+.product-detail-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 36px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: calc(13.5px * var(--appearance-font-scale, 1));
+  font-weight: 500;
+  cursor: pointer;
+}
+.product-detail-link:hover { color: var(--text); }
+.product-detail-link span { font-size: 17px; line-height: 1; }
+.product-detail-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 
 /* 升级角标：市场有更高版本时出现在主 CTA 旁边。
    用强调色描边 + 上箭头，与实心主按钮区分开——它是「附加动作」，不是主要入口。 */
@@ -308,15 +339,17 @@
   justify-content: center;
   min-height: 32px;
   width: 100%;
-  margin-top: 2px;
+  /* 分页条叠到卡片底边：线和光点看起来像长在卡片上。 */
+  margin-top: -18px;
+  z-index: 2;
 }
-.product-pagination { display: flex; gap: 0; width: min(32%, 340px); min-width: 120px; height: 32px; }
-.product-page { position: relative; flex: 1; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; }
+.product-pagination { display: flex; gap: 0; width: min(26%, 280px); min-width: 120px; height: 20px; }
+.product-page { position: relative; flex: 1; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; }
 .product-page::before, .product-page-progress {
   content: '';
   position: absolute;
-  inset: 14px 0 auto;
-  height: 3px;
+  inset: 8px 3px auto;
+  height: 4px;
   border-radius: 2px;
   background: var(--border-strong);
 }
@@ -324,9 +357,28 @@
 .product-page.is-current::before { background: var(--accent); }
 .product-page:hover::before { background: var(--text-3); }
 .product-page.is-current:hover::before { background: var(--accent); }
-.product-carousel[data-autoplay] .product-page.is-current::before { background: var(--accent-soft); }
-.product-page-progress { background: var(--accent); transform-origin: left; animation: product-progress var(--product-dwell) linear both; }
+.product-carousel[data-autoplay] .product-page.is-current::before { background: transparent; }
+.product-page-progress {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, transparent), var(--accent));
+  transform-origin: left;
+  animation: product-progress var(--product-dwell) linear both;
+}
 @keyframes product-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* 光点：独立元素用 left 跟着进度走，是整条线唯一发亮的地方；不在 scaleX 里，不会被压扁。 */
+.product-page-glow {
+  position: absolute;
+  top: 10px;
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--accent) 80%, transparent), 0 0 22px 6px color-mix(in srgb, var(--accent) 40%, transparent);
+  animation: product-glow var(--product-dwell) linear both;
+  pointer-events: none;
+}
+@keyframes product-glow { from { left: 3px; } to { left: calc(100% - 3px); } }
 .product-viewport.is-dragging, .product-viewport.is-dragging * { cursor: grabbing !important; user-select: none; }
 .product-slide:not(.is-current):not(.is-loop-current) .product-copy { pointer-events: none; }
 /* 侧卡内容层：整卡缩小模糊时，仍露出图标+名称，让用户知道"旁边是哪几个插件"。
@@ -449,5 +501,6 @@
   .product-viewport { scroll-behavior: auto; }
   .product-carousel *, .product-carousel *::before { transition: none !important; }
   .product-carousel button:active, :root[data-anim] .product-slide .product-copy { transform: none; }
-  .product-page-progress { animation: none; }
+  .product-page-progress, .product-page-glow { animation: none; }
+  .product-page-glow { display: none; }
 }

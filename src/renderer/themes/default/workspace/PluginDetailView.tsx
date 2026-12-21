@@ -1,12 +1,13 @@
-/** 详情呈现元数据、读取状态、截图和操作回执；启动和安装交给当前表面注入的动作。 */
-import type { ReactNode, RefObject } from 'react'
+/** 详情呈现元数据、截图、说明和管理操作；启动和安装交给当前表面注入的动作。
+ *  头部只放一个主按钮，升级/启用/卸载下沉到底部「管理」条；说明文档默认只露第一节。 */
+import { useState, type ReactNode, type RefObject } from 'react'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { MarkdownView } from '@renderer/components/MarkdownView'
 import { PluginScreenshotGallery } from './PluginScreenshotGallery'
 import { PluginIcon } from '@renderer/components/PluginIcon'
-import { IconButton } from '@renderer/components/ui/IconButton'
-import { ArrowUpIcon, DownloadCloudIcon, ExternalLinkIcon, EyeIcon, Trash2Icon, UnplugIcon, PlugIcon, XIcon } from '@renderer/components/icons'
+import { ArrowUpIcon, ChevronLeftIcon, DownloadCloudIcon, ExternalLinkIcon, EyeIcon } from '@renderer/components/icons'
+import { formatPluginPackageSize } from './pluginPresentation'
 
 export interface PluginDetailViewProps {
   plugin: PluginPresentation
@@ -33,9 +34,15 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
   uninstalling = false, installing = false, toggling = false,
   actionLabel, actionError, handlePrimary, handleUpdate, handleToggleEnabled,
   handleUninstall, launchControls, disableReadmeLinks = false }: PluginDetailViewProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const english = locale === 'en-US'
+  const [readmeExpanded, setReadmeExpanded] = useState(false)
   const enabled = !disabled
   const updateVersion = plugin.installed && plugin.latestVersion !== plugin.version ? plugin.latestVersion : undefined
+  const packageSize = formatPluginPackageSize(plugin.packageSize)
+  // 说明默认只露第一节（到下一个二级标题为止）；没有标题时退回前 240 字。
+  const readmeLead = readmeExpanded ? readme : readmeFirstSection(readme)
+  const canExpand = !readmeExpanded && readmeLead.length < readme.length
   return (
     <div className="detail-overlay" ref={rootRef} role="presentation">
       <div
@@ -53,14 +60,20 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
         aria-labelledby="plugin-detail-title"
       >
         <header className="detail-header" data-detail-header>
-          <div data-detail-icon data-detail-icon-muted={disabled || undefined}>
+          <button type="button" className="detail-back" onClick={requestClose} disabled={uninstalling}>
+            <ChevronLeftIcon size={18} />
+            <span>{english ? 'Back' : '返回'}</span>
+          </button>
+          <div className="detail-icon-wrap" data-detail-icon data-detail-icon-muted={disabled || undefined} style={plugin.color ? { ['--detail-glow' as string]: plugin.color } : undefined}>
             <PluginIcon className="detail-icon" src={plugin.icon} glyph={plugin.glyph} alt={plugin.name} />
           </div>
           <div className="detail-meta" data-detail-meta>
             <h2 id="plugin-detail-title">{plugin.name}</h2>
             <div className="detail-sub">
-              {plugin.author && `${plugin.author} · `}v{plugin.version}
-              {updateVersion ? ` · ${t('plugin.updateAvailable', { version: updateVersion })}` : ''}
+              {plugin.author && <span>{plugin.author}</span>}
+              {plugin.author && <span className="detail-sub-dot" aria-hidden="true">·</span>}
+              <span>v{plugin.version}</span>
+              {packageSize && <><span className="detail-sub-dot" aria-hidden="true">·</span><span>{packageSize}</span></>}
             </div>
             <div className="detail-chips" data-detail-chips>
               <span className="detail-chip">{plugin.category}</span>
@@ -69,60 +82,58 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
                   {disabled ? t('plugin.disabled') : t('plugin.installed')}
                 </span>
               ) : null}
-
             </div>
           </div>
           <div className="detail-actions" data-detail-actions>
-            {/* 操作全部图标化：功能名走悬停提示和无障碍名称，头部不再被文字按钮撑宽。 */}
-            <IconButton
-              className="detail-action-icon"
-              label={actionLabel}
-              icon={plugin.installed ? (disabled ? <EyeIcon /> : <ExternalLinkIcon />) : <DownloadCloudIcon />}
-              disabled={busy || disabled}
-              onClick={() => void handlePrimary()}
-            />
-            {plugin.installed && updateVersion && (
-              <IconButton
-                className="detail-action-icon detail-action-update"
-                label={installing ? t('plugin.updating') : t('plugin.update')}
-                icon={<ArrowUpIcon />}
-                disabled={busy}
-                onClick={() => void handleUpdate()}
-              />
-            )}
-            {plugin.installed && (
-              <IconButton
-                className="detail-action-icon"
-                label={toggling ? t('common.loading') : enabled ? t('plugin.disable') : t('plugin.enable')}
-                icon={enabled ? <UnplugIcon /> : <PlugIcon />}
-                disabled={busy}
-                onClick={() => void handleToggleEnabled()}
-              />
-            )}
-            {plugin.installed && (
-              <IconButton
-                className="detail-action-icon"
-                tone="danger"
-                label={uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}
-                icon={<Trash2Icon />}
-                disabled={busy}
-                onClick={() => void handleUninstall()}
-              />
-            )}
-            <IconButton
-              className="detail-action-icon detail-action-close"
-              label={t('plugin.close')}
-              icon={<XIcon />}
-              data-detail-close
-              disabled={uninstalling}
-              onClick={requestClose}
-            />
+            {/* 头部只有一个主按钮：安装或打开。其余操作在底部「管理」条，按文字链接的分量出现。 */}
+            <button type="button" className="detail-primary" disabled={busy || disabled} onClick={() => void handlePrimary()}>
+              {plugin.installed ? (disabled ? <EyeIcon size={16} /> : <ExternalLinkIcon size={16} />) : <DownloadCloudIcon size={16} />}
+              <span>{actionLabel}</span>
+            </button>
           </div>
         </header>
 
         <div className="detail-body" data-detail-body>
           {actionError && <p className="detail-action-error" role="alert">{actionError}</p>}
+          {plugin.description && <p className="detail-lead">{plugin.description}</p>}
           <PluginScreenshotGallery key={plugin.id} name={plugin.name} screenshots={plugin.screenshots} />
+
+          {status === 'ok' && readmeLead && <section className="detail-readme" aria-label={english ? 'About this plugin' : '这是什么'}>
+            <h3 className="detail-section-title">{english ? 'What it is' : '这是什么'}</h3>
+            <MarkdownView source={readmeLead} baseUrl={plugin.readmeUrl} imageMap={plugin.readmeImages} omitImages={plugin.screenshots} disableLinks={disableReadmeLinks} />
+            {canExpand && <button type="button" className="detail-expand" onClick={() => setReadmeExpanded(true)}>
+              {english ? 'Read more' : '展开全文'}<span aria-hidden="true">›</span>
+            </button>}
+          </section>}
+
+          <section className="detail-info" aria-label={english ? 'Information' : '信息'}>
+            <h3 className="detail-section-title">{english ? 'Information' : '信息'}</h3>
+            <dl className="detail-info-list">
+              <div><dt>{t('plugin.version')}</dt><dd>v{plugin.version}</dd></div>
+              <div><dt>{english ? 'Size' : '大小'}</dt><dd>{packageSize ?? t('plugin.unknownSize')}</dd></div>
+              {plugin.author && <div><dt>{t('plugin.author')}</dt><dd>{plugin.author}</dd></div>}
+              <div><dt>{english ? 'Category' : '分类'}</dt><dd>{plugin.category}</dd></div>
+              {plugin.installs && <div><dt>{english ? 'Installs' : '安装次数'}</dt><dd>{plugin.installs}</dd></div>}
+            </dl>
+          </section>
+
+          {plugin.installed && <section className="detail-manage" aria-label={english ? 'Manage' : '管理'}>
+            <h3 className="detail-section-title">{english ? 'Manage' : '管理'}</h3>
+            <div className="detail-manage-row">
+              <button type="button" className="detail-manage-toggle" role="switch" aria-checked={enabled}
+                aria-label={enabled ? t('plugin.disable') : t('plugin.enable')} aria-busy={toggling}
+                disabled={busy} onClick={() => void handleToggleEnabled()}>
+                <span className="detail-toggle-track" aria-hidden="true"><span /></span>
+                <span>{enabled ? t('plugin.installed') : t('plugin.disabled')}</span>
+              </button>
+              {updateVersion && <button type="button" className="detail-manage-link is-update" disabled={busy} onClick={() => void handleUpdate()}>
+                <ArrowUpIcon size={14} /><span>{installing ? t('plugin.updating') : t('plugin.updateAvailable', { version: updateVersion })}</span>
+              </button>}
+              <button type="button" className="detail-manage-link is-danger" disabled={busy} onClick={() => void handleUninstall()}>
+                {uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}
+              </button>
+            </div>
+          </section>}
           {launchControls}
 
           {status === 'loading' && (
@@ -143,9 +154,21 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
               <span>说明文档读取出错，请稍后重试。</span>
             </div>
           )}
-          {status === 'ok' && <MarkdownView source={readme} baseUrl={plugin.readmeUrl} imageMap={plugin.readmeImages} omitImages={plugin.screenshots} disableLinks={disableReadmeLinks} />}
         </div>
       </div>
     </div>
   )
+}
+
+/** 取 README 第一节：到下一个二级标题为止；没有标题时退回前 240 字，并在句末截断。 */
+function readmeFirstSection(readme: string): string {
+  const lines = readme.split('\n')
+  const firstHeading = lines.findIndex(line => /^#{1,2}\s/.test(line))
+  const start = firstHeading >= 0 && /^#\s/.test(lines[firstHeading]) ? firstHeading : 0
+  const next = lines.findIndex((line, index) => index > start && /^##\s/.test(line))
+  if (next > start) return lines.slice(start, next).join('\n').trim()
+  if (readme.length <= 240) return readme
+  const cut = readme.slice(0, 240)
+  const stop = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('. '), cut.lastIndexOf('\n'))
+  return `${cut.slice(0, stop > 80 ? stop + 1 : 240).trim()}…`
 }

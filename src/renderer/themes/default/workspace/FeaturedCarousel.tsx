@@ -152,11 +152,15 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
                 </div>
                 <p className="product-description" title={plugin.description}>{plugin.description}</p>
                 <div className="product-actions">
-                  {clone ? <span className="product-cta">{ctaIcon}</span> : (
+                  {clone ? <span className="product-cta">{ctaIcon}<span>{cta}</span></span> : (
                     <button type="button" className="product-cta" tabIndex={interactive ? 0 : -1}
                       title={cta} aria-label={`${plugin.name} · ${cta}`}
-                      onClick={(event) => { if (interactive) runPrimary(plugin, event.currentTarget.closest<HTMLElement>('.product-slide')) }}>{ctaIcon}</button>
+                      onClick={(event) => { if (interactive) runPrimary(plugin, event.currentTarget.closest<HTMLElement>('.product-slide')) }}>{ctaIcon}<span>{cta}</span></button>
                   )}
+                  <button type="button" className="product-detail-link" tabIndex={interactive ? 0 : -1}
+                    onClick={(event) => { event.stopPropagation(); if (interactive && onDetail) onDetail(plugin.id, event.currentTarget.closest<HTMLElement>('.product-slide')) }}>
+                    {english ? 'Details' : '详情'}<span aria-hidden="true">›</span>
+                  </button>
                   {/* 升级角标：市场里有更高版本时出现，点击直接走宿主的 updatePlugin 标准流程。
                       只有已安装且 latestVersion 高于当前 version 才显示——未安装的走「安装」CTA。 */}
                   {!clone && onUpdate && plugin.installed && plugin.latestVersion && plugin.latestVersion !== plugin.version && (
@@ -218,7 +222,10 @@ export const FeaturedCarousel = memo(function FeaturedCarousel({ items, onOpen, 
                   aria-label={`${english ? 'Show' : '查看'} ${plugin.name}`}
                   aria-current={index === itemIndex ? 'true' : undefined}
                   title={plugin.name} onClick={() => select(itemIndex)}>
-                  {index === itemIndex && carousel.running && <span key={`${index}-${carousel.cycle}`} className="product-page-progress" />}
+                  {index === itemIndex && carousel.running && <>
+                    <span key={`bar-${index}-${carousel.cycle}`} className="product-page-progress" aria-hidden="true" />
+                    <span key={`glow-${index}-${carousel.cycle}`} className="product-page-glow" aria-hidden="true" />
+                  </>}
                 </button>
               ))}
             </div>

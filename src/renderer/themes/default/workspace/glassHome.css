@@ -1,0 +1,285 @@
+/* 首页快捷入口、已安装横条和分类布局。插件卡片的底色、光效和交互状态由 market.css 统一控制。 */
+
+/* ========== 顶部两行：快捷入口、已安装 ========== */
+/* 标题独占左侧一列，内容在右边一行排开，放不下横向滚动，尾部渐隐。
+   两行都不铺底板，直接放在背景上。 */
+.installed-rail,
+.home-quick-entries {
+  --rail-fade: clamp(56px, 8vw, 120px);
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 2px 0;
+}
+.installed-rail { margin: 0 0 6px; }
+.home-quick-entries { margin: 0 0 10px; }
+/* 尾部渐隐加在滚动容器上：滚到最右时遮罩还在，但内容已经到了边上。 */
+.installed-rail-scroll,
+.home-quick-scroll {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 0;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--rail-fade)), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--rail-fade)), transparent 100%);
+}
+.installed-rail-scroll::-webkit-scrollbar,
+.home-quick-scroll::-webkit-scrollbar { display: none; }
+.installed-rail-label,
+.home-quick-label {
+  color: var(--text-2);
+  font-size: calc(13px * var(--appearance-font-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+}
+.installed-rail-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: transform var(--product-duration, 200ms) ease;
+}
+/* 没有底板时，图标自己带一圈很淡的投影，从背景里浮出来。
+   用 box-shadow 不用 drop-shadow：后者每帧要重算轮廓，9 个图标悬停时会卡。 */
+.installed-rail-item .installed-rail-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--text) 16%, transparent);
+  transition: box-shadow var(--product-duration, 200ms) ease;
+}
+.installed-rail-item .plugin-icon-glyph {
+  color: #fff;
+  font-size: 17px;
+  font-weight: 650;
+  text-shadow: none;
+}
+.installed-rail-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--ok);
+}
+.installed-rail-item:disabled { opacity: .45; cursor: default; }
+.installed-rail-item:disabled .installed-rail-dot { background: var(--text-3); }
+.installed-rail-item:hover:not(:disabled) { transform: translateY(-2px) scale(1.06); }
+.installed-rail-item:hover:not(:disabled) .installed-rail-icon { box-shadow: 0 6px 12px color-mix(in srgb, var(--text) 22%, transparent); }
+.installed-rail-item:active:not(:disabled) { transform: translateY(0) scale(.98); }
+.installed-rail-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-anim='low'] .installed-rail-item { transition: none; }
+/* 提示通过 Portal 脱离横条的滚动裁剪，切换图标时直接显示名称。 */
+.ui-tooltip:has(> .installed-rail-tip) {
+  animation: none;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-soft);
+}
+
+/* ========== 快捷入口 ========== */
+.home-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 14px 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: calc(12.5px * var(--appearance-font-scale, 1));
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+.home-quick-chip:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); border-color: color-mix(in srgb, var(--text) 10%, transparent); }
+.home-quick-chip.is-active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  color: var(--accent);
+}
+.home-quick-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-quick-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--quick-tint, var(--accent)); box-shadow: 0 0 8px color-mix(in srgb, var(--quick-tint, var(--accent)) 55%, transparent); }
+.home-quick-glyph { display: grid; place-items: center; width: 18px; height: 18px; color: var(--text-2); font-size: 14px; line-height: 1; }
+.home-quick-chip.is-plugin { padding-left: 6px; gap: 8px; }
+/* 插件声明的颜色只给图标底，不铺满胶囊，免得一排胶囊五颜六色。 */
+.home-quick-plugin-icon { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: color-mix(in srgb, var(--quick-tint, var(--accent)) 16%, var(--surface)); color: var(--quick-tint, var(--accent)); }
+.home-quick-plugin-icon .plugin-icon { width: 18px; height: 18px; }
+.home-quick-plugin-icon .plugin-icon-glyph { color: var(--quick-tint, var(--accent)); font-size: 12px; font-weight: 650; text-shadow: none; }
+.home-quick-sep { width: 1px; height: 18px; margin: 0 4px; flex: 0 0 auto; background: color-mix(in srgb, var(--text) 10%, transparent); }
+:root[data-anim='low'] .home-quick-chip { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .installed-rail-item, .home-quick-chip { transition: none; }
+}
+@media (max-width: 660px) {
+  .installed-rail, .home-quick-entries { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* ========== 分类区：流式排布 ========== */
+/* 每个类别是一段独立宽度，按容器宽度自动换行；不再是一块玻璃框，只有标题加细线。 */
+.page-home .market-category-list {
+  --category-row-gap: clamp(10px, calc(var(--appearance-gap, 16px) * .75), 18px);
+  --category-column-gap: clamp(16px, calc(var(--appearance-gap, 16px) * 1.5), 28px);
+}
+.page-home .market-category-list[data-columns='true'] {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 28px var(--category-column-gap);
+  align-items: flex-start;
+}
+.page-home .market-category-list[data-columns='true'] .market-category {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* 展开分类占满当前行。过渡时裁掉溢出的行，给两侧光晕留出空间。 */
+.page-home .market-category-list[data-columns='true'] .market-category[data-expanded='true'] {
+  flex: 0 0 100%;
+}
+.page-home .market-category-inner { min-width: 0; }
+.page-home .market-category-list[data-animating] .market-category-inner {
+  overflow: clip;
+  overflow-clip-margin: 12px;
+}
+.page-home .market-category-head {
+  min-height: 30px;
+  margin-bottom: var(--category-row-gap);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.page-home .market-category-title h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: calc(15px * var(--appearance-font-scale, 1));
+}
+.market-category-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--category-tint, var(--text-3));
+}
+.page-home .market-category-toggle {
+  padding: 2px 8px;
+  min-height: 26px;
+  color: var(--text);
+  border-color: var(--catalog-edge);
+  background: color-mix(in srgb, var(--catalog-fill) 70%, transparent);
+}
+.page-home .market-category-toggle:hover:not(:disabled) { background: var(--catalog-fill); }
+.market-category-toggle-more { display: inline; }
+.market-category-toggle-count { display: none; }
+.page-home .market-category-toggle svg { width: 12px; height: 12px; }
+/* 折叠和展开共用卡片间距，标题下方也留出同一档行距。 */
+.page-home .market-grid.is-column {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  gap: var(--category-row-gap) var(--category-column-gap);
+}
+.page-home .market-category[data-expanded='true'] .market-grid.is-column {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+}
+
+/* 紧凑卡片的操作按钮只占标题行，说明文字用满第二行。 */
+.page-home .market-grid.is-column .card {
+  --catalog-icon: 40px;
+  border-radius: min(var(--appearance-card-radius, 14px), 15px);
+}
+.page-home .market-grid.is-column .card-body {
+  gap: 6px;
+  padding: calc(11px * var(--appearance-density, 1)) calc(14px * var(--appearance-density, 1));
+}
+.page-home .market-grid.is-column .card-head {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 0;
+  align-items: center;
+}
+.page-home .market-grid.is-column .card-icon-rail {
+  grid-row: 1 / 3;
+  margin-right: 14px;
+}
+.page-home .market-grid.is-column .card-copy { display: contents; }
+.page-home .market-grid.is-column .card-copy h3 {
+  font-size: calc(14px * var(--appearance-font-scale, 1));
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.page-home .market-grid.is-column .card-detail-trigger {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+}
+.page-home .market-grid.is-column .card-description {
+  grid-area: 2 / 2 / 3 / -1;
+  height: 2.9em;
+  min-height: 0;
+  font-size: calc(12px * var(--appearance-font-scale, 1));
+  line-height: 1.45;
+}
+.page-home .market-grid.is-column .card-corner {
+  grid-area: 1 / 3;
+  margin: -4px -5px -4px 4px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--card-duration) ease;
+}
+.page-home .market-grid.is-column .card:is(:hover, :focus-within, [data-busy]) .card-corner {
+  opacity: 1;
+  pointer-events: auto;
+}
+.page-home .market-grid.is-column .card-corner:empty { display: none; }
+.card-corner-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--success, #16a34a);
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.card-corner-btn.is-danger { color: var(--text-3); }
+.card-corner-btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 14%, transparent); }
+.card-corner-btn.is-danger:hover:not(:disabled) { color: var(--danger); background: var(--danger-soft); }
+.card-corner-btn:disabled { opacity: .5; cursor: default; }
+.card-corner-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+.page-home .market-grid.is-column .card-actions { display: none; }
+@media (max-width: 900px) {
+  .page-home .market-category-list { --category-column-gap: 16px; }
+  .page-home .market-category-list[data-columns='true'] { row-gap: 24px; }
+  .page-home .market-category-list[data-columns='true'] .market-category { flex-basis: 220px; }
+}
+@media (max-width: 660px) {
+  .home-quick-sep { display: none; }
+}

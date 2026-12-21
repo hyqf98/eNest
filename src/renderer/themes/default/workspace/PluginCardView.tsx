@@ -1,11 +1,10 @@
-/** 市场目录卡片：真实插件信息、安装/打开与已安装管理操作。 */
+/** 市场目录卡片：图标在左、文字在右；主操作悬停才浮出，已安装的卸载与升级留在角上。 */
 import { memo, useRef, useState } from 'react'
 import type { PluginPresentation } from './pluginPresentation'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { ArrowUpIcon, DownloadCloudIcon, ExternalLinkIcon, EyeIcon, ICON_STROKE_WIDTH, Trash2Icon } from '@renderer/components/icons'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { Switch } from '@renderer/components/ui/Switch'
 import { formatPluginPackageSize } from './pluginPresentation'
 
 export interface PluginCardViewProps {
@@ -25,7 +24,6 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
   const [toggling, setToggling] = useState(false)
   const [error, setError] = useState('')
   const disabled = plugin.installed && plugin.enabled === false
-  const enabled = plugin.installed && !disabled
   const busy = uninstalling || toggling || updating
   const detailsLabel = `${plugin.name} · ${t('plugin.detail')}`
   const packageSize = formatPluginPackageSize(plugin.packageSize)
@@ -91,6 +89,7 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
     <article
       ref={cardRef}
       className={`card${disabled ? ' is-disabled' : ''}`}
+      style={plugin.color ? { ['--card-glow' as string]: plugin.color } : undefined}
       data-plugin-card=""
       data-plugin-id={plugin.id}
       aria-busy={busy}
@@ -103,71 +102,35 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
         handleDetail()
       }}
     >
-      {plugin.installed ? (
-        <button
-          type="button"
-          className="card-uninstall-corner"
-          disabled={busy || !onUninstall}
-          title={uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}
-          aria-label={`${plugin.name} · ${uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}`}
-          onClick={() => void handleUninstall()}
-        >
-          {uninstalling ? (
-            <span className="card-uninstall-spinner" aria-hidden />
-          ) : (
-            <Trash2Icon size={13} />
-          )}
-        </button>
-      ) : null}
-      {/* 升级入口放右上角、删除图标左边：主按钮始终是「打开」，
-          想继续用旧版或想升级都由用户自己选，不互相顶掉。 */}
-      {canUpdate ? (
-        <button
-          type="button"
-          className="card-update-corner"
-          disabled={busy}
-          title={t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })}
-          aria-label={`${plugin.name} · ${t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })}`}
-          onClick={() => void handleUpdate()}
-        >
-          <ArrowUpIcon size={13} />
-        </button>
-      ) : null}
-
       <div className="card-body">
         <div className="card-head">
           <div className="card-icon-rail">
-            <PluginIcon
-              className="card-icon"
-              src={plugin.icon}
-              glyph={plugin.glyph}
-              slot="card"
-              alt={plugin.name}
-            />
+            <PluginIcon className="card-icon" src={plugin.icon} glyph={plugin.glyph} slot="card" alt={plugin.name} />
           </div>
-          <div className="card-title">
-            <div className="card-title-row">
-              <h3>
-                <button
-                  type="button"
-                  className="card-detail-trigger"
-                  title={detailsLabel}
-                  aria-label={detailsLabel}
-                  disabled={busy || (disabled && !onDetail)}
-                  onClick={handleDetail}
-                >
-                  {plugin.name}
-                </button>
-              </h3>
-            </div>
-            {plugin.author && <span className="card-author" title={plugin.author}>{plugin.author}</span>}
+          <div className="card-copy">
+            <h3>
+              <button type="button" className="card-detail-trigger" title={detailsLabel} aria-label={detailsLabel}
+                disabled={busy || (disabled && !onDetail)} onClick={handleDetail}>{plugin.name}</button>
+            </h3>
+            <p className="card-description">{plugin.description}</p>
+          </div>
+          <div className="card-corner">
+            {canUpdate ? (
+              <button type="button" className="card-corner-btn" disabled={busy}
+                title={t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })}
+                aria-label={`${plugin.name} · ${t('plugin.updateAvailable', { version: plugin.latestVersion ?? '' })}`}
+                onClick={() => void handleUpdate()}><ArrowUpIcon size={13} /></button>
+            ) : null}
+            {plugin.installed ? (
+              <button type="button" className="card-corner-btn is-danger" disabled={busy || !onUninstall}
+                title={uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}
+                aria-label={`${plugin.name} · ${uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}`}
+                onClick={() => void handleUninstall()}>
+                {uninstalling ? <span className="card-uninstall-spinner" aria-hidden /> : <Trash2Icon size={13} />}
+              </button>
+            ) : null}
           </div>
         </div>
-        <p className="card-description" title={plugin.description}>{plugin.description}</p>
-        {tags.length > 0 && <div className="card-tags" aria-label={locale === 'en-US' ? 'Plugin tags' : '插件标签'}>
-          {tags.map((tag) => <span key={tag} title={tag}>{tag}</span>)}
-        </div>}
-
         {error && <p className="card-action-error" role="alert">{error}</p>}
         <div className="card-actions">
           <span className="card-catalog-meta">
@@ -181,21 +144,8 @@ export const PluginCardView = memo(function PluginCardView({ plugin, onOpen, onD
               </svg>
               {packageSize ?? '—'}
             </span>
+            {tags.length > 0 && <span className="card-tags">{tags.slice(0, 1).map((tag) => <span key={tag} title={tag}>{tag}</span>)}</span>}
           </span>
-          <span className="card-switch-slot">
-            {plugin.installed && (
-              <Switch
-                checked={enabled}
-                aria-label={`${plugin.name} · ${disabled ? t('plugin.enable') : t('plugin.disable')}`}
-                aria-busy={toggling}
-                title={disabled ? t('plugin.enable') : t('plugin.disable')}
-                className="card-switch"
-                disabled={busy || !onSetEnabled}
-                onCheckedChange={() => void handleToggleEnabled()}
-              />
-            )}
-          </span>
-          {/* 主操作只留图标：文字按钮在重复卡片里占宽，功能名交给悬停提示和无障碍名称。 */}
           <span className="card-action-slot">
             <IconButton
               className="card-action-icon"

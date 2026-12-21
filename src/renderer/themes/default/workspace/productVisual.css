@@ -15,13 +15,46 @@
 }
 
 .product-screenshot {
-  margin: 16px 16px 16px 0;
-  border-radius: 8px;
-  background: var(--surface-2);
+  margin: 26px 36px 26px 6px;
+  border-radius: 10px;
+  background: transparent;
+  overflow: visible;
+  isolation: isolate;
+  /* 右侧截图层叠：真实截图在 z=1 层轻微右倾，后面两张"纸"分别向左右各错开几度。
+     两层纸只是"叠着"的暗示，不伪造界面。 */
+  transform: rotate(-1.5deg);
+  transform-origin: 60% 60%;
 }
+/* 真实截图：白边、圆角、投影，像一张放在卡上的照片。 */
+.product-screenshot > .product-image-button {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 4px solid var(--surface);
+  background: var(--surface-2);
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--text) 16%, transparent), 0 2px 6px color-mix(in srgb, var(--text) 8%, transparent);
+}
+.product-screenshot::before,
+.product-screenshot::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border: 1px solid var(--catalog-edge, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 94%, var(--accent));
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--text) 12%, transparent);
+  pointer-events: none;
+}
+.product-screenshot::before { transform: rotate(5deg) translate(2.5%, -2.5%); opacity: .9; }
+.product-screenshot::after { transform: rotate(-4deg) translate(-2%, 3%); opacity: .7; }
+.product-screenshot > :not(.product-image-button) { position: relative; z-index: 2; }
 
 /* Real UI screenshots retain their full rectangle, including during image changes. */
 .product-screenshot .product-gallery-image { transform: none; }
+.product-screenshot .product-gallery-image { border-radius: 8px; }
 
 .product-image-button {
   position: absolute;

@@ -20,11 +20,11 @@ interface TooltipProps {
   delayDuration?: number
 }
 
-/** 一组提示共用的 Provider：补上时相邻提示之间才会跳过首次延迟。可嵌套，内层不再重复包。 */
-export function TooltipProvider({ children, delayDuration }: { children: ReactNode; delayDuration?: number }) {
+/** 相邻提示共享延迟和移出行为，图标横条可按组关闭提示浮层的悬停保留。 */
+export function TooltipProvider(props: TooltipPrimitive.TooltipProviderProps) {
   return (
     <ProvidedContext.Provider value={true}>
-      <TooltipPrimitive.Provider delayDuration={delayDuration}>{children}</TooltipPrimitive.Provider>
+      <TooltipPrimitive.Provider {...props} />
     </ProvidedContext.Provider>
   )
 }

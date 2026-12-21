@@ -2,7 +2,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import gsap from 'gsap'
 import type { HomeCatalogItem, HomeDetail } from '@shared/types/home'
+import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import type { PluginPresentation } from '@renderer/themes/default/workspace/pluginPresentation'
+import { d, ease } from '@renderer/gsap/marketMotion'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
 import { CategoryChips } from '@renderer/themes/default/workspace/CategoryChips'
@@ -16,16 +18,39 @@ import { RotateCwIcon, PackagePlusIcon, DownloadIcon } from '@renderer/component
 import { playSearchResultsIn, playWorkspaceEntrance, prepareWorkspaceEntrance, whenVisibleFrame } from '@renderer/themes/default/motion/workspaceMotion'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
 import { InstallSourceDialog } from '@renderer/themes/default/workspace/InstallSourceDialog'
-import { HomeCardsSection, type HomeCardEntry } from '@renderer/themes/default/workspace/HomeCardsSection'
+import { HomeQuickEntries, type HomeCardEntry } from '@renderer/themes/default/workspace/HomeQuickEntries'
 import { DefaultWorkspaceSearch } from './DefaultWorkspaceSearch'
 import { HomeTabStrip } from '@renderer/themes/default/workspace/HomeTabStrip'
+import { InstalledRail } from '@renderer/themes/default/workspace/InstalledRail'
+import { useCatalogLight } from './useCatalogLight'
 import type { DefaultWorkspaceController, DefaultWorkspaceState } from './WorkspaceController'
 import { WindowControls } from '@renderer/components/WindowControls'
 import './defaultWorkspace.css'
+import './glassHome.css'
 
 const CATEGORY_I18N: Record<string, string> = {
   效率: 'market.catProductivity', 开发: 'market.catDev', 设计: 'market.catDesign',
   媒体: 'market.catMedia', 其它: 'market.catOther',
+}
+/** 分类标题前的彩点；未登记的分类退回中性灰。 */
+const CATEGORY_TINT: Record<string, string> = {
+  效率: '#0a84ff', 开发: '#8e5cf6', 设计: '#f45d9a', 媒体: '#ff8a3d', 其它: '#8e8e93',
+}
+/** 分类本身没有内边距，记录相对列表的位置，滚动时不带入窗口偏移。 */
+function readCategoryFrames(list: HTMLElement) {
+  const origin = list.getBoundingClientRect()
+  return new Map(Array.from(list.querySelectorAll<HTMLElement>(':scope > .market-category')).map(section => {
+    const { left, top, width, height } = section.getBoundingClientRect()
+    return [section, { left: left - origin.left, top: top - origin.top, width, height }]
+  }))
+}
+/** 精选标题旁的手写小注：按星期轮换，给页面留一处"人味"。 */
+const FEATURED_NOTES_ZH = ['周一，从清空剪贴板开始', '周二，把重复的事交给插件', '周三，换个顺手的工具', '周四，离周末还有两天', '周五，看看有什么好玩的', '周六，慢慢折腾', '周日，备好下周的工具']
+const FEATURED_NOTES_EN = ['Monday. Clear the clipboard first.', 'Tuesday. Let a plugin do the repeat work.', 'Wednesday. Try a tool that fits your hand.', 'Thursday. Two days to go.', 'Friday. See what is fun out there.', 'Saturday. Tinker slowly.', 'Sunday. Set up next week.']
+
+function featuredNote(english: boolean): string {
+  const notes = english ? FEATURED_NOTES_EN : FEATURED_NOTES_ZH
+  return notes[new Date().getDay()] ?? notes[1]
 }
 
 /** 从目录契约挑选允许展示的字段，不展开宿主插件记录。 */
@@ -90,38 +115,113 @@ function DefaultWorkspaceDetail({ state, controller, origin }: {
     </section>} />
 }
 
-const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins, categoryKeys, category, seg, loading, marketError, gridRef, controller, onOpen, onDetail, onUpdate, homeCardEntries }: {
+const DefaultWorkspaceCatalog = memo(function DefaultWorkspaceCatalog({ plugins, categoryKeys, category, seg, loading, marketError, gridRef, controller, onOpen, onDetail, onUpdate, animationLevel }: {
   plugins: PluginPresentation[]; categoryKeys: string[]; category: string; seg: 'browse' | 'installed'
   loading: boolean; marketError: boolean
   gridRef: RefObject<HTMLDivElement>; controller: DefaultWorkspaceController
   onOpen: (id: string) => void; onDetail: (id: string, origin?: HTMLElement | null) => void
   onUpdate: (id: string) => Promise<void>
-  homeCardEntries: HomeCardEntry[]
+  animationLevel: AnimationLevel
 }) {
-  const { t, locale } = useI18n()
-  const english = locale === 'en-US'
+  const { t } = useI18n()
+  const [expandedCategory, setExpandedCategory] = useState<string>()
+  const [categoryAnimating, setCategoryAnimating] = useState(false)
+  const categoryFrames = useRef<ReturnType<typeof readCategoryFrames>>()
   const list = useMemo(() => plugins.filter(plugin =>
     (seg !== 'installed' || plugin.installed) && (category === '全部' || plugin.category === category)), [plugins, seg, category])
   const groups = useMemo(() => categoryKeys.slice(1).map(key => ({ key, plugins: list.filter(plugin => plugin.category === key) })).filter(group => group.plugins.length), [categoryKeys, list])
   const label = (key: string) => key === '全部' ? t('market.all') : CATEGORY_I18N[key] ? t(CATEGORY_I18N[key]) : key
+  const tint = (key: string) => CATEGORY_TINT[key] ?? CATEGORY_TINT['其它']
   const onUninstall = useCallback((pluginId: string) => controller.manage({ type: 'uninstallPlugin', pluginId }, pluginId), [controller])
   const onSetEnabled = useCallback((pluginId: string, enabled: boolean) => controller.manage({ type: 'setPluginEnabled', pluginId, enabled }, pluginId), [controller])
   const renderPlugin = useCallback((plugin: PluginPresentation) => <PluginCardView plugin={plugin} onOpen={onOpen} onDetail={onDetail}
     onUninstall={onUninstall} onSetEnabled={onSetEnabled} onUpdate={onUpdate} />, [onOpen, onDetail, onUninstall, onSetEnabled, onUpdate])
+  // 按实际显示顺序错开光效。展开、筛选后重新排一次，跨分类共用一个流光周期。
+  useLayoutEffect(() => {
+    const list = gridRef.current
+    if (!list || loading || animationLevel === 'low') return
+    const cards = list.querySelectorAll<HTMLElement>('[data-plugin-card]:not(.is-disabled)')
+    list.style.setProperty('--card-count', String(cards.length))
+    cards.forEach((card, index) => card.style.setProperty('--card-order', String(index)))
+  }, [gridRef, groups, expandedCategory, loading, animationLevel])
+
+  useLayoutEffect(() => {
+    const list = gridRef.current
+    const previous = categoryFrames.current
+    categoryFrames.current = undefined
+    setCategoryAnimating(false)
+    if (!list || !previous?.size || loading || animationLevel === 'low') return
+    const duration = d(.34)
+    if (!duration) return
+    const current = readCategoryFrames(list)
+    const motion = gsap.context(() => {
+      // 先分行让位，再横向铺开，原本在不同排的分类等宽度到位才合行。
+      const defaults = { duration, ease: ease('power2.inOut'), autoRound: false }
+      const separate = gsap.timeline({ defaults })
+      const horizontal = gsap.timeline({ defaults })
+      const join = gsap.timeline({ defaults })
+      const rowGap = parseFloat(getComputedStyle(list).rowGap)
+      let oldRow = 0
+      let newRow = 0
+      let rowTop = 0
+      let rowBottom = 0
+      for (const [section, after] of current) {
+        const before = previous.get(section)
+        const inner = section.querySelector<HTMLElement>(':scope > .market-category-inner')
+        if (!before || !inner) continue
+        if (oldRow !== before.top || newRow !== after.top) rowTop = rowBottom + rowGap
+        oldRow = before.top
+        newRow = after.top
+        rowBottom = Math.max(rowBottom, rowTop + (expandedCategory ? after.height : before.height))
+        const x = before.left - after.left
+        const y = before.top - after.top
+        if (x || y) gsap.set(section, { x, y })
+        if (before.top !== rowTop) separate.to(section, { y: rowTop - after.top }, 0)
+        if (x) horizontal.to(section, { x: 0 }, 0)
+        if (rowTop !== after.top) join.to(section, { y: 0 }, 0)
+        if (before.width === after.width && before.height === after.height) continue
+        // 外层固定最终占位，内层尺寸变化不会再次触发相邻分类换行。
+        gsap.set(section, { height: after.height })
+        gsap.set(inner, { width: before.width, height: before.height })
+        if (before.width !== after.width) horizontal.to(inner, { width: after.width }, 0)
+        if (before.height !== after.height) {
+          const vertical = expandedCategory ? separate : join
+          vertical.to(inner, { height: after.height }, 0)
+        }
+      }
+      const timeline = gsap.timeline()
+      for (const phase of [separate, horizontal, join]) {
+        if (phase.duration()) timeline.add(phase, Math.max(0, timeline.duration() - duration * .2))
+      }
+      if (!timeline.duration()) return
+      setCategoryAnimating(true)
+      timeline.eventCallback('onComplete', () => {
+        motion.revert()
+        setCategoryAnimating(false)
+      })
+    }, list)
+    return () => motion.revert()
+  }, [expandedCategory, animationLevel, gridRef, loading])
+  const handleExpandedChange = useCallback((key: string, open: boolean) => {
+    if (gridRef.current) categoryFrames.current = readCategoryFrames(gridRef.current)
+    setExpandedCategory(open ? key : undefined)
+  }, [gridRef])
+  // 浏览全部时不再显示「浏览 / 已安装」和分类条：已安装有自己的横条，分类在底部快捷入口里。
+  const showToolbar = !(seg === 'browse' && category === '全部')
   return <>
-    {/* 插件扩展：只提交 pluginId + cardId，启动 code 仍由宿主按声明解析。 */}
-    {!loading && seg === 'browse' && category === '全部' && <HomeCardsSection entries={homeCardEntries} english={english}
-      onOpen={(pluginId, cardId) => void controller.action({ type: 'openHomeCard', pluginId, cardId }).catch(controller.reportError)} />}
-    {!loading && <div className="home-toolbar"><SegmentTabs value={seg} onChange={value => controller.setBasePage(value === 'installed' ? 'installed' : 'catalog')} /><CategoryChips categories={categoryKeys.map(label)} value={label(category)} onChange={value => controller.setCategory(categoryKeys.find(key => label(key) === value) ?? '全部')} /></div>}
+    {!loading && showToolbar && <div className="home-toolbar"><SegmentTabs value={seg} onChange={value => controller.setBasePage(value === 'installed' ? 'installed' : 'catalog')} /><CategoryChips categories={categoryKeys.map(label)} value={label(category)} onChange={value => controller.setCategory(categoryKeys.find(key => label(key) === value) ?? '全部')} /></div>}
     <section className="market-catalog" aria-label={seg === 'installed' ? t('market.installedPlugins') : t('market.browse')}>
       <div className="sr-only" aria-live="polite">{loading ? '' : t('market.pluginsCount', { n: list.length })}</div>
-      <div className="market-category-list" ref={gridRef} aria-busy={loading}>
-        {loading ? <div className="market-loading" role="status"><span className="market-loading-icon" aria-hidden="true"><i /><i /><i /></span><strong>{t('market.loading')}</strong><span>{t('market.loadingHint')}</span></div>
+      <div className="market-category-list" data-columns={seg === 'browse' && category === '全部' ? 'true' : undefined}
+        data-animating={categoryAnimating || undefined}
+        ref={gridRef} aria-busy={loading}>
+        {loading ? <div className="market-loading" role="status"><span className="market-loading-icon" aria-hidden="true"><PackagePlusIcon size={34} /></span><strong>{t('market.loading')}</strong><span>{t('market.loadingHint')}</span></div>
           : list.length === 0 ? <div className="empty"><strong>{marketError || seg === 'installed' && category === '全部' ? t('market.emptyInstalled') : t('market.emptySearch')}</strong>
             {!marketError && <span>{t('market.emptyHint')}</span>}
             {!marketError && <button className="btn btn-ghost" type="button" onClick={() => { controller.setCategory('全部'); controller.setBasePage('catalog') }}>{t('market.viewAll')}</button>}
           </div>
-            : groups.map(group => <MarketCategoryView key={group.key} category={label(group.key)} plugins={group.plugins} renderPlugin={renderPlugin} />)}
+            : groups.map(group => <MarketCategoryView key={group.key} category={label(group.key)} tint={tint(group.key)} plugins={group.plugins} renderPlugin={renderPlugin}
+              expanded={expandedCategory === group.key} onExpandedChange={open => handleExpandedChange(group.key, open)} disabled={categoryAnimating} />)}
       </div>
     </section>
   </>
@@ -133,6 +233,7 @@ export function DefaultWorkspace({ controller, onCommit }: {
   onCommit: (state: DefaultWorkspaceState) => void
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
+  const workspaceRef = useCatalogLight(state.appearance?.appearance)
   const { t, locale } = useI18n()
   const english = locale === 'en-US'
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -180,6 +281,7 @@ export function DefaultWorkspace({ controller, onCommit }: {
   const detailOpen = state.route.page === 'detail'
   const detail = detailOpen ? state.detail : undefined
   const carouselItems = useMemo(() => visiblePlugins.filter(plugin => plugin.featured).slice(0, 5), [visiblePlugins])
+  const installedPlugins = useMemo(() => visiblePlugins.filter(plugin => plugin.installed), [visiblePlugins])
   const onUpdate = useCallback((pluginId: string) => controller.manage({ type: 'updatePlugin', pluginId }, pluginId), [controller])
   const handleOpen = useCallback((pluginId: string) => { void controller.action({ type: 'openPlugin', pluginId }).catch(controller.reportError) }, [controller])
   const handleDetailOrigin = useCallback((pluginId: string | undefined, element?: HTMLElement | null) => {
@@ -255,8 +357,15 @@ export function DefaultWorkspace({ controller, onCommit }: {
 
   useLayoutEffect(() => { onCommit(state) }, [onCommit, state])
 
-  if (!state.appearance) return state.loading ? null : <div className="default-workspace-boot"><strong>{english ? 'Workspace is unavailable' : '工作区暂时无法启动'}</strong><p role="alert">{state.message}</p></div>
-  return <div className={`default-workspace${state.appearance.appearance.layout.tabStyle === 'orb' ? ' tab-orb' : ''}`} data-workspace-route={state.route.page}>
+  if (!state.appearance) {
+    if (state.loading) return <div className="default-workspace-boot default-workspace-loading" role="status" aria-busy="true">
+      <span className="default-workspace-loading-icon" aria-hidden="true"><PackagePlusIcon size={32} /></span>
+      <strong>{english ? 'Loading workspace' : '正在加载首页'}</strong>
+      <p>{english ? 'Preparing the plugin marketplace' : '正在准备插件市场'}</p>
+    </div>
+    return <div className="default-workspace-boot"><strong>{english ? 'Workspace is unavailable' : '工作区暂时无法启动'}</strong><p role="alert">{state.message}</p></div>
+  }
+  return <div ref={workspaceRef} className={`default-workspace${state.appearance.appearance.layout.tabStyle === 'orb' ? ' tab-orb' : ''}`} data-workspace-route={state.route.page}>
     <DefaultThemeBackground appearance={state.appearance.appearance} paused={!state.visible && !prepaint} prepaint={prepaint} />
     {/* 顶部拖拽带：主壳标题栏的 drag 区在首页必须关掉（否则先命中、吞掉首页的点击），
         窗口拖动改由这条带负责。left 让开左上角的按钮簇，两者才不互相吃掉。 */}
@@ -273,8 +382,9 @@ export function DefaultWorkspace({ controller, onCommit }: {
     )}
     <section className="page page-home" aria-label={t('nav.market')} data-scrollbar="auto-hide">
       <div className="home-scroll" ref={scrollRef}>
-        <header className="market-page-heading"><div><h1>{english ? 'Plugin marketplace' : '插件市场'}</h1>{catalogSummary && <p>{catalogSummary}</p>}</div>
+        <header className="market-page-heading"><div className="market-heading-title"><h1>{english ? 'Plugin marketplace' : '插件市场'}</h1>{catalogSummary && <p>{catalogSummary}</p>}</div>
           <div className="market-heading-actions">
+            {!searching && <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} />}
             <InstallSourceDialog onSubmit={controller.installSource}>
               <button type="button" className="market-icon-btn market-install" title={t('market.installTitle')} aria-label={t('market.installTitle')}><PackagePlusIcon size={15} /></button>
             </InstallSourceDialog>
@@ -283,7 +393,8 @@ export function DefaultWorkspace({ controller, onCommit }: {
             <button type="button" className="market-icon-btn market-refresh" onClick={() => void controller.refreshCatalog()} disabled={state.refreshing} aria-busy={state.refreshing} title={state.refreshing ? english ? 'Refreshing…' : '正在刷新…' : english ? 'Refresh marketplace' : '刷新市场'} aria-label={english ? 'Refresh marketplace' : '刷新插件市场'}><RotateCwIcon size={15} /></button>
           </div>
         </header>
-        <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} />
+        {/* 搜索态下搜索框移出标题行、单独占一行，结果列表才有整幅宽度。 */}
+        {searching && <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} />}
         {state.message && <div className="market-source-notice default-workspace-notice" role="status"><span>{state.message}</span><button type="button" className="btn btn-ghost btn-sm" onClick={controller.dismissMessage}>{english ? 'Dismiss' : '关闭提示'}</button></div>}
         {state.marketError && <div className="market-source-notice default-workspace-notice" role="alert">
           <span>{t('market.loadFailed')}</span>
@@ -293,14 +404,23 @@ export function DefaultWorkspace({ controller, onCommit }: {
         </div>}
         {!searching && !marketLoading && !state.marketError && seg === 'browse' && state.category === '全部' && carouselItems.length > 0 && (
           <section className="market-featured" aria-label={english ? 'Recommended by the plugin repository' : '插件仓库推荐'}>
-            <div className="market-featured-heading"><h2>{english ? 'Featured plugins' : '精选推荐'}</h2><span>{english ? 'From the plugin repository' : '来自插件仓库'}</span></div>
+            <div className="market-featured-heading"><h2>{english ? 'Featured' : '精选'}</h2><span className="market-featured-note" aria-hidden="true">{featuredNote(english)}</span></div>
             <FeaturedCarousel items={carouselItems} onOpen={handleOpen} onDetail={handleDetail} onUpdate={onUpdate}
               paused={detailOpen || !state.visible} continuous={state.appearance.appearance.animation.continuous} mediaVisible={state.visible} prepaint={prepaint} />
           </section>
         )}
+        {!searching && !marketLoading && seg === 'browse' && <HomeQuickEntries english={english} categories={categoryKeys} activeCategory={state.category}
+          cards={state.category === '全部' ? homeCardEntries : []}
+          onCategory={key => controller.setCategory(key)}
+          onCard={(pluginId, cardId) => void controller.action({ type: 'openHomeCard', pluginId, cardId }).catch(controller.reportError)}
+          onOpenSettings={() => void controller.action({ type: 'openSettings' }).catch(controller.reportError)} />}
+        {!searching && !marketLoading && seg === 'browse' && state.category === '全部' && installedPlugins.length > 0 && (
+          <InstalledRail plugins={installedPlugins} english={english} onOpen={handleOpen} />
+        )}
         {!searching && <DefaultWorkspaceCatalog plugins={visiblePlugins} categoryKeys={categoryKeys} category={state.category} seg={seg}
+          animationLevel={state.appearance.appearance.animation.effective}
           loading={marketLoading} marketError={state.marketError} gridRef={gridRef} controller={controller} onOpen={handleOpen}
-          onDetail={handleDetail} onUpdate={onUpdate} homeCardEntries={homeCardEntries} />}
+          onDetail={handleDetail} onUpdate={onUpdate} />}
       </div>
       {detail && <DefaultWorkspaceDetail key={detail.pluginId} state={state} controller={controller} origin={originRef.current?.pluginId === detail.pluginId ? originRef.current.element : null} />}
     </section>
