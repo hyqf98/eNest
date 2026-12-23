@@ -410,6 +410,16 @@ export function ensureQuickWindow(): QuickWindow {
   return win
 }
 
+/** 呼出小窗时收起主窗：挂了托盘直接 hide，否则缩到任务栏。
+ *  必须在聚焦 Quick 之前调用，hide 会重置子窗口的 DOM 焦点。 */
+function minimizeMainForQuick(): void {
+  const main = getMainWindow()
+  if (!main || main.isDestroyed() || !main.isVisible()) return
+  // 不用 minimize：缩小会让用户看到窗口变小的过程，也会在 Dock 里留一个缩略图。
+  if (ensureTray()) main.hide()
+  else if (!main.isMinimized()) main.minimize()
+}
+
 /** 前置并聚焦 Quick；完整呈现时才定位和 show，复焦保留当前位置和尺寸。
  * 注意：不要在 show 前 app.focus——会先把主窗设成 key window，quick 立刻 blur 被收起。 */
 function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; commit?: () => void } = {}): boolean {
@@ -446,6 +456,10 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
     return false
   }
   step('moveTop', () => win.moveTop())
+  // 主窗必须在聚焦之前藏起来：hide 会让 Chromium 重置子窗口的 DOM 焦点，
+  // 输入框会掉回 body，窗口级焦点还在、看起来正常但打不了字。
+  // 放在 show 之后，屏幕上先看到 Quick 再收主窗，不会出现空档。
+  if (!options.refocusOnly) step('minimizeMain', minimizeMainForQuick)
   // 注：不要在 show 后立刻 setAlwaysOnTop(level)——macOS 26/27 对刚显示的透明窗重设
   // level 会触发原生崩溃（SIGTRAP 无 JS 日志）；创建时已设 alwaysOnTop，无需重申。
   const revealAndFocus = (): void => {
@@ -478,14 +492,6 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
   win.deferPresentation(() => retryFocus('90ms'), 90)
   win.deferPresentation(() => retryFocus('280ms'), 280)
   options.commit?.()
-  step('minimizeMain', () => {
-    const main = getMainWindow()
-    if (!main || main.isDestroyed() || !main.isVisible()) return
-    // 呼出小窗时把主窗藏起来，而不是缩到 Dock/任务栏：缩小会让用户看到窗口变小的过程，
-    // 也会在 Dock 里留一个缩略图。挂上托盘后直接 hide，恢复入口是菜单栏/托盘图标。
-    if (ensureTray()) main.hide()
-    else if (!main.isMinimized()) main.minimize()
-  })
   return true
 }
 
