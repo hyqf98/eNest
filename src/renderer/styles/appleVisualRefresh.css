@@ -227,18 +227,6 @@ textarea {
   color: var(--text-3);
 }
 
-.market-heading-actions {
-  gap: 0;
-  padding: 3px;
-  border: 1px solid var(--apple-edge);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface) 58%, transparent);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 7%, transparent), inset 0 1px color-mix(in srgb, #fff 42%, transparent);
-  backdrop-filter: blur(18px) saturate(1.12);
-  -webkit-backdrop-filter: blur(18px) saturate(1.12);
-}
-
-.market-heading-actions .market-icon-btn,
 .market-icon-btn {
   width: 34px;
   height: 34px;
@@ -246,14 +234,6 @@ textarea {
   border-radius: 10px;
   background: transparent;
   box-shadow: none;
-}
-
-.market-heading-actions .market-icon-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.market-heading-actions .market-manage {
-  color: var(--accent);
 }
 
 .market-search-header {
@@ -416,7 +396,8 @@ textarea {
 }
 
 .detail-body {
-  padding: 22px 28px 32px;
+  --detail-body-pad-top: 22px;
+  padding: var(--detail-body-pad-top) 28px 32px;
 }
 
 .detail-launch {

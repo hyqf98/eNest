@@ -5,6 +5,7 @@
 @import '@renderer/styles/controlAtmosphere.css';
 @import './atmosphereText.css';
 @import '@renderer/styles/windowFrame.css';
+@import '@renderer/themes/default/scrollEdge.css';
 @import '@renderer/styles/segmentedControls.css';
 @import '@renderer/styles/shellWidgets.css';
 @import '@renderer/styles/formWidgets.css';

@@ -1,14 +1,17 @@
 // Workspace 在本地维护选中项、输入法和粘贴界面；打开结果交给宿主校验句柄。
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { HomeSearchEntry } from '@shared/types/home'
+import { IS_MAC } from '@shared/platform'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { SearchBox } from '@renderer/themes/default/workspace/SearchBox'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { SearchIcon } from '@renderer/components/icons'
+import { Button } from '@renderer/components/ui/Button'
 import type { DefaultWorkspaceController, DefaultWorkspaceState, WorkspaceSearchScope } from './WorkspaceController'
 import { FileSearchResults, useFileResults } from '@renderer/themes/default/file-search/FileSearchResults'
 import { resolveFileSearchKey } from '@renderer/themes/default/file-search/fileSearchKeys'
 import '@renderer/themes/default/workspace/homeSearch.css'
+import './marketHeading.css'
 
 const SCOPES: { id: WorkspaceSearchScope; zh: string; en: string }[] = [
   { id: 'all', zh: '全部', en: 'All' }, { id: 'app', zh: '本机应用', en: 'Applications' },
@@ -17,14 +20,19 @@ const SCOPES: { id: WorkspaceSearchScope; zh: string; en: string }[] = [
   { id: 'files', zh: '文件', en: 'Files' },
 ]
 
-export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
+export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin, summary, children }: {
   state: DefaultWorkspaceState
   controller: DefaultWorkspaceController
   onDetailOrigin: (pluginId: string | undefined, origin: HTMLElement | null) => void
+  summary?: string
+  children: ReactNode
 }) {
   const { locale } = useI18n()
   const english = locale === 'en-US'
   const inputRef = useRef<HTMLInputElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const inputId = useId()
+  const [editing, setEditing] = useState(false)
   const resultsRef = useRef<HTMLDivElement>(null)
   const composing = useRef(false)
   const [isComposing, setIsComposing] = useState(false)
@@ -48,14 +56,36 @@ export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
   const selectedIndex = Math.max(0, entries.findIndex(item => item.handle === selectedHandle))
   const selected = entries[selectedIndex]
   const searching = filesOnly || Boolean(state.query.trim() || state.input.length)
+  // 输入法、附件和生效中的查询都保持可见。空框离开焦点时才自动收起。
+  const expanded = editing || searching || isComposing || state.inputBusy || Boolean(state.query)
+  const toggleLabel = expanded ? english ? 'Close search' : '收起搜索' : english ? 'Search eNest' : '搜索 eNest'
+  const openSearch = useCallback(() => {
+    const input = inputRef.current
+    if (!input) return
+    input.closest('.page-home')?.scrollTo({ top: 0 })
+    setEditing(true)
+    if (!input.disabled) {
+      input.focus({ preventScroll: true })
+      input.select()
+    }
+  }, [])
+  // 收起态的输入框退出键盘顺序，展开提交后再聚焦，允许用户立即输入。
+  useLayoutEffect(() => {
+    if (editing) inputRef.current?.focus({ preventScroll: true })
+  }, [editing])
   const loading = state.searching
   useEffect(() => { setSelectedHandle(undefined); setOpenError('') }, [state.query, state.scope, state.input])
 
   const browseAll = () => {
-    if (state.input.length) void controller.clearInput()
+    if (state.input.length || state.inputBusy) void controller.clearInput()
     controller.queueSearch('', 'all')
     controller.setCategory('全部')
     void controller.navigate({ page: 'catalog' })
+  }
+  const closeSearch = () => {
+    if (searching || state.query || state.inputBusy) browseAll()
+    setEditing(false)
+    toggleRef.current?.focus({ preventScroll: true })
   }
   const changeScope = (scope: WorkspaceSearchScope) => {
     if (scope === 'files') setFileInput(state.query)
@@ -83,7 +113,7 @@ export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
     if (event.key === 'Backspace' && event.target === inputRef.current && !state.query && state.input.length) {
       event.preventDefault(); void controller.clearInput(state.input[state.input.length - 1].id); return
     }
-    if (event.key === 'Escape') { event.preventDefault(); browseAll(); inputRef.current?.focus(); return }
+    if (event.key === 'Escape') { event.preventDefault(); closeSearch(); return }
     if (!searching || event.altKey || event.shiftKey || ((event.metaKey || event.ctrlKey) && event.key !== 'Enter')) return
     const fileKey = resolveFileSearchKey(event.key, { filesOnly, count: files.items.length, index: fileIndex, regularCount: entries.length, regularIndex: selectedIndex, modified: event.metaKey || event.ctrlKey })
     if (fileKey) {
@@ -115,29 +145,51 @@ export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
     : SCOPES.find(scope => scope.id === item.kind)?.[english ? 'en' : 'zh'] ?? ''
 
   return <>
-    <header className="market-search-header">
-      <h1 className="sr-only">{english ? 'Search eNest' : '搜索 eNest'}</h1>
-      <SearchBox value={state.query} inputRef={inputRef} onChange={query => { setFileInput(query); controller.queueSearch(query, state.scope, composing.current) }}
-        placeholder={filesOnly ? english ? 'Search by file name…' : '按文件名检索…' : state.config?.fileSearchEnabled ? english ? 'Search apps, plugins and files…' : '搜索应用、插件与文件…' : english ? 'Search apps, plugins, marketplace and actions…' : '搜索应用、插件、市场与快捷操作…'}
-        leading={<>{state.input.length > 0 && <span className="home-search-input-chips" role="list" aria-label={english ? 'Paste context' : '粘贴内容'}>
-          {state.input.slice(0, 4).map(item => <span key={item.id} className="home-search-input-chip" role="listitem" title={item.name ?? (english ? 'Image' : '图片')}>
-            <img src={item.thumbnail} alt="" draggable={false} />
-            <button type="button" aria-label={`${english ? 'Remove' : '移除'} ${item.name ?? (english ? 'image' : '图片')}`} onClick={() => { void controller.clearInput(item.id); inputRef.current?.focus() }}>×</button>
-          </span>)}
-          {state.input.length > 4 && <span className="home-search-input-more">+{state.input.length - 4}</span>}
-        </span>}<SearchIcon size={19} /></>}
-        accessory={state.inputBusy ? <span className="home-search-input-status" role="status">{english ? 'Reading…' : '读取中…'}</span> : undefined}
-        inputProps={{ role: 'combobox', 'aria-expanded': searching, 'aria-controls': searching ? listId : undefined,
-          'aria-activedescendant': filesOnly && selectedFile ? `file-result-${selectedFile.id}` : searching && selected && !loading ? `${listId}-${selectedIndex}` : undefined,
-          'aria-autocomplete': 'list', onKeyDown,
-          onFocus: event => { if (event.isTrusted && event.currentTarget === document.activeElement) controller.warmSearchDirectory() },
-          onPaste: event => {
-            const carriesMedia = Array.from(event.clipboardData.items).some(item => item.kind === 'file') || event.clipboardData.types.includes('Files')
-            if (!carriesMedia) return
-            event.preventDefault(); void controller.pasteInput()
-          },
-          onCompositionStart: () => { composing.current = true; setIsComposing(true); controller.queueSearch(state.query, state.scope, true) },
-          onCompositionEnd: event => { composing.current = false; setIsComposing(false); setFileInput(event.currentTarget.value); controller.queueSearch(event.currentTarget.value, state.scope) } }} />
+    <header className="market-page-heading">
+      <div className="market-heading-title">
+        <h1>{english ? 'Plugin marketplace' : '插件市场'}</h1>
+        {summary && <p>{summary}</p>}
+      </div>
+      <div className="market-heading-actions" data-open={expanded || undefined}>
+        <span className="market-toolbar-glass" aria-hidden="true" />
+        <div className="market-search-clip" onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setEditing(false)
+        }}>
+          <div className="market-search-header">
+            <Button ref={toggleRef} className="market-search-toggle" aria-label={toggleLabel} aria-expanded={expanded}
+              aria-controls={inputId} aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
+              title={expanded ? toggleLabel : `${toggleLabel} (${IS_MAC ? '⌘ K' : 'Ctrl K'})`}
+              onMouseDown={event => event.preventDefault()} onClick={expanded ? closeSearch : openSearch}>
+              <SearchIcon size={19} />
+            </Button>
+            <SearchBox value={state.query} inputRef={inputRef} onShortcut={openSearch} onChange={query => { setFileInput(query); controller.queueSearch(query, state.scope, composing.current) }}
+              placeholder={filesOnly ? english ? 'Search by file name…' : '按文件名检索…' : state.config?.fileSearchEnabled ? english ? 'Search apps, plugins and files…' : '搜索应用、插件与文件…' : english ? 'Search apps, plugins, marketplace and actions…' : '搜索应用、插件、市场与快捷操作…'}
+              leading={state.input.length > 0 && <span className="home-search-input-chips" role="list" aria-label={english ? 'Paste context' : '粘贴内容'}>
+                {state.input.slice(0, 4).map(item => <span key={item.id} className="home-search-input-chip" role="listitem" title={item.name ?? (english ? 'Image' : '图片')}>
+                  <img src={item.thumbnail} alt="" draggable={false} />
+                  <button type="button" aria-label={`${english ? 'Remove' : '移除'} ${item.name ?? (english ? 'image' : '图片')}`} onClick={() => { void controller.clearInput(item.id); inputRef.current?.focus() }}>×</button>
+                </span>)}
+                {state.input.length > 4 && <span className="home-search-input-more">+{state.input.length - 4}</span>}
+              </span>}
+              accessory={state.inputBusy ? <span className="home-search-input-status" role="status">{english ? 'Reading…' : '读取中…'}</span> : undefined}
+              inputProps={{ id: inputId, disabled: !expanded, role: 'combobox', 'aria-expanded': searching, 'aria-controls': searching ? listId : undefined,
+                'aria-activedescendant': filesOnly && selectedFile ? `file-result-${selectedFile.id}` : searching && selected && !loading ? `${listId}-${selectedIndex}` : undefined,
+                'aria-autocomplete': 'list', onKeyDown,
+                onFocus: event => {
+                  setEditing(true)
+                  if (event.isTrusted && event.currentTarget === document.activeElement) controller.warmSearchDirectory()
+                },
+                onPaste: event => {
+                  const carriesMedia = Array.from(event.clipboardData.items).some(item => item.kind === 'file') || event.clipboardData.types.includes('Files')
+                  if (!carriesMedia) return
+                  event.preventDefault(); void controller.pasteInput()
+                },
+                onCompositionStart: () => { composing.current = true; setIsComposing(true); controller.queueSearch(state.query, state.scope, true) },
+                onCompositionEnd: event => { composing.current = false; setIsComposing(false); setFileInput(event.currentTarget.value); controller.queueSearch(event.currentTarget.value, state.scope) } }} />
+          </div>
+        </div>
+        <div className="market-tools">{children}</div>
+      </div>
     </header>
     {searching && <section className="home-search-results" aria-label={english ? 'Search results' : '搜索结果'}>
       <div className="home-search-scopes" role="group" aria-label={english ? 'Search scope' : '搜索范围'}>

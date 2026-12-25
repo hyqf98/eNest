@@ -1,0 +1,189 @@
+/* 搜索和工具共用一层玻璃。为展开态预留空间，伸缩时整页和输入文字都无需重新排版。 */
+.page-home .market-page-heading {
+  container-type: inline-size;
+  align-items: center;
+}
+.market-page-heading .market-heading-title {
+  flex: none;
+  max-width: 52%;
+}
+.market-heading-title :is(h1, p) { overflow: hidden; text-overflow: ellipsis; }
+.market-heading-title h1 { flex-shrink: 0; max-width: 100%; }
+.market-page-heading .market-heading-actions {
+  --tools-width: 116px;
+  --search-size: 44px;
+  --drop-gap: 10px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--drop-gap);
+  width: 494px;
+  height: var(--search-size);
+  flex: 0 1 auto;
+  margin-left: auto;
+  pointer-events: none;
+  --search-merge: 0;
+}
+.market-heading-actions[data-open] { --search-merge: 1; }
+
+/* 用同一个连续量控制间距和连接处的弧度，开合被打断时从当前形状往回走。 */
+@property --search-merge {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.market-toolbar-glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px var(--catalog-edge)) drop-shadow(0 4px 7px var(--catalog-shadow));
+}
+.market-toolbar-glass::before {
+  /* 曲线先在中心点相切。接触后才拉宽细颈，避免两块玻璃突然连成一条直线。 */
+  --travel: calc(100% - var(--search-size) - var(--tools-width) - var(--drop-gap));
+  --cap: calc(22px + var(--travel) * (1 - var(--search-merge)));
+  --touch: min(1, var(--search-merge) * 5);
+  --join: max(0, (var(--search-merge) - .2) / .8);
+  --left: calc(100% - var(--tools-width) - var(--drop-gap) - 22px);
+  --right: calc(100% - var(--tools-width) + 22px);
+  --reach: calc(22px + (var(--drop-gap) / 2 + .5px) * var(--touch));
+  --neck: calc(22px * (1 - var(--join) * var(--join) * (3 - 2 * var(--join))));
+  --bend-x: calc(22px - 5px * var(--touch));
+  --bend-y: calc(var(--neck) - 12px * (1 - var(--touch)));
+  /* 高光只在相接过程中出现，反向时沿原路淡出。 */
+  --glint: color-mix(in srgb, var(--accent) calc(60% * var(--join) * (1 - var(--join))), transparent);
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill);
+  background:
+    radial-gradient(ellipse 74px 38px at calc(var(--right) - 60px + 106px * var(--join)) 35%, var(--glint), transparent),
+    radial-gradient(ellipse 80px 45px at var(--cap) 0, color-mix(in srgb, var(--accent) 12%, transparent), transparent),
+    linear-gradient(to bottom, var(--catalog-gleam), transparent 50%), var(--toolbar-fill);
+  /* 仅裁切底板，放大镜和文字按实际尺寸移动。 */
+  clip-path: shape(from var(--cap) 0, hline to var(--left),
+    curve by var(--reach) var(--neck) with 12px 0 / var(--bend-x) var(--bend-y),
+    vline to calc(100% - var(--neck)),
+    curve to var(--left) 100% with calc(var(--left) + var(--bend-x)) calc(100% - var(--bend-y)) / calc(var(--left) + 12px) 100%,
+    hline to var(--cap), curve by -22px -22px with -12px 0 / -22px -10px,
+    curve by 22px -22px with 0 -12px / 10px -22px, close,
+    move to 100% 0, vline to 100%, hline to var(--right),
+    curve by calc(-1 * var(--reach)) calc(-1 * var(--neck)) with -12px 0 / calc(-1 * var(--bend-x)) calc(-1 * var(--bend-y)),
+    vline to var(--neck),
+    curve to var(--right) 0 with calc(var(--right) - var(--bend-x)) var(--bend-y) / calc(var(--right) - 12px) 0, close);
+}
+/* 轮廓铺平后浮出焦点环。 */
+.market-toolbar-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, var(--border)), inset 0 1px 2px var(--catalog-gleam);
+  opacity: 0;
+}
+.market-heading-actions:focus-within .market-toolbar-glass::after {
+  opacity: clamp(0, (var(--search-merge) - .8) * 5, 1);
+}
+
+.market-search-clip { flex: 1; min-width: 0; overflow: clip; overflow-clip-margin: 3px; }
+.market-heading-actions .market-search-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  transform: translateX(calc((100% - var(--search-size)) * (1 - var(--search-merge))));
+}
+.market-search-header .market-search-toggle.btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--search-size);
+  height: var(--search-size);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--accent);
+  pointer-events: auto;
+}
+.market-search-toggle.btn:hover { background: var(--accent-soft); }
+.market-search-toggle.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.market-heading-actions .market-search-header .search-wrap {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  overflow: clip;
+  opacity: clamp(0, (var(--search-merge) - .12) * 1.8, 1);
+  pointer-events: none;
+}
+.market-heading-actions[data-open] .search-wrap { pointer-events: auto; }
+.market-heading-actions:not([data-open]) .search-wrap { visibility: hidden; }
+/* 复用公共输入框和粘贴附件，外层已绘制底色与聚焦环。 */
+:root .page-home .market-heading-actions .search-wrap .search-box {
+  height: var(--search-size);
+  padding: 0 2px 0 0;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.market-search-header .search-box input { font-size: calc(13px * var(--appearance-font-scale, 1)); }
+.market-heading-actions .search-shortcut { display: none; }
+.market-heading-actions .search-clear:focus-visible { outline-offset: -2px; }
+.market-heading-actions .market-tools {
+  position: relative;
+  flex: 0 0 var(--tools-width);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+.market-tools::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  width: 1px;
+  height: 20px;
+  background: var(--border-strong);
+  opacity: clamp(0, (var(--search-merge) - .72) * 3.6, 1);
+}
+.market-tools .market-icon-btn {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+}
+.market-tools .market-icon-btn:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.market-tools .market-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+/* 开合只过渡一个数值。键入或反向点击不会重启动画，右侧图标与命中区域固定。 */
+@media (prefers-reduced-motion: no-preference) {
+  .market-heading-actions {
+    --stretch: 320ms;
+    transition: --search-merge calc(var(--stretch) * .75) cubic-bezier(.37, .02, .32, 1);
+  }
+  :root[data-anim='medium'] .market-heading-actions { --stretch: 350ms; }
+  :root[data-anim='high'] .market-heading-actions { --stretch: 380ms; }
+  .market-heading-actions[data-open] {
+    transition: --search-merge var(--stretch) cubic-bezier(.32, .06, .24, 1);
+  }
+  .market-heading-actions:not([data-open]) .search-wrap { transition: visibility 0s linear 120ms; }
+}
+
+/* 依据内容列本身的宽度收紧统计文案，窄布局与大字号下给输入留出空间。 */
+@container (max-width: 820px) {
+  .market-page-heading .market-heading-title { flex-direction: column; gap: 2px; max-width: 42%; }
+  .market-heading-title p { max-width: 100%; margin: 0; }
+}
+@container (max-width: 580px) {
+  .market-heading-title p { display: none; }
+  .market-page-heading .market-heading-actions { flex-shrink: 0; width: min(100%, 494px); }
+  .market-page-heading .market-heading-title { position: absolute; max-width: calc(100% - 180px); }
+  .market-page-heading:has(.market-heading-actions[data-open]) .market-heading-title { visibility: hidden; }
+}
+@media (forced-colors: active), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .market-toolbar-glass { filter: none; }
+  .market-toolbar-glass::before { background: var(--surface); border: 1px solid var(--border-strong); }
+}

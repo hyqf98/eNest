@@ -380,21 +380,17 @@ export function DefaultWorkspace({ controller, onCommit }: {
         onActivate={tabId => void controller.action({ type: 'tabActivate', tabId }).catch(controller.reportError)}
         onClose={tabId => void controller.action({ type: 'tabClose', tabId }).catch(controller.reportError)} />
     )}
-    <section className="page page-home" aria-label={t('nav.market')} data-scrollbar="auto-hide">
+    <section className="page page-home" aria-label={t('nav.market')} data-scrollbar="auto-hide" data-scroll-edge>
       <div className="home-scroll" ref={scrollRef}>
-        <header className="market-page-heading"><div className="market-heading-title"><h1>{english ? 'Plugin marketplace' : '插件市场'}</h1>{catalogSummary && <p>{catalogSummary}</p>}</div>
-          <div className="market-heading-actions">
-            {!searching && <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} />}
-            <InstallSourceDialog onSubmit={controller.installSource}>
-              <button type="button" className="market-icon-btn market-install" title={t('market.installTitle')} aria-label={t('market.installTitle')}><PackagePlusIcon size={15} /></button>
-            </InstallSourceDialog>
-            <button type="button" className="market-icon-btn market-manage" onClick={controller.openInstallPanel}
-              title={t('market.installManager')} aria-label={t('market.installManager')}><DownloadIcon size={16} /></button>
-            <button type="button" className="market-icon-btn market-refresh" onClick={() => void controller.refreshCatalog()} disabled={state.refreshing} aria-busy={state.refreshing} title={state.refreshing ? english ? 'Refreshing…' : '正在刷新…' : english ? 'Refresh marketplace' : '刷新市场'} aria-label={english ? 'Refresh marketplace' : '刷新插件市场'}><RotateCwIcon size={15} /></button>
-          </div>
-        </header>
-        {/* 搜索态下搜索框移出标题行、单独占一行，结果列表才有整幅宽度。 */}
-        {searching && <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} />}
+        {/* 标题行始终保留同一份输入控件，切换目录与结果时保留焦点和输入法的合成状态。 */}
+        <DefaultWorkspaceSearch state={state} controller={controller} onDetailOrigin={handleDetailOrigin} summary={catalogSummary}>
+          <InstallSourceDialog onSubmit={controller.installSource}>
+            <button type="button" className="market-icon-btn market-install" title={t('market.installTitle')} aria-label={t('market.installTitle')}><PackagePlusIcon size={17} /></button>
+          </InstallSourceDialog>
+          <button type="button" className="market-icon-btn market-manage" onClick={controller.openInstallPanel}
+            title={t('market.installManager')} aria-label={t('market.installManager')}><DownloadIcon size={17} /></button>
+          <button type="button" className="market-icon-btn market-refresh" onClick={() => void controller.refreshCatalog()} disabled={state.refreshing} aria-busy={state.refreshing} title={state.refreshing ? english ? 'Refreshing…' : '正在刷新…' : english ? 'Refresh marketplace' : '刷新市场'} aria-label={english ? 'Refresh marketplace' : '刷新插件市场'}><RotateCwIcon size={16} /></button>
+        </DefaultWorkspaceSearch>
         {state.message && <div className="market-source-notice default-workspace-notice" role="status"><span>{state.message}</span><button type="button" className="btn btn-ghost btn-sm" onClick={controller.dismissMessage}>{english ? 'Dismiss' : '关闭提示'}</button></div>}
         {state.marketError && <div className="market-source-notice default-workspace-notice" role="alert">
           <span>{t('market.loadFailed')}</span>

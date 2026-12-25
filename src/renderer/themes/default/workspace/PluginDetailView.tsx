@@ -93,7 +93,7 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
           </div>
         </header>
 
-        <div className="detail-body" data-detail-body>
+        <div className="detail-body" data-detail-body data-scroll-edge>
           {actionError && <p className="detail-action-error" role="alert">{actionError}</p>}
           {plugin.description && <p className="detail-lead">{plugin.description}</p>}
           <PluginScreenshotGallery key={plugin.id} name={plugin.name} screenshots={plugin.screenshots} />

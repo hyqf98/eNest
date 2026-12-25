@@ -14,8 +14,7 @@
  * left 让开左上角的按钮簇：macOS 的系统红绿灯、Windows/Linux 自绘的三个圆点
  * 都落在 x 20~72 内。`-webkit-app-region: drag` 的整块矩形不接收指针事件，
  * 所以这条带绝不能盖到按钮上。
- * 顶部 36px 在首页本来就是空的（.home-scroll 的 padding-top 已让出），
- * 拿来拖动不会挡任何内容。
+ * 首页的滚动边界停在拖拽带下方，避免滚动时卡片滑到标签和红绿灯背后。
  */
 .workspace-drag-band {
   position: absolute;
@@ -158,10 +157,14 @@
 .home-strip-tab.active .close { opacity: 1; }
 .home-strip-tab .close:hover { background: var(--surface-3); color: var(--text); }
 
+.default-workspace > .page-home {
+  top: var(--titlebar-h, 36px);
+  /* 切换搜索结果时滚动条可能消失，右侧工具保持原位。 */
+  scrollbar-gutter: stable;
+}
 .default-workspace .page-home .home-scroll {
   max-width: var(--appearance-content-width, 1520px);
-  /* 首页视图从窗口顶部铺满，顶部要让出标题栏高度（否则内容压到红绿灯上）。 */
-  padding-top: calc(var(--titlebar-h, 36px) + 28px * var(--appearance-density, 1));
+  padding-top: calc(28px * var(--appearance-density, 1));
   padding-bottom: calc(76px * var(--appearance-density, 1));
 }
 .default-workspace .market-grid {

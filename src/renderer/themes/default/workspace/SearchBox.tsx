@@ -7,6 +7,7 @@ import { SearchField } from '@renderer/components/SearchField'
 interface Props {
   value: string
   onChange: (v: string) => void
+  onShortcut?: () => void
   inputRef?: RefObject<HTMLInputElement>
   inputProps?: InputHTMLAttributes<HTMLInputElement>
   placeholder?: string
@@ -14,7 +15,7 @@ interface Props {
   accessory?: ReactNode
 }
 
-export function SearchBox({ value, onChange, inputRef: suppliedRef, inputProps, placeholder, leading, accessory }: Props) {
+export function SearchBox({ value, onChange, onShortcut, inputRef: suppliedRef, inputProps, placeholder, leading, accessory }: Props) {
   const localRef = useRef<HTMLInputElement>(null)
   const inputRef = suppliedRef ?? localRef
   const { t, locale } = useI18n()
@@ -23,16 +24,17 @@ export function SearchBox({ value, onChange, inputRef: suppliedRef, inputProps, 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        // 插件详情打开时让弹层保留键盘焦点。
-        if (document.querySelector('[data-detail-modal]')) return
+        // 详情和安装弹窗打开时，焦点留在弹窗里。
+        if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"], dialog[open]')) return
         event.preventDefault()
+        if (onShortcut) { onShortcut(); return }
         inputRef.current?.focus()
         inputRef.current?.select()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [inputRef])
+  }, [inputRef, onShortcut])
 
   return (
     <div className="search-wrap" role="search">

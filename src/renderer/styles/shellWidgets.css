@@ -182,7 +182,9 @@
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger-soft) 70%, var(--danger) 12%);
+  /* 用边框和字色提示悬停，避免加深同色底后吃掉小号红字的对比度。 */
+  border-color: color-mix(in srgb, var(--danger) 46%, transparent);
+  color: color-mix(in srgb, var(--danger) 90%, var(--text));
   filter: none;
 }
 
