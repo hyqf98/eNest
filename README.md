@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">eNest</h1>
-<p align="center">开源桌面插件工具箱</p>
+<p align="center">开源桌面软件聚合平台</p>
 
 <p align="center">
   <a href="https://github.com/hyqf98/eNest/actions/workflows/build.yml"><img src="https://github.com/hyqf98/eNest/actions/workflows/build.yml/badge.svg" alt="构建状态"></a>
@@ -12,30 +12,36 @@
 </p>
 
 <p align="center">
-  <a href="https://hyqf98.github.io/eNest/"><strong>访问 eNest 官网</strong></a> · <a href="#从源码启动">从源码启动</a> · <a href="https://hyqf98.github.io/eNest/plugin/">插件开发指南</a> · <a href="https://github.com/hyqf98/eNest_plugin">官方插件仓库</a>
+  <a href="https://hyqf98.github.io/eNest/"><strong>访问 eNest 官网</strong></a> · <a href="#下载安装包">下载安装包</a> · <a href="#从源码启动">从源码启动</a> · <a href="https://hyqf98.github.io/eNest/plugin/">插件开发指南</a> · <a href="https://github.com/hyqf98/eNest_plugin">官方插件仓库</a>
 </p>
 
 <p align="center">
-  <a href="assets/readme/quick-screen-assistant.png" title="查看屏幕助手截图"><img src="docs/site/assets/plugins/screen-assistant.svg" width="28" height="28" alt="查看屏幕助手截图"></a> &nbsp;
-  <a href="assets/readme/quick-pomodoro.png" title="查看番茄钟截图"><img src="docs/site/assets/plugins/pomodoro.svg" width="28" height="28" alt="查看番茄钟截图"></a> &nbsp;
-  <a href="assets/readme/desktop-database-connection.png" title="查看数据库截图"><img src="docs/site/assets/plugins/database.svg" width="28" height="28" alt="查看数据库截图"></a> &nbsp;
-  <a href="assets/readme/desktop-game-box.png" title="查看游戏盒子截图"><img src="assets/readme/icons/game-box.svg" width="28" height="28" alt="查看游戏盒子截图"></a> &nbsp;
-  <a href="assets/readme/desktop-comic-house.png" title="查看漫画屋截图"><img src="assets/readme/icons/comic-house.svg" width="28" height="28" alt="查看漫画屋截图"></a>
+  <a href="https://hyqf98.github.io/eNest/assets/videos/enest-plugins.mp4">
+    <img src="docs/site/assets/videos/enest-plugins.webp" width="880" alt="播放 eNest 宣传片，从小窗口记下待办，到桌面工作台完成视频制作，时长 2 分 48 秒">
+  </a>
 </p>
 
-临时截一张图、开一轮番茄钟，用快捷键呼出 **Quick 小窗口**就够了。需要边查数据库边写笔记时，把数据库和 Markdown 编辑器放在**桌面主窗口**的两个标签页里，随时切换。
+<p align="center">
+  <a href="https://hyqf98.github.io/eNest/assets/videos/enest-plugins.mp4"><strong>观看宣传片</strong></a> · 2 分 48 秒 · 中文字幕 · <a href="docs/site/assets/videos/enest-plugins.mp4">仓库中的 4K 原片</a>
+</p>
+
+eNest 把常用工具做成插件，你可以按需安装。比如做一期视频，用「屏幕助手」录下操作，用「视频剪辑」裁掉多余的片段，再把「画板」和「配色卡」并排打开做封面。
 
 ## 桌面主窗口与插件市场
 
-首页就是插件市场。搜索工具名，或按「效率」「开发」「设计」等分类浏览；切到「已安装」，就只看自己装过的插件。打开的工具会排在窗口顶部：可以在数据库、剪贴板和编辑器之间切换，也可以把一个标签拖出去，变成独立窗口，与原来的工作并排放置，不必重新打开插件。
+首页就是插件市场。可以直接搜索工具名，也可以按「效率」「开发」「设计」等分类浏览。装好的工具会出现在「已安装」一栏，点图标就能打开。同时打开多个工具后，点击标签页切换工具，或把标签拖出主窗口，和其他窗口并排使用。
+
+主题也可以通过插件安装。比如装好「素描本」后，在「设置 → 主题」里选中它，首页和小窗口就会换成手绘风格。[观看插件安装与主题切换](https://hyqf98.github.io/eNest/assets/videos/enest-plugins.mp4#t=15.708)
 
 ![eNest 主窗口：插件市场展示数据库推荐卡片及已安装的演示工具](assets/readme/desktop-plugin-marketplace.png)
 
-如果想把便笺、时钟留在桌面上，可以另装「自由桌面」：它既能圈出画布摆放浮动组件，也能按区域收纳文件、设置壁纸和程序栏。它不是使用主窗口或 Quick 的前提。
+想把便签、时钟留在桌面上，可以另装「自由桌面」。圈出一块画布就能摆放小组件，还可以按区域收纳文件、设置壁纸和程序栏。
 
 ## Quick 小窗口
 
-不用先切回 eNest 主窗口。在「设置 → 快捷键 → 小窗口」启用呼出键后，按一下就能看到搜索框和常用入口。点图标，或者输入应用名、插件名、指令后按回车。切回原来的应用时 Quick 会收起；再次呼出，还能接着用刚才的插件。
+在「设置 → 快捷键 → 小窗口」启用呼出键。写稿时按下快捷键，就能搜索应用、插件和指令。切回原来的应用时，小窗口会收起。再次呼出时，还能接着用刚才的插件。
+
+装好「待办清单」后，在小窗口输入「发布视频」，选「添加到待办」。需要安排截止日期、拆分子任务时，点右上角的「移到主窗口」。刚才的待办会跟着移过去，你可以直接把它拆成「录屏」「剪辑」「做封面」三步。[观看从小窗口到主窗口的操作](https://hyqf98.github.io/eNest/assets/videos/enest-plugins.mp4#t=32.042)
 
 ![Quick 启动器：搜索框下方列出备忘录、计算器、截图和番茄钟等常用入口](assets/readme/quick-launcher.png)
 
@@ -88,7 +94,11 @@
 
 **默认打开方式。** 在「设置 → 通用」中，可以让 `.md` 交给 Markdown 编辑器、让 `.json` 交给 JSON 工具。候选来自已安装插件声明的文件类型；操作系统的默认应用关联需在安装版中按系统流程确认。
 
-**本机 MCP 服务。** 同一页可以开启服务、查看状态、复制客户端连接配置，并查看已启用插件注册了哪些工具。服务默认关闭，只监听本机回环地址；客户端调用不能弹系统窗口，也不会代替用户点击。
+**让智能助手调用插件**
+
+通过模型上下文协议（MCP），智能助手可以调用已启用插件提供的工具。例如，先让「配色卡」比较两种文字颜色与背景的对比度，再让「画板」把封面标题改成更清晰的颜色。[观看插件协作演示](https://hyqf98.github.io/eNest/assets/videos/enest-plugins.mp4#t=78.333)
+
+在「设置 → 通用 → MCP 服务」打开服务，选择要开放的工具，再把连接配置复制到助手客户端。服务默认关闭，只接受本机连接。文件选择、授权确认等操作仍需你亲手完成。
 
 <details>
 <summary>查看通用设置：默认打开方式与 MCP 管理</summary>
@@ -97,11 +107,21 @@
 
 </details>
 
+## 水滴屏、托盘小组件与性能监控
+
+片中以下画面来自开发版，安装包支持的功能以[发行记录](https://github.com/hyqf98/eNest/releases)为准。
+
+| 视频片段 | 在 eNest 里怎么用 |
+| --- | --- |
+| [01:35 水滴屏](https://hyqf98.github.io/eNest/assets/videos/enest-plugins.mp4#t=95.208) | 在「设置 → 通用」开启水滴屏。插件消息和任务进度会显示在屏幕顶部，任务结束、消息清空后自动收起。 |
+| [01:47 托盘小组件](https://hyqf98.github.io/eNest/assets/videos/enest-plugins.mp4#t=106.792) | 装好「待办清单」和「中国日历」，点托盘图标查看卡片，长按拖动就能排序。Mac 上也可以点程序坞（Dock）里的 eNest 图标展开面板。 |
+| [02:11 性能监控](https://hyqf98.github.io/eNest/assets/videos/enest-plugins.mp4#t=131.167) | 打开「设置 → 性能」，按内存或处理器占用排序，展开插件查看进程明细和内存峰值。 |
+
 ## 安装与运行
 
 ### 下载安装包
 
-当前版本 **0.0.3**，安装包在 [GitHub Releases](https://github.com/hyqf98/eNest/releases/tag/v0.0.3)，也可在[官网下载页](https://hyqf98.github.io/eNest/download.html)按平台选择。
+在[官网下载页](https://hyqf98.github.io/eNest/download.html)按平台选择安装包，或从 [GitHub 最新发行页](https://github.com/hyqf98/eNest/releases/latest)下载正式版。
 
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |

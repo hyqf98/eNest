@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>技能管理器</title>
+<style>
+/* 外观变量：取自宿主 tokens.css 浅色模式，深色模式在下方覆盖 */
+:root {
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f5;
+  --surface-3: #e5e7ed;
+  --text: #1d1d1f;
+  --text-2: #5f6066;
+  --text-3: #86868b;
+  --accent: #007aff;
+  --accent-contrast: #ffffff;
+  --ok: #34c759;
+  --warning: #ff9f0a;
+  --danger: #ff3b30;
+  --border: rgba(30, 30, 34, 0.10);
+  --border-strong: rgba(30, 30, 34, 0.18);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --r-control: 10px;
+  --r-card: 14px;
+  --r-panel: 20px;
+  --fs-xs: 11px; --fs-sm: 12px; --fs-base: 13px; --fs-md: 15px; --fs-lg: 20px;
+  --shadow-panel: 0 12px 40px rgba(0, 9, 23, 0.16), 0 2px 8px rgba(0, 9, 23, 0.08);
+  --shadow-fab: 0 6px 18px rgba(0, 122, 255, 0.28), 0 2px 4px rgba(0, 0, 0, 0.08);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur: 220ms;
+  /* 玻璃令牌：取自插件共享层 glass.css 的浅色值 */
+  --glass-1: color-mix(in srgb, var(--surface) 52%, transparent);
+  --glass-2: color-mix(in srgb, var(--surface) 34%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 80%, transparent);
+  --glass-border: color-mix(in srgb, var(--surface) 80%, transparent);
+  --glass-line: color-mix(in srgb, var(--text) 9%, transparent);
+  --glass-line-strong: color-mix(in srgb, var(--text) 17%, transparent);
+  --glass-blur: blur(34px) saturate(190%);
+  --glass-shadow: 0 18px 50px rgba(0, 9, 23, 0.12), 0 2px 10px rgba(0, 9, 23, 0.06);
+  --glass-shadow-soft: 0 8px 28px rgba(0, 9, 23, 0.08);
+  /* 可调参数 */
+  --rail-w: 48px;
+  --settings-w: 440px;
+  --gap: 16px;
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1e;
+  --surface: #2c2c2e;
+  --surface-2: #363638;
+  --surface-3: #444446;
+  --text: #f5f5f7;
+  --text-2: #b8b8bd;
+  --text-3: #8e8e93;
+  --accent: #0a84ff;
+  --accent-contrast: #292c2e;
+  --danger: #ff453a;
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.20);
+  --shadow-panel: 0 12px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-fab: 0 6px 18px rgba(10, 132, 255, 0.32), 0 2px 4px rgba(0, 0, 0, 0.3);
+  /* 深色下的玻璃令牌，同样取自 glass.css */
+  --glass-1: color-mix(in srgb, var(--surface) 66%, transparent);
+  --glass-2: color-mix(in srgb, var(--surface) 46%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 86%, transparent);
+  --glass-border: color-mix(in srgb, #fff 14%, transparent);
+  --glass-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.3);
+  --glass-shadow-soft: 0 8px 28px rgba(0, 0, 0, 0.3);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, select { font: inherit; color: inherit; }
+svg.i { width: 16px; height: 16px; flex: none; display: block; }
+.mono { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ========== 应用骨架 ========== */
+.app { position: fixed; inset: 0; overflow: hidden; }
+
+/* 左边缘唤出条：常态只有 3px，鼠标贴边时侧栏滑出 */
+.edge-zone { position: fixed; left: 0; top: 0; bottom: 0; width: 8px; z-index: 40; }
+.edge-hint {
+  position: fixed; left: 0; top: 50%; width: 3px; height: 56px; margin-top: -28px;
+  border-radius: 0 3px 3px 0; background: var(--border-strong);
+  transition: background var(--dur) var(--ease), height var(--dur) var(--ease), margin-top var(--dur) var(--ease);
+  pointer-events: none;
+}
+.app[data-rail-open] .edge-hint { opacity: 0; }
+.edge-zone:hover ~ .edge-hint { background: var(--accent); height: 88px; margin-top: -44px; }
+
+/* ========== 侧栏（浮层，不挤压内容） ========== */
+.rail {
+  position: fixed; left: var(--sp-3); top: 50%; transform: translate(-120%, -50%);
+  width: var(--rail-w); padding: var(--sp-2) 0;
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-1);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card);
+  box-shadow: var(--shadow-panel); z-index: 50;
+  transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  opacity: 0; pointer-events: none;
+}
+.app[data-rail-open] .rail { transform: translate(0, -50%); opacity: 1; pointer-events: auto; }
+.rail-btn {
+  position: relative; width: 36px; height: 36px; border-radius: var(--r-control);
+  display: grid; place-items: center; color: var(--text-2);
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.rail-btn:hover { background: var(--surface-2); color: var(--text); }
+.rail-btn[aria-current="page"] { background: var(--accent); color: var(--accent-contrast); }
+.rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rail-badge {
+  position: absolute; top: -1px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 8px; background: var(--accent); color: var(--accent-contrast);
+  font-size: 10px; font-weight: 600; line-height: 16px; text-align: center;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.rail-btn[aria-current="page"] .rail-badge { background: var(--accent-contrast); color: var(--accent); }
+.rail-label {
+  position: absolute; left: calc(100% + var(--sp-3)); top: 50%; transform: translateY(-50%) translateX(-4px);
+  padding: 4px 8px; border-radius: 6px; background: var(--text); color: var(--bg);
+  font-size: var(--fs-sm); white-space: nowrap; opacity: 0; pointer-events: none;
+  transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+}
+.rail-btn:hover .rail-label, .rail-btn:focus-visible .rail-label { opacity: 1; transform: translateY(-50%) translateX(0); }
+
+/* ========== 右上角工具条（固定，所有页面都在） ========== */
+.top-tools { position: fixed; right: var(--sp-4); top: var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); z-index: 45; }
+.tt-btn {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface); color: var(--text-2); border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(0, 9, 23, 0.06);
+  transition: transform 160ms var(--ease), background 160ms var(--ease), color 160ms var(--ease);
+}
+:root[data-theme="dark"] .tt-btn { box-shadow: none; }
+.tt-btn:hover { color: var(--text); background: var(--surface-2); transform: translateY(-1px); }
+.tt-btn:active { transform: scale(.96); }
+.tt-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tt-btn[aria-expanded="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.tt-btn svg.i { width: 18px; height: 18px; }
+/* 详情页和编辑页有自己的顶栏，工具条并到那条顶栏里，这里就收起 */
+.app[data-view="detail"] > .top-tools, .app[data-view="editor"] > .top-tools { display: none; }
+.tt-inline { position: static; box-shadow: none; border-color: transparent; background: transparent; }
+.tt-inline:hover { background: var(--surface-2); }
+
+/* ========== 页面容器 ========== */
+.view { position: absolute; inset: 0; overflow-y: auto; }
+/* 隐藏规则用两个类的优先级，盖过各页自己声明的 display: flex；显示时由各页自己的 display 决定 */
+.view:not(.active) { display: none !important; }
+.view.no-scroll { overflow: hidden; }
+
+/* ========== 发现页 ========== */
+.discover { display: flex; flex-direction: column; min-height: 100%; padding: var(--sp-6); }
+.search-stage { display: flex; flex-direction: column; align-items: center; padding-top: 14vh; transition: padding-top 260ms var(--ease); }
+.discover.searching .search-stage { padding-top: 0; }
+.search-box {
+  position: relative; width: min(560px, 100%); height: 46px;
+  display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 23px;
+  box-shadow: 0 1px 2px rgba(0, 9, 23, 0.04);
+  transition: height 200ms var(--ease), border-color 160ms var(--ease), box-shadow 160ms var(--ease), border-radius 200ms var(--ease);
+}
+:root[data-theme="dark"] .search-box { box-shadow: none; }
+.search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.discover.searching .search-box { height: 38px; border-radius: var(--r-control); }
+.search-box svg.i { color: var(--text-3); }
+.search-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: var(--fs-md); }
+.discover.searching .search-box input { font-size: var(--fs-base); }
+.search-box input::placeholder { color: var(--text-3); }
+.search-kbd {
+  padding: 1px 6px; border-radius: 5px; border: 1px solid var(--border-strong);
+  color: var(--text-3); font-size: var(--fs-sm); font-family: var(--font-mono); line-height: 1.4;
+}
+.search-box:focus-within .search-kbd { display: none; }
+.cats { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-5); }
+.discover.searching .cats { justify-content: flex-start; margin-top: var(--sp-4); }
+.cat {
+  height: 30px; padding: 0 var(--sp-4); border-radius: 15px; color: var(--text-2); font-size: var(--fs-base);
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.cat:hover { background: var(--surface-2); color: var(--text); }
+.cat[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.cat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.grid-head { display: flex; align-items: baseline; justify-content: space-between; margin: var(--sp-6) 0 var(--sp-4); }
+.grid-head h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.grid-head .hint { color: var(--text-3); font-size: var(--fs-sm); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--gap); }
+.card {
+  position: relative; display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-4); text-align: left; min-height: 132px;
+  background: var(--surface); border-radius: var(--r-card); border: 1px solid transparent;
+  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), border-color 160ms var(--ease);
+}
+.card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0, 9, 23, 0.08); border-color: var(--border); }
+:root[data-theme="dark"] .card:hover { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-top { display: flex; align-items: center; gap: var(--sp-3); padding-right: 28px; }
+.card-icon {
+  width: 36px; height: 36px; border-radius: var(--r-control); flex: none;
+  display: grid; place-items: center; background: var(--surface-2); color: var(--accent);
+}
+.card-name { font-size: var(--fs-base); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-installed { color: var(--ok); flex: none; }
+.card-desc {
+  color: var(--text-2); font-size: var(--fs-sm); line-height: 1.55;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card-meta { margin-top: auto; display: flex; align-items: center; gap: var(--sp-2); color: var(--text-3); font-size: var(--fs-sm); }
+.src-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); flex: none; }
+.src-dot.ms { background: #6236ff; } .src-dot.sh { background: #00b8a9; } .src-dot.ss { background: #171717; } .src-dot.ch { background: #ff7a1a; }
+:root[data-theme="dark"] .src-dot.ss { background: #f5f5f7; }
+.card-star {
+  position: absolute; top: var(--sp-3); right: var(--sp-3); width: 28px; height: 28px; border-radius: 8px;
+  display: grid; place-items: center; color: var(--text-3); opacity: 0;
+  transition: opacity 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease);
+}
+.card:hover .card-star, .card-star:focus-visible, .card-star[data-on] { opacity: 1; }
+.card-star:hover { background: var(--surface-2); color: var(--text); }
+.card-star[data-on] { color: var(--warning); }
+.card-star[data-on] svg { fill: currentColor; }
+.skel { background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; border-radius: 6px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.offline-bar {
+  display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4);
+  padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface)); color: var(--text); font-size: var(--fs-sm);
+}
+.offline-bar svg.i { color: var(--warning); }
+
+/* ========== 已安装页 ========== */
+.installed { max-width: 880px; margin: 0 auto; padding: var(--sp-6); }
+.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-4); }
+.page-head h1 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+.page-head h1 small { margin-left: var(--sp-2); color: var(--text-3); font-size: var(--fs-sm); font-weight: 400; }
+.icon-btn {
+  width: 32px; height: 32px; border-radius: var(--r-control); display: grid; place-items: center; color: var(--text-2);
+  transition: background 140ms var(--ease), color 140ms var(--ease);
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-btn:disabled { opacity: .4; cursor: default; }
+.icon-btn[data-on] { background: var(--accent); color: var(--accent-contrast); }
+.icon-btn.danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.icon-btn.lg { width: 36px; height: 36px; }
+.list { background: var(--surface); border-radius: var(--r-card); overflow: hidden; }
+.row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border); cursor: default; transition: background 120ms var(--ease); }
+.row:first-child { border-top: 0; }
+.row:hover { background: var(--surface-2); }
+.row-icon { width: 32px; height: 32px; border-radius: 8px; flex: none; display: grid; place-items: center; background: var(--surface-3); color: var(--text-2); }
+.row-main { flex: 1; min-width: 0; }
+.row-name { display: flex; align-items: center; gap: var(--sp-2); font-weight: 500; }
+.row-name .mono { color: var(--text-3); font-weight: 400; }
+.row-desc { color: var(--text-2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-src { flex: none; color: var(--text-3); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--sp-2); }
+.tag {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px;
+  font-size: var(--fs-xs); font-weight: 500; background: var(--surface-3); color: var(--text-2);
+}
+.tag.warn { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+.tag.accent { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.tag.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.tag.danger { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.row-actions { flex: none; display: flex; align-items: center; gap: var(--sp-1); opacity: 0; transition: opacity 140ms var(--ease); }
+.row:hover .row-actions, .row:focus-within .row-actions { opacity: 1; }
+.row-actions .sticky { opacity: 1; }
+.update-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warning); }
+.row.flash { animation: rowflash 900ms var(--ease); }
+@keyframes rowflash { 0% { background: color-mix(in srgb, var(--accent) 16%, transparent); } 100% { background: transparent; } }
+.empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: 80px 0; color: var(--text-3); text-align: center; }
+.empty svg.i { width: 32px; height: 32px; margin-bottom: var(--sp-1); }
+.btn {
+  display: inline-flex; align-items: center; gap: var(--sp-2); height: 32px; padding: 0 var(--sp-4);
+  border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); font-size: var(--fs-base);
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+.btn:hover { background: var(--surface-2); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
+:root[data-theme="dark"] .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, white); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn:disabled { opacity: .5; cursor: default; }
+.spin { animation: spin 900ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ========== 详情页（原文译文对照） ========== */
+.detail { display: flex; flex-direction: column; height: 100%; }
+.detail-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); height: 56px; padding: 0 var(--sp-5); border-bottom: 1px solid var(--border); background: var(--bg); }
+.detail-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); }
+.detail-icon { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); flex: none; }
+.detail-name { font-size: var(--fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail-sub { color: var(--text-3); font-size: var(--fs-sm); margin-left: var(--sp-2); white-space: nowrap; }
+.detail-tools { flex: none; display: flex; align-items: center; gap: var(--sp-1); }
+.tool-sep { width: 1px; height: 18px; background: var(--border-strong); margin: 0 var(--sp-2); }
+.btn.install { height: 34px; }
+.split { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.split[data-mode="single"] { grid-template-columns: 1fr; }
+/* 两栏都预留滚动条位置：宽度恒等，同一句话在两边换行才一致，块与块才能对齐 */
+/* 每栏两层：外层 .col 竖排「固定标签 + 滚动区」，内层 .pane 只滚正文。
+   标签在滚动区外面，内容再怎么滚也压不到它。 */
+.col { min-height: 0; display: flex; flex-direction: column; position: relative; }
+.col + .col { border-left: 1px solid var(--border); background: var(--surface); }
+.split[data-mode="single"] .col.trans { display: none; }
+.pane-label {
+  flex: none; display: inline-flex; align-self: flex-start; align-items: center; gap: 6px;
+  margin: var(--sp-2) 0 0 var(--sp-6); padding: 3px 9px; border-radius: 9px;
+  background: var(--surface-2); color: var(--text-3); font-size: var(--fs-xs); font-weight: 500;
+  pointer-events: none;
+}
+.pane { flex: 1; min-height: 0; overflow-y: scroll; scrollbar-gutter: stable; scroll-behavior: smooth; padding: var(--sp-2) var(--sp-6) var(--sp-6); position: relative; }
+.col.trans .pane-label { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+/* 两边完全相同的正文样式，这是「格式一样」的保证 */
+.doc { max-width: 760px; font-size: var(--fs-base); line-height: 1.7; color: var(--text); }
+.doc > * + * { margin-top: var(--sp-3); }
+.doc h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin-top: var(--sp-5); }
+.doc h2 { font-size: var(--fs-lg); line-height: 1.35; font-weight: 600; margin-top: var(--sp-5); }
+.doc h3 { font-size: var(--fs-md); font-weight: 600; margin-top: var(--sp-4); }
+.doc p { margin: 0; }
+.doc ul, .doc ol { margin: 0; padding-left: 1.4em; }
+.doc li + li { margin-top: 2px; }
+.doc code { font-family: var(--font-mono); font-size: var(--fs-sm); padding: 1px 5px; border-radius: 4px; background: var(--surface-2); }
+.doc pre { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-control); background: var(--surface-2); overflow-x: auto; }
+.doc pre code { padding: 0; background: none; font-size: var(--fs-sm); line-height: 1.6; }
+.doc table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.doc th, .doc td { padding: 6px 10px; border: 1px solid var(--border-strong); text-align: left; vertical-align: top; }
+.doc th { background: var(--surface-2); font-weight: 600; }
+.doc hr { border: 0; border-top: 1px solid var(--border-strong); margin: var(--sp-4) 0 0; }
+.doc blockquote { margin: 0; padding: var(--sp-2) var(--sp-4); border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 var(--r-control) var(--r-control) 0; color: var(--text-2); }
+.doc .fm { font-family: var(--font-mono); font-size: var(--fs-sm); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-control); background: var(--surface-2); white-space: pre-wrap; }
+/* 块级对齐：每块一个 data-b 编号，脚本按它同步滚动 */
+.doc [data-b] { position: relative; scroll-margin-top: 36px; }
+.doc [data-b].pending { opacity: .55; }
+.doc [data-b].pending::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 200% 100%; animation: shimmer 1.1s linear infinite; border-radius: 1px;
+}
+.doc [data-b].failed { opacity: 1; }
+.doc [data-b].failed > .blk-fail { display: inline-flex; }
+/* 这一块比对面短，底部留白用很浅的底色和一条虚线标出 */
+.doc [data-b].shorter { border-bottom: 1px dashed var(--border-strong); border-radius: 0 0 var(--r-control) var(--r-control); }
+.col[data-pane="o"] [data-b].shorter { background: linear-gradient(to bottom, transparent 60%, var(--surface)); }
+.col.trans [data-b].shorter { background: linear-gradient(to bottom, transparent 60%, color-mix(in srgb, var(--accent) 5%, var(--surface))); }
+.blk-fail {
+  display: none; align-items: center; gap: 4px; margin-top: var(--sp-1);
+  font-size: var(--fs-xs); color: var(--warning);
+}
+.blk-fail svg.i { width: 13px; height: 13px; }
+/* 文件区 */
+.files { flex: none; border-top: 1px solid var(--border); background: var(--bg); padding: var(--sp-3) var(--sp-6); display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
+.files-title { color: var(--text-3); font-size: var(--fs-sm); }
+.file-chip {
+  display: inline-flex; align-items: center; gap: var(--sp-2); height: 30px; padding: 0 var(--sp-3);
+  border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); font-size: var(--fs-sm);
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+button.file-chip:hover { background: var(--surface-2); border-color: var(--border-strong); }
+button.file-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file-chip .n { color: var(--text-3); }
+.file-chip.primary { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.file-chip .mini { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--text-3); }
+.file-chip .mini:hover { background: var(--surface-3); color: var(--text); }
+.file-chip .mini svg.i { width: 14px; height: 14px; }
+.file-chip svg.i { color: var(--text-3); }
+.file-chip.expanded svg.chev { transform: rotate(90deg); }
+svg.chev { transition: transform 140ms var(--ease); }
+.files-pop {
+  position: absolute; left: var(--sp-6); bottom: 62px; z-index: 5; min-width: 260px; max-width: 480px;
+  padding: var(--sp-2); border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border);
+  box-shadow: var(--shadow-panel); display: none;
+}
+.files-pop.open { display: block; }
+.files-pop button { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: 30px; padding: 0 var(--sp-2); border-radius: 8px; text-align: left; font-size: var(--fs-sm); }
+.files-pop button:hover { background: var(--surface-2); }
+.files-pop svg.i { color: var(--text-3); }
+.alert-bar {
+  position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 6;
+  display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-panel);
+  font-size: var(--fs-sm); white-space: nowrap;
+}
+.alert-bar.warn svg.i { color: var(--warning); }
+/* 上面的 display: flex 会盖掉 hidden 属性，这条让隐藏真正生效 */
+.alert-bar[hidden] { display: none; }
+.alert-bar.danger { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.alert-bar.danger svg.i { color: var(--danger); }
+.alert-bar .btn { height: 26px; padding: 0 10px; font-size: var(--fs-sm); }
+
+/* ========== 编辑页 ========== */
+.editor { display: flex; flex-direction: column; height: 100%; }
+.editor-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); height: 56px; padding: 0 var(--sp-5); border-bottom: 1px solid var(--border); background: var(--bg); }
+.seg { display: inline-flex; padding: 2px; border-radius: var(--r-control); background: var(--surface-2); }
+.seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 var(--sp-3); border-radius: 8px; color: var(--text-2); font-size: var(--fs-sm); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 9, 23, 0.08); }
+:root[data-theme="dark"] .seg button[aria-pressed="true"] { box-shadow: none; background: var(--surface-3); }
+.seg button:focus-visible { outline: 2px solid var(--accent); }
+.save-state { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: var(--fs-sm); min-width: 72px; justify-content: flex-end; }
+.save-state svg.i { width: 14px; height: 14px; }
+.save-state.saving { color: var(--accent); }
+.save-state.ok { color: var(--ok); }
+.editor-body { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4) 0; background: var(--surface); }
+.cm { font-family: var(--font-mono); font-size: 13px; line-height: 1.75; white-space: pre; padding: 0 var(--sp-6); min-height: 100%; outline: none; tab-size: 2; }
+.cm .ln { display: inline-block; vertical-align: top; width: 2.4em; color: var(--text-3); user-select: none; text-align: right; padding-right: 1.2em; }
+/* 着色规则同时给编辑模式（.cm）和阅读模式的代码（.code-ro）用 */
+.cm .k, .code-ro .k { color: var(--accent); } .cm .s, .code-ro .s { color: #a05a2c; } .cm .h, .code-ro .h { color: var(--accent); font-weight: 600; }
+.cm .c, .code-ro .c { color: var(--text-3); } .cm .fence, .code-ro .fence { color: var(--text-3); } .cm .str, .code-ro .str { color: #2a7d4f; }
+:root[data-theme="dark"] .cm .s, :root[data-theme="dark"] .code-ro .s { color: #d9a06a; }
+:root[data-theme="dark"] .cm .str, :root[data-theme="dark"] .code-ro .str { color: #6fd595; }
+.editor-body.read { padding: var(--sp-5) var(--sp-6); overflow-y: auto; }
+.editor-foot { flex: none; height: 30px; display: flex; align-items: center; padding: 0 var(--sp-5); gap: var(--sp-4); border-top: 1px solid var(--border); background: var(--bg); color: var(--text-3); font-size: var(--fs-xs); font-family: var(--font-mono); }
+
+/* ========== 设置弹层 ========== */
+.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.18); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); z-index: 60; }
+.scrim.open { opacity: 1; pointer-events: auto; }
+.panel {
+  position: fixed; top: var(--sp-3); right: var(--sp-3); bottom: var(--sp-3); width: min(var(--settings-w), calc(100% - var(--sp-4) * 2));
+  display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+  box-shadow: var(--shadow-panel); z-index: 70; transform: translateX(calc(100% + var(--sp-4))); visibility: hidden;
+  transition: transform var(--dur) var(--ease), visibility 0s linear var(--dur);
+}
+.panel.open { transform: translateX(0); visibility: visible; transition: transform var(--dur) var(--ease); }
+.panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 var(--sp-4) 0 var(--sp-5); border-bottom: 1px solid var(--border); }
+.panel-head h1 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4) var(--sp-5) var(--sp-5); }
+.set-group { margin-bottom: var(--sp-5); }
+.set-group h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--text-3); padding-left: var(--sp-1); }
+.set-card { background: var(--bg); border-radius: var(--r-card); overflow: hidden; }
+:root[data-theme="dark"] .set-card { background: var(--surface-2); }
+.set-row { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--border); }
+.set-row:first-child { border-top: 0; }
+.set-row:hover { background: color-mix(in srgb, var(--surface) 50%, transparent); }
+.set-text { flex: 1; min-width: 0; }
+.set-label { display: block; }
+.set-note { display: block; margin-top: 2px; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.5; }
+.set-ctrl { flex: none; display: flex; align-items: center; gap: var(--sp-2); }
+.set-sub { padding: 2px 0 var(--sp-2) var(--sp-4); }
+.tool-row { display: flex; align-items: center; gap: var(--sp-3); height: 36px; padding-right: var(--sp-4); border-radius: 8px; }
+.tool-row:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.tool-row .mono { flex: 1; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-row.off .set-label, .tool-row.off .mono { color: var(--text-3); }
+.tool-row .icon-btn { opacity: 0; width: 26px; height: 26px; }
+.tool-row:hover .icon-btn, .tool-row:focus-within .icon-btn { opacity: 1; }
+.sub-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-3) var(--sp-4) var(--sp-1); color: var(--text-3); font-size: var(--fs-xs); }
+.switch { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--surface-3); flex: none; transition: background 160ms var(--ease); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform 160ms var(--ease); }
+.switch[aria-checked="true"] { background: var(--ok); }
+.switch[aria-checked="true"]::after { transform: translateX(16px); }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch:disabled { opacity: .4; }
+.check { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--border-strong); display: grid; place-items: center; color: transparent; flex: none; transition: background 120ms var(--ease), border-color 120ms var(--ease); }
+.check svg.i { width: 12px; height: 12px; stroke-width: 3; }
+.check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.check:disabled { opacity: .35; }
+button.check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.select { position: relative; display: inline-flex; align-items: center; height: 30px; padding: 0 28px 0 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border-strong); font-size: var(--fs-sm); white-space: nowrap; }
+:root[data-theme="dark"] .select { background: var(--surface-3); }
+.select svg.i { position: absolute; right: 6px; width: 14px; height: 14px; color: var(--text-3); pointer-events: none; }
+.select select { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.select:focus-within { outline: 2px solid var(--accent); }
+.select.wide { min-width: 210px; }
+.input { height: 30px; padding: 0 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border-strong); font-size: var(--fs-sm); outline: none; min-width: 0; }
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+:root[data-theme="dark"] .input { background: var(--surface-3); }
+.set-disabled .set-ctrl { opacity: .45; pointer-events: none; }
+.set-disabled .tool-row { opacity: .5; }
+
+/* ========== 对话框 ========== */
+.dlg-scrim { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(0, 0, 0, 0.22); }
+.dlg-scrim.open { display: grid; }
+.dlg { width: min(520px, calc(100% - 32px)); max-height: calc(100% - 48px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); overflow: hidden; }
+.dlg.wide { width: min(640px, calc(100% - 32px)); }
+.dlg-head { flex: none; padding: var(--sp-5) var(--sp-5) var(--sp-3); }
+.dlg-head h1 { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); font-weight: 600; }
+.dlg-head p { margin: 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.6; }
+.dlg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--sp-5); }
+.dlg-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5) var(--sp-5); }
+.dlg-foot .spacer { flex: 1; }
+.url-row { display: flex; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.url-row .input { flex: 1; height: 36px; font-family: var(--font-mono); font-size: var(--fs-sm); }
+.url-row .btn { height: 36px; }
+.pick-list { border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
+.pick-head { display: flex; align-items: center; gap: var(--sp-3); height: 36px; padding: 0 var(--sp-3); background: var(--surface-2); font-size: var(--fs-sm); color: var(--text-2); }
+.pick-head .spacer { flex: 1; }
+.pick { display: flex; align-items: flex-start; gap: var(--sp-3); width: 100%; padding: var(--sp-3); border-top: 1px solid var(--border); text-align: left; }
+.pick:hover { background: var(--surface-2); }
+.pick .set-text { flex: 1; }
+.pick .set-label { font-weight: 500; }
+.pick .set-note { font-size: var(--fs-sm); }
+.pick .tag { margin-top: 1px; }
+.scan-list { display: flex; flex-direction: column; gap: 1px; border-radius: var(--r-card); overflow: hidden; background: var(--border); }
+.scan-item { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--surface); }
+.scan-item .mono { flex: 1; }
+.scan-item .n { color: var(--text-2); font-weight: 500; min-width: 44px; text-align: right; }
+.dlg-steps { margin: var(--sp-3) 0 var(--sp-4); padding: 0; list-style: none; counter-reset: s; }
+.dlg-steps li { position: relative; padding: 3px 0 3px 28px; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.6; counter-increment: s; }
+.dlg-steps li::before { content: counter(s); position: absolute; left: 0; top: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--accent-contrast); font-size: 10px; font-weight: 600; line-height: 18px; text-align: center; }
+
+/* ========== 菜单 ========== */
+.menu {
+  position: fixed; z-index: 90; min-width: 196px; padding: var(--sp-1); background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-control); box-shadow: var(--shadow-panel); display: none;
+}
+.menu.open { display: block; }
+.menu button { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: 32px; padding: 0 var(--sp-3); border-radius: 7px; text-align: left; font-size: var(--fs-sm); }
+.menu button:hover { background: var(--surface-2); }
+.menu button:focus-visible { outline: 2px solid var(--accent); }
+.menu button svg.i { color: var(--text-3); }
+.menu button.danger { color: var(--danger); }
+.menu button.danger svg.i { color: var(--danger); }
+.menu hr { margin: var(--sp-1) 0; border: 0; border-top: 1px solid var(--border); }
+.menu .m-note { padding: var(--sp-1) var(--sp-3) var(--sp-2); color: var(--text-3); font-size: var(--fs-xs); }
+
+/* ========== 提示气泡 ========== */
+.hint-bubble {
+  position: fixed; z-index: 100; padding: 4px 9px; border-radius: 7px; background: var(--text); color: var(--bg);
+  font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(2px);
+  transition: opacity 100ms var(--ease), transform 100ms var(--ease);
+}
+.hint-bubble.show { opacity: 1; transform: translateY(0); }
+
+/* ========== 窄窗口 ========== */
+@media (max-width: 899px) {
+  .rail { transform: translate(-120%, -50%); left: 0; top: 0; bottom: 0; border-radius: 0 var(--r-card) var(--r-card) 0; padding-top: var(--sp-4); justify-content: flex-start; }
+  .app[data-rail-open] .rail { transform: translate(0, 0); }
+  .edge-zone, .edge-hint { display: none; }
+}
+/* 窄于 720 像素才上下叠放；常见窗口宽度（960 起）保持左右对照 */
+@media (max-width: 719px) {
+  .split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .col + .col { border-left: 0; border-top: 1px solid var(--border); }
+  .detail-sub { display: none; }
+}
+
+/* ============================================================
+   玻璃拟态 + 图标统一。放在样式最后，盖过上面的描边、阴影和高亮底。
+   玻璃 = 半透明表面 + 背景模糊 + 细腻的浅边 + 柔和阴影；不画实线边框，不给选中态加底色。
+   ============================================================ */
+/* 背景素材：两团很淡的色斑，玻璃模糊后能透出层次。纯色背景看不出玻璃效果。
+   .app 里的页面和浮层本来就是 absolute / fixed，自然在这个伪元素之上，不用再动它们的定位 */
+.app::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(600px 380px at 12% 8%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    radial-gradient(520px 420px at 92% 92%, color-mix(in srgb, var(--ok) 10%, transparent), transparent 70%),
+    radial-gradient(480px 360px at 85% 10%, color-mix(in srgb, var(--warning) 8%, transparent), transparent 70%);
+}
+/* 发现页和已安装页是整页滚动容器，要盖在色斑上面，底色必须透明才能透出来 */
+.view.discover, .view.installed { background: transparent; }
+
+/* 所有玻璃表面共用的一组属性 */
+.rail, .card, .tt-btn, .search-box, .list, .panel, .dlg, .menu, .files-pop, .alert-bar, .file-chip, .hint-bubble {
+  background: var(--glass-1);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow-soft);
+}
+.rail, .panel, .dlg, .menu, .files-pop, .alert-bar { box-shadow: var(--glass-shadow); }
+/* 卡片、按钮不加阴影，靠半透明和浅边区分 */
+.card, .tt-btn, .search-box, .file-chip, .list { box-shadow: none; }
+.card:hover, :root[data-theme="dark"] .card:hover { box-shadow: var(--glass-shadow-soft); border-color: var(--glass-line-strong); transform: translateY(-2px); }
+
+/* 去掉选中态的底色：只变色，不加底、不加发光 */
+.rail-btn[aria-current="page"] { background: transparent; color: var(--accent); }
+.rail-btn[aria-current="page"] .rail-badge { background: var(--accent); color: var(--accent-contrast); }
+.tt-btn[aria-expanded="true"], .icon-btn[data-on] { background: var(--glass-2); color: var(--accent); }
+.tt-btn, .tt-btn:hover, .icon-btn:hover { border-color: transparent; }
+.tt-btn { background: transparent; }
+.tt-btn:hover { background: var(--glass-2); }
+
+/* 输入类：去实线边框和聚焦发光环，改成半透明底 + 聚焦时底色变实 */
+.search-box, .input, .select, .search-kbd { border-color: transparent; }
+.search-box { background: var(--glass-1); }
+.search-box:focus-within, .input:focus { border-color: transparent; box-shadow: none; background: var(--glass-strong); }
+.input, .select { background: var(--glass-2); }
+:root[data-theme="dark"] .input, :root[data-theme="dark"] .select { background: var(--glass-2); }
+
+/* 已安装列表和设置卡片：内部不再画实线分隔，用极淡的线 */
+.list { border: 1px solid var(--glass-border); }
+.row { border-top-color: var(--glass-line); }
+.set-card { background: var(--glass-2); }
+.set-row, .pick, .pick-list, .scan-list { border-color: var(--glass-line); }
+.pick-list { border-color: var(--glass-border); }
+.sub-head { color: var(--text-3); }
+.tool-row:hover, .set-row:hover { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+
+/* 图标按钮：所有图标一个线宽、一个颜色；尺寸在渲染处统一 */
+.icon-btn, .rail-btn, .tt-btn, .card-star, .file-chip .mini { color: var(--text-2); }
+.icon-btn:hover, .rail-btn:hover, .card-star:hover { color: var(--text); background: var(--glass-2); }
+.card-installed { color: var(--ok); }
+.card-star[data-on] { color: var(--warning); }
+
+/* 详情页和编辑页的顶栏也用玻璃，和内容区之间用极淡的线 */
+.detail-head, .editor-head, .panel-head, .editor-foot { background: var(--glass-1); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-bottom-color: var(--glass-line); border-color: var(--glass-line); }
+.editor-foot { border-top-color: var(--glass-line); }
+.col + .col { border-left-color: var(--glass-line); }
+.pane-label { background: var(--glass-2); border: 1px solid var(--glass-border); }
+.files { background: var(--glass-1); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-top-color: var(--glass-line); }
+
+/* 主按钮保留实色，这是页面上唯一的实色块 */
+.btn.primary { box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent); }
+.btn:not(.primary):not(.danger) { background: var(--glass-2); border-color: transparent; }
+.btn:not(.primary):not(.danger):hover { background: var(--glass-strong); }
+
+/* 图标统一：所有操作图标 16 像素、1.8 线宽、圆头，颜色只跟随所在的文字，选中时只变色。
+   放在这里是为了盖过上面各处零散写死的 13、14、18 像素 */
+.tt-btn svg.i, .save-state svg.i, .file-chip .mini svg.i, .blk-fail svg.i, .select svg.i { width: 16px; height: 16px; stroke-width: 1.8; }
+/* 勾选框里的小勾缩到 12 像素，线宽按比例加粗，看起来才和 16 像素的 1.8 一样重 */
+.check svg.i { stroke-width: 2.4; }
+/* 图标全部单色线框，不用实心填充；收藏星例外，选中时才填实 */
+.card-star[data-on] svg { fill: currentColor; }
+
+/* 文件抽屉：底部一行，展开后树向上长出来。抽屉自己要成为定位参照，树才贴在它正上方 */
+.files { flex-wrap: nowrap; align-items: center; position: relative; }
+.files-toggle { display: inline-flex; align-items: center; gap: var(--sp-2); height: 30px; padding: 0 var(--sp-3); border-radius: var(--r-control); color: var(--text-2); font-size: var(--fs-sm); }
+.files-toggle:hover { background: var(--glass-2); color: var(--text); }
+.files-toggle .n { color: var(--text-3); }
+.files-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.files .chev { transition: transform 140ms var(--ease); }
+/* 文件树是盖在正文上的功能列表，要能读清每一行，所以用实色底，不做半透明。
+   它在带 backdrop-filter 的抽屉里，模糊只能看到抽屉内部、糊不掉上面对照区的文字，
+   半透明只会让正文透进来和文件名叠在一起 */
+.files-tree { position: absolute; left: 0; right: 0; bottom: 100%; max-height: 220px; overflow-y: auto; padding: var(--sp-2) var(--sp-4); background: var(--surface); border-top: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); }
+.ft-row { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: 28px; padding-right: var(--sp-3); border-radius: 7px; text-align: left; font-size: var(--fs-sm); }
+.ft-row:hover { background: var(--glass-2); }
+.ft-row:focus-visible { outline: 2px solid var(--accent); }
+.ft-row .chev, .ft-row .chev-sp { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.ft-row .chev svg.i { width: 12px; height: 12px; }
+.ft-row svg.i { color: var(--text-3); }
+.ft-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-meta { color: var(--text-3); font-size: var(--fs-xs); white-space: nowrap; }
+.ft-row:disabled { color: var(--text-3); cursor: default; }
+.ft-row:disabled:hover { background: transparent; }
+.ft-row:disabled .ft-name { text-decoration: line-through; text-decoration-color: var(--border-strong); }
+
+/* 文件查看：图片预览、纯文本、代码着色 */
+.img-view { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6) 0; }
+.img-frame { display: grid; place-items: center; min-width: 200px; min-height: 160px; padding: var(--sp-5); border-radius: var(--r-card); background: var(--glass-2); border: 1px solid var(--glass-border); }
+.img-frame svg:not(.i) { width: 160px; height: 160px; }
+.img-placeholder { color: var(--text-3); gap: var(--sp-2); font-size: var(--fs-sm); }
+.img-placeholder svg.i { width: 32px; height: 32px; }
+.img-caption { color: var(--text-3); font-size: var(--fs-sm); font-family: var(--font-mono); }
+.editor-body .plain { margin: 0; font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
+/* 阅读模式下的代码：和编辑模式共用同一套着色类，只是没有行号、不能改 */
+.editor-body .code-ro { white-space: pre; word-break: normal; overflow-x: auto; font-size: var(--fs-base); }
+.cm .fn { color: var(--accent); }
+.editor-body .doc > * + * { margin-top: var(--sp-3); }
+.save-state svg.i[data-lock] { color: var(--text-3); }
+
+/* ============================================================
+   滚动条：规则照搬壳共享层 plugin-kit.css（来源是宿主 src/shared/theme/scrollbar.css），
+   保证和壳里其他插件一致。只多加一层自动隐藏：滑块平时透明，鼠标进入或正在滚动时出现，
+   停下来 800 毫秒后淡出（脚本给正在滚动的容器加 .is-scrolling）。
+   ============================================================ */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { border-radius: 999px; background: transparent; }
+::-webkit-scrollbar-track:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+::-webkit-scrollbar-thumb {
+  min-width: 24px; min-height: 24px;
+  border: 3px solid transparent; border-radius: 999px;
+  background-color: transparent;
+  background-clip: padding-box;
+  transition: background-color 260ms var(--ease);
+}
+:hover::-webkit-scrollbar-thumb,
+.is-scrolling::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--text-3) 55%, transparent); }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text-2) 72%, transparent); }
+::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+@supports not selector(::-webkit-scrollbar) {
+  :where(*) { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  :where(*:hover) { scrollbar-color: color-mix(in srgb, var(--text-3) 55%, transparent) transparent; }
+}
+@media (forced-colors: active) {
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-track:hover, ::-webkit-scrollbar-corner { background: Canvas; }
+  ::-webkit-scrollbar-thumb { background-color: ButtonText; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: Highlight; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="edge-zone" id="edgeZone"></div>
+  <div class="edge-hint" aria-hidden="true"></div>
+
+  <nav class="rail" id="rail" aria-label="导航">
+    <button class="rail-btn" data-nav="discover" aria-current="page">
+      <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+      <span class="rail-label">发现</span>
+    </button>
+    <button class="rail-btn" data-nav="installed">
+      <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0-3.5-3.5M12 14l3.5-3.5"/><path d="M5 17v3h14v-3"/></svg>
+      <span class="rail-badge" id="railBadge">9</span>
+      <span class="rail-label">已安装</span>
+    </button>
+  </nav>
+
+  <div class="top-tools">
+    <button class="tt-btn" data-tip="下载" data-tip-pos="bottom" data-open-download aria-haspopup="menu" aria-expanded="false" aria-label="下载">
+      <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0-3.5-3.5M12 14l3.5-3.5"/><path d="M5 17v3h14v-3"/></svg>
+    </button>
+    <button class="tt-btn" data-tip="设置" data-tip-pos="bottom" data-open-settings aria-label="设置">
+      <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51-1Z"/></svg>
+    </button>
+  </div>
+
+  <main class="view active discover" id="view-discover">
+    <div class="search-stage">
+      <label class="search-box">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+        <input id="searchInput" type="search" placeholder="搜索技能" autocomplete="off" aria-label="搜索技能">
+        <span class="search-kbd">/</span>
+      </label>
+      <div class="cats" role="group" aria-label="分类">
+        <button class="cat" aria-pressed="true">全部</button>
+        <button class="cat" aria-pressed="false">编程</button>
+        <button class="cat" aria-pressed="false">写作</button>
+        <button class="cat" aria-pressed="false">办公</button>
+        <button class="cat" aria-pressed="false">数据</button>
+        <button class="cat" aria-pressed="false">设计</button>
+      </div>
+    </div>
+    <div id="discoverBody" style="display:contents"></div>
+  </main>
+
+  <main class="view installed" id="view-installed">
+    <div class="page-head">
+      <h1>已安装 <small id="installedCount">9 个</small></h1>
+    </div>
+    <div id="installedBody"></div>
+  </main>
+
+  <main class="view no-scroll detail" id="view-detail"></main>
+  <main class="view no-scroll editor" id="view-editor"></main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="panel" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="panel-head">
+    <h1 id="settingsTitle">设置</h1>
+    <button class="icon-btn" data-tip="关闭" id="btnCloseSettings">
+      <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="panel-body" id="settingsBody"></div>
+</aside>
+
+<div class="dlg-scrim" id="dlgScrim"><div class="dlg" id="dlgBox" role="dialog" aria-modal="true"></div></div>
+<div class="menu" id="menu" role="menu"></div>
+<div class="hint-bubble" id="hint"></div>
+
+<script>
+'use strict';
+/* ===== 图标表：键名与语义沿用插件共享图标库 icons.js，规格 24 格线框 1.8 圆头 ===== */
+const ICONS = {
+  search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  settings: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51-1Z"/>',
+  download: '<path d="M12 4v10m0 0-3.5-3.5M12 14l3.5-3.5"/><path d="M5 17v3h14v-3"/>',
+  star: '<path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.6l5.8-.8L12 3.5Z"/>',
+  back: '<path d="M19 12H5m0 0 6 6m-6-6 6-6"/>',
+  more: '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.55"/><circle cx="12" cy="12" r="1.55"/><circle cx="19" cy="12" r="1.55"/></g>',
+  edit: '<path d="m5 19 3.5-.8L19 7.7a2 2 0 0 0-2.8-2.8L5.8 15.4 5 19Z"/><path d="m14.5 6.5 3 3"/>',
+  folder: '<path d="M3.5 6.5h6l2 2.5h9v10.5h-17V6.5Z"/>',
+  folderOpen: '<path d="M4 19V6.5h5.5l2 2.5H18"/><path d="M4 19l2.6-7.5h15L19 19H4Z"/>',
+  file: '<path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4"/>',
+  link: '<path d="M9.5 14.5 14.5 9.5"/><path d="M8 12 5.5 14.5a3.5 3.5 0 0 0 5 5L13 17"/><path d="M16 12l2.5-2.5a3.5 3.5 0 0 0-5-5L11 7"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  trash: '<path d="M5 7h14M9 7V4.5h6V7M7 7l.8 12.5h8.4L17 7"/><path d="M10 11v5M14 11v5"/>',
+  chevronRight: '<path d="m9.5 6 6 6-6 6"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  code: '<path d="m8 6-5 6 5 6m8-12 5 6-5 6"/>',
+  warn: '<path d="M12 3.5 2.8 19.5h18.4L12 3.5Z"/><path d="M12 10v4M12 17v.2"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.2"/>',
+  success: '<circle cx="12" cy="12" r="8.5"/><path d="m8 12 2.8 3 5.2-5.5"/>',
+  error: '<circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  spinner: '<path d="M21 12a9 9 0 1 1-9-9"/>',
+  columns: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M12 4.5v15"/>',
+  rows: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 12h17"/>',
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  translate: '<path d="M4 5h9M8.5 3v2M6.5 5c0 4-1.5 7-4 9M7.5 9c1 2.5 3 4.5 5 5.5"/><path d="m12 21 4.5-11L21 21M13.7 17.2h5.6"/>',
+  github: '<path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/>',
+  sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M17 6l2 2M14.5 8.5l2 2"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.3 3.8 5.3 3.8 8.5S14.5 18.2 12 20.5C9.5 18.2 8.2 15.3 8.2 12S9.5 5.8 12 3.5Z"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  wand: '<path d="m5 19 9.5-9.5M14 4l.8 2.2L17 7l-2.2.8L14 10l-.8-2.2L11 7l2.2-.8L14 4ZM19 11l.5 1.5L21 13l-1.5.5L19 15l-.5-1.5L17 13l1.5-.5L19 11Z"/>',
+  book: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15Z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5 18 5-5 3.5 3.5L16 13l3 3"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  chevronLeft: '<path d="m14.5 6-6 6 6 6"/>',
+};
+const icon = (name, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ===== 假数据（演示用） ===== */
+const SOURCES = {
+  ms: { name: '魔搭', dot: 'ms' }, sh: { name: 'SkillHub', dot: 'sh' }, ss: { name: 'skills.sh', dot: 'ss' }, ch: { name: 'ClawHub', dot: 'ch' },
+};
+const fmtN = n => n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, '') + ' 万' : String(n);
+const DISCOVER = [
+  { id: 'pdf-tools', name: 'pdf-tools', src: 'ms', cat: '办公', dl: 128400, desc: '填写表单、提取表格、合并拆分 PDF，支持扫描件文字识别。', installed: false },
+  { id: 'frontend-design', name: 'frontend-design', src: 'ms', cat: '编程', dl: 96200, desc: '生成有辨识度的前端界面，避免模板化的卡片和渐变。', installed: true },
+  { id: 'skill-creator', name: 'skill-creator', src: 'ss', cat: '编程', dl: 74100, desc: '把重复的工作流封装成一个技能，含写法指导和评测。', installed: true },
+  { id: 'doc-coauthoring', name: 'doc-coauthoring', src: 'sh', cat: '写作', dl: 51800, desc: '分步共写长文档，先定大纲再逐节展开，支持修订。', installed: false },
+  { id: 'sql-optimizer', name: 'sql-optimizer', src: 'sh', cat: '数据', dl: 43700, desc: '分析慢查询，给出索引和改写建议，附执行计划解读。', installed: false },
+  { id: 'slide-deck', name: 'slide-deck', src: 'ss', cat: '办公', dl: 38900, desc: '从大纲生成演示文稿，统一版式和配色，导出 pptx。', installed: false },
+  { id: 'chrome-devtools', name: 'chrome-devtools', src: 'ch', cat: '编程', dl: 31200, desc: '控制 Chrome 调试页面：截图、查网络请求、跑性能分析。', installed: false },
+  { id: 'mermaid-expert', name: 'mermaid-expert', src: 'ms', cat: '设计', dl: 27600, desc: '画流程图、时序图和架构图，检查语法并给出排版建议。', installed: false },
+  { id: 'meeting-notes', name: 'meeting-notes', src: 'sh', cat: '办公', dl: 20400, desc: '把会议录音转成纪要：决议、待办、负责人。', installed: false },
+  { id: 'pytest-guard', name: 'pytest-guard', src: 'ss', cat: '编程', dl: 18300, desc: '写和修 pytest 用例，覆盖边界条件和参数化。', installed: false },
+  { id: 'brand-voice', name: 'brand-voice', src: 'ch', cat: '写作', dl: 12900, desc: '按品牌语气改写文案，检查用词和句长。', installed: false },
+  { id: 'figma-to-code', name: 'figma-to-code', src: 'ms', cat: '设计', dl: 11100, desc: '把 Figma 设计稿转成 React 组件，保留间距和颜色变量。', installed: false },
+];
+const INSTALLED = [
+  { id: 'product-skills', name: 'product-skills', from: '本地', dir: 'product-skills', desc: '产品设计、竞品调研、功能构思、技术选型与界面设计。', tools: 5, update: false },
+  { id: 'hosts-manager', name: 'hosts-manager', from: '魔搭', dir: 'hosts-manager', ver: '1.2.0', desc: '创建多套环境，一键切换系统 hosts 文件。', tools: 3, update: true },
+  { id: 'skill-creator', name: 'skill-creator', from: '本地', dir: 'skill-creator', desc: '把重复工作流封装成技能，含写法指导和评测。', tools: 5, update: false },
+  { id: 'foo-trae', name: 'foo', from: 'Trae', dir: 'foo.trae', desc: '同一个技能在 Trae 里单独装过一份。', tools: 1, update: false },
+  { id: 'foo-main', name: 'foo', from: '通用目录', dir: 'foo', desc: '同一个技能在 Trae 里单独装过一份。', tools: 3, update: false },
+  { id: 'grilling', name: 'grilling', from: 'skills.sh', dir: 'grilling', ver: '0.3.1', desc: '逐项访谈理清目标、决策依赖、风险与验收条件。', tools: 4, update: false },
+  { id: 'ops-automation-mcp', name: 'ops-automation-mcp', from: '本地', dir: 'ops-automation-mcp', desc: '内网服务器、K3s、镜像部署与排障的统一入口。', tools: 2, update: false },
+  { id: 'frontend-design', name: 'frontend-design', from: '魔搭', dir: 'frontend-design', ver: '2.0.4', desc: '生成有辨识度的前端界面，避免模板化。', tools: 5, update: true },
+  { id: 'writing-humanizer-zh', name: 'writing-humanizer-zh', from: '本地', dir: 'writing-humanizer-zh', desc: '去除文本里的 AI 生成痕迹，读起来像人写的。', tools: 5, update: false },
+];
+const TOOLS = [
+  { id: 'codex', name: 'Codex', path: '~/.codex/skills', on: true, present: true },
+  { id: 'claude', name: 'Claude Code', path: '~/.claude/skills', on: true, present: true },
+  { id: 'gemini', name: 'Gemini CLI', path: '~/.gemini/skills', on: true, present: false },
+  { id: 'cursor', name: 'Cursor', path: '~/.cursor/skills', on: true, present: false },
+  { id: 'opencode', name: 'OpenCode', path: '~/.config/opencode/skills', on: false, present: false },
+  { id: 'trae', name: 'Trae', path: '~/.trae-cn/skills', on: true, present: true },
+  { id: 'qoder', name: 'Qoder', path: '~/.qoder-cn/skills', on: true, present: true },
+  { id: 'codebuddy', name: 'CodeBuddy', path: '~/.codebuddy/skills', on: false, present: false },
+  { id: 'lingma', name: '灵码', path: '~/.lingma/skills', on: false, present: false },
+  { id: 'kimi', name: 'Kimi Code', path: '~/.kimi/skills', on: false, present: false },
+  { id: 'antigravity', name: 'Antigravity', path: '~/.gemini/config/skills', on: false, present: false, copyOnly: true },
+];
+const CUSTOM_TOOLS = [{ id: 'c1', name: '我的工具', path: '~/Tools/agent-x/skills', on: true }];
+const CUSTOM_REPOS = [{ id: 'r1', name: 'anthropics/skills', host: 'GitHub' }];
+/* unify：统一管理总开关，默认开。lastTools：上次安装时勾的工具，null 表示还没装过 */
+const SETTINGS = { translate: true, tgt: '中文', engine: '免费（谷歌 / MyMemory）', unify: true, mirror: true, autoUpdate: true, mainPath: '~/.agents/skills', split: 'columns', lastTools: null };
+
+/* 详情正文：按块切好的原文与译文，两边结构一一对应 */
+const DOC = [
+  { t: 'fm', o: '---\nname: frontend-design\ndescription: 生成有辨识度的前端界面，避免模板化的卡片、渐变和默认字体。需要从零写页面、改版或做落地页时使用。\n---', z: '---\nname: frontend-design\ndescription: 生成有辨识度的前端界面，避免模板化的卡片、渐变和默认字体。需要从零写页面、改版或做落地页时使用。\n---' },
+  { t: 'h1', o: 'Frontend Design', z: '前端设计' },
+  { t: 'p', o: '回答「页面长什么样」。先把结构定下来，再调颜色、间距和动效。', z: '回答「页面长什么样」。先把结构定下来，再调颜色、间距和动效。' },
+  { t: 'h2', o: 'When to use', z: '什么时候用' },
+  { t: 'ul', o: ['从零写一个页面，只有几个点子', '已有页面改版，要保留内容和结构', '检查页面哪里不对，要一份清单'], z: ['从零写一个页面，只有几个点子', '已有页面改版，要保留内容和结构', '检查页面哪里不对，要一份清单'] },
+  { t: 'h2', o: 'Rules', z: '规则' },
+  { t: 'table', head: ['Rule', 'Why', 'Instead'], rows: [['No gradient text', 'Reads as template', 'Use one accent color'], ['No card grids by default', 'Every AI page has them', 'Use a list or a timeline'], ['Real type scale', 'Same size flattens hierarchy', '3 sizes, clear jumps']], zhead: ['规则', '原因', '换成'], zrows: [['不用渐变字', '一看就是模板', '用一个强调色'], ['不默认铺卡片网格', 'AI 写的页面都长这样', '换成列表或时间线'], ['字号要有层次', '一样大就分不出主次', '三档字号，拉开差距']] },
+  { t: 'h2', o: 'Workflow', z: '流程' },
+  { t: 'p', o: 'Pick one row from the routing table below and read only the files in that row.', z: '从下面的路由表里选一行，只读那一行列出的文件。' },
+  { t: 'code', o: "```text\n用户要做什么 → 选一行 → 只读「必读」列 → 卡住时才读「按需」列\n\n「从零做个……」  → 1 新产品 → 设计流程 · 确认单\n「只改颜色」    → 4 视觉调整 → 颜色与对比度\n「加点动效」    → 6 动效     → 动效索引 · animate\n```" },
+  { t: 'h2', o: 'Check before delivery', z: '交付前检查' },
+  { t: 'ol', o: ['Every action has an entry point and a result place', 'Long titles and narrow widths are handled', 'Focus is visible on every control'], z: ['每个操作都有入口，结果有地方显示', '长标题和窄窗口都处理了', '每个控件都能看到焦点'] },
+  { t: 'p', o: 'Motion follows the host setting. When animation is off, nothing moves; the state change is still visible.', z: '动效跟随宿主设置。关掉动效时什么都不动，但状态变化仍然看得见。' },
+];
+const EDITOR_TEXT = `---
+name: frontend-design
+description: 生成有辨识度的前端界面，避免模板化的卡片、渐变和默认字体。
+---
+
+# Frontend Design
+
+回答「页面长什么样」。先把结构定下来，再调颜色、间距和动效。
+
+## Rules
+
+1. 不用渐变字，用一个强调色。
+2. 不默认铺卡片网格，换成列表或时间线。
+3. 字号三档，拉开差距。
+
+## Workflow
+
+\`\`\`text
+用户要做什么 → 选一行 → 只读「必读」列
+\`\`\`
+`;
+const PICKS = [
+  { name: 'frontend-design', desc: '生成有辨识度的前端界面，避免模板化。', path: 'skills/frontend-design' },
+  { name: 'doc-coauthoring', desc: '分步共写长文档，先定大纲再逐节展开。', path: 'skills/doc-coauthoring' },
+  { name: 'skill-creator', desc: '把重复工作流封装成技能，含写法指导。', path: 'skills/skill-creator' },
+  { name: 'mcp-builder', desc: '写 MCP 服务器：工具声明、参数校验、错误返回。', path: 'skills/mcp-builder' },
+  { name: 'webapp-testing', desc: '用浏览器自动化测试网页，生成截图和报告。', path: 'skills/webapp-testing' },
+  { name: 'artifacts-builder', desc: '构建可交互的 HTML 构件，内联样式无外链。', path: 'skills/artifacts-builder' },
+];
+</script>
+<script>
+'use strict';
+/* ================= 基础工具 ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const app = $('#app');
+const state = {
+  view: 'discover', q: '', cat: '全部',
+  settings: { ...SETTINGS },
+  favs: new Set(['doc-coauthoring']),
+  detailId: null, file: null, editorMode: 'read',
+  scroll: 0, railTimer: 0, railOpen: false,
+  saveTimer: 0, dirty: false,
+  filesOpen: false, filesScroll: 0,
+};
+
+/* ================= 详情正文渲染 ================= */
+/* 原文和译文走同一个函数、同一套 .doc 样式，这是两边格式一致的保证。 */
+function blockInner(b, side) {
+  switch (b.t) {
+    case 'fm': return `<pre class="fm">${esc(b.o)}</pre>`;
+    case 'h1': return `<h1>${esc(b[side])}</h1>`;
+    case 'h2': return `<h2>${esc(b[side])}</h2>`;
+    case 'h3': return `<h3>${esc(b[side])}</h3>`;
+    case 'p': return `<p>${esc(b[side])}</p>`;
+    case 'ul': return `<ul>${b[side].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    case 'ol': return `<ol>${b[side].map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
+    case 'code': return `<pre><code>${esc(b.o.replace(/^```\w*\n|\n```$/g, ''))}</code></pre>`;
+    case 'table': {
+      const head = side === 'o' ? b.head : b.zhead, rows = side === 'o' ? b.rows : b.zrows;
+      if (!head) return '';
+      return `<table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    }
+    default: return '';
+  }
+}
+const NOT_TRANSLATED = b => b.t === 'fm' || b.t === 'code';
+function docHtml(side) {
+  return DOC.map((b, i) => {
+    let cls = '', extra = '';
+    if (side === 'z' && !NOT_TRANSLATED(b)) {
+      if (b.failed) { cls = 'failed'; extra = `<button class="blk-fail" data-retry="${i}">${icon('warn')}翻译失败，点此重试</button>`; }
+      else if (b.z === undefined) cls = 'pending';
+    }
+    return `<div data-b="${i}" class="${cls}">${blockInner(b, side)}${extra}</div>`;
+  }).join('');
+}
+
+/* ================= 发现页 ================= */
+function cardHtml(s) {
+  const src = SOURCES[s.src];
+  const fav = state.favs.has(s.id);
+  return `<button class="card" data-card="${s.id}" aria-label="打开 ${esc(s.name)}">
+    <span class="card-top"><span class="card-icon">${icon('grid')}</span><span class="card-name">${esc(s.name)}</span>${s.installed ? `<span class="card-installed" title="已安装">${icon('check')}</span>` : ''}</span>
+    <span class="card-desc">${esc(s.desc)}</span>
+    <span class="card-meta"><span class="src-dot ${src.dot}"></span>${src.name} · ${fmtN(s.dl)} 次安装</span>
+    <span class="card-star" role="button" tabindex="0" data-fav="${s.id}" data-tip="收藏" ${fav ? 'data-on' : ''} aria-label="收藏 ${esc(s.name)}" aria-pressed="${fav}">${icon('star')}</span>
+  </button>`;
+}
+function emptyHtml(title, action) {
+  return `<div class="empty">${icon('search')}<div>${esc(title)}</div>${action ? `<button class="btn" data-open-add>${esc(action)}</button>` : ''}</div>`;
+}
+function renderDiscover() {
+  const v = $('#view-discover');
+  v.classList.toggle('searching', !!state.q);
+  const q = state.q.toLowerCase();
+  const list = DISCOVER.filter(s => (state.cat === '全部' || s.cat === state.cat) && (!q || s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q)));
+  const head = state.q ? `“${state.q}” 的结果` : (state.cat === '全部' ? '热门技能' : state.cat);
+  $('#discoverBody').innerHTML = list.length
+    ? `<div class="grid-head"><h2>${esc(head)}</h2><span class="hint">${list.length} 个 · 滚动到底自动加载</span></div><div class="grid">${list.map(cardHtml).join('')}</div>`
+    : emptyHtml(state.q ? `没有找到“${state.q}”` : '这个分类还没有技能', '从链接安装');
+}
+
+/* ================= 已安装页 ================= */
+function rowHtml(s) {
+  return `<div class="row" data-row="${s.id}" tabindex="0" aria-label="${esc(s.name)}">
+    <span class="row-icon">${icon('grid')}</span>
+    <div class="row-main"><div class="row-name">${esc(s.name)}${s.dir !== s.name ? ` <span class="mono" title="实际文件夹名">${esc(s.dir)}</span>` : ''}</div><div class="row-desc">${esc(s.desc)}</div></div>
+    <div class="row-src">${s.update ? `<span class="tag warn">有更新</span>` : ''}<span>${esc(s.from)}</span>${s.ver ? `<span class="mono">${esc(s.ver)}</span>` : ''}</div>
+    <div class="row-actions">${s.update ? `<button class="icon-btn" data-tip="安装更新" data-update="${s.id}" aria-label="更新 ${esc(s.name)}">${icon('refresh')}</button>` : ''}<button class="icon-btn" data-tip="更多操作" data-more="${s.id}" aria-label="${esc(s.name)} 的更多操作">${icon('more')}</button></div>
+  </div>`;
+}
+function renderInstalled() {
+  const n = INSTALLED.length;
+  $('#installedCount').textContent = `${n} 个`;
+  $('#railBadge').textContent = n;
+  $('#railBadge').style.display = n ? '' : 'none';
+  $('#installedBody').innerHTML = n ? `<div class="list">${INSTALLED.map(rowHtml).join('')}</div>` : emptyHtml('还没有技能', '去发现');
+}
+
+/* ================= 详情页 ================= */
+/* 技能文件夹的树。真实实现里由后端扫描目录生成，这里是一份典型结构：
+   SKILL.md 加上约定俗成的 references（参考文档）、scripts（脚本）、assets（素材）三个子目录 */
+const FILE_TREE = [
+  { name: 'SKILL.md', size: 8132 },
+  { name: 'references', open: true, children: [
+    { name: '01-flow.md', size: 6240 }, { name: '04-sheet.md', size: 3108 }, { name: '01-new-product.md', size: 2890 },
+    { name: '02-marketing-page.md', size: 2210 }, { name: 'review-checklist.md', size: 4420 },
+  ] },
+  { name: 'scripts', open: false, children: [
+    { name: 'setup.sh', size: 980 }, { name: 'lint.sh', size: 640 }, { name: 'run.py', size: 3120 }, { name: 'helper.pyc', size: 2048 },
+  ] },
+  { name: 'assets', open: false, children: [
+    { name: 'logo.svg', size: 1240 }, { name: 'cover.png', size: 48200 }, { name: 'palette.json', size: 640 },
+  ] },
+  { name: 'config.yaml', size: 420 },
+  { name: 'LICENSE', size: 1060 },
+  { name: 'CHANGELOG.txt', size: 890 },
+];
+/* 按扩展名判断怎么打开。二进制和不明类型只列出、不打开 */
+const FILE_KINDS = {
+  md: 'markdown', markdown: 'markdown',
+  sh: 'code', bash: 'code', zsh: 'code', py: 'code', js: 'code', mjs: 'code', ts: 'code', rb: 'code', go: 'code', rs: 'code', java: 'code',
+  json: 'code', yaml: 'code', yml: 'code', toml: 'code', xml: 'code', css: 'code', html: 'code',
+  svg: 'image', png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image',
+  txt: 'text', csv: 'text', log: 'text', mdx: 'markdown',
+  pyc: 'binary', exe: 'binary', bin: 'binary', dylib: 'binary', so: 'binary', zip: 'binary', tar: 'binary', gz: 'binary', wasm: 'binary', pdf: 'binary',
+};
+function fileKind(name) {
+  const dot = name.lastIndexOf('.');
+  const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
+  if (FILE_KINDS[ext]) return FILE_KINDS[ext];
+  /* 没有扩展名的常见文本文件 */
+  if (/^(LICENSE|CHANGELOG|README|Makefile|Dockerfile)$/i.test(name)) return 'text';
+  return 'unknown';
+}
+const KIND_LABEL = { markdown: 'Markdown', code: '代码', image: '图片', text: '文本', binary: '二进制', unknown: '未知' };
+const fmtSize = n => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
+/* 递归数文件数，文件夹本身不算 */
+const countFiles = list => list.reduce((n, f) => n + (f.children ? countFiles(f.children) : 1), 0);
+/* 只读的上限：超过 1 兆字节的文本只读不编辑 */
+const EDIT_MAX = 1024 * 1024;
+const KIND_ICON = { markdown: 'file', code: 'code', image: 'image', text: 'file', binary: 'file', unknown: 'file' };
+function findSkill(id) {
+  return DISCOVER.find(x => x.id === id) || INSTALLED.find(x => x.id === id) || DISCOVER[0];
+}
+function renderDetail(id) {
+  const s = findSkill(id);
+  state.detailId = id;
+  const isInst = INSTALLED.some(x => x.id === s.id) || !!s.installed;
+  const meta = s.src ? `${SOURCES[s.src].name} · ${fmtN(s.dl)} 次安装` : (s.ver ? `v${s.ver}` : '本地');
+  const single = state.settings.split === 'single';
+  const fav = state.favs.has(s.id);
+  const v = $('#view-detail');
+  v.innerHTML = `
+    <div class="detail-head">
+      <button class="icon-btn lg" data-tip="返回" data-back aria-label="返回">${icon('back')}</button>
+      <div class="detail-title"><span class="detail-icon">${icon('grid')}</span><span class="detail-name">${esc(s.name)}</span><span class="detail-sub">${esc(meta)}</span></div>
+      <div class="detail-tools">
+        <button class="icon-btn lg" data-tip="切换分栏" data-split aria-label="切换分栏">${icon(single ? 'sidebar' : 'columns')}</button>
+        <button class="icon-btn lg" data-tip="只看原文" data-single ${single ? 'data-on' : ''} aria-label="只看原文" aria-pressed="${single}">${icon('eye')}</button>
+        <button class="icon-btn lg" data-tip="收藏" data-fav-detail="${s.id}" ${fav ? 'data-on' : ''} aria-label="收藏" aria-pressed="${fav}">${icon('star')}</button>
+        <span class="tool-sep"></span>
+        ${isInst ? `<span class="tag ok">${icon('success')} 已安装</span>` : `<button class="btn primary install" data-install="${s.id}">${icon('download')} 安装</button>`}
+        <span class="tool-sep"></span>
+        <button class="icon-btn lg" data-tip="设置" data-open-settings aria-label="设置">${icon('settings')}</button>
+      </div>
+    </div>
+    <div class="split" data-mode="${single ? 'single' : 'columns'}">
+      <section class="col" data-pane="o" aria-label="原文"><div class="pane-label">原文</div><div class="pane"><article class="doc">${docHtml('o')}</article></div></section>
+      <section class="col trans" data-pane="z" aria-label="译文"><div class="pane-label">译文</div><div class="pane"><article class="doc">${docHtml('z')}</article></div></section>
+    </div>
+    <div class="files" id="filesDrawer">
+      <button class="files-toggle" id="filesToggle" aria-expanded="${state.filesOpen ? 'true' : 'false'}" aria-controls="filesTree">${icon('folderOpen')} <span>文件</span> <span class="n">${countFiles(FILE_TREE)} 个</span><span class="chev">${icon('chevronUp')}</span></button>
+      <button class="file-chip primary" data-edit-file="SKILL.md">${icon('file')} SKILL.md ${isInst ? `<span class="mini" data-tip="${isInst ? '编辑' : '查看'}">${icon(isInst ? 'edit' : 'eye')}</span>` : ''}</button>
+      <div class="files-tree" id="filesTree" ${state.filesOpen ? '' : 'hidden'}></div>
+    </div>
+    <div class="alert-bar danger" id="detailAlert" hidden>${icon('error')}<span id="detailAlertText"></span><button class="btn" data-retry-install>${icon('refresh')} 重试</button></div>`;
+  /* 文件抽屉：默认收起只占一行，展开后树向上长出来，不挤占对照区 */
+  const toggle = $('#filesToggle', v), tree = $('#filesTree', v);
+  const renderTree = () => {
+    const node = (f, depth, path) => {
+      const full = path ? `${path}/${f.name}` : f.name;
+      const pad = `padding-left:calc(var(--sp-4) + ${depth * 16}px)`;
+      if (f.children) return `<button class="ft-row" data-ft-dir="${esc(full)}" data-parent="${esc(path)}" aria-expanded="${!!f.open}" style="${pad}"><span class="chev">${icon(f.open ? 'chevronDown' : 'chevronRight')}</span>${icon(f.open ? 'folderOpen' : 'folder')}<span class="ft-name">${esc(f.name)}/</span><span class="ft-meta">${f.children.length} 项</span></button>${f.open ? f.children.map(c => node(c, depth + 1, full)).join('') : ''}`;
+      const kind = fileKind(f.name);
+      const openable = kind === 'markdown' || kind === 'code' || kind === 'text' || kind === 'image';
+      return `<button class="ft-row" data-edit-file="${esc(full)}" data-parent="${esc(path)}" ${openable ? '' : 'disabled'} style="${pad}"><span class="chev-sp"></span>${icon(KIND_ICON[kind])}<span class="ft-name">${esc(f.name)}</span><span class="ft-meta">${fmtSize(f.size)}${openable ? '' : ` · ${KIND_LABEL[kind]}，不可预览`}</span></button>`;
+    };
+    tree.innerHTML = FILE_TREE.map(f => node(f, 0, '')).join('');
+  };
+  /* 抽屉开着还是开着、滚到哪里，都记在 state 里。从编辑页返回时详情页会重画，靠它还原 */
+  toggle.addEventListener('click', () => {
+    state.filesOpen = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', String(state.filesOpen));
+    tree.hidden = !state.filesOpen;
+    if (state.filesOpen) { renderTree(); tree.scrollTop = state.filesScroll || 0; }
+    else state.filesScroll = 0;
+  });
+  tree.addEventListener('scroll', () => { state.filesScroll = tree.scrollTop; }, { passive: true });
+  if (state.filesOpen) { renderTree(); tree.scrollTop = state.filesScroll || 0; }
+  tree.addEventListener('click', e => {
+    const d = e.target.closest('[data-ft-dir]'); if (!d) return;
+    const full = d.dataset.ftDir;
+    const walk = (list, path) => { for (const f of list) { const p = path ? `${path}/${f.name}` : f.name; if (p === full) { f.open = !f.open; return true; } if (f.children && walk(f.children, p)) return true; } return false; };
+    walk(FILE_TREE, '');
+    renderTree();
+    /* 展开后让这个文件夹的最后一项滚进可见区。树的高度有上限，点开靠下的文件夹时，
+       新出现的内容在滚动区下面，不滚一下就看不见。子项渲染时带了 data-parent，直接找 */
+    const row = tree.querySelector(`[data-ft-dir="${CSS.escape(full)}"]`);
+    if (row) {
+      row.focus({ preventScroll: true });
+      const kids = tree.querySelectorAll(`[data-parent="${CSS.escape(full)}"]`);
+      const target = kids.length ? kids[kids.length - 1] : row;
+      target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  });
+  bindSplitScroll(v);
+  if (!single) simulateTranslation(v);
+}
+/* 演示用：译文按块陆续到达。真实实现里由翻译服务返回后填入。 */
+function simulateTranslation(v) {
+  const queue = DOC.map((b, i) => (!NOT_TRANSLATED(b) && b.z === undefined && !b.failed) ? i : -1).filter(x => x >= 0);
+  let i = 0;
+  clearInterval(state.tt);
+  state.tt = setInterval(() => {
+    if (!v.isConnected || state.view !== 'detail') { clearInterval(state.tt); return; }
+    if (i >= queue.length) { clearInterval(state.tt); return; }
+    const idx = queue[i++];
+    const node = $(`[data-pane="z"] [data-b="${idx}"]`, v);
+    if (node) { node.classList.remove('pending'); node.innerHTML = blockInner({ ...DOC[idx], z: DOC[idx].o }, 'z'); }
+    equalizeBlocks(v);
+  }, 380);
+}
+/* 逐块等高：同一块在两边取较高的那个高度，矮的一边在块底留白。
+   这样第 N 块在两栏里的顶部位置完全相同，对照时左右永远是同一段。 */
+function equalizeBlocks(v) {
+  const o = $$('[data-pane="o"] [data-b]', v), z = $$('[data-pane="z"] [data-b]', v);
+  if (o.length !== z.length) return;
+  o.forEach((a, i) => {
+    const b = z[i];
+    a.style.minHeight = ''; b.style.minHeight = '';
+    /* 先记下撑开前的原始高度，撑开后再量就分不出谁短了 */
+    const ha = a.offsetHeight, hb = b.offsetHeight, h = Math.max(ha, hb);
+    if (ha < h) a.style.minHeight = `${h}px`;
+    if (hb < h) b.style.minHeight = `${h}px`;
+    /* 留白发生在哪一边就标出来，让人一眼看出是「这边短」而不是「内容缺失」 */
+    a.classList.toggle('shorter', ha < h);
+    b.classList.toggle('shorter', hb < h);
+  });
+}
+/* 左右两栏同步滚动。每块两边等高后，同一个滚动距离对应同一段，直接传数值。 */
+function bindSplitScroll(v) {
+  const o = $('[data-pane="o"] .pane', v), z = $('[data-pane="z"] .pane', v);
+  let lock = null;
+  const sync = (from, to) => {
+    if (lock && lock !== from) return;
+    lock = from;
+    /* 跟随的一栏必须瞬间到位。它也设了平滑滚动，若跟着动画走会反过来触发自己的 scroll，
+       两栏互相拉扯，最后停在不同位置。程序设置不算用户操作，不要动画。 */
+    to.style.scrollBehavior = 'auto';
+    to.scrollTop = from.scrollTop;
+    requestAnimationFrame(() => { to.style.scrollBehavior = ''; lock = null; });
+  };
+  o.addEventListener('scroll', () => sync(o, z), { passive: true });
+  z.addEventListener('scroll', () => sync(z, o), { passive: true });
+  equalizeBlocks(v);
+  /* 窗口变宽变窄会改变换行，块的高度跟着变，等高要重算。离开详情页后停掉监听 */
+  const onResize = () => { if (v.isConnected && state.view === 'detail') equalizeBlocks(v); else window.removeEventListener('resize', onResize); };
+  window.addEventListener('resize', onResize);
+}
+
+/* ================= 编辑页 ================= */
+
+/* 每个文件的示例内容。真实实现里由后端从技能目录读 */
+const FILE_TEXT = {
+  'SKILL.md': EDITOR_TEXT,
+  'references/01-flow.md': '# 设计流程\n\n## 第 1 层：功能调研与清点\n\n1. 复述需求，写下终点那一幕。\n2. 把原话拆成功能清单，不能漏。\n3. 逐项问：要不要、核心还是附加。\n\n## 第 2 层：总体布局\n\n1. 页面清单与跳转关系。\n2. 每页给 2 到 4 套骨架比较。\n3. 功能落点表，防止平铺。\n',
+  'references/04-sheet.md': '# 设计文档结构\n\n0 需求与边界\n1 总体布局\n2 功能区\n3 技术实现\n',
+  'scripts/setup.sh': `#!/usr/bin/env bash
+set -euo pipefail
+
+# 安装技能运行需要的依赖
+install_deps() {
+  local target="\${1:-.}"
+  if [ -f "$target/requirements.txt" ]; then
+    pip install -r "$target/requirements.txt" --quiet
+  fi
+}
+
+main() {
+  install_deps "$(dirname "$0")/.."
+  echo "ready"
+}
+
+main "$@"
+`,
+  'scripts/lint.sh': `#!/usr/bin/env bash
+set -euo pipefail
+find . -name '*.py' -print0 | xargs -0 ruff check
+`,
+  'scripts/run.py': `"""把 references 下的 Markdown 合并成一份索引。"""
+import json
+import pathlib
+import re
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+def collect():
+    docs = sorted((ROOT / "references").glob("*.md"))
+    return [{"file": p.name, "title": first_heading(p)} for p in docs]
+
+def first_heading(path: pathlib.Path) -> str:
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return path.stem
+
+if __name__ == "__main__":
+    print(json.dumps(collect(), ensure_ascii=False, indent=2))
+`,
+  'assets/palette.json': `{
+  "accent": "#007aff",
+  "bg": "#f5f5f7",
+  "text": "#1d1d1f",
+  "radius": { "control": 10, "card": 14 }
+}
+`,
+  'config.yaml': `name: frontend-design
+version: 2.0.4
+triggers:
+  - 从零写页面
+  - 页面改版
+outputs:
+  - html
+  - css
+`,
+  'assets/logo.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect x="4" y="4" width="40" height="40" rx="10" fill="#007aff"/>
+  <path d="M16 30V18l8 8 8-8v12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
+</svg>
+`,
+  'LICENSE': `MIT License
+
+Copyright (c) 2026 eNest Labs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction.
+`,
+  'CHANGELOG.txt': `2.0.4  修正窄窗口下表格溢出
+2.0.0  新增路由表，按任务只读需要的文件
+1.2.0  补充交付前检查清单
+`,
+};
+const fileText = file => FILE_TEXT[file] ?? `（${file} 的内容）\n`;
+function renderEditor(file) {
+  state.file = file;
+  const v = $('#view-editor');
+  const kind = fileKind(file.split('/').pop());
+  const text = fileText(file);
+  /* 图片和二进制没有「编辑」；文本超过上限也只读 */
+  const editable = (kind === 'markdown' || kind === 'code' || kind === 'text') && text.length <= EDIT_MAX;
+  const readonly = !editable;
+  const read = state.editorMode === 'read' || readonly;
+  const lang = { markdown: 'Markdown', code: file.split('.').pop().toUpperCase(), text: '纯文本', image: '图片', binary: '二进制', unknown: '未知' }[kind];
+  /* 图片没有阅读/编辑切换，顶栏只留预览 */
+  const seg = kind === 'image' ? '' : `<span class="seg" role="group" aria-label="阅读或编辑">
+        <button data-mode-edit="read" aria-pressed="${read}">${icon('eye')} 阅读</button>
+        <button data-mode-edit="edit" aria-pressed="${!read}" ${readonly ? 'disabled title="只读文件"' : ''}>${icon('code')} 编辑</button>
+      </span>`;
+  v.innerHTML = `
+    <div class="editor-head">
+      <button class="icon-btn lg" data-tip="返回" data-back aria-label="返回">${icon('back')}</button>
+      <span class="mono">${esc(file)}</span>
+      ${seg}
+      <span class="save-state ok" id="saveState">${readonly ? `${icon('lock')} 只读` : `${icon('success')} 已保存`}</span>
+      <span class="tool-sep"></span>
+      <button class="icon-btn lg" data-tip="设置" data-open-settings aria-label="设置">${icon('settings')}</button>
+    </div>
+    <div class="editor-body" id="editorBody"></div>
+    <div class="editor-foot"><span>${lang}</span><span>${kind === 'image' ? fmtSize(FILE_SIZE[file] || 0) : `${text.split('\n').length} 行`}</span><span>UTF-8</span></div>
+    <div class="alert-bar warn" id="extAlert" hidden>${icon('warn')} 文件在插件外被修改 <button class="btn" data-reload>${icon('refresh')} 重新加载</button><button class="btn primary" data-keep>保留我的</button></div>`;
+  setEditorMode(read ? 'read' : 'edit');
+}
+/* 图片用内联的 SVG 示意图代替真实文件。PNG 等位图在草稿里用色块占位，真实实现里由后端读文件 */
+const FILE_SIZE = { 'assets/cover.png': 48200, 'assets/logo.svg': 1240 };
+function imageView(file) {
+  if (file.endsWith('.svg')) return `<div class="img-view"><div class="img-frame">${FILE_TEXT[file]}</div><div class="img-caption">${esc(file)} · ${fmtSize(FILE_SIZE[file] || 0)}</div></div>`;
+  return `<div class="img-view"><div class="img-frame img-placeholder">${icon('image')}<span>位图预览</span></div><div class="img-caption">${esc(file)} · ${fmtSize(FILE_SIZE[file] || 0)}</div></div>`;
+}
+/* 简单的语法着色：只分几类，够看出结构。真实实现里换成 CodeMirror */
+function codeView(text, kind) {
+  if (kind === 'markdown') return markdownSource(text);
+  return text.split('\n').map((ln, i) => {
+    const n = `<span class="ln">${i + 1}</span>`;
+    const t = ln.trimStart(), pad = ln.slice(0, ln.length - t.length);
+    if (t.startsWith('#') && !t.startsWith('#!')) return `${n}${pad}<span class="c">${esc(t)}</span>`;
+    if (t.startsWith('"""') || t.startsWith("'''")) return `${n}${pad}<span class="str">${esc(t)}</span>`;
+    if (/^(def|function|class|import|from|export|const|let|var|return|if|for|while|set|echo|find)\b/.test(t)) { const m = t.match(/^(\S+)\s*/); return `${n}${pad}<span class="k">${esc(m[1])}</span>${esc(t.slice(m[1].length))}`; }
+    if (/^"[^"]*"\s*:/.test(t) || /^'[^-]*'\s*:/.test(t) || /^\w[\w-]*\s*:/.test(t)) { const c = t.indexOf(':'); return `${n}${pad}<span class="k">${esc(t.slice(0, c + 1))}</span><span class="str">${esc(t.slice(c + 1))}</span>`; }
+    if (ln.trim() === '') return n; /* 空行只输出行号，各行已经用 \n 分隔，再加 <br> 会让空行占两个行高 */
+    return n + esc(ln);
+  }).join('\n');
+}
+/* Markdown 源码视图：保留原来的那套着色 */
+function markdownSource(text) {
+  return text.split('\n').map((ln, i) => {
+    const n = `<span class="ln">${i + 1}</span>`;
+    if (ln.startsWith('```')) return `${n}<span class="fence">${esc(ln)}</span>`;
+    if (/^#{1,6}\s/.test(ln)) return `${n}<span class="h">${esc(ln)}</span>`;
+    if (/^[a-z-]+:/.test(ln)) { const c = ln.indexOf(':'); return `${n}<span class="k">${esc(ln.slice(0, c + 1))}</span><span class="str">${esc(ln.slice(c + 1))}</span>`; }
+    if (/^\d+\.\s/.test(ln)) return `${n}<span class="c">${esc(ln.slice(0, 3))}</span>${esc(ln.slice(3))}`;
+    if (ln.trim() === '') return n;
+    return n + esc(ln);
+  }).join('\n');
+}
+function setSaveState(kind, text) {
+  const el = $('#saveState'); if (!el) return;
+  el.className = `save-state ${kind}`;
+  el.innerHTML = `${icon(kind === 'saving' ? 'spinner' : kind === 'editing' ? 'edit' : 'success')}${text}`;
+  const sp = $('svg', el); if (kind === 'saving') sp.classList.add('spin');
+}
+function setEditorMode(mode) {
+  state.editorMode = mode;
+  const read = mode === 'read';
+  $$('[data-mode-edit]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modeEdit === mode)));
+  const body = $('#editorBody');
+  body.className = `editor-body ${read ? 'read' : 'cm'}`;
+  const file = state.file, kind = fileKind(file.split('/').pop()), text = fileText(file);
+  /* 阅读模式按类型显示：图片只预览；Markdown 渲染；代码带高亮但不带行号、不可编辑；文本原样 */
+  if (kind === 'image') { body.className = 'editor-body read'; body.innerHTML = imageView(file); body.scrollTop = 0; return; }
+  if (read && kind === 'code') {
+    body.className = 'editor-body read';
+    body.innerHTML = `<pre class="plain code-ro">${codeView(text, kind).replace(/<span class="ln">[^<]*<\/span>/g, '')}</pre>`;
+    body.scrollTop = 0; return;
+  }
+  body.innerHTML = read
+    ? (kind === 'markdown' ? `<article class="doc">${renderMarkdown(text)}</article>` : (kind === 'code' || kind === 'text') ? `<pre class="plain">${esc(text)}</pre>` : `<div class="empty">${icon('lock')}<div>这个文件不能预览</div></div>`)
+    : codeView(text, kind);
+  body.scrollTop = 0;
+  $('#extAlert').hidden = true;
+  if (read) return;
+  body.setAttribute('contenteditable', 'plaintext-only');
+  body.setAttribute('spellcheck', 'false');
+  body.setAttribute('role', 'textbox');
+  body.setAttribute('aria-label', `编辑 ${file}`);
+  body.oninput = () => { state.dirty = true; setSaveState('editing', '编辑中'); scheduleSave(); };
+  /* 演示：进入编辑 6 秒后模拟「插件外改了文件」。真实实现里由后端文件监听触发。 */
+  clearTimeout(state.extTimer);
+  state.extTimer = setTimeout(() => {
+    if (state.view !== 'editor' || !$('#extAlert')) return;
+    $('#extAlert').hidden = false;
+  }, 6000);
+}
+/* 把一份 Markdown 文本渲染成阅读视图。块结构从文本里现切，和详情页用的是同一套 .doc 样式 */
+function renderMarkdown(text) {
+  const out = []; let para = [], list = null, listTag = 'ul', code = null, fence = '';
+  const flush = () => { if (para.length) { out.push(`<p>${esc(para.join(' '))}</p>`); para = []; } if (list) { out.push(`<${listTag}>${list.map(x => `<li>${esc(x)}</li>`).join('')}</${listTag}>`); list = null; } };
+  for (const raw of text.split('\n')) {
+    const ln = raw.replace(/\r$/, '');
+    if (code !== null) { if (ln.trim().startsWith('```')) { out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`); code = null; } else code.push(ln); continue; }
+    if (ln.trim().startsWith('```')) { flush(); code = []; fence = ln.trim().slice(3); continue; }
+    const h = ln.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { flush(); out.push(`<h${h[1].length}>${esc(h[2])}</h${h[1].length}>`); continue; }
+    const li = ln.match(/^\s*([-*+]|\d+\.)\s+(.*)$/);
+    if (li) { if (para.length) { out.push(`<p>${esc(para.join(' '))}</p>`); para = []; } const tag = /\d/.test(li[1]) ? 'ol' : 'ul'; if (!list) { list = []; listTag = tag; } list.push(li[2]); continue; }
+    if (ln.trim() === '---' && !out.length && !para.length) { continue; }
+    if (ln.trim() === '') { flush(); continue; }
+    if (list) { flush(); }
+    para.push(ln.trim());
+  }
+  flush();
+  if (code !== null) out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+  return out.join('');
+}
+function scheduleSave() {
+  clearTimeout(state.saveTimer);
+  state.saveTimer = setTimeout(() => {
+    setSaveState('saving', '保存中');
+    setTimeout(() => { state.dirty = false; setSaveState('ok', '已保存'); }, 350);
+  }, 500);
+}
+
+/* ================= 设置弹层 ================= */
+function setRow(label, note, ctrl) {
+  return `<div class="set-row"><div class="set-text"><span class="set-label">${label}</span>${note ? `<span class="set-note">${note}</span>` : ''}</div><div class="set-ctrl">${ctrl}</div></div>`;
+}
+function switchHtml(key, on, disabled = false) {
+  return `<button class="switch" role="switch" aria-checked="${on}" data-switch="${key}" ${disabled ? 'disabled' : ''}></button>`;
+}
+function renderSettings() {
+  const s = state.settings;
+  const toolRow = (t, custom) => `<div class="tool-row ${!t.present && !custom ? 'off' : ''}" data-tool-row="${t.id}">
+      <button class="check" role="checkbox" aria-checked="${t.on}" data-tool="${t.id}" aria-label="${t.name}"></button>
+      <span class="set-label">${esc(t.name)}</span>
+      <span class="mono">${esc(t.path)}</span>
+      ${t.copyOnly ? '<span class="tag">只能拷贝</span>' : ''}
+      ${!t.present && !custom ? '<span class="tag">未安装</span>' : ''}
+      ${custom ? `<button class="icon-btn" data-tip="删除" data-del-tool="${t.id}" aria-label="删除 ${esc(t.name)}">${icon('trash')}</button>` : ''}
+    </div>`;
+  $('#settingsBody').innerHTML = `
+    <section class="set-group">
+      <h2>翻译</h2>
+      <div class="set-card ${s.translate ? '' : 'set-disabled'}">
+        ${setRow('启用翻译', '打开技能时原文译文左右对照', switchHtml('translate', s.translate))}
+        ${setRow('译文语言', '', `<label class="select"><span>${esc(s.tgt)}</span>${icon('chevronDown')}<select data-select="tgt"><option>中文</option><option>英语</option><option>日语</option></select></label>`)}
+        ${setRow('翻译服务', '免费接口不需要密钥，国内网络可能连不上', `<label class="select wide"><span>${esc(s.engine)}</span>${icon('chevronDown')}<select data-select="engine"><option>免费（谷歌 / MyMemory）</option><option>国内大模型</option></select></label>`)}
+      </div>
+    </section>
+    <section class="set-group">
+      <h2>数据源</h2>
+      <div class="set-card">
+        ${[['ms', '魔搭技能中心', '国内 · 约 9 万'], ['sh', '腾讯 SkillHub', '国内 · 约 9.8 万'], ['ss', 'skills.sh', '国际'], ['ch', 'ClawHub', '国际']].map(([k, n, d]) => `<div class="tool-row" style="min-height:38px">
+          <button class="check" role="checkbox" aria-checked="${k !== 'ch'}" data-src="${k}" aria-label="${n}"></button>
+          <span class="set-label">${n}</span><span class="mono">${d}</span>
+        </div>`).join('')}
+        ${setRow('GitHub 加速镜像', 'GitHub 拉不动时走镜像', switchHtml('mirror', s.mirror))}
+        <div class="sub-head"><span>我的仓库</span><button class="icon-btn" data-tip="添加仓库" data-add-repo aria-label="添加仓库">${icon('plus')}</button></div>
+        <div id="repoList">${CUSTOM_REPOS.map(r => `<div class="tool-row" data-repo-row="${r.id}"><span class="set-label">${esc(r.name)}</span><span class="mono">${esc(r.host)}</span><button class="icon-btn" data-tip="删除" data-del-repo="${r.id}" aria-label="删除 ${esc(r.name)}">${icon('trash')}</button></div>`).join('') || '<div class="set-note" style="padding:0 var(--sp-4) var(--sp-2)">还没有添加仓库</div>'}</div>
+      </div>
+    </section>
+    <section class="set-group">
+      <h2>技能路径</h2>
+      <div class="set-card">
+        ${setRow('统一管理', s.unify ? '所有技能集中到一个文件夹，各工具目录里建软链指过去' : '已关闭：技能直接下载到各工具目录，各一份拷贝', switchHtml('unify', s.unify))}
+        <div class="set-sub ${s.unify ? '' : 'set-disabled'}" id="unifyBody">
+          ${setRow('主副本位置', '统一存放技能的文件夹', `<span class="mono" style="margin-right:var(--sp-2)">${esc(s.mainPath)}</span><button class="icon-btn" data-tip="更改位置" data-pick-main aria-label="更改主副本位置">${icon('folder')}</button>`)}
+        </div>
+      </div>
+      <div class="set-card" style="margin-top:var(--sp-3)">
+        <div class="sub-head"><span>${s.unify ? '安装时默认装到这些工具' : '工具目录'}</span><span>安装时可以再改</span></div>
+        ${TOOLS.map(t => toolRow(t)).join('')}
+        <div class="sub-head"><span>自定义</span><button class="icon-btn" data-tip="添加工具" data-add-tool aria-label="添加自定义工具">${icon('plus')}</button></div>
+        ${CUSTOM_TOOLS.map(t => toolRow({ ...t, present: true }, true)).join('') || '<div class="set-note" style="padding:0 var(--sp-4) var(--sp-2)">还没有自定义工具</div>'}
+      </div>
+      <div class="set-card" style="margin-top:var(--sp-3)">
+        <div class="set-row"><div class="set-text"><span class="set-label">集中管理</span><span class="set-note">把散在各工具目录的技能搬到主副本</span></div><div class="set-ctrl"><button class="btn" data-consolidate ${s.unify ? '' : 'disabled'}>扫描并集中</button></div></div>
+      </div>
+    </section>
+    <section class="set-group">
+      <h2>更新</h2>
+      <div class="set-card">
+        ${setRow('自动检查更新', '打开插件时查一次，之后每 6 小时', switchHtml('autoUpdate', s.autoUpdate))}
+      </div>
+    </section>`;
+}
+
+/* ================= 对话框 ================= */
+function openDialog(html, wide) {
+  const box = $('#dlgBox');
+  box.className = `dlg ${wide ? 'wide' : ''}`;
+  box.innerHTML = html;
+  $('#dlgScrim').classList.add('open');
+  const f = $('input, button:not(.icon-btn)', box); if (f) f.focus();
+}
+function closeDialog() { $('#dlgScrim').classList.remove('open'); }
+function openAddDialog() {
+  openDialog(`
+    <div class="dlg-head"><h1>从链接安装</h1><p>粘贴 GitHub、GitLab 或 Gitee 仓库地址，会列出仓库里的技能供你勾选。</p></div>
+    <div class="dlg-body">
+      <div class="url-row"><input class="input" id="repoUrl" placeholder="https://github.com/anthropics/skills" aria-label="仓库地址"><button class="btn primary" id="btnParse">解析</button></div>
+      <div id="pickArea"><div class="empty" style="padding:32px 0">${icon('link')}<div>解析后在这里列出技能</div></div></div>
+    </div>
+    <div class="dlg-foot"><span class="spacer"></span><button class="btn" data-close>取消</button><button class="btn primary" id="btnInstallPicked" disabled>${icon('download')} 安装</button></div>`);
+  $('#repoUrl').value = 'https://github.com/anthropics/skills';
+}
+function renderPicks() {
+  const area = $('#pickArea'); if (!area) return;
+  area.innerHTML = `<div class="pick-list">
+    <div class="pick-head"><button class="check" role="checkbox" aria-checked="false" id="pickAll" aria-label="全选"></button><span id="pickCount">已选 0 个</span><span class="spacer"></span><span>${PICKS.length} 个技能</span></div>
+    ${PICKS.map((p, i) => `<button class="pick" data-pick="${i}"><span class="check" role="checkbox" aria-checked="false"></span><span class="set-text"><span class="set-label">${esc(p.name)}</span><span class="set-note">${esc(p.desc)}</span><span class="set-note mono">${esc(p.path)}</span></span>${INSTALLED.some(x => x.id === p.name) ? '<span class="tag ok">已安装</span>' : ''}</button>`).join('')}
+  </div>`;
+  const picked = new Set();
+  const refresh = () => {
+    $$('[data-pick]', area).forEach(b => { const on = picked.has(+b.dataset.pick); $('.check', b).setAttribute('aria-checked', String(on)); });
+    $('#pickCount').textContent = `已选 ${picked.size} 个`;
+    $('#pickAll').setAttribute('aria-checked', String(picked.size === PICKS.length));
+    $('#btnInstallPicked').disabled = picked.size === 0;
+    $('#btnInstallPicked').innerHTML = `${icon('download')} 安装${picked.size ? ` ${picked.size} 个` : ''}`;
+  };
+  area.addEventListener('click', e => {
+    const all = e.target.closest('#pickAll');
+    if (all) { if (picked.size === PICKS.length) picked.clear(); else PICKS.forEach((_, i) => picked.add(i)); refresh(); return; }
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    const i = +b.dataset.pick; picked.has(i) ? picked.delete(i) : picked.add(i); refresh();
+  });
+  $('#btnInstallPicked').onclick = () => {
+    closeDialog();
+    const names = [...picked].map(i => PICKS[i].name);
+    names.forEach(n => INSTALLED.unshift({ id: n, name: n, from: 'GitHub', dir: n, desc: PICKS.find(p => p.name === n).desc, tools: TOOLS.filter(t => t.on).length, update: false }));
+    renderInstalled(); showView('installed');
+    names.forEach(n => { const r = $(`[data-row="${CSS.escape(n)}"]`); if (r) r.classList.add('flash'); });
+    toast(`已安装 ${names.length} 个技能`);
+  };
+}
+function openConsolidateDialog() {
+  openDialog(`
+    <div class="dlg-head"><h1>把技能集中到一个文件夹？</h1><p>发现你的技能分散在这些位置。集中后各工具照常能用，搬之前会先整个备份。</p></div>
+    <div class="dlg-body">
+      <div class="scan-list">
+        <div class="scan-item"><span class="mono">~/.agents/skills</span><span class="n">9 个</span></div>
+        <div class="scan-item"><span class="mono">~/.trae-cn/skills</span><span class="n">4 个</span></div>
+        <div class="scan-item"><span class="mono">~/.qoder-cn/skills</span><span class="n">2 个</span></div>
+      </div>
+      <ol class="dlg-steps"><li>全部搬到 ~/.agents/skills</li><li>原位置留一个软链，各工具照常能用</li><li>搬之前整个备份到 ~/.enest/skill-backup/</li><li>同名的技能两个都保留，不覆盖</li></ol>
+    </div>
+    <div class="dlg-foot"><span class="spacer"></span><button class="btn" data-close>保持现状</button><button class="btn primary" id="btnConsolidate">${icon('folderOpen')} 集中管理</button></div>`);
+  $('#btnConsolidate').onclick = () => { closeDialog(); closeSettings(); toast('已集中 6 个技能到主副本'); };
+}
+function openScanDialog() {
+  openDialog(`
+    <div class="dlg-head"><h1>扫描本机</h1><p>在各工具目录里找还没纳管的技能。</p></div>
+    <div class="dlg-body"><div class="scan-list">
+      <div class="scan-item"><span class="mono">~/.trae-cn/skills</span><span class="tag accent">2 个未纳管</span></div>
+      <div class="scan-item"><span class="mono">~/.qoder-cn/skills</span><span class="tag">已是最新</span></div>
+      <div class="scan-item"><span class="mono">~/.cursor/skills</span><span class="tag">没有目录</span></div>
+    </div></div>
+    <div class="dlg-foot"><span class="spacer"></span><button class="btn" data-close>取消</button><button class="btn primary" id="btnImport">导入 2 个</button></div>`);
+  $('#btnImport').onclick = () => { closeDialog(); toast('已导入 2 个技能'); };
+}
+
+/* ================= 菜单 ================= */
+function openMenu(anchor, items, onPick) {
+  const m = $('#menu');
+  m.innerHTML = items.map(it => it === '-' ? '<hr>' : it.note ? `<div class="m-note">${esc(it.note)}</div>` : `<button role="menuitem" class="${it.danger ? 'danger' : ''}" data-menu="${it.id}">${icon(it.icon)}${esc(it.label)}</button>`).join('');
+  m.classList.add('open');
+  const r = anchor.getBoundingClientRect();
+  const mw = m.offsetWidth, mh = m.offsetHeight;
+  let x = Math.min(r.right - mw, innerWidth - mw - 8), y = r.bottom + 4;
+  if (y + mh > innerHeight - 8) y = r.top - mh - 4;
+  m.style.left = `${Math.max(8, x)}px`; m.style.top = `${y}px`;
+  m.dataset.anchor = anchor.dataset.more || '';
+  m.onclick = e => {
+    const b = e.target.closest('[data-menu]'); if (!b) return;
+    closeMenu();
+    if (onPick) { onPick(b.dataset.menu); return; }
+    const id = m.dataset.anchor, s = INSTALLED.find(x => x.id === id);
+    if (b.dataset.menu === 'tools') openToolsDialog(s);
+    else if (b.dataset.menu === 'uninstall') openUninstallDialog(s);
+    else if (b.dataset.menu === 'open') toast(`已打开 ${s.dir} 所在文件夹`);
+    else if (b.dataset.menu === 'update') { s.update = false; renderInstalled(); toast(`已更新 ${s.name}`); }
+  };
+}
+function closeMenu() { $('#menu').classList.remove('open'); $$('.tt-btn[aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+/* 下载菜单：所有「把技能弄到本机」的入口都收在这一个图标下 */
+function openDownloadMenu(anchor) {
+  anchor.setAttribute('aria-expanded', 'true');
+  openMenu(anchor, [
+    { id: 'link', icon: 'link', label: '从链接安装' },
+    { id: 'scan', icon: 'search', label: '扫描本机' },
+  ], id => { if (id === 'link') { openAddDialog(); renderPicks(); } else openScanDialog(); });
+}
+/* 安装前先选「装到哪些工具」。统一管理开着：下到主副本，勾中的工具建软链；
+   关着：没有主副本，直接下到勾中的每个工具目录，各一份拷贝，所以至少勾一个。
+   默认勾「上次的选择」；还没装过就按本机已装的工具全勾（用户第九轮选的第 3 种）。 */
+function defaultToolIds() {
+  const last = state.settings.lastTools;
+  if (Array.isArray(last)) return new Set(last.filter(id => TOOLS.some(t => t.id === id)));
+  return new Set(TOOLS.filter(t => t.present).map(t => t.id));
+}
+function openInstallDialog(id, installed = false) {
+  const d = DISCOVER.find(x => x.id === id) || INSTALLED.find(x => x.id === id); if (!d) return;
+  const unify = state.settings.unify;
+  const picked = defaultToolIds();
+  const src = d.src ? SOURCES[d.src].name : d.from;
+  const renderTools = () => TOOLS.map(t => `<div class="tool-row ${t.present ? '' : 'off'}" style="min-height:38px;padding:0 var(--sp-4)">
+      <button class="check" role="checkbox" aria-checked="${picked.has(t.id)}" data-tp="${t.id}" aria-label="${esc(t.name)}" ${!t.present ? 'title="本机没有这个目录"' : ''}></button>
+      <span class="set-label">${esc(t.name)}</span><span class="mono">${esc(t.path)}</span>
+      ${t.copyOnly ? '<span class="tag">只能拷贝</span>' : ''}
+    </div>`).join('');
+  const title = installed ? `${d.name} 装到哪些工具` : `安装 ${d.name}`;
+  const lead = installed
+    ? (unify ? '勾选的工具目录里会建一个软链，指向主副本。取消勾选就删掉那个软链。' : '统一管理已关闭，这个技能是各工具目录里的独立拷贝，不能在这里改。')
+    : (unify ? `技能会下载到 <span class="mono">${esc(state.settings.mainPath)}/${esc(d.name)}</span>，勾选的工具目录里建一个软链指过去。` : '统一管理已关闭，技能会分别下载到勾选的每个工具目录，各一份拷贝。');
+  openDialog(`
+    <div class="dlg-head"><h1>${title}</h1><p>${lead}</p></div>
+    <div class="dlg-body">
+      <div class="sub-head" style="padding-left:0;padding-right:0"><span>装到哪些工具</span><span id="tpCount"></span></div>
+      <div class="scan-list" id="toolPick">${renderTools()}</div>
+    </div>
+    <div class="dlg-foot"><span class="spacer"></span><button class="btn" data-close>取消</button><button class="btn primary" id="btnDoInstall">${icon('download')} 安装</button></div>`, true);
+  const refresh = () => {
+    const n = $('#toolPick').querySelectorAll('[aria-checked="true"]').length;
+    $('#tpCount').textContent = `已选 ${n} 个`;
+    const btn = $('#btnDoInstall');
+    btn.disabled = n === 0;
+    btn.innerHTML = installed
+      ? `${icon('link')} 保存到 ${n} 个工具`
+      : `${icon('download')} 安装到 ${n} 个${unify ? '工具' : '目录'}`;
+  };
+  $('#toolPick').addEventListener('click', e => { const c = e.target.closest('[data-tp]'); if (!c) return; c.setAttribute('aria-checked', String(c.getAttribute('aria-checked') !== 'true')); refresh(); });
+  refresh();
+  $('#btnDoInstall').onclick = () => {
+    const ids = [...$('#toolPick').querySelectorAll('[aria-checked="true"]')].map(c => c.dataset.tp);
+    state.settings.lastTools = ids;
+    if (installed) { closeDialog(); toast(`已更新 ${esc(d.name)} 的软链，现在装在 ${ids.length} 个工具里`); return; }
+    d.installed = true;
+    if (!INSTALLED.some(x => x.id === d.id)) INSTALLED.unshift({ id: d.id, name: d.name, from: SOURCES[d.src].name, dir: d.name, desc: d.desc, tools: ids.length, update: false });
+    closeDialog();
+    renderInstalled(); renderDetail(d.id);
+    toast(unify ? `已安装到主副本，并在 ${ids.length} 个工具里建了软链` : `已安装到 ${ids.length} 个工具目录`);
+  };
+}
+/* 已安装技能改「装到哪些工具」：走同一个对话框，installed = true 时只改软链、不重新安装 */
+function openToolsDialog(s) {
+  if (!s) return;
+  openInstallDialog(s.id, true);
+}
+function openUninstallDialog(s) {
+  openDialog(`
+    <div class="dlg-head"><h1>卸载 ${esc(s.name)}？</h1><p>会删除主副本和各工具目录里的软链。卸载前会留一份备份。</p></div>
+    <div class="dlg-foot"><span class="spacer"></span><button class="btn" data-close>取消</button><button class="btn danger" id="btnUninstall">${icon('trash')} 卸载</button></div>`);
+  $('#btnUninstall').onclick = () => {
+    closeDialog();
+    const i = INSTALLED.findIndex(x => x.id === s.id); if (i >= 0) INSTALLED.splice(i, 1);
+    renderInstalled(); toast(`已卸载 ${s.name}，备份已保留`);
+  };
+}
+
+/* ================= 视图切换 ================= */
+function showView(name, opts = {}) {
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
+  $$('.rail-btn').forEach(b => b.setAttribute('aria-current', b.dataset.nav === name ? 'page' : 'false'));
+  const prev = state.view;
+  state.view = name;
+  app.setAttribute('data-view', name);
+  if (name === 'installed') renderInstalled();
+  if (name === 'detail') { renderDetail(opts.id || state.detailId); }
+  if (name === 'editor') renderEditor(opts.file || state.file || 'SKILL.md');
+  if (name === 'discover') $('#view-discover').scrollTop = state.scroll;
+  if (prev === 'discover') state.scroll = $('#view-discover').scrollTop;
+  if (name !== 'editor') clearTimeout(state.extTimer);
+  closeRail();
+}
+
+/* ================= 侧栏自动收起 ================= */
+const rail = $('#rail');
+function openRail() { if (state.railOpen) return; state.railOpen = true; app.setAttribute('data-rail-open', ''); }
+function closeRail() { if (!state.railOpen) return; state.railOpen = false; app.removeAttribute('data-rail-open'); }
+$('#edgeZone').addEventListener('mouseenter', openRail);
+$('#edgeZone').addEventListener('mousemove', openRail);
+const armClose = () => { if (!state.railOpen) return; clearTimeout(state.railTimer); state.railTimer = setTimeout(closeRail, 600); };
+rail.addEventListener('mouseenter', () => clearTimeout(state.railTimer));
+rail.addEventListener('mouseleave', armClose);
+/* 鼠标离开侧栏后向右走才关；侧栏没开时这个监听不做任何事 */
+document.addEventListener('mousemove', e => { if (state.railOpen && e.clientX > rail.getBoundingClientRect().right + 24) armClose(); });
+
+/* ================= 设置弹层开关 ================= */
+function openSettings() { renderSettings(); $('#settingsPanel').classList.add('open'); $('#scrim').classList.add('open'); }
+function closeSettings() { $('#settingsPanel').classList.remove('open'); $('#scrim').classList.remove('open'); }
+
+/* ================= 提示气泡 ================= */
+const hint = $('#hint');
+let hintTimer = 0;
+document.addEventListener('mouseover', e => {
+  const t = e.target.closest('[data-tip]'); if (!t) return;
+  hint.textContent = t.dataset.tip; hint.classList.add('show');
+  const r = t.getBoundingClientRect(), hw = hint.offsetWidth;
+  let x = r.left + r.width / 2 - hw / 2, y = r.top - hint.offsetHeight - 8;
+  if (t.dataset.tipPos === 'bottom' || y < 4) y = r.bottom + 8;
+  hint.style.left = `${Math.max(4, Math.min(x, innerWidth - hw - 4))}px`; hint.style.top = `${y}px`;
+});
+document.addEventListener('mouseout', e => { if (e.target.closest('[data-tip]')) hint.classList.remove('show'); });
+document.addEventListener('mousedown', () => hint.classList.remove('show'));
+
+/* ================= 轻提示 ================= */
+let toastEl = null, toastTimer = 0;
+function toast(msg) {
+  /* 层级 55：在设置面板、对话框、菜单之下。提示是结果通知，不能盖住正在操作的对话框 */
+  if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'alert-bar'; toastEl.style.cssText = 'left:50%;top:20px;bottom:auto;transform:translateX(-50%);z-index:55'; document.body.appendChild(toastEl); }
+  toastEl.innerHTML = `${icon('success')} ${esc(msg)}`;
+  toastEl.style.display = 'flex';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 2600);
+}
+
+/* ================= 全局事件 ================= */
+document.addEventListener('click', e => {
+  const nav = e.target.closest('[data-nav]');
+  if (nav) { showView(nav.dataset.nav); return; }
+  const back = e.target.closest('[data-back]');
+  if (back) { showView(state.view === 'editor' ? 'detail' : (state.detailId ? 'detail' : 'discover')); return; }
+  if (e.target.closest('[data-close]')) { closeDialog(); return; }
+  if (e.target.closest('[data-open-settings]')) { openSettings(); return; }
+  const dl = e.target.closest('[data-open-download]');
+  if (dl) { const open = dl.getAttribute('aria-expanded') === 'true'; closeMenu(); if (!open) openDownloadMenu(dl); return; }
+  if (e.target.closest('[data-open-add]')) { closeMenu(); openAddDialog(); renderPicks(); return; }
+  if (e.target.closest('[data-open-scan]')) { closeMenu(); openScanDialog(); return; }
+  if (e.target.closest('#btnCloseSettings') || e.target.id === 'scrim') { closeSettings(); return; }
+  const card = e.target.closest('[data-card]');
+  if (card) { showView('detail', { id: card.dataset.card }); return; }
+  const row = e.target.closest('[data-row]');
+  if (row && !e.target.closest('button')) { showView('detail', { id: row.dataset.row }); return; }
+  const more = e.target.closest('[data-more]');
+  if (more) {
+    const s = INSTALLED.find(x => x.id === more.dataset.more);
+    openMenu(more, [
+      { id: 'open', icon: 'folderOpen', label: '打开所在文件夹' },
+      { id: 'tools', icon: 'link', label: '装到哪些工具' },
+      ...(s.update ? [{ id: 'update', icon: 'refresh', label: '安装更新' }] : []),
+      '-', { note: `主副本 ~/.agents/skills/${s.dir}` },
+      { id: 'uninstall', icon: 'trash', label: `卸载 ${s.name}`, danger: true },
+    ]);
+    return;
+  }
+  const upd = e.target.closest('[data-update]');
+  if (upd) { const s = INSTALLED.find(x => x.id === upd.dataset.update); s.update = false; renderInstalled(); toast(`已更新 ${s.name}`); return; }
+  if (e.target.closest('[data-install]')) { const id = e.target.closest('[data-install]').dataset.install; openInstallDialog(id); return; }
+  const fav = e.target.closest('[data-fav], [data-fav-detail]');
+  if (fav) { e.stopPropagation(); const id = fav.dataset.fav || fav.dataset.favDetail; state.favs.has(id) ? state.favs.delete(id) : state.favs.add(id); if (fav.dataset.fav) { fav.toggleAttribute('data-on', state.favs.has(id)); fav.setAttribute('aria-pressed', String(state.favs.has(id))); } else renderDetail(id); return; }
+  if (e.target.closest('[data-split]')) { state.settings.split = state.settings.split === 'single' ? 'columns' : 'single'; renderDetail(state.detailId); return; }
+  if (e.target.closest('[data-single]')) { state.settings.split = 'single'; renderDetail(state.detailId); return; }
+  const ef = e.target.closest('[data-edit-file]');
+  if (ef) { showView('editor', { file: ef.dataset.editFile }); return; }
+  const me = e.target.closest('[data-mode-edit]');
+  if (me) { setEditorMode(me.dataset.modeEdit); return; }
+  if (e.target.closest('[data-reload]')) { state.dirty = false; setEditorMode('edit'); toast('已重新加载文件'); return; }
+  if (e.target.closest('[data-keep]')) { $('#extAlert').hidden = true; toast('已保留你的修改'); return; }
+  const rt = e.target.closest('[data-retry]');
+  if (rt) { const i = +rt.dataset.retry; DOC[i].failed = false; delete DOC[i].z; renderDetail(state.detailId); return; }
+  if (e.target.closest('[data-consolidate]')) { openConsolidateDialog(); return; }
+  if (e.target.closest('#btnParse')) { renderPicks(); return; }
+
+  /* 设置里的开关与勾选 */
+  const sw = e.target.closest('[data-switch]');
+  if (sw) { const k = sw.dataset.switch; state.settings[k] = !state.settings[k]; sw.setAttribute('aria-checked', String(state.settings[k])); if (k === 'translate') { const g = sw.closest('.set-card'); g.classList.toggle('set-disabled', !state.settings.translate); } /* 统一管理开关会影响主副本路径、工具列表上方的说明和「集中管理」按钮，整页重画 */ if (k === 'unify') { const top = $('#settingsBody').scrollTop; renderSettings(); $('#settingsBody').scrollTop = top; } return; }
+  const tl = e.target.closest('[data-tool]');
+  if (tl) { const t = TOOLS.find(x => x.id === tl.dataset.tool); t.on = !t.on; tl.setAttribute('aria-checked', String(t.on)); return; }
+  const sr = e.target.closest('[data-src]');
+  if (sr) { sr.setAttribute('aria-checked', String(sr.getAttribute('aria-checked') !== 'true')); return; }
+  if (e.target.closest('[data-pick-main]')) { toast('已打开文件夹选择器'); return; }
+  if (e.target.closest('[data-add-repo]')) { openDialog(`<div class="dlg-head"><h1>添加仓库</h1><p>填 GitHub、GitLab 或 Gitee 仓库地址。</p></div><div class="dlg-body"><div class="url-row"><input class="input" id="newRepo" placeholder="owner/repo 或完整地址" aria-label="仓库地址"></div></div><div class="dlg-foot"><span class="spacer"></span><button class="btn" data-close>取消</button><button class="btn primary" id="btnRepoOk">添加</button></div>`); $('#btnRepoOk').onclick = () => { const v = $('#newRepo').value.trim() || 'owner/repo'; CUSTOM_REPOS.push({ id: `r${Date.now()}`, name: v.replace(/^https?:\/\/[^/]+\//, ''), host: 'GitHub' }); closeDialog(); renderSettings(); }; return; }
+  if (e.target.closest('[data-add-tool]')) { openDialog(`<div class="dlg-head"><h1>添加自定义工具</h1><p>给它起个名字，再选它的技能目录。</p></div><div class="dlg-body"><div class="set-row" style="padding-left:0;padding-right:0"><div class="set-text"><span class="set-label">名称</span></div><div class="set-ctrl" style="flex:1"><input class="input" id="newToolName" placeholder="我的工具" aria-label="工具名称"></div></div><div class="set-row" style="padding-left:0;padding-right:0"><div class="set-text"><span class="set-label">目录</span></div><div class="set-ctrl" style="flex:1"><input class="input mono" id="newToolPath" placeholder="~/Tools/xxx/skills" aria-label="技能目录"></div></div></div><div class="dlg-foot"><span class="spacer"></span><button class="btn" data-close>取消</button><button class="btn primary" id="btnToolOk">添加</button></div>`); $('#btnToolOk').onclick = () => { CUSTOM_TOOLS.push({ id: `c${Date.now()}`, name: $('#newToolName').value.trim() || '我的工具', path: $('#newToolPath').value.trim() || '~/Tools/xxx/skills', on: true }); closeDialog(); renderSettings(); }; return; }
+  const dt = e.target.closest('[data-del-tool]');
+  if (dt) { const i = CUSTOM_TOOLS.findIndex(x => x.id === dt.dataset.delTool); if (i >= 0) CUSTOM_TOOLS.splice(i, 1); renderSettings(); return; }
+  const dr = e.target.closest('[data-del-repo]');
+  if (dr) { const i = CUSTOM_REPOS.findIndex(x => x.id === dr.dataset.delRepo); if (i >= 0) CUSTOM_REPOS.splice(i, 1); renderSettings(); return; }
+  if (e.target.closest('[data-select]')) return;
+  if (!e.target.closest('#menu')) closeMenu();
+});
+document.addEventListener('change', e => {
+  const sel = e.target.closest('[data-select]');
+  if (sel) { state.settings[sel.dataset.select] = sel.value; renderSettings(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if ($('#dlgScrim').classList.contains('open')) { closeDialog(); return; } if ($('#menu').classList.contains('open')) { closeMenu(); return; } if ($('#settingsPanel').classList.contains('open')) { closeSettings(); return; } if (state.railOpen) { closeRail(); return; } if (state.view === 'editor') { showView('detail'); return; } if (state.view === 'detail') { showView('detailFrom' in state ? 'installed' : 'discover'); return; } }
+  if (e.key === '/' && !e.target.closest('input, [contenteditable]') && state.view === 'discover') { e.preventDefault(); $('#searchInput').focus(); }
+  if (e.key === 'Enter' && e.target.closest('[data-row]') && e.target === document.activeElement) { showView('detail', { id: e.target.dataset.row }); }
+});
+$('#searchInput').addEventListener('input', e => { state.q = e.target.value.trim(); renderDiscover(); });
+$$('.cat').forEach(b => b.addEventListener('click', () => { $$('.cat').forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); state.cat = b.textContent; renderDiscover(); }));
+
+/* 演示：最后一个正文段落故意翻译失败，用来看失败状态长什么样（代码块和信息头本来就不翻译，不能标在它们上） */
+DOC[12].failed = true;
+app.setAttribute('data-view', state.view);
+renderDiscover();
+renderInstalled();
+
+/* 滚动条自动隐藏：正在滚动的容器加 .is-scrolling 让滑块出现，停下来 800 毫秒后去掉。
+   用事件委托，页面重画出来的新容器不用重新绑 */
+const scrollTimers = new WeakMap();
+document.addEventListener('scroll', e => {
+  const el = e.target instanceof Element ? e.target : null;
+  if (!el || !(el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)) return;
+  el.classList.add('is-scrolling');
+  clearTimeout(scrollTimers.get(el));
+  scrollTimers.set(el, setTimeout(() => el.classList.remove('is-scrolling'), 800));
+}, true);
+</script>
+</body>
+</html>

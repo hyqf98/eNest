@@ -9,6 +9,7 @@
 | `plugins/` | 插件工程 `public/assets/market/icon.svg` 的站点副本，按插件目录名命名 |
 | `previews/` | 取各插件市场清单里的首张截图，剪贴板选用图片示例。统一编码为 1200 × 800 的 WebP 文件 |
 | `scenes/` | 默认主题 `src/renderer/themes/default/scenery/` 中的烟江行舟、晴空海岸原画，以及行舟、落篙、岸亭、海浪和流星素材 |
+| `videos/` | 仓库首页的[插件化宣传片](videos/enest-plugins.mp4)与[播放封面](videos/enest-plugins.webp)。视频使用项目界面素材和操作动画，封面取自晴空海岸插件市场和片中的待办小窗口。 |
 
 网站使用自己的样式表呈现暖色玻璃、石墨玻璃，以及素描本的纸张纹理。网站里的主题拼图、桌面排列、局部视差和小工具均属于网页演示。
 
