@@ -35,6 +35,8 @@ const installedRoots = new Map<string, Promise<boolean>>()
 export interface DevServerEnsureOptions {
   signal?: AbortSignal
   isCurrent?: () => boolean
+  /** 仅将本次实际创建的开发进程交给临时实例回收，外部服务和复用的进程不转移归属。 */
+  onStarted?: (release: () => Promise<void>) => void
   /** Internal diagnostic label, never a path, URL or command. */
   reason?: string
   /** Explicit user retry may bypass a previous startup failure's cooldown. */
@@ -513,6 +515,11 @@ export function ensureDevServer(pluginId: string, sourcePath: string, url: strin
       if (latestFailure !== undefined && Date.now() - latestFailure < RETRY_COOLDOWN_MS) { outcome = 'cooldown'; return null }
       const result = await launchAndWait(pluginId, sourcePath, url, start, launch)
       assertCurrent(launch)
+      if (result && launch.children.size) options.onStarted?.(async () => {
+        if (!launch.children.size) return
+        stopLaunch(launch)
+        await Promise.all([...launch.children].map(waitForClose))
+      })
       if (result) outcome = launch.children.size ? 'ready' : 'reused'
       return result
     } finally { release() }

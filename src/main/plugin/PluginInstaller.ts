@@ -247,8 +247,15 @@ export function engineSatisfies(appVersion: string, range: string): boolean {
   return cmp(app, req) === 0
 }
 
+interface DirectoryOptions {
+  source?: boolean
+  metadataOnly?: boolean
+  /** 源码登记复用这次校验过的 package.json，避免在主线程重新同步读取。 */
+  onSourcePackage?: (pkg: Record<string, unknown>) => void
+}
+
 /** 从目录读取 plugin.json 并完整校验（收集全部错误后一次抛出），返回类型安全的 manifest */
-export async function installFromDirectory(dir: string, options: { source?: boolean; metadataOnly?: boolean } = {}): Promise<PluginManifest> {
+export async function installFromDirectory(dir: string, options: DirectoryOptions = {}): Promise<PluginManifest> {
   const manifestPath = join(dir, 'plugin.json')
   let raw: string
   try {
@@ -303,6 +310,7 @@ export async function installFromDirectory(dir: string, options: { source?: bool
     if ((await lstat(packageFile)).isSymbolicLink()) throw new Error('源码 package.json 不允许符号链接')
     const pkg = JSON.parse(await readFile(packageFile, 'utf8')) as Record<string, unknown>
     if (pkg.name !== manifest.id.split('.').pop() || pkg.version !== manifest.version || pkg.type !== 'module') throw new Error('package.json name（id 末段）/version/type 必须与插件工程契约一致')
+    options.onSourcePackage?.(pkg)
   }
   const resolveFile = createPluginFileResolver(dir, source)
   const requireFile = async (path: string): Promise<string> => {

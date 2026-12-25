@@ -157,8 +157,9 @@ function resolveCommand(
  * 解析插件的本地开发计划。devUrl 优先级：package.json enest.dev.url > plugin.json development.main。
  * manifest 仅用于 URL 回落，可省略（如仅执行构建时）。
  */
-export function resolveDevCommandPlan(sourcePath: string, manifest?: Pick<PluginManifest, 'development'>): DevCommandPlan {
-  const pkg = readPackageJson(sourcePath)
+export function resolveDevCommandPlan(
+  sourcePath: string, manifest?: Pick<PluginManifest, 'development'>, pkg: PackageJsonLike | null = readPackageJson(sourcePath)
+): DevCommandPlan {
   const enest = readEnestConfig(pkg ?? {})
   const detected = detectPackageManager(sourcePath)
   const devUrl = normalizePluginDevUrl(enest.dev?.url ?? manifest?.development?.main)

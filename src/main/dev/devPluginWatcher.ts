@@ -1,6 +1,6 @@
 /** 优先由源码登记持有文件监听，未登记的开发 Tab 才在运行期补挂；临近变更合并后再重载。 */
 import { watch, type FSWatcher } from 'node:fs'
-import { relative, resolve, sep } from 'node:path'
+import { isAbsolute, relative, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { logWarn } from '@main/logs/logService'
 
@@ -11,18 +11,19 @@ const MAX_WATCH_RETRIES = 5
 const POLL_REATTACH_MS = 300
 const IGNORED_SEGMENTS = new Set(['node_modules', '.git', 'dist', 'out', 'build', 'coverage', '.vite', '.cache', '.turbo', '.next'])
 /** 插件子构建产物落在 public 下（如 auxiliary 受限资产），是 dev server 启动的副产物而非源码编辑。 */
-const IGNORED_PREFIXES = ['public/assets/vendor/']
+const GENERATED_ASSETS_PATH = 'public/assets/vendor'
 
 type WatchOwner = 'runtime' | 'registration'
 interface WatchState {
   rootPath: string
-  outputPath?: string
+  outputRelativePath?: string
   owner: WatchOwner
   stopped: boolean
   watcher: FSWatcher | null
   timer: NodeJS.Timeout | null
   retryTimer: NodeJS.Timeout | null
   retries: number
+  reattachDelay: number
   running: boolean
   pending: boolean
   manifestChanged: boolean
@@ -36,12 +37,19 @@ function isCurrent(state: WatchState, pluginId: string): boolean {
   return !state.stopped && owners.get(pluginId) === state
 }
 
-function isIgnored(state: WatchState, filename: string): boolean {
-  if (filename.split(/[\\/]/).some(segment => IGNORED_SEGMENTS.has(segment))) return true
-  if (IGNORED_PREFIXES.some(prefix => filename.replaceAll('\\', '/').startsWith(prefix))) return true
-  if (!state.outputPath) return false
-  const path = resolve(state.rootPath, filename)
-  return path === state.outputPath || path.startsWith(`${state.outputPath}${sep}`)
+function getOutputRelativePath(rootPath: string, outputPath?: string): string | undefined {
+  if (!outputPath) return undefined
+  const path = relative(rootPath, outputPath)
+  // 产物目录在源码根内才参与过滤，源码根本身始终可监听。
+  if (!path || path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) return undefined
+  return path.split(sep).join('/')
+}
+
+function isIgnored(state: WatchState, path: string): boolean {
+  if (path.split('/').some(segment => IGNORED_SEGMENTS.has(segment))) return true
+  if (path === GENERATED_ASSETS_PATH || path.startsWith(`${GENERATED_ASSETS_PATH}/`)) return true
+  const output = state.outputRelativePath
+  return !!output && (path === output || path.startsWith(`${output}/`))
 }
 
 /** Re-register in place: removing first would retire the active theme and select a fallback. */
@@ -50,8 +58,9 @@ async function refreshRegistration(state: WatchState, pluginId: string, manifest
   if (!isCurrent(state, pluginId)) return
   const previous = pluginRegistry.get(pluginId)
   if (!previous?.dev || previous.sourcePath !== state.rootPath) return
-  const { prepareDevPluginReload } = await import('@main/dev/DevConsole')
-  const { pluginHost } = await import('@main/plugin/PluginHost')
+  const [{ prepareDevPluginReload }, { pluginHost }] = await Promise.all([
+    import('@main/dev/DevConsole'), import('@main/plugin/PluginHost')
+  ])
   if (!isCurrent(state, pluginId)) return
   const transition = pluginHost.getPluginTransitionTask(pluginId)
   if (transition) {
@@ -89,7 +98,7 @@ async function refreshRegistration(state: WatchState, pluginId: string, manifest
       if (!current()) return
       sendShellEvent({ type: 'plugins-changed' })
     }
-    state.outputPath = prepared.outputPath
+    state.outputRelativePath = getOutputRelativePath(state.rootPath, prepared.outputPath)
     await pluginRegistry.waitForThemeContributions(pluginId)
     if (!current()) return
     const { appearanceService } = await import('@main/theme/appearanceService')
@@ -144,22 +153,26 @@ function scheduleReload(state: WatchState, pluginId: string, filename?: string):
   if (!isCurrent(state, pluginId) || state.owner === 'runtime' && registrationWatchers.has(pluginId)) return
   state.pending = true
   state.manifestChanged ||= !filename || /(^|[\\/])plugin\.json$/.test(filename)
-  if (state.timer) clearTimeout(state.timer)
+  if (state.timer) {
+    state.timer.refresh()
+    return
+  }
   state.timer = setTimeout(() => {
     state.timer = null
     void drainReloads(state, pluginId)
   }, RELOAD_DEBOUNCE_MS)
 }
 
-function attach(state: WatchState, pluginId: string): void {
+function attach(state: WatchState, pluginId: string, reconcile = false): void {
   if (!isCurrent(state, pluginId)) return
   let watcher: FSWatcher
   try {
-    watcher = watch(state.rootPath, { recursive: true }, (_event, filename) => {
-      if (!isCurrent(state, pluginId)) return
-      const path = filename ? String(filename) : undefined
+    watcher = watch(state.rootPath, { recursive: true, persistent: false }, (_event, filename) => {
+      if (!isCurrent(state, pluginId) || state.watcher !== watcher) return
+      const path = sep === '/' ? filename : filename?.replaceAll(sep, '/')
       if (path && isIgnored(state, path)) return
-      scheduleReload(state, pluginId, path)
+      state.reattachDelay = POLL_REATTACH_MS
+      scheduleReload(state, pluginId, path ?? undefined)
     })
     state.watcher = watcher
   } catch (error) {
@@ -172,6 +185,8 @@ function attach(state: WatchState, pluginId: string): void {
     try { watcher.close() } catch { /* already closed */ }
     scheduleRetry(state, pluginId, error)
   })
+  // 补查脱落期间的改动。重新读清单即可识别声明变化，避免清空 dist 后强制重启原生视图。
+  if (reconcile) scheduleReload(state, pluginId, 'source')
 }
 
 function scheduleRetry(state: WatchState, pluginId: string, error: unknown): void {
@@ -179,13 +194,15 @@ function scheduleRetry(state: WatchState, pluginId: string, error: unknown): voi
   const detail = error instanceof Error ? error.message : String(error)
   // 构建脚本 emptyOutDir 清空 dist / 依赖安装器删建目录是开发常态：被监视树里的
   // 子目录消失会让递归 watcher 报 ENOENT/EPERM。这不是源码事件，也不该计入重试
-  // 上限——立即重挂即可，目录回来后继续正常监听。
+  // 上限。首次快速重挂，连续缺失时退避，避免每个离线目录一直高频唤醒宿主。
   if (error instanceof Error && ((error as NodeJS.ErrnoException).code === 'ENOENT'
     || (error as NodeJS.ErrnoException).code === 'EPERM')) {
+    const delay = state.reattachDelay
+    state.reattachDelay = Math.min(delay * 2, RETRY_DELAY_MS)
     state.retryTimer = setTimeout(() => {
       state.retryTimer = null
-      attach(state, pluginId)
-    }, POLL_REATTACH_MS)
+      attach(state, pluginId, true)
+    }, delay)
     state.retryTimer.unref()
     return
   }
@@ -197,8 +214,9 @@ function scheduleRetry(state: WatchState, pluginId: string, error: unknown): voi
   logWarn('dev', `watch ${pluginId}: ${detail}，${RETRY_DELAY_MS / 1000}s 后重试 (${state.retries}/${MAX_WATCH_RETRIES})`)
   state.retryTimer = setTimeout(() => {
     state.retryTimer = null
-    attach(state, pluginId)
+    attach(state, pluginId, true)
   }, RETRY_DELAY_MS)
+  state.retryTimer.unref()
 }
 
 function stopWatcher(owners: Map<string, WatchState>, pluginId: string): void {
@@ -213,18 +231,24 @@ function stopWatcher(owners: Map<string, WatchState>, pluginId: string): void {
 
 function startWatcher(pluginId: string, rootPath: string, owner: WatchOwner, outputPath?: string): void {
   const owners = owner === 'registration' ? registrationWatchers : watchers
+  const current = owners.get(pluginId)
+  const outputRelativePath = getOutputRelativePath(rootPath, outputPath)
+  if (current?.rootPath === rootPath && (current.watcher || current.retryTimer)) {
+    current.outputRelativePath = outputRelativePath
+    return
+  }
   stopWatcher(owners, pluginId)
   const state: WatchState = {
-    rootPath, outputPath, owner, stopped: false, watcher: null, timer: null, retryTimer: null,
-    retries: 0, running: false, pending: false, manifestChanged: false
+    rootPath, outputRelativePath, owner, stopped: false, watcher: null, timer: null, retryTimer: null,
+    retries: 0, reattachDelay: POLL_REATTACH_MS, running: false, pending: false, manifestChanged: false
   }
   owners.set(pluginId, state)
   attach(state, pluginId)
 }
 
 export function startDevWatch(pluginId: string, rootPath: string): void {
-  stopDevWatch(pluginId)
-  if (!registrationWatchers.has(pluginId)) startWatcher(pluginId, rootPath, 'runtime')
+  if (registrationWatchers.has(pluginId)) stopDevWatch(pluginId)
+  else startWatcher(pluginId, rootPath, 'runtime')
 }
 
 export function stopDevWatch(pluginId: string): void {
@@ -234,9 +258,7 @@ export function stopDevWatch(pluginId: string): void {
 /** Survives Tab close/hibernate. Only forgetting the development registration releases this owner. */
 export function startDevRegistrationWatch(pluginId: string, sourcePath: string, outputPath?: string): void {
   stopDevWatch(pluginId)
-  // Never ignore the watched root itself, even if a malformed output setting resolves to it.
-  const output = outputPath && relative(sourcePath, outputPath)
-  startWatcher(pluginId, sourcePath, 'registration', output && !output.startsWith('..') ? outputPath : undefined)
+  startWatcher(pluginId, sourcePath, 'registration', outputPath)
 }
 
 export function stopDevRegistrationWatch(pluginId: string): void {

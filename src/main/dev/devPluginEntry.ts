@@ -40,8 +40,9 @@ export interface InspectedDevSource {
 
 /** Boot and dormant source watchers only read local metadata; they never contact a service. */
 export async function inspectDevPluginEntry(sourcePath: string, options: DevPluginLoadOptions = {}): Promise<InspectedDevSource> {
-  const manifest = await installFromDirectory(sourcePath, { source: true })
-  const plan = resolveDevCommandPlan(sourcePath, manifest)
+  let sourcePackage: Record<string, unknown> | undefined
+  const manifest = await installFromDirectory(sourcePath, { source: true, onSourcePackage: pkg => { sourcePackage = pkg } })
+  const plan = resolveDevCommandPlan(sourcePath, manifest, sourcePackage)
   const declaredUrl = normalizePluginDevUrl(options.url ?? plan.devUrl)
   const outputPath = resolve(sourcePath, plan.output)
   const themeRootPath = await inspectDevThemeRoot(sourcePath, manifest, plan.output)

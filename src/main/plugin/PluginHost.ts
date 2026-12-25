@@ -62,7 +62,7 @@ import { bindPluginRuntimeResources } from './pluginRuntimeResources'
 import { pluginDirtySnapshot, requestPluginSaves } from './pluginSaveRequests'
 import { PluginViewAppearance } from './pluginViewAppearance'
 import { createRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
-import { hasNativeInteraction, hasNonInteractiveLease, retireInteractionEpoch, setBackgroundNonInteractive, setActivationContext, setResidentActivation } from '@main/plugin/pluginInteractionPolicy'
+import { getHostRpcCount, hasNativeInteraction, hasNonInteractiveLease, isIndexSyncActivation, retireInteractionEpoch, setBackgroundNonInteractive, setActivationContext, setResidentActivation } from '@main/plugin/pluginInteractionPolicy'
 import type { PluginActivationContext } from '@shared/types/pluginLaunch'
 import { withInstallLock } from '@main/plugin/PluginInstaller'
 import type { WebContentsView, WebContents } from 'electron'
@@ -152,6 +152,8 @@ import { bindPluginBuildReplacement, clearCompiledCache } from './pluginBuildRep
 
 /** beforeClose 等待插件 ack 的上限；超时直接销毁，避免挂死关闭流程 */
 const BEFORE_CLOSE_ACK_TIMEOUT = BEFORE_CLOSE_ACK_TIMEOUT_MS
+/** 给刚完成的搜索索引留出前台接手窗口。仅为补建而创建的页面无需常驻等待调试。 */
+const INDEX_SYNC_IDLE_MS = 5000
 
 /**
  * 可作为迁移/启动目标的容器（placement kind 的无参子集）。
@@ -191,6 +193,7 @@ interface PluginEntry {
   /** 当前布局模式（quick/shell）；bounds 计算与激活语义按 placements 分流 */
   layoutMode: PluginLaunchMode
   presentationPending?: boolean
+  indexOnly: boolean
   pendingLoadUrl?: string
   /** 插件经 enest.setDirty 上报的未保存标记；save ack 成功后清除 */
   dirty: boolean
@@ -234,6 +237,7 @@ interface PluginPreparation {
 interface PluginOpeningOperation {
   cancelled: boolean
   preserveDevServer?: boolean
+  releaseIndexServer?: () => Promise<void>
   promise: Promise<string>
   entry?: PluginEntry
 }
@@ -334,7 +338,6 @@ export class PluginHost {
     onPluginActivityIdle((pluginId) => {
       if (this.getState(pluginId) === 'background') {
         this.scheduleHibernate(pluginId)
-        this.enforceAliveLimit()
       }
       this.enforceAliveLimit()
     })
@@ -1141,7 +1144,11 @@ export class PluginHost {
     const operation: PluginOpeningOperation = { cancelled: false, promise: Promise.resolve(pluginId) }
     this.opening.set(pluginId, operation)
     if (this.lazyDetached.has(pluginId)) this.publishTabs()
-    operation.promise = this.createPlugin(pluginId, enter, opts, operation).finally(() => {
+    operation.promise = this.createPlugin(pluginId, enter, opts, operation).finally(async () => {
+      // 创建视图前被取消时，索引专用进程还没有实例负责释放。
+      if (operation.releaseIndexServer && !operation.entry) {
+        await operation.releaseIndexServer().catch(error => logWarn('dev', `index preparation cleanup: ${String(error)}`))
+      }
       if (this.opening.get(pluginId) === operation) this.opening.delete(pluginId)
       this.publishTabs()
     })
@@ -1218,6 +1225,7 @@ export class PluginHost {
     }
 
     const silent = Boolean(opts?.backgroundExecution || opts?.activationContext)
+    const indexOnly = opts?.activationContext === 'index-sync' && !resumeIdentity && !this.placements.has(pluginId) && !this.logicalTabs.has(pluginId)
     let summary = silent || opts?.resumePlacement ? pluginRegistry.get(pluginId) : await pluginRegistry.ensureInstalled(pluginId)
     if (!summary || silent && (!summary.installed || summary.enabled === false || !summary.rootPath)) {
       throw new Error(`MCP plugin is not installed or enabled: ${pluginId}`)
@@ -1226,8 +1234,9 @@ export class PluginHost {
     if (summary.dev) {
       try {
         const { prepareDevPluginRuntime } = await import('@main/dev/DevConsole')
+        const reason = indexOnly ? 'index-sync' : opts?.activationContext ? 'activation' : opts?.backgroundExecution ? 'mcp' : opts?.container === 'quick' ? 'quick' : 'open'
         summary = await prepareDevPluginRuntime(pluginId, currentOpening,
-          opts?.activationContext ? 'activation' : opts?.backgroundExecution ? 'mcp' : opts?.container === 'quick' ? 'quick' : 'open')
+          reason, indexOnly && operation ? release => { operation.releaseIndexServer = release } : undefined)
       } catch (error) {
         if (!currentOpening() && !operation?.preserveDevServer) stopDevServer(pluginId)
         throw error
@@ -1326,6 +1335,10 @@ export class PluginHost {
     if (opts?.activationContext) { setActivationContext(scope, opts.activationContext); setBackgroundNonInteractive(scope, true) }
     scope.onActivityChanged(() => { this.scheduleHibernate(pluginId); this.enforceAliveLimit() })
     bindPluginRuntimeResources(scope, ses, () => { this.inputContexts.delete(pluginId) })
+    const releaseServer = operation?.releaseIndexServer
+    if (releaseServer) scope.addDisposer(() => {
+      if (isIndexSyncActivation(scope)) return releaseServer()
+    })
     const entry: PluginEntry = {
       view, scope, generation, documentEpoch: 1, documentStarted: false,
       buildRevision: pluginRegistry.getBuildRevision(pluginId),
@@ -1336,6 +1349,7 @@ export class PluginHost {
       ui,
       layoutMode: mode,
       presentationPending: opts?.deferPresentation || silent,
+      indexOnly,
       pendingLoadUrl: url,
       dirty: false,
       lastActivatedAt: Date.now()
@@ -2588,9 +2602,26 @@ export class PluginHost {
   private scheduleHibernate(pluginId: string, retry = false): void {
     this.clearHibernateTimer(pluginId)
     if (this.isPresented(pluginId) || this.quickSession.retains(pluginId) || this.transfers.has(pluginId)) return
-    if (!this.entries.has(pluginId)) return
+    const entry = this.entries.get(pluginId)
+    if (!entry) return
     // 「退出即杀」（对齐 uTools「退出到后台立即结束运行」）：不计时，退后台立即休眠
-    if (hasPluginActivity(pluginId) || this.entries.get(pluginId)?.scope.activityCount) return
+    if (hasPluginActivity(pluginId) || entry.scope.activityCount) return
+    if (entry.indexOnly && isIndexSyncActivation(entry.scope)) {
+      const timer = setTimeout(() => {
+        this.hibernateTimers.delete(pluginId)
+        if (this.shuttingDown || this.entries.get(pluginId) !== entry || !entry.scope.isCurrent() || entry.scope.isClosing
+          || !isIndexSyncActivation(entry.scope) || !entry.presentationPending || entry.dirty || this.logicalTabs.has(pluginId)
+          || this.getState(pluginId) !== 'background' || this.isPresented(pluginId) || this.quickSession.retains(pluginId)
+          || this.transfers.has(pluginId) || this.getPluginTransitionTask(pluginId) || this.suspending.has(pluginId)
+          || entry.scope.activityCount || hasPluginActivity(pluginId) || hasNonInteractiveLease(entry.scope)) return
+        if (getHostRpcCount(entry.scope)) { this.scheduleHibernate(pluginId); return }
+        // 只关这次补建借用的隐藏实例。共享工作区与其他代际的资源由各自的所有者管理。
+        void this.closePlugin(pluginId, 'tab-close', false, true).catch(error => logWarn('launch-index', `retire ${pluginId}: ${String(error)}`))
+      }, INDEX_SYNC_IDLE_MS)
+      timer.unref()
+      this.hibernateTimers.set(pluginId, timer)
+      return
+    }
     if (this.killOnHidePlugins.has(pluginId) && !retry) {
       this.hibernatePlugin(pluginId)
       return

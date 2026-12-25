@@ -10,8 +10,8 @@ import { resolvePluginUi } from '@shared/types/plugin/presentation'
 import { pluginCategoryColor } from '@shared/plugin/marketPresentation'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { dropDevPluginRecord, lastDevPluginParentDir, readDevPluginRecords, upsertDevPluginRecord } from './devPluginsStore'
-import { devRegistrationEntry, inspectDevPluginEntry, type ResolvedDevEntry } from './devPluginEntry'
-import { forgetDevServer } from './devServerManager'
+import { devRegistrationEntry, inspectDevPluginEntry, type InspectedDevSource, type ResolvedDevEntry } from './devPluginEntry'
+import { forgetDevServer, type DevServerEnsureOptions } from './devServerManager'
 import { ensureDevBuild } from './devBuildManager'
 import { cancelDevPluginPreparation, forgetDevPluginSource, getDevPluginSource, isDevPluginSourceCurrent,
   prepareRegisteredDevPlugin, registerDevPluginSource } from './devPluginRuntime'
@@ -96,13 +96,13 @@ export async function prepareDevPluginReload(
 }
 
 /** The common open path calls this before configuring a session, backend or native View. */
-export async function prepareDevPluginRuntime(pluginId: string, isCurrent: () => boolean, reason = 'open'): Promise<PluginSummary> {
+export async function prepareDevPluginRuntime(pluginId: string, isCurrent: () => boolean, reason = 'open', onStarted?: DevServerEnsureOptions['onStarted']): Promise<PluginSummary> {
   const registration = getDevPluginSource(pluginId)
   if (!registration) throw new Error('开发插件源码尚未登记，请重新加载该目录')
   const current = () => isCurrent() && isDevPluginSourceCurrent(pluginId, registration)
     && pluginRegistry.isEnabled(pluginId) && pluginRegistry.get(pluginId)?.sourcePath === registration.source.sourcePath
   const entry = await prepareRegisteredDevPlugin(pluginId, {
-    isCurrent: current, reason, retry: reason === 'load' || reason === 'open' || reason === 'quick'
+    isCurrent: current, reason, onStarted, retry: reason === 'load' || reason === 'open' || reason === 'quick'
   })
   // Compile missing backend/background output once, before the native View is created.
   await ensureDevBuild({
@@ -123,13 +123,24 @@ export async function prepareDevPluginRuntime(pluginId: string, isCurrent: () =>
   return registered
 }
 
-export async function loadDevPlugin(dirPath: string, options: DevPluginLoadOptions = {}, persist = true,
-  restore?: { expectedId: string }): Promise<PluginSummary> {
-  const registrationOnly = restore !== undefined
+/** 只读检查可以并发。先记下请求次序，慢目录返回时仍须服从期间发生的移除或重新加载。 */
+async function inspectSource(dirPath: string, options: DevPluginLoadOptions) {
   const revision = ++changeRevision
   const sourcePath = resolveLocalUserPath(dirPath, { baseDir: process.cwd() })
   const source = await inspectDevPluginEntry(sourcePath, { ...DEFAULT_DEV_OPTIONS, ...options })
-  const { manifest } = source
+  return { revision, source }
+}
+
+export async function loadDevPlugin(dirPath: string, options: DevPluginLoadOptions = {}, persist = true,
+  restore?: { expectedId: string }): Promise<PluginSummary> {
+  const { source, revision } = await inspectSource(dirPath, options)
+  return registerSource(source, revision, persist, restore)
+}
+
+async function registerSource(source: InspectedDevSource, revision: number, persist: boolean,
+  restore?: { expectedId: string; startup?: boolean }): Promise<PluginSummary> {
+  const registrationOnly = restore !== undefined
+  const { sourcePath, options, manifest } = source
   if (restore && manifest.id !== restore.expectedId) throw new Error('插件源码的 id 已变化，请重新加载该目录')
   if ((devChanges.get(manifest.id) ?? 0) > revision) throw new Error('开发插件加载已取消')
   const isCurrent = beginDevChange(manifest.id, revision)
@@ -151,7 +162,9 @@ export async function loadDevPlugin(dirPath: string, options: DevPluginLoadOptio
       if (persist) await upsertDevPluginRecord(manifest.id, sourcePath, options)
       if (!current()) throw new Error('开发插件加载已取消')
       watchRegistration(summary, outputPath)
-      await publishDevSource(manifest.id, current)
+      // 首窗尚未创建时只等本插件的主题登记完成。批量恢复结束后统一刷新外观。
+      if (restore?.startup) await pluginRegistry.waitForThemeContributions(manifest.id)
+      else await publishDevSource(manifest.id, current)
       if (!current()) throw new Error('开发插件加载已取消')
       // 加载只做登记：开发服务、依赖安装与构建在用户点「启动调试」时才准备。
       // 原来在这里顺带准备运行入口，会让「＋」一直转到服务就绪甚至依赖装完（最长 10 分钟），
@@ -178,18 +191,30 @@ export async function pickAndLoadDevPlugin(dirPath?: string, options: DevPluginL
   return loadDevPlugin(dir, options)
 }
 
-/** Restore registration only. A missing/offline project remains retryable and is never deleted. */
+/** 限制同一批打开的插件目录数；登记顺序决定同名贡献的先后，必须按原记录顺序提交。 */
+const RESTORE_BATCH_SIZE = 4
+
 export async function restoreDevPlugins(): Promise<void> {
   const records = await readDevPluginRecords()
   if (!records.length) return
   const { pluginHost } = await import('@main/plugin/PluginHost')
-  for (const rec of records) {
-    if (!existsSync(rec.path)) { logWarn('dev', `source unavailable: ${rec.id}`); continue }
-    try {
-      await loadDevPlugin(rec.path, { url: rec.url }, false, { expectedId: rec.id })
-      if (rec.killOnHide) pluginHost.setKillOnHide(rec.id, true)
-    } catch (error) { logWarn('dev', `restore ${rec.id}: ${(error as Error).message}`) }
+  for (let start = 0; start < records.length; start += RESTORE_BATCH_SIZE) {
+    const batch = records.slice(start, start + RESTORE_BATCH_SIZE)
+    const inspections = await Promise.allSettled(batch.map(rec => inspectSource(rec.path, { url: rec.url })))
+    for (const [index, result] of inspections.entries()) {
+      const rec = batch[index]
+      try {
+        if (result.status === 'rejected') throw result.reason
+        const { source, revision } = result.value
+        await registerSource(source, revision, false, { expectedId: rec.id, startup: true })
+        if (rec.killOnHide) pluginHost.setKillOnHide(rec.id, true)
+      } catch (error) {
+        logWarn('dev', existsSync(rec.path) ? `restore ${rec.id}: ${(error as Error).message}` : `source unavailable: ${rec.id}`)
+      }
+    }
   }
+  const { appearanceService } = await import('@main/theme/appearanceService')
+  appearanceService.invalidate()
 }
 
 export async function dropUninstalledDevRegistration(id: string): Promise<void> {
