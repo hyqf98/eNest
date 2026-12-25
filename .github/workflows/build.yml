@@ -26,7 +26,10 @@ jobs:
             platform: mac
             arch: x64
             targets: dmg zip
-          - os: macos-15
+          # 官方文档：macos-latest 是当前默认的 Apple Silicon 标签（指向 macOS 26 arm64）。
+          # 固定版本标签 macos-15 的 arm64 机器排队很紧：容量不足时任务在排队 15 分钟后被后端直接取消，
+          # 从未分配 runner，也没有任何步骤记录。macos-latest 容量更大，实测能排上。
+          - os: macos-latest
             platform: mac
             arch: arm64
             targets: dmg zip
