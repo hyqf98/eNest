@@ -3,7 +3,10 @@ import type { BackgroundConfig, BackgroundEffectDefinition, BackgroundEffectPres
 import { isPluginAssetPath } from '@shared/plugin/contract'
 
 /** 画景只标识随壳编译的作品；不接受插件提供的图片地址、图层或动画脚本。 */
-type SceneryEffect = Pick<BackgroundEffectDefinition, 'name' | 'description' | 'logoStyle'> & { id: 'ink-ferry' | 'summer-coast'; renderer: 'scenery' }
+type SceneryEffect = Pick<BackgroundEffectDefinition, 'name' | 'description' | 'logoStyle'> & {
+  id: 'ink-ferry' | 'qingming-bridge' | 'rainy-alley' | 'summer-coast' | 'cloud-whale' | 'ring-horizon' | 'firefly-forest'
+  renderer: 'scenery'
+}
 export type ResolvedBackgroundEffect = (BackgroundEffectDefinition | SceneryEffect) & {
   nameEn?: string
   /** Undefined for the host's built-in effects. */
@@ -23,12 +26,28 @@ export function resolveThemeBackground(theme: Pick<ThemeTokens, 'packId' | 'back
 
 export const BUILTIN_BACKGROUND_EFFECTS: readonly ResolvedBackgroundEffect[] = [
   { id: 'ink-ferry', name: '烟江行舟', nameEn: 'Ink River', description: '远山留白，舟子撑篙划过江面的细纹', renderer: 'scenery', logoStyle: 'ripple' },
+  { id: 'qingming-bridge', name: '清明上河图', nameEn: 'Qingming Festival', description: '燕子掠过虹桥，汴河上的货船随水轻摇', renderer: 'scenery', logoStyle: 'fold' },
+  { id: 'rainy-alley', name: '青瓦听雨', nameEn: 'Rain on the Tiled Roofs', description: '细雨沿着青瓦滴下，小巷的积水泛起涟漪', renderer: 'scenery', logoStyle: 'ripple' },
   { id: 'summer-coast', name: '晴空海岸', nameEn: 'Summer Coast', description: '双色流星掠过云峰，海鸟在粼粼浪尖上滑翔', renderer: 'scenery', logoStyle: 'aurora' },
+  { id: 'cloud-whale', name: '云海鲸歌', nameEn: 'Whale in the Clouds', description: '鲸鱼穿过云海，云层随它缓缓散开', renderer: 'scenery', logoStyle: 'aurora' },
+  { id: 'ring-horizon', name: '星环彼岸', nameEn: 'Beyond the Rings', description: '星环横过地平线，微光沿着环带流动', renderer: 'scenery', logoStyle: 'orbit' },
+  { id: 'firefly-forest', name: '萤火之森', nameEn: 'Firefly Forest', description: '萤火在树影和草叶间浮动', renderer: 'scenery', logoStyle: 'aurora' },
+]
+
+/** 已保存的预设仍按原样绘制，设置只列出当前可选的画景。 */
+const LEGACY_BACKGROUND_EFFECTS: readonly ResolvedBackgroundEffect[] = [
   { id: 'fold', name: '空间折叠', nameEn: 'Spatial Fold', description: '折面交错展开，光线沿边缘流动', renderer: 'preset', preset: 'fold', logoStyle: 'fold' },
   { id: 'aurora', name: '极光绸缎', nameEn: 'Aurora Silk', description: '青绿与淡金的绸带缓缓交叠', renderer: 'preset', preset: 'aurora', logoStyle: 'aurora' },
   { id: 'orbit', name: '引力光环', nameEn: 'Gravity Orbit', description: '冷白光沿橙金色引力盘环绕', renderer: 'preset', preset: 'orbit', logoStyle: 'orbit' },
   { id: 'ripple', name: '液态波纹', nameEn: 'Liquid Ripple', description: '光线随液态表面缓缓起伏', renderer: 'preset', preset: 'ripple', logoStyle: 'ripple' },
 ]
+const HOST_BACKGROUND_EFFECTS = new Map<string, ResolvedBackgroundEffect>(
+  [...BUILTIN_BACKGROUND_EFFECTS, ...LEGACY_BACKGROUND_EFFECTS].map(effect => [effect.id, effect]),
+)
+
+export function isLegacyBackgroundEffect(id: string): boolean {
+  return LEGACY_BACKGROUND_EFFECTS.some(effect => effect.id === id)
+}
 
 const PRESETS = new Set<string>(['fold', 'aurora', 'orbit', 'ripple', 'tunnel'])
 const EFFECT_ID = /^[A-Za-z][A-Za-z0-9_-]{0,47}$/
@@ -129,6 +148,9 @@ export function listBackgroundEffects(packs: readonly ThemePack[] = []): Resolve
 }
 
 export function resolveBackgroundEffect(selection: string | undefined, packs: readonly ThemePack[] = []): ResolvedBackgroundEffect | null {
-  if (!selection || selection === 'none') return null
+  if (!selection || selection === DEFAULT_BACKGROUND_EFFECT) return null
+  const builtin = HOST_BACKGROUND_EFFECTS.get(selection)
+  if (builtin) return { ...builtin }
+  if (!packs.length) return null
   return listBackgroundEffects(packs).find(effect => effect.id === selection) ?? null
 }

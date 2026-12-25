@@ -1,5 +1,8 @@
 @import './inkFerry.css';
 @import './summerCoast.css';
+@import './silkScenes.css';
+@import './cloudWhale.css';
+@import './lightScenes.css';
 
 /* 装裱层只管画和阅读区的明暗，不改变控件材质。不可见窗口不挂图，也不预解码。 */
 .background-effect.scenic-effect, .bg-effect-thumbnail.scenic-effect {
@@ -14,15 +17,91 @@
   background: var(--scene-ground) var(--scene-image) var(--scene-focus, center) / cover no-repeat;
   transform-origin: var(--scene-origin, center);
 }
+/* 文字衬色只覆盖阅读区。原画和切片共用正片叠底压低高光，暗部保留原有层次。 */
 .scenic-effect::after { background-image: var(--scene-veil, none); }
 .background-effect.scenic-effect:not([data-scenery-ready], [data-scenery-base])::before,
 .background-effect.scenic-effect:not([data-scenery-ready], [data-scenery-base])::after { content: none; }
 
+/* 横幅原画、日夜渐变与动作图层用同一套 cover 坐标。窗口缩放只裁画边，保留水线和主体的相对位置。 */
+.scenic-effect[data-background-effect='qingming-bridge'] { --scene-image: url('./qingming-bridge.webp'); }
+.scenic-effect[data-background-effect='rainy-alley'] { --scene-image: url('./rainy-alley.webp'); }
+.scenic-effect[data-background-effect='cloud-whale'] { --scene-image: url('./cloud-whale.webp'); --scene-y: 24%; }
+.scenic-effect[data-background-effect='ring-horizon'] { --scene-image: url('./ring-horizon.webp'); --scene-y: 44%; }
+.scenic-effect[data-background-effect='firefly-forest'] { --scene-image: url('./firefly-forest.webp'); --scene-y: 53%; }
+.scenic-effect:not([data-background-effect='ink-ferry'], [data-background-effect='summer-coast']) {
+  container-type: size;
+  --scene-focus: var(--scene-x, 74%) var(--scene-y, 50%);
+}
+.scenic-effect:not([data-background-effect='ink-ferry'], [data-background-effect='summer-coast'])::before,
+.scenic-effect > .scene-stage {
+  position: absolute;
+  inset: auto;
+  left: var(--scene-x, 74%);
+  top: var(--scene-y, 50%);
+  width: max(100cqw, 160cqh);
+  height: max(62.5cqw, 100cqh);
+  translate: calc(-1 * var(--scene-x, 74%)) calc(-1 * var(--scene-y, 50%));
+  pointer-events: none;
+}
+.scenic-effect:not([data-background-effect='ink-ferry'], [data-background-effect='summer-coast'])::before {
+  background-size: 100% 100%;
+}
+.scenic-effect:not([data-background-effect='ink-ferry'], [data-background-effect='summer-coast'])::before,
+.scene-stage :is(.silk-crop, .light-crop) {
+  background-image: var(--scene-image), var(--scene-wash);
+  background-blend-mode: multiply, normal;
+}
+.scenic-effect > .scene-stage { container-type: size; }
+
+/* 画景保留两侧光色，仅在设置阅读列下方补一层与纸面同色的柔光。 */
+.app[data-shell-view='settings'] > .scenic-effect:has(> .scene-stage)::after {
+  --reading-tint: 17%;
+  background-image:
+    radial-gradient(ellipse min(62vw, 600px) 128% at 50% 48%, color-mix(in srgb, var(--surface) var(--reading-tint), transparent) 48%, transparent 86%),
+    var(--scene-veil, none);
+}
+:root[data-theme='dark'] .app[data-shell-view='settings'] > .scenic-effect:has(> .scene-stage)::after { --reading-tint: 32%; }
+.app:has(> .scenic-effect > .scene-stage) .page-settings :is(.field, .settings-tabs, .hint, h2) {
+  text-shadow: 0 1px 2px var(--surface), 0 0 6px var(--surface);
+}
+.app:has(> .scenic-effect > .scene-stage) .page-settings :is(.btn-primary, .switch, .ui-select-content) { text-shadow: none; }
+
 /* 选择卡用小图保留当前日夜的明暗关系；不套用为首页正文让位的大幅横移。 */
 .bg-effect-thumbnail.scenic-effect[data-background-effect='ink-ferry'] { --scene-image: url('./river-thumb.webp'); }
 .bg-effect-thumbnail.scenic-effect[data-background-effect='summer-coast'] { --scene-image: url('./coast-thumb.webp'); }
-.bg-effect-thumbnail.scenic-effect::before { inset: 0; mask-image: none; }
-.bg-effect-thumbnail.scenic-effect::after { opacity: .7; }
+.bg-effect-thumbnail.scenic-effect[data-background-effect='qingming-bridge'] { --scene-image: url('./qingming-bridge-thumb.webp'); }
+.bg-effect-thumbnail.scenic-effect[data-background-effect='rainy-alley'] { --scene-image: url('./rainy-alley-thumb.webp'); }
+.bg-effect-thumbnail.scenic-effect[data-background-effect='cloud-whale'] { --scene-image: url('./cloud-whale-thumb.webp'); }
+.bg-effect-thumbnail.scenic-effect[data-background-effect='ring-horizon'] { --scene-image: url('./ring-horizon-thumb.webp'); }
+.bg-effect-thumbnail.scenic-effect[data-background-effect='firefly-forest'] { --scene-image: url('./firefly-forest-thumb.webp'); }
+.bg-effect-thumbnail.scenic-effect::before { mask-image: none; }
+/* 缩略图只用原画的日夜光色。水墨和海岸沿用原来的预览曝光。 */
+.bg-effect-thumbnail.scenic-effect::after { background-image: none; }
+.bg-effect-thumbnail.scenic-effect:is([data-background-effect='ink-ferry'], [data-background-effect='summer-coast'])::after {
+  background-image: var(--scene-veil, none);
+  opacity: .2;
+}
+:root[data-theme='dark'] .bg-effect-thumbnail.scenic-effect:is([data-background-effect='ink-ferry'], [data-background-effect='summer-coast'])::before {
+  filter: brightness(1.18) saturate(1.14);
+}
+
+/* 缩略图只播放少量标志性动作，用缩略图本身取景，离开预览卡立即停止。 */
+.scene-stage.scene-preview { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:is([data-anim='medium'], [data-anim='high']) .bg-effect-card:is(:hover, :focus-visible):not(:disabled) .scene-preview {
+    & .bridge-swallow { animation: silk-dive 4.2s linear; }
+    & .bridge-swallow::after { animation: silk-wings 1.1s ease-in-out 4; }
+    & .alley-lantern { animation: silk-flicker 2.8s ease-in-out; }
+    & .alley-ring { display: block; animation: ink-ripple 1.5s ease-out 2; }
+    & .whale-beacon { animation: sky-twinkle 2.2s ease-in-out; }
+    & .ring-ice { animation: ring-current 3.4s linear; }
+    & .forest-butterfly { animation: forest-flight 3.6s ease-in-out, forest-flutter .54s ease-in-out 7; }
+  }
+  :root:is([data-anim='medium'], [data-anim='high']) .bg-effect-card:not(:disabled) .scenic-effect:has(.scene-preview)::before { transition: scale .85s ease; }
+  :root:is([data-anim='medium'], [data-anim='high']) .bg-effect-card:is(:hover, :focus-visible):not(:disabled) .scenic-effect[data-background-effect='cloud-whale']::before {
+    transform-origin: 65% 30%; scale: 1.09;
+  }
+}
 
 /* 小窗宽度跟随表面、高度保持参考画幅；展开只揭开下方，不让主体缩放或留下硬边。 */
 .quick-shell > .app-bg.scenic-effect {
@@ -59,6 +138,22 @@
   min-width: 0; min-height: 0;
   width: min(23%, 200px); top: calc(var(--quick-home-h) * .64); bottom: auto;
 }
+/* 用小窗首页高度锁定取景。结果展开时，下方沿用画景色，不让主体跟随列表缩放。 */
+.quick-shell > .app-bg.scenic-effect:has(> .scene-stage) {
+  height: var(--quick-home-h);
+  mask-image: linear-gradient(#000 78%, transparent);
+}
+/* 输入框下保留衬色，主体所在的右半边和底部露出原画。 */
+:root[data-theme='light'] .quick-shell > .app-bg.scenic-effect:has(> .scene-stage)::after {
+  background-image:
+    linear-gradient(180deg, rgb(var(--quick-paper) / .58), transparent calc(var(--quick-bar-h) * 1.25)),
+    radial-gradient(ellipse 78% 105% at 28% 35%, rgb(var(--quick-paper) / .62), rgb(var(--quick-paper) / .43) 48%, rgb(var(--quick-paper) / .1));
+}
+.quick-shell > .app-bg.scenic-effect > .scene-stage { min-width: 0; min-height: 0; }
+.quick-shell:has(> .scenic-effect > .scene-stage) { background: var(--bg); }
+.droplet-scenery.scenic-effect > .scene-stage { opacity: .8; }
+.droplet-scenery.scenic-effect[data-background-effect='cloud-whale'] { --scene-y: 26%; }
+.droplet-scenery.scenic-effect[data-background-effect='ring-horizon'] { --scene-y: 43%; }
 .scenic-effect[data-backdrop-motion='paused'],
 .scenic-effect[data-scenery-base],
 body:has(> .home-transition-frame) .scenic-effect { --scene-play: paused; }
@@ -68,6 +163,12 @@ body:has(> .home-transition-frame) .scenic-effect { --scene-play: paused; }
  * 回首页时预画层停在取帧位置，等原生首页可见再继续播放。
  */
 @media (prefers-reduced-motion: no-preference) {
-  .app-bg.scenic-effect[data-backdrop-motion] :is(.ink-skiff, .coast-orbit, .coast-flock) { transition: opacity .36s ease; }
-  :root[data-settings-handoff] .app-bg.scenic-effect[data-backdrop-motion] :is(.ink-skiff, .coast-orbit, .coast-flock) { opacity: 0; transition: none; }
+  /* 原画和前景一起移动，留下画幅之外的取样余量。小窗输入区与水滴保持固定。 */
+  .scenic-effect:is(.app-bg, .detached-background)[data-backdrop-motion]:has(> .scene-stage):not(.quick-shell > *) {
+    inset: -5px;
+    translate: var(--scene-drift, 0 0);
+    transition: translate .9s cubic-bezier(.21, .66, .28, 1);
+  }
+  .app-bg.scenic-effect[data-backdrop-motion] :is(.ink-skiff, .coast-orbit, .coast-flock, .scene-stage) { transition: opacity .36s ease; }
+  :root[data-settings-handoff] .app-bg.scenic-effect[data-backdrop-motion] :is(.ink-skiff, .coast-orbit, .coast-flock, .scene-stage) { opacity: 0; transition: none; }
 }

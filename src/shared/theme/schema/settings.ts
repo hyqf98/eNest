@@ -1,6 +1,7 @@
 /** 主题设置只能绑定宿主预定义的外观语义；字段类型、默认值和控件提示须与目标约束一致。 */
 import type { ThemeBackgroundKey, ThemeColorToken, ThemeComponentKey, ThemeFieldCondition, ThemeFontKey, ThemeLayoutKey, ThemeNotificationKey, ThemeSettingBinding, ThemeSettingOptionPreview, ThemeSettingPresentation, ThemeSettingValue, ThemeSettingsField, ThemeSettingsSchema, ThemeSplashKey } from '@shared/types/appearance'
 import { isAnimationLevel } from '@shared/theme/animationLevel'
+import { isLegacyBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { backgroundPalette, isSafePalettePaint } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { isPluginAssetPath } from '@shared/plugin/contract'
 import { parseThemeColor } from '@shared/theme/colors'
@@ -164,8 +165,11 @@ export function defaultValueMatchesField(field: ThemeSettingsField, value: Theme
   }
   if (field.type === 'select') {
     const expected = bindingValueType(field.binding)
-    const legacyEffect = allowLibrary && source === BUILTIN_THEME_SOURCE && field.binding.target === 'background' && field.binding.key === 'effect' && typeof value === 'string' && value.startsWith('plugin:') && MEDIA_EFFECT.test(value)
-    return value !== undefined && ((field.options ?? []).some(option => option.value === value) || legacyEffect) &&
+    // 内置主题档案可以沿用已隐藏的动效和早期保存的插件动效。
+    const savedEffect = allowLibrary && source === BUILTIN_THEME_SOURCE && field.binding.target === 'background'
+      && field.binding.key === 'effect' && typeof value === 'string'
+      && (value.startsWith('plugin:') || isLegacyBackgroundEffect(value))
+    return value !== undefined && ((field.options ?? []).some(option => option.value === value) || savedEffect) &&
       (expected === 'number' ? typeof value === 'number' : expected === 'boolean' ? typeof value === 'boolean' : typeof value === 'string')
   }
   if (field.type === 'font') return typeof value === 'string' && FONT_STACK.test(value)

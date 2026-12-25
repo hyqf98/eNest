@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { BackgroundConfig, CustomFontMeta } from '@shared/types/appearanceRegistration'
 import type { ResolvedAppearance, ThemeBackgroundPaletteDeclaration, ThemeFieldCondition, ThemeSettingValue, ThemeSettingsField, ThemeSettingsSchema } from '@shared/types/appearance'
 import { themeSettingsPresentation } from './settingsPresentation'
+import { isLegacyBackgroundEffect, resolveBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { themeFieldHelp, themeFieldLabel, themeGroupDescription, themeGroupTitle, themeOptionDescription, themeOptionLabel } from '@shared/theme/themeLabels'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { IconButton } from '@renderer/components/ui/IconButton'
@@ -136,6 +137,8 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
     // 选项自带的说明：选中哪一项就解释哪一项，避免「品牌色 / 主题色」点了没反应。
     const selectedOption = field.type === 'select' ? field.options?.find(option => option.value === value) : undefined
     const selectedDescription = selectedOption ? themeOptionDescription(selectedOption, locale) : undefined
+    const previousEffect = !selectedOption && field.binding.target === 'background' && field.binding.key === 'effect'
+      && typeof value === 'string' && isLegacyBackgroundEffect(value) ? resolveBackgroundEffect(value) : undefined
     const locked = disabledThemeField(field, fields, appearance, values)
     // 说明由命中的条件推导，不读主题 ID：告诉用户改哪一项才能解锁。
     const lockSources = locked ? lockSourceLabels(field, fields, appearance, values, locale) : []
@@ -144,6 +147,7 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
       <div>
         <div className="label">{label}</div>
         {selectedDescription && <p className="desc">{selectedDescription}</p>}
+        {previousEffect && <p className="desc">{locale === 'en-US' ? `${previousEffect.nameEn} is still active` : `当前沿用「${previousEffect.name}」`}</p>}
         {field.type === 'font' && <p className="appearance-font-preview" style={{ fontFamily: String(value || 'var(--font)') }}>{fontSpecimen(field, t)}</p>}
         {field.type === 'media' && <p className="desc">{media ? media.type === 'video' ? t('settings.themeFields.videoSelected') : t('settings.themeFields.imageSelected') : t('settings.themeFields.noMedia')}</p>}
         {help && <p className="desc">{help}</p>}

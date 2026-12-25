@@ -1,0 +1,398 @@
+/* 汴河保留绢本的暖色，雨巷偏青。夜景用同一张原画叠色，再在屋窗和檐灯处补暖光。 */
+.scenic-effect[data-background-effect='qingming-bridge'] {
+  --scene-ground: #e7d3b4;
+  --scene-x: 74%;
+  --scene-y: 55%;
+  --scene-wash: linear-gradient(150deg, #f8f8f6, #fffaf4 58%, #f9f7f3);
+  --scene-veil: linear-gradient(103deg, #f7ebce60, #f7ebce24 30%, transparent 54%);
+}
+:root[data-theme='dark'] .scenic-effect[data-background-effect='qingming-bridge'] {
+  --scene-ground: #273644;
+  --scene-wash: radial-gradient(ellipse at 78% 54%, #e9d2ad, #c8b59f 24%, #8b879c 55%, #5e6d89 86%);
+  --scene-veil: linear-gradient(107deg, #272038c7, #32293d69 43%, #482a3517 72%),
+    linear-gradient(0deg, #261b3445, transparent 28%);
+  --bridge-ink: #242b39;
+  --bridge-haze: #cdd2d9;
+  --bridge-cloth: brightness(.72) saturate(.83);
+}
+.scenic-effect[data-background-effect='rainy-alley'] {
+  --scene-ground: #d6e5e3;
+  --scene-x: 74%;
+  --scene-y: 55%;
+  --scene-wash: radial-gradient(ellipse at 84% 35%, #eee6db, #fafbfd 21%, #f3f8f7 68%);
+  --scene-veil: radial-gradient(ellipse 60% 64% at 10% 16%, #e4f2ed50, #e4f2ed16 55%, transparent);
+}
+:root[data-theme='dark'] .scenic-effect[data-background-effect='rainy-alley'] {
+  --scene-ground: #223c4b;
+  --scene-wash: radial-gradient(ellipse at 85% 40%, #e6d6c1, #acc6c5 22%, #70949d 52%, #50647e 86%);
+  --scene-veil: radial-gradient(ellipse 83% 104% at 0 8%, #0f273ee0, #10384272 52%, transparent 89%),
+    linear-gradient(0deg, #0c3c515e, transparent 44%);
+  --alley-amber: #e49f5366;
+  --punt-light: brightness(.77) saturate(.8);
+}
+
+/* 只截取要动的局部。背景和遮罩用同一画幅坐标，边缘渐隐，转轴放在物件与原画相接处。 */
+.silk-stage { --silk-time: var(--appearance-bg-duration, 34s); }
+.silk-stage > span, .silk-stage > span::before, .silk-stage > span::after { position: absolute; }
+.silk-crop, .alley-rain, .alley-drip, .alley-ring { display: none; }
+.silk-crop {
+  left: var(--crop-x); top: var(--crop-y);
+  background-size: 100cqw 100cqh;
+  background-repeat: no-repeat;
+  background-position: calc(-1 * var(--crop-x)) calc(-1 * var(--crop-y));
+  mask-image: radial-gradient(ellipse closest-side, black 65%, transparent);
+}
+
+/* 虹桥上挑担人略沉肩，驮队低头。桥洞下的货船以吃水线为轴，船迹单独向外散开。 */
+.bridge-porters {
+  --crop-x: 66.2cqw; --crop-y: 41.4cqh;
+  width: 5.4%; height: 5.2%; transform-origin: 49% 87%;
+}
+.bridge-caravan {
+  --crop-x: 81.1cqw; --crop-y: 35.6cqh;
+  width: 5.8%; height: 5.4%; transform-origin: 79% 84%;
+}
+.bridge-barge {
+  --crop-x: 69cqw; --crop-y: 47cqh;
+  width: 23%; height: 23%; transform-origin: 53% 82%;
+  mask-image: radial-gradient(ellipse 16% 42% at 45% 43%, black 76%, transparent),
+    radial-gradient(ellipse 46% 20% at 53% 69%, black 78%, transparent),
+    radial-gradient(ellipse 32% 16% at 38% 78%, black 77%, transparent),
+    radial-gradient(ellipse 20% 20% at 74% 56%, black 71%, transparent);
+}
+.bridge-wake {
+  left: 61%; top: 66.7%; width: 13.8%; height: 2.9%; transform-origin: 86% center;
+  background: url('./bridge-wake.svg') center / 100% 100% no-repeat;
+  filter: var(--bridge-cloth, none); opacity: .42;
+}
+.bridge-willow {
+  --crop-x: 35cqw; --crop-y: 77.5cqh;
+  width: 17.5%; height: 23.5%; transform-origin: 83% 16%;
+}
+.bridge-banner {
+  left: 62.95%; top: 35.9%; width: 1.42%; height: 8.8%; filter: var(--bridge-cloth, none);
+  border-left: max(.075cqw, 1px) solid #795e40;
+}
+.bridge-banner::before { content: ''; top: 3%; left: -16%; width: 130%; height: 1.5%; background: #785439; }
+.bridge-banner::after {
+  content: ''; inset: 4% 0 auto; aspect-ratio: 34 / 56;
+  background: url('./bridge-banner.svg') center / contain no-repeat;
+  transform-origin: center top;
+}
+.bridge-smoke {
+  left: 63.7%; top: 18.8%; width: 6%; height: 12%;
+  --plume-time: calc(var(--silk-time) * .23);
+}
+.bridge-smoke-far { left: 79%; top: 14%; width: 4%; height: 8%; --plume-time: calc(var(--silk-time) * .28); }
+.bridge-smoke::before, .bridge-smoke::after {
+  content: ''; inset: 0; transform-origin: 40% bottom; opacity: .55;
+  color: var(--bridge-haze, #fff8e9);
+  background: radial-gradient(ellipse 10% 32% at 44% 76%, currentColor, transparent),
+    radial-gradient(ellipse 16% 25% at 53% 49%, currentColor, transparent),
+    radial-gradient(ellipse 27% 21% at 43% 28%, currentColor, transparent),
+    radial-gradient(ellipse 30% 15% at 27% 17%, currentColor, transparent);
+}
+.bridge-smoke::after { transform: skewX(12deg) scale(.7); opacity: .31; }
+
+/* 燕尾保持朝向，只拍动两翼。两只燕子一前一后掠过远山。 */
+.bridge-swallow {
+  left: 54%; top: 12%; width: 2%; aspect-ratio: 1.6;
+  color: var(--bridge-ink, #554333); --flight-delay: 0s; --wing-time: 1.63s;
+}
+.bridge-follower { left: 59%; top: 8.4%; width: 1.43%; --flight-delay: .28s; --wing-time: 1.36s; }
+.bridge-swallow::before, .bridge-swallow::after { content: ''; inset: 0; background: currentColor; }
+.bridge-swallow::before {
+  clip-path: polygon(0 55%, 11% 49%, 18% 43%, 30% 44%, 44% 49%, 65% 45%, 96% 31%, 70% 53%, 100% 71%, 65% 61%, 37% 63%, 17% 59%);
+}
+.bridge-swallow::after {
+  transform-origin: center 53%;
+  clip-path: polygon(24% 51%, 42% 22%, 64% 7%, 88% 0, 64% 19%, 50% 47%, 56% 56%, 60% 75%, 78% 99%, 56% 89%, 36% 71%);
+}
+
+/* 窗灯集中在码头、桥头和近岸茶楼，亮灭错开。 */
+.bridge-lights {
+  display: none;
+  --glow: #f6e5bd 1%, #eebd80 8%, #e5a25e66 23%, #de934021 48%, transparent 74%;
+  opacity: .62;
+}
+:root[data-theme='dark'] .bridge-lights { display: block; }
+.bridge-quay {
+  left: 47%; top: 41%; width: 16%; height: 10%; --light-time: 4.7s;
+  background: radial-gradient(ellipse 12% 36% at 24% 60%, var(--glow)),
+    radial-gradient(ellipse 10% 36% at 36% 59%, var(--glow)),
+    radial-gradient(ellipse 14% 38% at 59% 64%, var(--glow)),
+    radial-gradient(ellipse 10% 30% at 82% 43%, var(--glow));
+}
+.bridge-market {
+  left: 63%; top: 29%; width: 25%; height: 14%; --light-time: 3.8s;
+  background: radial-gradient(ellipse 8% 26% at 10% 62%, var(--glow)),
+    radial-gradient(ellipse 9% 25% at 26% 62%, var(--glow)),
+    radial-gradient(ellipse 9% 27% at 40% 75%, var(--glow)),
+    radial-gradient(ellipse 10% 24% at 51% 61%, var(--glow)),
+    radial-gradient(ellipse 8% 24% at 65% 48%, var(--glow)),
+    radial-gradient(ellipse 8% 22% at 89% 30%, var(--glow));
+}
+.bridge-teahouse {
+  left: 84%; top: 82%; width: 16%; height: 16%; --light-time: 5.3s;
+  background: radial-gradient(ellipse 23% 41% at 33% 43%, var(--glow)),
+    radial-gradient(ellipse 16% 33% at 59% 48%, var(--glow)),
+    radial-gradient(ellipse 21% 32% at 85% 50%, var(--glow));
+}
+
+/* 青瓦听雨。伞轴在发髻处，衣袖从肩头垂下，地上的倒影随积水轻颤。 */
+.alley-branch {
+  --crop-x: 35.4cqw; --crop-y: 8cqh;
+  width: 22%; height: 42%; transform-origin: 75% 12%;
+}
+.alley-parasol {
+  --crop-x: 66.6cqw; --crop-y: 44.35cqh;
+  width: 13%; height: 12%; transform-origin: 52% 72%;
+  mask-image: radial-gradient(ellipse closest-side, black 79%, transparent);
+}
+.alley-sleeve {
+  --crop-x: 68.3cqw; --crop-y: 57.2cqh;
+  width: 6.3%; height: 16.7%; transform-origin: 77% 13%;
+}
+.alley-reflection {
+  --crop-x: 67cqw; --crop-y: 80cqh;
+  width: 12%; height: 15%; transform-origin: 50% 20%;
+}
+.alley-punt {
+  --stroke: calc(var(--silk-time) / 9);
+  left: 18%; top: 59.75%; width: 20%; aspect-ratio: 3;
+  transform-origin: 45% 78%; opacity: .86;
+}
+.alley-punt span { position: absolute; }
+.alley-hull, .alley-rower, .alley-water-image {
+  inset: 0;
+  background: center / 100% 100% no-repeat;
+}
+.alley-hull {
+  background-image: url('./canal-ferry.webp');
+  filter: var(--punt-light, none);
+  transform-origin: 45% 78%;
+}
+.alley-rower { background-image: url('./canal-rower.webp'); transform-origin: 77.5% 45%; }
+.alley-cabin-light {
+  left: 23.2%; top: 18.5%; width: 15%; aspect-ratio: 1;
+  background: radial-gradient(closest-side, #fff6cf, #ffba5770 24%, transparent);
+  opacity: .5;
+}
+:root[data-theme='dark'] .alley-cabin-light { opacity: .72; }
+.alley-water-image {
+  top: 48.9%; bottom: auto; height: 100%;
+  background-image: url('./canal-reflection.webp');
+  opacity: .46; transform-origin: 44% 32%;
+}
+/* 尾波从右后方船舷散开，靠近观察者的船头保留接触水面的细亮线。 */
+.alley-wake {
+  left: 12%; top: 63%; width: 83%; height: 23%; rotate: -10deg;
+  border-bottom: 1px solid #e1fff0a1; border-radius: 50%;
+  background: radial-gradient(ellipse closest-side, #244f4ca3 20%, transparent);
+}
+.alley-wake::before, .alley-wake::after, .alley-oar-ring {
+  content: ''; position: absolute; border-radius: 50%;
+  border: 1px solid #d5f7edd1; border-left-color: transparent; border-right-color: transparent;
+}
+.alley-wake::before, .alley-wake::after {
+  left: 74%; top: 17%; width: 94%; height: 88%;
+  mask-image: linear-gradient(90deg, transparent, black 19%, transparent 96%);
+}
+.alley-wake::after { top: -18%; height: 160%; rotate: -2deg; }
+.alley-oar-ring {
+  left: 96%; top: 64%; width: 16%; height: 7%; translate: -50% -50%;
+  opacity: .68;
+}
+.alley-ring, .alley-drip::after {
+  background: url('./pole-ripple.svg') center / 100% 100% no-repeat;
+  aspect-ratio: 80 / 12;
+  translate: -50% -50%;
+}
+.alley-ring-shore { left: 28%; top: 81%; width: 4%; --ring-time: 2.9s; }
+.alley-ring-near { left: 38%; top: 91%; width: 5.5%; --ring-time: 2.3s; }
+.alley-ring-far { left: 46%; top: 72%; width: 3%; --ring-time: 3.7s; }
+.alley-lantern {
+  left: 74.9%; top: 21.5%; width: 18%; height: 28%;
+  background: radial-gradient(ellipse closest-side, #fff4bd9c, #ffd3735e 26%, var(--alley-amber, #ffb6314d) 38%, transparent);
+  transform-origin: center; opacity: .57;
+}
+.alley-lamplight {
+  left: 75.5%; top: 74.5%; width: 7%; height: 18%; color: #ffcf79;
+  background: radial-gradient(ellipse 11% 29% at 50% 26%, currentColor, transparent),
+    radial-gradient(ellipse 17% 3% at 49% 34%, currentColor, transparent),
+    radial-gradient(ellipse 25% 2% at 43% 43%, currentColor, transparent),
+    radial-gradient(ellipse 22% 2% at 59% 56%, currentColor, transparent),
+    radial-gradient(ellipse 11% 2% at 52% 64%, currentColor, transparent),
+    radial-gradient(ellipse 16% 1% at 48% 83%, currentColor, transparent);
+  opacity: .49;
+}
+
+/* 雨幕限于桥洞与屋檐两处，纹理移动一节即衔接下一节。每个瓦当分别记录檐口和承雨面的距离。 */
+.alley-rain {
+  overflow: hidden; transform: skewX(-3deg);
+  mask-image: radial-gradient(ellipse closest-side, black 55%, transparent);
+}
+.alley-rain::before {
+  content: ''; inset: -100% 0 0;
+  background: url('./alley-shower.svg') center top / auto 50% repeat;
+}
+.alley-rain-far { left: 32%; top: 37%; width: 32%; height: 33%; opacity: .55; --rain-time: 1.24s; }
+.alley-rain-near { left: 57%; top: 33%; width: 28%; height: 46%; opacity: .68; --rain-time: .94s; }
+.alley-drip-silk { left: 73.68%; top: 25.6%; --fall: 22.5cqh; --drip-time: 2.7s; }
+.alley-drip-stone { left: 79.8%; top: 23.5%; --fall: 53.6cqh; --drip-time: 3.4s; }
+.alley-drip-step { left: 81.75%; top: 22.2%; --fall: 64.4cqh; --drip-time: 3.85s; }
+.alley-drip::before {
+  content: ''; width: max(1px, .16cqw); height: .61cqh; translate: -50% 0;
+  border-radius: 50% 50% 62% 62%; transform-origin: center top;
+  background: linear-gradient(transparent, #d6eeffc9 45%, white 85%);
+}
+.alley-drip::after { content: ''; top: var(--fall); width: 2.35cqw; filter: brightness(1.25); }
+.alley-drip-silk::after { width: 1.2cqw; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scenic-effect[data-backdrop-motion] .silk-stage {
+    & :is(.silk-crop, .alley-rain, .alley-drip, .alley-ring) { display: block; }
+    & .bridge-porters { animation: silk-nod 2.9s ease-in-out infinite; }
+    & .bridge-caravan { animation: silk-nod 4.3s ease-in-out -1s infinite; }
+    & .bridge-barge { animation: silk-rock calc(var(--silk-time) * .24) ease-in-out infinite; }
+    & .bridge-wake { animation: silk-wake 4.8s ease-out infinite; }
+    & .bridge-banner::after { animation: silk-flutter 6.3s ease-in-out infinite; }
+    & .bridge-willow, & .alley-branch { animation: silk-willow calc(var(--silk-time) * .36) ease-in-out infinite; }
+    & .bridge-smoke::before { animation: silk-smoke var(--plume-time) linear infinite; }
+    & .bridge-smoke::after { animation: silk-smoke var(--plume-time) linear calc(var(--plume-time) * -.5) infinite; }
+    & .bridge-swallow { animation: silk-dive calc(var(--silk-time) * .46) linear var(--flight-delay) infinite; }
+    & .bridge-swallow::after { animation: silk-wings var(--wing-time) ease-in-out infinite; }
+    & .bridge-lights { animation: silk-flicker var(--light-time) ease-in-out infinite; }
+    & .alley-parasol { animation: silk-tilt 7.3s ease-in-out infinite; }
+    & .alley-sleeve { animation: silk-willow 6.2s ease-in-out -1.1s infinite; }
+    & .alley-reflection { animation: silk-shimmer 3.65s ease-in-out infinite; }
+    & .alley-punt { animation: silk-sail calc(var(--silk-time) * 1.64) cubic-bezier(.46, .18, .82, .5) infinite; }
+    & .alley-rower { animation: alley-stroke var(--stroke) ease-in-out infinite; }
+    & .alley-oar-ring { animation: alley-paddle-wake var(--stroke) ease-out infinite; }
+    & .alley-hull { animation: alley-rock var(--stroke) ease-in-out infinite; }
+    & .alley-water-image { animation: silk-shimmer 3.25s ease-in-out infinite; }
+    & .alley-wake { animation: alley-ripples var(--stroke) ease-out infinite; }
+    & .alley-lantern { animation: silk-flicker 6.4s ease-in-out infinite; }
+    & .alley-lamplight { animation: silk-glint 4.2s ease-in-out infinite; }
+    & .alley-rain::before { animation: silk-shower var(--rain-time) linear infinite; }
+    & .alley-ring { animation: ink-ripple var(--ring-time) ease-out infinite; }
+    & .alley-drip::before { animation: silk-drop var(--drip-time) linear infinite; }
+    & .alley-drip::after { animation: silk-splash var(--drip-time) ease-out infinite; }
+    & span[class], & > span[class]::before, & > span[class]::after { animation-play-state: var(--scene-play, running); }
+  }
+}
+@keyframes silk-nod {
+  0%, 37%, 100% { transform: none; }
+  54% { transform: rotate(-2.6deg) translateY(2%); }
+  77% { transform: rotate(.7deg); }
+}
+@keyframes silk-rock {
+  0%, 100% { transform: translateY(.3%) rotate(-.35deg); }
+  35% { transform: translateY(-.75%) rotate(.44deg); }
+  63% { transform: translateY(.46%) rotate(-.09deg); }
+  80% { transform: translateY(.12%) rotate(.14deg); }
+}
+@keyframes silk-wake {
+  0% { opacity: 0; transform: scale(.48, .42); }
+  27% { opacity: .69; }
+  100% { opacity: 0; transform: translate(-19%, 25%) scale(1.3, 1.18); }
+}
+@keyframes silk-flutter {
+  0%, 100% { transform: skewX(-3deg); }
+  26% { transform: skewX(14deg) scaleY(.91); }
+  44% { transform: skewX(5deg); }
+  62% { transform: skewX(10deg) scaleY(.94); }
+  83% { transform: skewX(-6deg) scaleY(.99); }
+}
+@keyframes silk-willow {
+  0%, 100% { transform: rotate(-.6deg); }
+  31% { transform: rotate(1.1deg); }
+  54% { transform: rotate(.1deg); }
+  72% { transform: rotate(.46deg); }
+}
+@keyframes silk-smoke {
+  0% { transform: scale(.26, .2); opacity: 0; }
+  22% { transform: skewX(4deg) scale(.59, .6); opacity: .7; }
+  58% { transform: translate(-8%, -9%) skewX(9deg) scale(1.15, .94); opacity: .43; }
+  100% { transform: translate(-45%, -38%) skewX(13deg) scale(1.65, 1.11); opacity: 0; }
+}
+@keyframes silk-dive {
+  0% { opacity: 0; transform: translate(32cqw, -4cqh) rotate(-3deg) scale(.63); }
+  16% { opacity: .89; transform: translate(21cqw, -1cqh) rotate(-12deg) scale(.85); }
+  37% { transform: translate(3cqw, 1cqh) rotate(5deg); }
+  56% { transform: translate(-13cqw, -2cqh) rotate(-3deg) scale(1.14); }
+  74% { opacity: .84; transform: translate(-30cqw, 7cqh) rotate(-20deg); }
+  93%, 100% { opacity: 0; transform: translate(-54cqw, 11cqh) rotate(9deg) scale(.83); }
+}
+@keyframes silk-wings {
+  0%, 45%, 100% { transform: scaleY(.89); }
+  9%, 27% { transform: scaleY(.26); }
+  18%, 36% { transform: scaleY(1.12); }
+  71% { transform: scaleY(.72); }
+}
+@keyframes silk-flicker {
+  0%, 100% { opacity: .55; }
+  24%, 62% { opacity: .68; }
+  38% { opacity: .6; }
+  77% { opacity: .47; }
+  81% { opacity: .56; }
+}
+@keyframes silk-tilt {
+  0%, 100% { transform: rotate(-1.1deg); }
+  29% { transform: rotate(.4deg) translateY(-.68%); }
+  51% { transform: rotate(.17deg); }
+  74% { transform: rotate(1.61deg) translateY(.56%); }
+}
+@keyframes silk-shimmer {
+  0%, 100% { transform: skewX(-1deg) scaleX(.981); }
+  38% { transform: skewX(2deg) scale(1.02, .97); }
+  65% { transform: skewX(-.3deg) scaleY(1.022); }
+}
+/* 船的水线从桥洞正中 (50%, 62%) 出发。取景宽高比 1.6，航迹斜率与船底一致。 */
+@keyframes silk-sail {
+  0% { transform: translate(23cqw, -6.1cqh) scale(.19); opacity: 0; }
+  10% { opacity: .58; }
+  50% { opacity: .86; }
+  98% { opacity: .97; }
+  100% { transform: translate(-51cqw, 14cqh) scale(1.96); opacity: 0; }
+}
+@keyframes alley-stroke {
+  0%, 100% { transform: rotate(-6deg); }
+  31% { transform: rotate(1.5deg) skewX(1deg); }
+  67% { transform: rotate(3deg) skewX(-4deg); }
+  85% { transform: rotate(-4deg) skewX(-2deg); }
+}
+@keyframes alley-paddle-wake {
+  0%, 29% { transform: scale(.1); opacity: 0; }
+  42% { opacity: .85; }
+  100% { transform: translate(70%, -50%) scale(1.9, 1.35); opacity: 0; }
+}
+@keyframes alley-rock {
+  0%, 100% { transform: rotate(-.38deg); }
+  42% { transform: rotate(.48deg) translateY(.6%); }
+}
+@keyframes alley-ripples {
+  0%, 100% { transform: scale(.94, .87); opacity: .48; }
+  52% { transform: scale(1.08, 1.18); opacity: .85; }
+}
+@keyframes silk-glint {
+  0%, 100% { transform: scaleX(.86); opacity: .45; }
+  27%, 73% { transform: translateX(2%) scale(1.13, .94); opacity: .65; }
+  48% { transform: translateX(-4%) scale(.79, 1.04); opacity: .4; }
+}
+@keyframes silk-shower {
+  to { transform: translateY(50%); }
+}
+/* 水珠先悬在瓦沿，长大后加速下坠，触及伞面或青石积水的同一帧散开。 */
+@keyframes silk-drop {
+  0% { transform: scale(.24); opacity: 0; }
+  18% { opacity: .86; }
+  42% { transform: scale(1.28, 1); opacity: 1; animation-timing-function: ease-in; }
+  67% { transform: translateY(calc(var(--fall) - 100%)) scale(.73, 1.6); opacity: .98; }
+  68%, 100% { transform: translateY(var(--fall)); opacity: 0; }
+}
+@keyframes silk-splash {
+  0%, 66% { transform: scale(.11); opacity: 0; }
+  70% { transform: scale(.39); opacity: .98; }
+  100% { transform: scale(1.42, 1.06); opacity: 0; }
+}

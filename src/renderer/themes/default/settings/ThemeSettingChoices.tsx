@@ -1,6 +1,6 @@
 // 离散主题选项按声明的预览语义渲染；留好未知风格的普通选项兜底。
 import { useId, type CSSProperties } from 'react'
-import { BUILTIN_BACKGROUND_EFFECTS, type ResolvedBackgroundEffect } from '@shared/theme/backgroundEffects'
+import { resolveBackgroundEffect, type ResolvedBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { paletteById } from '@shared/theme/defaultTheme/backgroundPalettes'
 import type { ThemeBackgroundPaletteDeclaration, ThemeSettingOption } from '@shared/types/appearance'
 import type { ThemeSettingPresentation } from './settingsPresentation'
@@ -16,6 +16,11 @@ function EffectThumbnail({ effect }: { effect: ResolvedBackgroundEffect }) {
     return <span className="bg-effect-thumbnail scenic-effect" data-background-effect={effect.id} aria-hidden="true">
       {effect.id === 'ink-ferry' && <span className="ink-skiff" />}
       {effect.id === 'summer-coast' && <><span className="coast-orbit" /><span className="coast-glints" /></>}
+      {effect.id === 'qingming-bridge' && <span className="scene-stage scene-preview silk-stage"><span className="bridge-swallow" /></span>}
+      {effect.id === 'rainy-alley' && <span className="scene-stage scene-preview silk-stage"><span className="alley-lantern" /><span className="alley-ring alley-ring-far" /></span>}
+      {effect.id === 'cloud-whale' && <span className="scene-stage scene-preview whale-sky"><span className="whale-beacon" /></span>}
+      {effect.id === 'ring-horizon' && <span className="scene-stage scene-preview light-scene"><span className="ring-ice" /></span>}
+      {effect.id === 'firefly-forest' && <span className="scene-stage scene-preview light-scene"><span className="forest-butterfly" /></span>}
     </span>
   }
   if (effect.renderer === 'video') {
@@ -95,7 +100,7 @@ function OptionThumbnail({ option, palettes, gradientCards }: { option: ThemeSet
   }
   // 含本主题声明的配色，这样自定义 palette 不是一排占位符。
   const palette = paletteById(option.value, palettes)
-  const effect = !gradientCards && BUILTIN_BACKGROUND_EFFECTS.find(item => item.id === option.value)
+  const effect = !gradientCards && typeof option.value === 'string' && resolveBackgroundEffect(option.value)
   if (effect) return <EffectThumbnail effect={effect} />
   if (palette) return <span className={swatchClass} style={{ background: palette.swatch }} aria-hidden="true" />
   return <span className="bg-effect-thumbnail bg-effect-none" aria-hidden="true">—</span>

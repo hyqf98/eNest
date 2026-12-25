@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react'
 import type { BackgroundConfig } from '@shared/types/appearanceRegistration'
 import type { HomeResolvedAppearance } from '@shared/types/home'
-import { BUILTIN_BACKGROUND_EFFECTS } from '@shared/theme/backgroundEffects'
+import { resolveBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
 import { backgroundAtmosphereStyle } from '@renderer/components/backgroundAtmosphere'
 import { retainBackgroundResource, type BackgroundResource } from '@renderer/background/backgroundLifetime'
@@ -53,7 +53,7 @@ export function DefaultThemeBackground({ appearance, paused = false, launch = fa
 }) {
   const reducedMotion = useReducedMotion()
   const identity = `${appearance.theme.source}:${appearance.theme.id}:${appearance.theme.version}`
-  const effect = BUILTIN_BACKGROUND_EFFECTS.find(item => item.id === appearance.background.effect)
+  const effect = resolveBackgroundEffect(appearance.background.effect)
   const media = appearance.background.media
   if (effect?.renderer === 'scenery' && !visibleScenery(appearance.background)) return null
   if (effect) return <DefaultBackgroundEffect key={`${identity}:${effect.renderer}`} effect={{ ...effect, ...(effect.renderer === 'preset' ? { speed: appearance.background.speed } : {}) }}

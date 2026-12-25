@@ -1,0 +1,343 @@
+/* 日间给左侧文字留出浅色空间。夜间保留日冕和鹿身的轮廓光，远处收进冷色中。 */
+.scenic-effect[data-background-effect='ring-horizon'] {
+  --scene-ground: #a6b7df;
+  --scene-wash: radial-gradient(ellipse at 92% 19%, #e6ded7, #f1eff0 19%, #f7f9ff 58%);
+  --scene-veil: radial-gradient(ellipse 68% 93% at 5% 35%, #e0ebfa80, #ceddf42e 50%, transparent 82%);
+}
+:root[data-theme='dark'] .scenic-effect[data-background-effect='ring-horizon'] {
+  --scene-ground: #131e47;
+  --scene-wash: radial-gradient(ellipse at 92% 19%, #e4d7be, #b0c0e3 21%, #7e93c2 42%, #60658d 65%, #3e486f);
+  --scene-veil: linear-gradient(107deg, #050d27af, #14163d28 51%, transparent 82%),
+    linear-gradient(0deg, #09163554, transparent 28%);
+}
+.scenic-effect[data-background-effect='firefly-forest'] {
+  --scene-ground: #cae2d0;
+  --scene-wash: radial-gradient(ellipse at 74% 5%, #e9e8db, #f3f6ee 39%, #f9fcf9 75%);
+  --scene-veil: radial-gradient(ellipse 64% 87% at 7% 31%, #e6f2df54, #e6f2df1c 52%, transparent 82%);
+  --forest-light: 255 246 183;
+  --forest-spark: #e2ba61;
+}
+:root[data-theme='dark'] .scenic-effect[data-background-effect='firefly-forest'] {
+  --scene-ground: #102c39;
+  --scene-wash: radial-gradient(ellipse at 69% 41%, #beddd3, #8cbeb2 16%, #628f88 36%, #446273 60%, #2e3e54);
+  --scene-veil: radial-gradient(ellipse 71% 103% at 12% 12%, #0a243abb, #112e4640 61%, transparent),
+    linear-gradient(0deg, #05142d40, transparent 27%);
+  --forest-light: 182 214 227;
+  --forest-spark: #bcdf95;
+}
+
+.light-scene > span {
+  position: absolute;
+  --period: var(--appearance-bg-duration, 34s);
+}
+/* 在原画坐标系裁出小块，连同日夜的染色一起移动。边缘用蒙版融回原图。 */
+.light-crop {
+  left: var(--crop-x); top: var(--crop-y);
+  background-size: 100cqw 100cqh;
+  background-position: calc(-1 * var(--crop-x)) calc(-1 * var(--crop-y));
+  background-repeat: no-repeat;
+}
+
+/* 日冕对准行星右上方露出的太阳。云眼沿原画的扁椭圆缓慢旋转。 */
+.ring-sun, .ring-star, .ring-beacon, .forest-firefly {
+  translate: -50% -50%; aspect-ratio: 1;
+}
+.ring-sun {
+  left: 91.7%; top: 18.6%; width: 19%;
+  background: radial-gradient(ellipse 48% 1.8%, #ffffef, transparent),
+    radial-gradient(ellipse 2% 24%, #fffde9, transparent),
+    radial-gradient(closest-side, white 3%, #fff5c5d9 9%, #ffb46455 37%, transparent);
+  opacity: .42;
+}
+.ring-storm {
+  --crop-x: 78.2cqw; --crop-y: 50.2cqh;
+  width: 20%; height: 10%;
+  mask-image: radial-gradient(ellipse 34% 42%, black 28%, transparent);
+}
+.ring-beacon {
+  opacity: .64;
+  left: 89.4%; top: 76.8%; width: 1.55%;
+  background: radial-gradient(closest-side, white 6%, #ffbb6d 13%, #ff6c4369 37%, transparent);
+}
+.ring-star {
+  opacity: .62;
+  width: 2.25%;
+  background: radial-gradient(ellipse 50% 4%, white, transparent), radial-gradient(ellipse 4% 39%, white, transparent),
+    radial-gradient(closest-side, #fff, #bdecff91 19%, transparent 76%);
+}
+.ring-star:nth-child(even) { width: 3.2%; rotate: 15deg; }
+.ring-ice {
+  left: 0; top: 0; width: 12%; aspect-ratio: 192 / 40;
+  translate: -50% -50%; transform: translate(62cqw, 55cqh) rotate(-22deg);
+  background: url('./ring-ice.svg') center / contain no-repeat;
+  --ice-time: calc(var(--period) * .57);
+  --ice-delay: 0s;
+}
+.ring-ice-far {
+  top: -2.3%; width: 8.8%; transform: translate(28cqw, 76cqh) rotate(-17deg);
+  --ice-time: calc(var(--period) * .78);
+  --ice-delay: calc(var(--ice-time) * -.45);
+}
+.ring-shuttle {
+  left: 69%; top: 67%; width: 12.5%; aspect-ratio: 360 / 96;
+  background: url('./orbit-skiff.svg') center / contain no-repeat;
+  transform: rotate(-12deg);
+}
+
+/* 晨光从树枝下方斜穿林间，薄雾在鹿身后停住。 */
+.forest-rays {
+  left: 42%; top: 14%; width: 31%; height: 48%;
+  background: linear-gradient(132deg, transparent 37%, rgb(var(--forest-light) / .46) 41%, transparent 42%,
+    rgb(var(--forest-light) / .39) 44%, transparent 48%, rgb(var(--forest-light) / .27) 51%, transparent 52%);
+  mask-image: radial-gradient(ellipse 51% 57% at 51% 47%, black 31%, transparent);
+  transform-origin: 92% 6%; opacity: .46;
+}
+.forest-mist {
+  left: 16%; top: 51%; width: 43%; height: 19%;
+  background: radial-gradient(ellipse 46% 27% at 52% 34%, rgb(var(--forest-light) / .28), transparent),
+    radial-gradient(ellipse 30% 23% at 30% 65%, rgb(var(--forest-light) / .33), transparent);
+}
+.forest-bough {
+  --crop-x: 38cqw; --crop-y: 15cqh;
+  width: 12%; height: 18%; transform-origin: 65% 13%;
+  mask-image: radial-gradient(ellipse 43% 46% at 46% 52%, black 66%, transparent);
+}
+.forest-stag {
+  --crop-x: 60cqw; --crop-y: 28cqh;
+  width: 18%; height: 22%; transform-origin: 42% 84%;
+  mask-image: radial-gradient(ellipse 29% 29% at 35% 68%, black 63%, transparent),
+    radial-gradient(ellipse 46% 46% at 55% 39%, black 77%, transparent);
+  isolation: isolate;
+}
+/* 用原画最亮的枝杈勾出鹿角，随鹿头转动，避免夜间只剩一片光斑。 */
+.forest-stag::before, .forest-stag::after { content: ''; position: absolute; inset: 0; }
+.forest-stag::before {
+  background: var(--scene-image) calc(-1 * var(--crop-x)) calc(-1 * var(--crop-y)) / 100cqw 100cqh no-repeat;
+  mask-image: radial-gradient(ellipse 38% 28% at 60% 41%, black 68%, transparent);
+  mix-blend-mode: screen;
+  filter: grayscale(1) brightness(.62) contrast(9) sepia(1) saturate(1.7);
+  opacity: .52;
+}
+.forest-stag::after {
+  opacity: .64;
+  background: radial-gradient(ellipse 18% 15% at 42% 56%, #ffefaa45, transparent),
+    radial-gradient(ellipse 28% 14% at 57% 47%, #ffcf6936, transparent),
+    radial-gradient(ellipse 18% 23% at 74% 33%, #ffbb5348, transparent);
+}
+.forest-reflection {
+  --crop-x: 60cqw; --crop-y: 87cqh;
+  width: 18%; height: 13%; transform-origin: 42% 29%;
+  mask-image: radial-gradient(ellipse 46% 62% at 53% 74%, black 55%, transparent),
+    linear-gradient(black 86%, transparent);
+  mask-composite: intersect;
+}
+.forest-stream {
+  left: 48%; top: 80%; width: 47%; height: 16%; color: rgb(var(--forest-light));
+  background: radial-gradient(ellipse 9% 1% at 14% 13%, currentColor, transparent),
+    radial-gradient(ellipse 6% 1% at 38% 29%, currentColor, transparent),
+    radial-gradient(ellipse 9% 1.5% at 51% 62%, currentColor, transparent),
+    radial-gradient(ellipse 7% 1% at 38% 79%, currentColor, transparent),
+    radial-gradient(ellipse 9% 1% at 76% 38%, currentColor, transparent),
+    radial-gradient(ellipse 5% 1.2% at 93% 46%, currentColor, transparent);
+  opacity: .55;
+}
+.forest-mushrooms {
+  opacity: .64;
+  left: 79%; top: 53%; width: 21%; height: 20%;
+  background: radial-gradient(ellipse 13% 19% at 24% 26%, #fffee6, #ffa52662 35%, transparent),
+    radial-gradient(ellipse 10% 14% at 17% 34%, #fff3a1, transparent),
+    radial-gradient(ellipse 17% 23% at 76% 58%, #fffaab, #ffaf355e 39%, transparent),
+    radial-gradient(ellipse 11% 14% at 66% 71%, #fff9b9, transparent);
+}
+.forest-leaf {
+  left: 42%; top: 27%; width: .93%; aspect-ratio: 1.7;
+  background: linear-gradient(148deg, #ffec84, #eab037 50%, #8a782b 51%, #d0a740);
+  border-radius: 90% 0;
+  transform: translate(12cqw, 29cqh) rotate(34deg);
+  --leaf-time: calc(var(--period) * .54);
+  --leaf-delay: 0s;
+}
+.forest-leaf-far {
+  left: 28%; top: 14%; width: .66%;
+  --leaf-time: calc(var(--period) * .62);
+  --leaf-delay: calc(var(--leaf-time) * -.5);
+}
+.forest-butterfly {
+  width: 1.95%; aspect-ratio: 48 / 34; left: 56%; top: 47%;
+  --flight: calc(var(--period) * .34);
+  --wingbeat: .58s;
+  --flight-delay: 0s;
+  --wing-delay: 0s;
+}
+.forest-butterfly-far {
+  left: 42%; top: 61%; width: 1.2%;
+  --flight: calc(var(--period) * .43);
+  --wingbeat: .47s;
+  --flight-delay: calc(var(--flight) * -.71);
+  --wing-delay: -.24s;
+}
+.forest-butterfly::before, .forest-butterfly::after {
+  content: ''; position: absolute; inset: 0 49% 0 0;
+  background: url('./forest-wing.svg') center / contain no-repeat;
+}
+.forest-butterfly::after { inset: 0 0 0 49%; scale: -1 1; }
+.forest-firefly {
+  opacity: .68;
+  width: 1.65%;
+  background: radial-gradient(closest-side, white 7%, #fffabe 13%, var(--forest-spark) 16%,
+    color-mix(in srgb, var(--forest-spark) 41%, transparent) 32%, transparent);
+  --drift: calc(var(--period) * .27);
+}
+.forest-firefly:nth-child(even) { width: 1.2%; --drift: calc(var(--period) * .37); }
+.forest-firefly:nth-child(3n) { width: 2%; --drift: calc(var(--period) * .32); }
+
+/* 仅在宿主允许连续播放时创建动画。交接帧和隐藏窗口停在当前时刻。 */
+@media (prefers-reduced-motion: no-preference) {
+  .scenic-effect[data-backdrop-motion] .ring-sun {
+    animation: ring-flare calc(var(--period) * .22) ease-in-out infinite alternate;
+  }
+  .scenic-effect[data-backdrop-motion] .ring-storm {
+    animation: ring-vortex calc(var(--period) * 1.8) linear infinite;
+  }
+  .scenic-effect[data-backdrop-motion] .ring-beacon { animation: ring-signal 4.4s ease-in-out infinite; }
+  .scenic-effect[data-backdrop-motion] .ring-star {
+    animation: ring-shimmer 5.5s ease-in-out calc(var(--phase) * 5.5s) infinite;
+  }
+  .scenic-effect[data-backdrop-motion] .ring-ice {
+    animation: ring-current var(--ice-time) linear var(--ice-delay) infinite;
+  }
+  .scenic-effect[data-backdrop-motion] .ring-shuttle { animation: ring-passage var(--period) linear infinite; }
+  .scenic-effect[data-backdrop-motion] .forest-rays {
+    animation: forest-shafts calc(var(--period) * .27) ease-in-out infinite alternate;
+  }
+  .scenic-effect[data-backdrop-motion] .forest-mist {
+    animation: forest-breeze calc(var(--period) * .41) ease-in-out infinite alternate;
+  }
+  .scenic-effect[data-backdrop-motion] .forest-bough {
+    animation: forest-rustle calc(var(--period) * .21) ease-in-out infinite alternate;
+  }
+  .scenic-effect[data-backdrop-motion] .forest-stag {
+    --head-turn: 3.7deg;
+    animation: forest-listen calc(var(--period) * .59) ease-in-out infinite;
+  }
+  .scenic-effect[data-backdrop-motion] .forest-reflection {
+    --head-turn: -2.3deg;
+    animation: forest-listen calc(var(--period) * .59) ease-in-out infinite, forest-ripple 4.5s ease-in-out infinite alternate;
+  }
+  .scenic-effect[data-backdrop-motion] .forest-stag::after { animation: forest-glow 4.9s ease-in-out infinite alternate; }
+  .scenic-effect[data-backdrop-motion] .forest-mushrooms { animation: forest-glow 3.3s ease-in-out -1s infinite alternate; }
+  .scenic-effect[data-backdrop-motion] .forest-stream { animation: forest-glints 4.1s ease-in-out infinite; }
+  .scenic-effect[data-backdrop-motion] .forest-leaf {
+    animation: forest-fall var(--leaf-time) linear var(--leaf-delay) infinite;
+  }
+  .scenic-effect[data-backdrop-motion] .forest-butterfly {
+    animation: forest-flight var(--flight) ease-in-out var(--flight-delay) infinite alternate,
+      forest-flutter var(--wingbeat) ease-in-out var(--wing-delay) infinite;
+  }
+  .scenic-effect[data-backdrop-motion] .forest-firefly {
+    animation: forest-drift var(--drift) ease-in-out calc(var(--drift) * var(--phase)) infinite;
+  }
+  .scenic-effect[data-backdrop-motion] .light-scene > span,
+  .scenic-effect[data-backdrop-motion] .forest-stag::after { animation-play-state: var(--scene-play, running); }
+}
+
+@keyframes ring-flare {
+  from { opacity: .26; transform: scale(.8); }
+  to { opacity: .57; transform: scale(1.09); }
+}
+/* 先把云眼变成圆，旋转后恢复透视。只在云眼中心保留纹理，外缘淡入原有云带。 */
+@keyframes ring-vortex {
+  from { transform: rotate(-12deg) scaleY(.3) rotate(0deg) scaleY(3.3333) rotate(12deg); }
+  to { transform: rotate(-12deg) scaleY(.3) rotate(-360deg) scaleY(3.3333) rotate(12deg); }
+}
+@keyframes ring-signal {
+  0%, 15%, 27%, 100% { opacity: .05; }
+  8%, 21% { opacity: .65; }
+}
+@keyframes ring-shimmer {
+  0%, 60%, 100% { opacity: .16; transform: scale(.42); }
+  28% { opacity: .7; transform: scale(1); }
+  77% { opacity: .42; transform: scale(.68); }
+}
+/* 沿星环朝向观察者的一段亮边运行，转弯处的碎冰比正面段更慢。 */
+@keyframes ring-current {
+  0% { opacity: 0; transform: translate(3cqw, 85.4cqh) rotate(-12deg); }
+  15% { opacity: .65; transform: translate(14cqw, 81.6cqh) rotate(-15deg); }
+  32% { opacity: .98; transform: translate(29cqw, 74.7cqh) rotate(-18deg); }
+  52% { opacity: .76; transform: translate(49cqw, 63.1cqh) rotate(-21deg); }
+  76% { opacity: 1; transform: translate(76cqw, 45.4cqh) rotate(-23deg); }
+  100% { opacity: .85; transform: translate(108cqw, 23.1cqh) rotate(-25deg); }
+}
+@keyframes ring-passage {
+  0% { transform: translate(-84cqw, 9cqh) rotate(3deg) scale(.55); }
+  9% { transform: translate(-61cqw, 11cqh) rotate(0deg) scale(.72); }
+  19% { transform: translate(-31cqw, 9cqh) rotate(-6deg) scale(.91); }
+  28% { transform: translate(0, 0) rotate(-12deg); }
+  37%, 100% { transform: translate(35cqw, -16cqh) rotate(-19deg) scale(.71); }
+}
+
+@keyframes forest-shafts {
+  0% { opacity: .27; transform: rotate(-3deg) scaleX(.95); }
+  67% { opacity: .62; transform: rotate(1deg); }
+  100% { opacity: .46; transform: rotate(2deg) scaleX(1.03); }
+}
+@keyframes forest-breeze {
+  from { opacity: .4; transform: translate(-13%, 5%); }
+  to { opacity: .99; transform: translate(11%, -3%); }
+}
+@keyframes forest-rustle {
+  0% { transform: rotate(-1.2deg); }
+  45% { transform: rotate(1.7deg); }
+  68% { transform: rotate(.2deg); }
+  100% { transform: rotate(.9deg); }
+}
+@keyframes forest-listen {
+  0%, 25%, 72%, 100% { rotate: 0deg; }
+  14% { rotate: calc(var(--head-turn) * -.35); }
+  37%, 49% { rotate: var(--head-turn); }
+  55% { rotate: calc(var(--head-turn) * .75); }
+  84% { rotate: calc(var(--head-turn) * .36); }
+}
+@keyframes forest-ripple {
+  from { transform: skewX(-1.8deg) scaleY(.985); }
+  to { transform: skewX(2deg) scaleY(1.03); }
+}
+@keyframes forest-glow { from { opacity: .26; } to { opacity: .68; } }
+@keyframes forest-glints {
+  0%, 100% { opacity: 0; transform: translate(-3%, -8%) scaleX(.9); }
+  32%, 65% { opacity: .68; }
+  49% { opacity: .39; }
+  92% { opacity: 0; transform: translate(3%, 11%) scaleX(1.04); }
+}
+@keyframes forest-fall {
+  0% { opacity: 0; transform: translate(0, 0) rotate(-32deg); }
+  7% { opacity: 1; transform: translate(4cqw, 4cqh) rotate(8deg); }
+  18% { transform: translate(8cqw, 11cqh) rotate(73deg) scaleY(.28); }
+  31% { transform: translate(5cqw, 21cqh) rotate(175deg); }
+  45% { transform: translate(12cqw, 30cqh) rotate(231deg) scaleY(.49); }
+  59% { opacity: .89; transform: translate(10cqw, 41cqh) rotate(288deg); }
+  70%, 100% { opacity: 0; transform: translate(14cqw, 48cqh) rotate(388deg) scaleY(.32); }
+}
+@keyframes forest-flight {
+  0% { transform: translate(-7cqw, 13cqh) rotate(-34deg); }
+  19% { transform: translate(-5cqw, 7cqh) rotate(28deg); }
+  32% { transform: translate(-1cqw, 9cqh) rotate(36deg); }
+  54% { transform: translate(1cqw, 2cqh) rotate(-19deg); }
+  66% { transform: translate(3cqw, 3cqh) rotate(24deg); }
+  85% { transform: translate(5cqw, -4cqh) rotate(10deg); }
+  100% { transform: translate(3cqw, -7cqh) rotate(-37deg); }
+}
+@keyframes forest-flutter {
+  0%, 81%, 100% { scale: 1 1; }
+  18%, 58% { scale: .21 .95; }
+  38% { scale: .84 1; }
+}
+@keyframes forest-drift {
+  0%, 100% { opacity: 0; transform: translate(0, 1cqh) scale(.38); }
+  17% { opacity: .68; transform: translate(1cqw, -2cqh) scale(1.09); }
+  33% { opacity: .35; transform: translate(.5cqw, -4cqh) scale(.78); }
+  46% { opacity: .72; transform: translate(-1cqw, -3cqh) scale(1); }
+  62% { opacity: .32; transform: translate(-1.6cqw, -4.6cqh) scale(.57); }
+  84% { opacity: .69; transform: translate(-.65cqw, -6cqh) scale(1.06); }
+  95% { opacity: 0; transform: translate(0, -7cqh) scale(.42); }
+}

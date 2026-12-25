@@ -7,7 +7,7 @@ import { useShellStore } from '@renderer/stores/shellStore'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useReducedMotion } from '@renderer/hooks/useAnimationLevel'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
-import { BUILTIN_BACKGROUND_EFFECTS } from '@shared/theme/backgroundEffects'
+import { resolveBackgroundEffect } from '@shared/theme/backgroundEffects'
 
 function MediaLayer({ config, paused }: { config: BackgroundConfig; paused: boolean }) {
   const { src, playable, placeholder } = resolveMediaSrc(config.value)
@@ -89,7 +89,7 @@ export function AppBackground({ paused: externallyPaused = false }: { paused?: b
   const paused = externallyPaused || covered || !visible || reducedMotion || appearance.animation.effective === 'low' || !appearance.animation.continuous
   const media = appearance.background.media
   if (!hydrated) return <div className="app-bg app-bg--pending" aria-hidden />
-  if (appearance.background.kind !== undefined || BUILTIN_BACKGROUND_EFFECTS.some(effect => effect.id === appearance.background.effect)) {
+  if (appearance.background.kind !== undefined || resolveBackgroundEffect(appearance.background.effect)) {
     return <DefaultThemeBackground appearance={appearance} paused={externallyPaused || covered || !visible} />
   }
   if (externallyPaused || covered || !visible) return null

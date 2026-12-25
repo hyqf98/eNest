@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react'
 import { playSplash, type SplashHandles } from '@renderer/themes/default/motion/splashMotion'
 import type { HomeResolvedAppearance } from '@shared/types/home'
 import { useSplashLifecycle, type StartSplash } from '@renderer/themes/default/useSplashLifecycle'
-import { BUILTIN_BACKGROUND_EFFECTS } from '@shared/theme/backgroundEffects'
+import { resolveBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { backgroundAtmosphereStyle } from '@renderer/components/backgroundAtmosphere'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
 import { resolveMediaSrc } from '@renderer/services/themeResources'
@@ -16,7 +16,7 @@ export function DefaultThemeSplash({ appearance, hydrated = true, onDone, previe
 }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const level = appearance.animation.effective
-  const effect = BUILTIN_BACKGROUND_EFFECTS.find(item => item.id === appearance.background.effect)
+  const effect = resolveBackgroundEffect(appearance.background.effect)
   const splash = appearance.splash
   const photo = !effect && splash?.type === 'image' && splash.media?.value ? resolveMediaSrc(splash.media.value) : null
   const atmosphere = backgroundAtmosphereStyle(appearance.background.media)

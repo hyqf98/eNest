@@ -37,8 +37,8 @@ function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
 const lightTokens = defaultTokens('light')
 const pack: ThemePackV2 = {
   id: 'default', name: 'eNest 默认主题', nameEn: 'eNest Default', source: DEFAULT_THEME_IDENTITY.source, mode: 'system', version: 5,
-  description: '默认使用 macOS 风格暖色渐变和玻璃材质。可选烟江行舟、晴空海岸等背景动效。',
-  descriptionEn: 'Uses a macOS-style warm gradient and glass surfaces by default, with optional backgrounds including Ink River and Summer Coast.',
+  description: '默认使用 macOS 风格暖色渐变和玻璃材质。可选国风画景、晴空海岸和幻想画景。',
+  descriptionEn: 'Uses a macOS-style warm gradient and glass surfaces by default, with optional Chinese, coastal, and fantasy backgrounds.',
   schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE, ...MACOS_GLASS_PALETTES],
   /*
    * 内置主题不声明 quick / settingsPage / chrome.classic：
@@ -61,11 +61,13 @@ const pack: ThemePackV2 = {
           key: 'visualPreset', label: '外观预设', labelEn: 'Appearance preset', type: 'select' as const, default: background.palette,
           presentation: 'cards' as const,
           options: [
-            { label: '系统蓝玻璃', labelEn: 'System blue glass', value: 'theme', description: '清爽的系统蓝与中性灰，适合长时间使用。', descriptionEn: 'System blue with neutral gray for long sessions.' },
+            // 通用色板的缩略图会继承当前强调色，这里预览切回系统蓝后的颜色。
+            { label: '系统蓝玻璃', labelEn: 'System blue glass', value: 'theme', description: '清爽的系统蓝与中性灰，适合长时间使用。', descriptionEn: 'System blue with neutral gray for long sessions.',
+              preview: { kind: 'swatch', stops: ['color-mix(in srgb, var(--bg) 84%, #348ef2)', 'var(--surface-2)'] } },
             { label: '暖色玻璃', labelEn: 'Warm glass', value: 'macos-warm', description: '加入杏色和粉色暖光，页面保持轻盈。', descriptionEn: 'Adds apricot and rose warmth while keeping the surface light.' },
-            { label: '玫瑰晨光', labelEn: 'Rose dawn', value: 'macos-rose', description: '柔和的晨光渐变，适合浅色模式。', descriptionEn: 'A soft dawn gradient for light mode.' },
+            { label: '玫瑰晨光', labelEn: 'Rose dawn', value: 'macos-rose', description: '玫瑰粉渐变过渡到淡紫色，搭配莓红按钮。', descriptionEn: 'A soft rose-to-lilac gradient with a berry accent.' },
             { label: '冰蓝玻璃', labelEn: 'Ice glass', value: 'macos-ice', description: '蓝紫冷光与半透明层次，接近 macOS 系统材质。', descriptionEn: 'Cool blue-violet light with translucent system-like layers.' },
-            { label: '石墨玻璃', labelEn: 'Graphite glass', value: 'macos-graphite', description: '深色石墨背景，保留蓝色操作强调。', descriptionEn: 'Graphite surfaces with a blue action accent.' },
+            { label: '石墨玻璃', labelEn: 'Graphite glass', value: 'macos-graphite', description: '浅色用银灰，深色用石墨灰，搭配雾蓝按钮。', descriptionEn: 'Silver by day, graphite by night, with a steel blue accent.' },
           ],
           binding: { target: 'background' as const, key: 'palette' as const },
         }],
@@ -81,7 +83,16 @@ const pack: ThemePackV2 = {
           { key: 'media', label: '背景图片或视频', labelEn: 'Background image or video', type: 'media', default: null, binding: { target: 'background', key: 'media' }, disabledWhen: { field: 'backgroundEffect', equals: 'none', not: true } },
           { key: 'backgroundOpacity', label: '背景不透明度', labelEn: 'Background opacity', type: 'slider', default: 0.85, min: 0, max: 1, step: 0.01, binding: { target: 'background', key: 'opacity' } },
           { key: 'backgroundFit', label: '媒体填充方式', labelEn: 'Media fit', type: 'select', default: 'cover', help: '仅控制图片和视频，不改变氛围配色与背景动效。', helpEn: 'Only affects images and videos; it does not change the atmosphere palette or background effect.', options: [{ label: '填满', labelEn: 'Fill', value: 'cover' }, { label: '完整显示', labelEn: 'Fit whole', value: 'contain' }], binding: { target: 'background', key: 'fit' } },
-          { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: background.effect, help: '画景自带深浅两套配色。动画设为低档或系统开启减少动态效果时，画面保持静止。', helpEn: 'Scenic backgrounds include light and dark palettes. Low or reduced motion keeps the scene still.', options: [{ label: '关闭', labelEn: 'Off', value: 'none' }, ...BUILTIN_BACKGROUND_EFFECTS.map(effect => ({ label: effect.name, labelEn: effect.nameEn, value: effect.id }))], binding: { target: 'background', key: 'effect' }, disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] },
+          { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: background.effect,
+            help: '浅色显示日景，深色显示夜景。在「布局与动画」选中档或高档即可播放，系统减少动态效果时显示静态画面。',
+            helpEn: 'Light mode shows daytime scenes and dark mode shows evening scenes. Choose Medium or High under Layout and motion to play them. Reduced motion keeps them still.',
+            options: [
+              { label: '关闭', labelEn: 'Off', value: DEFAULT_BACKGROUND_EFFECT },
+              ...BUILTIN_BACKGROUND_EFFECTS.map(effect => ({ label: effect.name, labelEn: effect.nameEn, value: effect.id })),
+            ],
+            binding: { target: 'background', key: 'effect' },
+            disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }],
+          },
           { key: 'splashType', label: '启动画面', labelEn: 'Splash screen', type: 'select', default: 'brand', options: [
             { label: '品牌色', labelEn: 'Brand color', value: 'brand', description: '墨绿底色配浅鼠尾草色标志，与当前主题配色无关，深色界面下也不会变成深底。', descriptionEn: 'Deep green ground with a pale sage mark. It is independent of the current theme palette and never turns into a dark ground in dark mode.' },
             { label: '主题色', labelEn: 'Theme color', value: 'none', description: '跟随当前主题的页面背景与强调色，切换深浅模式或修改配色后一起变化。', descriptionEn: 'Follows the current theme page background and accent, updating together when you switch light/dark or change colors.' },

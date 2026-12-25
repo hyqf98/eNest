@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 34">
+  <!-- 两侧复用这一片翅膀，靠右的翅根为翻动轴。 -->
+  <defs>
+    <linearGradient id="scale" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f3ffff"/>
+      <stop offset=".37" stop-color="#51f2ff"/>
+      <stop offset=".72" stop-color="#388fef"/>
+      <stop offset="1" stop-color="#173966"/>
+    </linearGradient>
+  </defs>
+  <path fill="#123a55" d="M24 22Q17 4 2 1Q-1 0 1 6Q3 19 11 20Q5 26 12 30L11 34L16 30Q23 30 24 22Z"/>
+  <path fill="url(#scale)" d="M23 21Q14 6 5 6Q6 18 23 21M22 22Q11 18 11 25Q15 32 22 22"/>
+  <path fill="#e4ffff" d="M22 21L7 11Q11 17 22 21M22 22L12 24Q17 25 22 22" opacity=".57"/>
+  <g fill="#ecffff">
+    <circle cx="3" cy="4" r="1.2"/><circle cx="4" cy="8" r=".8"/><circle cx="6" cy="12" r=".8"/>
+    <circle cx="14" cy="27" r="1.1"/>
+  </g>
+</svg>

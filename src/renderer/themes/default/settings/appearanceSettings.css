@@ -183,6 +183,10 @@
 .page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):disabled:hover { border-color: var(--border); background: var(--settings-inset-surface); }
 .appearance-field-lock-note { color: var(--text-3); }
 .bg-effect-thumbnail, .theme-gradient-preview { display: block; position: relative; overflow: hidden; width: 100%; height: 60px; flex: 0 0 60px; border-radius: 7px; }
+/* 两排画景使用稍高的画幅，让虹桥、鲸尾和倒影都留在画面内。 */
+.bg-effect-grid:has(.scenic-effect) { grid-auto-rows: 132px; }
+.page-settings .bg-effect-grid:has(.scenic-effect) .bg-effect-card.btn { height: 132px; }
+.bg-effect-grid:has(.scenic-effect) .bg-effect-thumbnail { height: 92px; flex-basis: 92px; }
 /*
  * 画景效果缩略图的底色是「该效果自带的天空/地面色」，不是主题表面色。
  * 这里保留固定色值：换成主题 token 会让四种效果的缩略图看起来一样，

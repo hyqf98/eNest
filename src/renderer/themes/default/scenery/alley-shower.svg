@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 180" fill="none" stroke-linecap="round">
+  <!-- 雨丝按纵向一节平铺，倾角和远近由所在雨幕决定。 -->
+  <defs>
+    <linearGradient id="thread" x2="0" y2="1">
+      <stop stop-color="#edfcff" stop-opacity="0"/>
+      <stop offset=".86" stop-color="#f7fdff"/>
+      <stop offset="1" stop-color="#e1f4f7" stop-opacity=".3"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#thread)" stroke-width=".74">
+    <path d="M5 8l.1 13"/><path d="M17 53l.1 8"/><path d="M26 124l.1 14"/>
+    <path d="M46 9l.1 6"/><path d="M55 79l.1 14"/><path d="M70 139l.1 10"/>
+    <path d="M89 34l.1 12"/><path d="M119 79l.1 7"/><path d="M134 151l.1 12"/>
+  </g>
+  <g stroke="#edfaff" opacity=".65" stroke-width=".68">
+    <path d="M1 91v5M8 145v7M20 31v10M31 76v6M37 157v3M49 44v7M50 107v4M62 17v5M79 59v9M85 119v6M96 162v4M100 78v4M112 9v7M121 131v7M126 46v10M135 119v3"/>
+  </g>
+  <path d="M11 102v10M34 36v10M58 152v19M69 84v13M98 10v17M109 98v11M131 64v13" stroke="#e7f4f4" opacity=".4" stroke-width=".87"/>
+</svg>

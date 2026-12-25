@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 56">
+  <!-- 酒幌从上沿悬挂，两侧用赭红色布条收边。 -->
+  <path d="M3 2L31 0Q28 13 31 28T30 48L26 47L29 55L24 53L23 47L8 49L7 54L2 55L4 48Q6 37 3 24T3 2Z" fill="#954937" stroke="#62442c"/>
+  <path d="M6 5L28 3Q26 14 28 27T27 44L7 46Q9 33 6 23T6 5Z" fill="#ebc891"/>
+  <path d="M6 8L28 6M8 43L27 41" fill="none" stroke="#b77846"/>
+  <g fill="none" stroke="#674324" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 16L10 18M8 23L10 24M10 34L12 28M13 15L25 14M14 21L25 20L24 35L15 36ZM15 31L24 30M15 35L24 34" stroke-width="1.7"/>
+    <path d="M17 15Q19 25 15 28M21 15L21 26L24 25" stroke-width="1.5"/>
+  </g>
+</svg>

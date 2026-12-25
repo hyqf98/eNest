@@ -1,0 +1,123 @@
+/* 云海与鲸分层，夜晚单独保留鲸腹、星纹和灯塔的亮度。 */
+.scenic-effect[data-background-effect='cloud-whale'] {
+  --scene-ground: #bcdff4;
+  --scene-wash: linear-gradient(164deg, #f6fbff 12%, #f6f5f3 51%, #f0edf0 78%, #f5f5fa);
+  --scene-veil: radial-gradient(ellipse 56% 72% at 10% 17%, #e7f5fc55, transparent 86%);
+  --whale-wash: linear-gradient(155deg, #f7faff, #f2f3f7 62%, #f8f4f4);
+  --cloud-color: #fffbf0;
+  --whale-skin: url('./sky-whale.webp');
+}
+:root[data-theme='dark'] .scenic-effect[data-background-effect='cloud-whale'] {
+  --scene-ground: #262452;
+  --scene-wash: linear-gradient(164deg, #494b81 6%, #8584bc 38%, #e6bbab 70%, #927fae 94%);
+  --scene-veil: linear-gradient(105deg, #101634bd, #27215050 44%, transparent 84%),
+    linear-gradient(0deg, #1d193c56, transparent 36%);
+  --cloud-color: #dfcde5;
+  --whale-wash: linear-gradient(155deg, #8b93cc, #becfe6 62%, #cbb6d3);
+}
+
+.whale-sky span { position: absolute; }
+.sky-whale {
+  /* 坐标来自整幅画上拆下的透明图层，游动路径向左侧空白天空延伸。 */
+  left: 48.55%; top: 4.03%; width: 51.07%; aspect-ratio: 2;
+  transform-origin: 48% 54%;
+}
+.whale-part {
+  inset: 0;
+  background: var(--whale-wash, none), var(--whale-skin) center / contain no-repeat;
+  background-blend-mode: multiply;
+  mask: var(--whale-skin) center / contain no-repeat;
+}
+/* 切片在鳍根重叠。后鳍在躯干下方，朝向观察者的前鳍覆盖鲸腹。 */
+.whale-body {
+  clip-path: polygon(0 0, 76% 0, 77% 42%, 72% 63%, 56% 74%, 48% 75%, 30% 74%, 21% 70%, 0 62%);
+}
+.whale-tail { clip-path: polygon(72% 0, 100% 0, 100% 74%, 65% 68%, 71% 45%); transform-origin: 73% 43%; }
+.whale-far-fin { clip-path: polygon(22% 68%, 30% 70%, 41% 100%, 21% 100%); transform-origin: 27% 71%; }
+.whale-fin {
+  clip-path: polygon(31% 55%, 39% 59%, 46% 65%, 51% 74%, 62% 92%, 43% 91%, 36% 75%);
+  transform-origin: 36% 65%;
+}
+.whale-star, .whale-beacon {
+  width: 7%; aspect-ratio: 1; translate: -50% -50%;
+  opacity: .64;
+  background: radial-gradient(ellipse 50% 2%, #fffbda, transparent),
+    radial-gradient(ellipse 2% 50%, white, transparent),
+    radial-gradient(closest-side, white, #ffe7a785 25%, transparent);
+}
+.whale-star { left: 50.6%; top: 55.7%; }
+.whale-star-small { left: 40.8%; top: 47.5%; width: 4%; }
+.whale-beacon { left: 89.45%; top: 44.1%; width: 5%; }
+.whale-trail {
+  opacity: .6;
+  left: 94%; top: 20%; width: .42%; aspect-ratio: 1; border-radius: 50%;
+  box-shadow: 0 0 5px 1px #fffbf0, .8cqw .3cqh 1px #fff9da, 1cqw 1cqh 2px #ffdf9d,
+    3cqw -.2cqh 1px #fffadd, 3.3cqw .2cqh 2px #ffe59a, 5cqw -.8cqh 2px white;
+}
+.whale-haze, .whale-cloud {
+  left: 12%; top: 56%; width: 65%; height: 19%;
+  background: radial-gradient(ellipse 48% 20%, var(--cloud-color), transparent);
+  opacity: .32;
+}
+.whale-cloud { left: 61%; top: 71%; height: 24%; width: 43%; opacity: .48; }
+.whale-cloud-near { left: 20%; top: 84%; width: 57%; opacity: .58; }
+.whale-falls {
+  left: 83.8%; top: 58%; width: 8%; height: 22%; overflow: hidden;
+  mask-image: linear-gradient(transparent, black 24%, black 52%, transparent);
+}
+.whale-falls::before {
+  content: ''; position: absolute; inset: -100% 0 0;
+  background: repeating-linear-gradient(177deg, transparent, #fff9e685 2%, transparent 5%);
+  mask-image: linear-gradient(90deg, transparent 17%, black 28%, transparent 40%, black 62%, transparent 66%, black 82%, transparent 90%);
+}
+/* 远处的小飞艇在云岛间穿行，艇身与悬索随同一阵风摆动。 */
+.whale-airship {
+  left: 31%; top: 45%; width: 4.6%; aspect-ratio: 2.55; border-radius: 60% 48% 48% 60% / 54% 49% 51% 46%;
+  background: linear-gradient(#fff3c4aa, transparent 50%, #5b477679),
+    repeating-linear-gradient(100deg, #e19a71 0 13%, #ffdfac 14% 26%);
+  opacity: .76; rotate: -6deg;
+}
+.whale-airship::before, .whale-airship::after { content: ''; position: absolute; background: #675067; }
+.whale-airship::before { left: 30%; top: 93%; width: 35%; height: 31%; clip-path: polygon(0 0, 6% 0, 22% 81%, 77% 81%, 94% 0, 100% 0, 82% 100%, 18% 100%); }
+.whale-airship::after { left: 36%; top: 118%; width: 25%; height: 18%; border-radius: 25% 25% 60% 60%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scenic-effect[data-backdrop-motion] .whale-sky {
+    --swim: calc(var(--appearance-bg-duration, 34s) * .24);
+    & .sky-whale { animation: sky-voyage calc(var(--swim) * 4) ease-in-out infinite alternate; }
+    & .whale-tail { animation: whale-tail-stroke var(--swim) ease-in-out infinite; }
+    & .whale-fin { animation: whale-fin-stroke var(--swim) ease-in-out infinite; }
+    & .whale-far-fin { animation: whale-fin-stroke var(--swim) ease-in-out -1.2s infinite reverse; }
+    & .whale-star { animation: sky-twinkle 4.7s ease-in-out infinite; }
+    & .whale-star-small { animation-duration: 3.3s; }
+    & .whale-beacon { animation: sky-twinkle 6.4s ease-in-out infinite; }
+    & .whale-trail { animation: sky-dust calc(var(--swim) * .65) ease-out infinite; }
+    & .whale-haze, & .whale-cloud { animation: cloud-billow calc(var(--swim) * 2) ease-in-out infinite alternate; }
+    & .whale-cloud-near { animation-duration: var(--swim); animation-direction: alternate-reverse; }
+    & .whale-falls::before { animation: cloud-cascade 1.6s linear infinite; }
+    & .whale-airship { animation: sky-passage calc(var(--swim) * 8) linear infinite; }
+    & span[class], & .whale-falls::before { animation-play-state: var(--scene-play, running); }
+  }
+}
+@keyframes sky-voyage {
+  0% { transform: translate(0%, 1%) rotate(-1deg); }
+  23% { transform: translate(-6%, 8%) rotate(-3deg); }
+  51% { transform: translate(-11%, -2%) rotate(2deg); }
+  79% { transform: translate(-18%, 10%) rotate(-2deg); }
+  100% { transform: translate(-22%, 5%) rotate(1deg); }
+}
+@keyframes whale-tail-stroke { 0%, 100% { transform: rotate(-3deg); } 47% { transform: rotate(6deg); } }
+@keyframes whale-fin-stroke { 0%, 100% { transform: rotate(-3deg); } 56% { transform: rotate(4deg) scaleY(.96); } }
+@keyframes sky-twinkle { 0%, 100% { opacity: .15; transform: scale(.5); } 55% { opacity: .68; transform: scale(1.12); } }
+@keyframes sky-dust {
+  0% { opacity: 0; transform: translate(0, 0); }
+  32% { opacity: .62; }
+  100% { opacity: 0; transform: translate(6cqw, -2cqh); }
+}
+@keyframes cloud-billow { from { transform: translate(-7%, 10%) scale(.9); } to { transform: translate(7%, -10%) scale(1.14); } }
+@keyframes cloud-cascade { to { transform: translateY(50%); } }
+@keyframes sky-passage {
+  0% { opacity: 0; transform: translate(42cqw, 7cqh) scale(.38); }
+  15%, 65% { opacity: .74; }
+  87%, 100% { opacity: 0; transform: translate(-36cqw, -12cqh) scale(1.04); }
+}

@@ -18,6 +18,7 @@ import type {
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import { resolveAnimationLevel } from '@shared/theme/animationLevel'
 import { backgroundPalette, paletteById } from '@shared/theme/defaultTheme/backgroundPalettes'
+import { glassAccent } from '@shared/theme/defaultTheme/daymist'
 import { sceneryColors } from '@shared/theme/defaultTheme/sceneryColors'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { resolveThemePalette } from '@shared/theme/presets'
@@ -235,7 +236,10 @@ export function resolveAppearance(input: {
     if (!resolved.fonts.heading || resolved.fonts.heading === originalBody) resolved.fonts.heading = resolved.fonts.body
   }
   resolveBackgroundMedia(resolved.background, pack.palettes)
-  const scene = pack.source === DEFAULT_THEME_IDENTITY.source ? sceneryColors(resolved.background.effect, mode) : undefined
+  const builtin = pack.source === DEFAULT_THEME_IDENTITY.source
+  const accent = builtin ? glassAccent(resolved.background.palette, mode) : undefined
+  if (accent) resolved.tokens['--accent'] = accent
+  const scene = builtin ? sceneryColors(resolved.background.effect, mode) : undefined
   resolved.tokens = { ...resolved.tokens, ...scene, ...customColors, ...profile.colors[mode] }
   const requestedAnimation = resolveAnimationLevel(resolved.animation)
   const result: ResolvedAppearance = {

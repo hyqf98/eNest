@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" fill="none">
+  <!-- 飞船从侧后方掠过，背光翼面压暗，双喷口的尾迹向远处收细。 -->
+  <defs>
+    <linearGradient id="wake">
+      <stop stop-color="#578aff" stop-opacity="0"/>
+      <stop offset=".55" stop-color="#3095ff" stop-opacity=".6"/>
+      <stop offset=".91" stop-color="#6dfbff"/>
+      <stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <linearGradient id="hull" x2=".2" y2="1">
+      <stop stop-color="#fff4d6"/>
+      <stop offset=".52" stop-color="#c5eaff"/>
+      <stop offset="1" stop-color="#5181b0"/>
+    </linearGradient>
+    <radialGradient id="jet">
+      <stop stop-color="white"/>
+      <stop offset=".16" stop-color="#9ffeff"/>
+      <stop offset=".42" stop-color="#08baff" stop-opacity=".64"/>
+      <stop offset="1" stop-color="#186bff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#wake)" opacity=".45" d="M0 49Q105 46 224 32V64Q135 52 0 49Z"/>
+  <path fill="url(#wake)" d="M0 49L224 39V48ZM35 55L235 52V60Z"/>
+  <path fill="#29466c" d="M257 42L215 7L235 11L309 41Z"/>
+  <path fill="url(#hull)" d="M221 38L290 29Q310 28 354 48L264 55Z"/>
+  <path fill="#0b2e55" d="M277 36L291 30Q309 29 324 39Z"/>
+  <path fill="#112540" d="M216 39L290 46L354 48L295 61L228 62Z"/>
+  <path fill="#688cba" d="M241 42L203 19L221 21L277 43Z"/>
+  <path fill="#192f51" d="M268 49L325 53L208 84L196 81Z"/>
+  <path fill="url(#hull)" d="M268 47L325 49L196 81Z"/>
+  <path stroke="#ffeaca" stroke-width="3" d="M208 21L266 45L346 48"/>
+  <path stroke="#43eaff" stroke-width="3" d="M231 58H248M316 52L340 50"/>
+  <ellipse cx="220" cy="44" rx="41" ry="25" fill="url(#jet)"/>
+  <ellipse cx="232" cy="56" rx="35" ry="22" fill="url(#jet)"/>
+  <path stroke="white" stroke-width="3" d="M185 44H222M203 56H232"/>
+</svg>
