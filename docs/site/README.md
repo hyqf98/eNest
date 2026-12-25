@@ -19,7 +19,7 @@ GitHub Pages 从 `docs/site/` 发布。产品页使用静态网页与本地素�
 1. 在 `assets/appearance.js` 恢复外观偏好。在 `assets/scenery.css` 维护全站背景，在 `assets/landscape.*` 维护首屏。开发版水滴屏和性能监控的发布状态以正式发行记录为准。
 2. 插件目录按插件仓的 `registry.json` 选取条目。对照各插件的 `plugin.json` 同步名称、分类、图标和展示素材。同步更新 `assets/catalog.json` 和首页静态目录，保留 `#plugin-{slug}` 及完整插件标识两种链接。搜索和小窗口直接读静态目录。
 3. 资源来源见[素材清单](assets/ASSETS.md)。替换脚本和样式表时，更新两页资源地址中 `v` 参数为对应文件 SHA-256 摘要的前 10 个字符，供浏览器区分缓存。
-4. 下载页依据 [0.0.3 发行附件](https://github.com/hyqf98/eNest/releases/tag/v0.0.3) 提供 macOS、Windows 和 Linux 共 6 个安装包。后续发版时按实际附件名称、系统架构和签名状态更新。
+4. 下载页依据 [0.1.0 发行附件](https://github.com/hyqf98/eNest/releases/tag/v0.1.0) 提供 macOS、Windows 和 Linux 共 6 个安装包。后续发版时按实际附件名称、系统架构和签名状态更新。
 
 ## 预览与发布
 
