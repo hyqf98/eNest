@@ -63,6 +63,11 @@ export const ShellLogWrite = 'shell:log-write'
 /** 设置页 → 主进程：导出诊断包。先取预览，确认后再执行。仅主壳可用。 */
 export const ShellLogExportPreview = 'shell:log-export-preview'
 export const ShellLogExport = 'shell:log-export'
+/** 主进程 → 设置页：订阅后每帧推一次性能数据。仅主壳可用。 */
+export const ShellPerformanceEvent = 'shell:performance-event'
+/** 设置页 → 主进程：开始/停止接收性能帧推送。仅主壳可用。 */
+export const ShellPerformanceSubscribe = 'shell:performance-subscribe'
+export const ShellPerformanceUnsubscribe = 'shell:performance-unsubscribe'
 export const ThemeChromeSnapshot = 'theme-chrome:snapshot'
 export const ThemeChromeChanged = 'theme-chrome:changed'
 export const ThemeChromeAction = 'theme-chrome:action'
@@ -388,6 +393,9 @@ export const IpcChannels = {
   ShellLogWrite,
   ShellLogExportPreview,
   ShellLogExport,
+  ShellPerformanceEvent,
+  ShellPerformanceSubscribe,
+  ShellPerformanceUnsubscribe,
   ThemeChromeSnapshot,
   ThemeChromeChanged,
   ThemeChromeAction,

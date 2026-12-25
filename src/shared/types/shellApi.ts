@@ -18,6 +18,7 @@ import type { ThemeSettingsConfig, ThemeSettingsSnapshot, ThemeSettingsAction, T
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import type { PluginMemorySnapshot } from '@shared/types/pluginMemory'
 import type { PerformanceCaptureState, PerformanceCaptureExportResult } from '@shared/types/performanceCapture'
+import type { PerformanceFrame } from '@shared/types/performance'
 import type { LogClearResult, LogExportPreview, LogExportResult, LogQuery, LogRecord, LogLevel } from '@shared/types/logging'
 import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import type { OrbEventPayload, OrbRailState, OrbRailSyncRequest } from '@shared/types/ipc/orbRail'
@@ -64,6 +65,8 @@ export interface ShellApi {
   readLogs(query: LogQuery): Promise<LogRecord[]>
   /** 订阅新日志；返回退订函数，退订后主进程停止推送。 */
   onLogRecord(cb: (record: LogRecord) => void): () => void
+  /** 订阅性能帧；订阅后先收到一帧带完整历史的，之后每帧一次。返回退订函数，退订后主进程停止采样。 */
+  onPerformanceFrame(cb: (frame: PerformanceFrame) => void): () => void
   /** 清空全部日志，返回删掉的文件数。 */
   clearLogs(): Promise<LogClearResult>
   /** 导出前先取预览：将打包的文件与检测到的疑似敏感内容。 */

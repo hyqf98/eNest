@@ -1,13 +1,18 @@
-// 性能采集表单仅发出宿主诊断请求，明确展示来源、输出路径和阶段，不在页面内自行测量。
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+// 性能采集：录一段时间的资源占用并导出 Markdown 报告。只发宿主诊断请求，不在页面里测量。
+// 从插件占用卡的标题栏图标点开，内容是一个小面板。
+import { useEffect, useRef, useState } from 'react'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { DownloadIcon, PlayIcon, StopIcon } from '@renderer/components/icons'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
 import type { PerformanceCaptureState } from '@shared/types/performanceCapture'
 
-/** Viewing status is cheap; only an explicit click starts native collection in main. */
-export function PerformanceCaptureSection({ visible, children }: { visible: boolean; children?: ReactNode }) {
+/**
+ * 开销约定：面板打开时读一次状态；只有正在录制时才每 5 秒轮询一次。
+ * 空闲状态下不轮询，不录制就不花钱。
+ * onRecordingChange 在「是否正在录制」变化时通知父级，标题栏图标据此高亮。
+ */
+export function PerformanceCapturePanel({ onRecordingChange }: { onRecordingChange?: (recording: boolean) => void }) {
   const { t, locale } = useI18n()
   const [state, setState] = useState<PerformanceCaptureState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -16,24 +21,34 @@ export function PerformanceCaptureSection({ visible, children }: { visible: bool
   const version = useRef(0)
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; version.current++ } }, [])
+
+  const running = state?.status === 'running' || state?.status === 'stopping'
+  // 录制由主进程持有，面板隐藏后录制还在继续。面板只隐藏不卸载，这里的轮询照常跑，标题栏图标才跟得上。
+  useEffect(() => { onRecordingChange?.(running) }, [running, onRecordingChange])
+
+  const read = useRef(async (current: number) => {
+    try {
+      const next = await shellApi.getPerformanceCaptureState()
+      if (mounted.current && current === version.current) { setState(next); setError(null) }
+      return next
+    } catch (reason) {
+      if (mounted.current && current === version.current) setError(reason instanceof Error ? reason.message : String(reason))
+      return null
+    }
+  })
+  // 状态只在两处更新：面板打开时读一次；录制中每 5 秒读一次。空闲时不轮询，不录制就不花钱。
   useEffect(() => {
-    if (!visible) return
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const poll = async () => {
-      const current = version.current
-      try {
-        const next = await shellApi.getPerformanceCaptureState()
-        if (!cancelled && current === version.current) { setState(next); setError(null) }
-      } catch (reason) {
-        if (!cancelled && current === version.current) setError(reason instanceof Error ? reason.message : String(reason))
-      } finally {
-        if (!cancelled && !isMockShell) timer = setTimeout(() => { void poll() }, 5000)
-      }
+      const next = await read.current(version.current)
+      if (cancelled || !next) return
+      if (next.status === 'running' || next.status === 'stopping') timer = setTimeout(() => { void poll() }, 5000)
     }
-    void poll()
-    return () => { cancelled = true; if (timer) clearTimeout(timer) }
-  }, [visible])
+    if (running) void poll()
+    else void read.current(version.current)
+    return () => { cancelled = true; if (timer !== undefined) clearTimeout(timer) }
+  }, [running])
 
   const act = async (action: 'start' | 'stop' | 'export') => {
     if (busy) return
@@ -47,8 +62,7 @@ export function PerformanceCaptureSection({ visible, children }: { visible: bool
           : t('settings.performance.exportCancelled'))
       } else if (action === 'start') await shellApi.startPerformanceCapture()
       else await shellApi.stopPerformanceCapture()
-      const next = await shellApi.getPerformanceCaptureState()
-      if (mounted.current) setState(next)
+      await read.current(version.current)
     } catch (reason) {
       if (mounted.current) setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
@@ -56,7 +70,6 @@ export function PerformanceCaptureSection({ visible, children }: { visible: bool
       if (mounted.current) setBusy(false)
     }
   }
-  const running = state?.status === 'running'
   const stopping = state?.status === 'stopping'
   const unavailable = isMockShell || state?.status === 'unavailable'
   const labels: Record<PerformanceCaptureState['status'], string> = {
@@ -69,11 +82,9 @@ export function PerformanceCaptureSection({ visible, children }: { visible: bool
     'sample-limit': t('settings.performance.stopSampleLimit'), 'size-limit': t('settings.performance.stopSizeLimit'),
     shutdown: t('settings.performance.stopShutdown')
   }
-  return <div className="performance-capture" aria-labelledby="performance-capture-title" aria-busy={busy}>
-    {/* 实时整体占用放在采集表单上方：它是这个区块里最需要一眼看到的数，采集是按需的下一步操作。 */}
-    {children}
-    <div className="performance-capture-heading">
-      <h3 id="performance-capture-title">{t('settings.performance.title')}</h3>
+  return <div className="perf-capture" aria-labelledby="perf-capture-title" aria-busy={busy}>
+    <div className="perf-capture-heading">
+      <h3 id="perf-capture-title">{t('settings.performance.title')}</h3>
       <span className="plugin-memory-badge" role="status">{state ? labels[state.status] : t('settings.performance.loadingStatus')}</span>
     </div>
     <p className="desc">{t('settings.performance.desc')}</p>
@@ -81,10 +92,10 @@ export function PerformanceCaptureSection({ visible, children }: { visible: bool
       <IconButton
         label={state?.sampleCount ? t('settings.performance.startNew') : t('settings.performance.start')}
         icon={<PlayIcon />}
-        disabled={busy || running || stopping || unavailable || !state}
+        disabled={busy || running || unavailable || !state}
         onClick={() => { void act('start') }}
       />
-      <IconButton label={t('settings.performance.stop')} icon={<StopIcon />} disabled={busy || !running} onClick={() => { void act('stop') }} />
+      <IconButton label={t('settings.performance.stop')} icon={<StopIcon />} disabled={busy || state?.status !== 'running'} onClick={() => { void act('stop') }} />
       <IconButton
         label={running ? t('settings.performance.stopAndExport') : t('settings.performance.export')}
         icon={<DownloadIcon />}
@@ -99,8 +110,7 @@ export function PerformanceCaptureSection({ visible, children }: { visible: bool
         failed: String(state.failedSamples)
       })}
       {state.stopReason && ` · ${stops[state.stopReason]}`}
-      {running && state.deadlineAt && ` · ${t('settings.performance.stopsBy')} ${new Date(state.deadlineAt).toLocaleTimeString(locale)}`}
-      {state.captureId && <code>{state.captureId}</code>}
+      {state.status === 'running' && state.deadlineAt && ` · ${t('settings.performance.stopsBy')} ${new Date(state.deadlineAt).toLocaleTimeString(locale)}`}
     </p>}
     <p className="plugin-memory-note">{t('settings.performance.note')}</p>
     {error && <p className="plugin-memory-error" role="alert">{error}</p>}

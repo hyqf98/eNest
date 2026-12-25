@@ -24,6 +24,7 @@ const COMMAND_TIMEOUT_MS = 2500
 const MAX_BUFFER_BYTES = 2 * 1024 * 1024
 const PROC_CONCURRENCY = 8
 const HELPER_RETRY_MS = 30_000
+const MAC_MAX_ROOT_COUNT = 4096
 let macHelperRetryAt = 0
 
 function isPid(value: unknown): value is number {
@@ -130,8 +131,12 @@ async function sampleMacResident(): Promise<ProcessMemorySample[]> {
 async function sampleMac(roots: number[]): Promise<ProcessMemorySample[]> {
   let rows: ProcessMemorySample[]
   if (Date.now() < macHelperRetryAt) return sampleMacResident()
+  // Darwin 的 pid_t 是有符号整数。参数超限时直接降级，不影响后续正常采样。
+  const nativeRoots = roots.filter(pid => pid <= 0x7fffffff)
+  if (nativeRoots.length === 0 || nativeRoots.length > MAC_MAX_ROOT_COUNT) return sampleMacResident()
   try {
-    rows = parseNativeRows(await run(helperPath('process-memory-helper'), []), 'footprint')
+    // 旧助手会忽略参数，返回同样格式的完整快照。
+    rows = parseNativeRows(await run(helperPath('process-memory-helper'), ['--roots', ...nativeRoots.map(String)]), 'footprint')
     macHelperRetryAt = 0
   } catch {
     // Missing/not executable helper, denied libproc enumeration, timeout or invalid JSON.
@@ -140,8 +145,12 @@ async function sampleMac(roots: number[]): Promise<ProcessMemorySample[]> {
   }
 
   const selected = descendants(rows, roots)
-  const missing = new Set(roots.filter(pid => !rows.some(row => row.pid === pid)))
-  for (const row of rows) if (selected.has(row.pid) && row.memoryBytes === null) missing.add(row.pid)
+  const missing = new Set(roots)
+  for (const row of rows) {
+    if (!selected.has(row.pid)) continue
+    if (row.memoryBytes === null) missing.add(row.pid)
+    else missing.delete(row.pid)
+  }
   if (!missing.size) return rows
   try {
     // One bulk fallback for per-PID rusage denials/races, never one command per process.
@@ -149,9 +158,11 @@ async function sampleMac(roots: number[]): Promise<ProcessMemorySample[]> {
     rows = rows.map(row => {
       if (!missing.has(row.pid)) return row
       const fallback = resident.get(row.pid)
-      if (!fallback || (row.startedAt && fallback.startedAt
-        && Math.floor(row.startedAt / 1000) !== Math.floor(fallback.startedAt / 1000))) return row
-      return { ...fallback, startedAt: row.startedAt || fallback.startedAt }
+      if (!fallback || fallback.residentBytes === null) return row
+      if (!row.startedAt) return fallback
+      if (Math.floor(row.startedAt / 1000) !== Math.floor(fallback.startedAt / 1000)) return row
+      // 秒级常驻内存样本只补内存，保留原生快照验证过的启动时间和父进程。
+      return { ...row, memoryBytes: fallback.residentBytes, residentBytes: fallback.residentBytes, metric: 'resident' }
     })
     const present = new Set(rows.map(row => row.pid))
     for (const pid of roots) {
@@ -287,7 +298,7 @@ async function sampleWindows(): Promise<ProcessMemorySample[]> {
  * after reparenting and include those PIDs as roots next time. Unknown/exited roots are explicit
  * unavailable rows; unsupported platforms/command failures never become zero-byte measurements.
  */
-export async function sampleProcessMemory(pids: number[]): Promise<ProcessMemorySample[]> {
+export async function sampleProcessMemory(pids: number[], scope: 'all' | 'tree' = 'all'): Promise<ProcessMemorySample[]> {
   const roots = [...new Set(pids.filter(isPid))]
   if (!roots.length) return []
   try {
@@ -299,10 +310,16 @@ export async function sampleProcessMemory(pids: number[]): Promise<ProcessMemory
       default: return roots.map(pid => unavailable(pid))
     }
     const selected = descendants(rows, roots)
-    const present = new Set(rows.map(row => row.pid))
-    const result = rows.map(row => selected.has(row.pid)
-      ? row : unavailable(row.pid, row.parentPid, row.startedAt))
-    for (const pid of roots) if (!present.has(pid)) result.push(unavailable(pid))
+    // 监控只处理宿主与插件进程树。后台进程管理仍需完整的身份表以判断子进程是否已退出或被复用。
+    const result: ProcessMemorySample[] = []
+    const missing = new Set(roots)
+    for (const row of rows) {
+      if (selected.has(row.pid)) {
+        result.push(row)
+        missing.delete(row.pid)
+      } else if (scope === 'all') result.push(unavailable(row.pid, row.parentPid, row.startedAt))
+    }
+    for (const pid of missing) result.push(unavailable(pid))
     return result
   } catch {
     return roots.map(pid => unavailable(pid))

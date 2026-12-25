@@ -14,6 +14,7 @@ import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { refreshPluginBackgrounds } from '@main/plugin/pluginBackgroundRuntime'
 import { getPluginCallTrace } from '@main/ipc/pluginHandlers'
 import { getShellWebContents, sendShellEvent } from '@main/window/createShellWindow'
+import { subscribePerformance, unsubscribePerformance } from '@main/sys/systemMetricsService'
 
 function captureForShell<T>(event: IpcMainInvokeEvent, action: () => T): T {
   if (getTrustedSurfaceRole(event.sender.id) !== 'shell') throw new Error('Performance capture requires the native shell settings surface')
@@ -27,6 +28,18 @@ export function registerShellDeveloperHandlers(): void {
   handleShellIpc(IpcChannels.ShellGetPerformanceCaptureState, event => captureForShell(event, getPerformanceCaptureState))
   handleShellIpc(IpcChannels.ShellStopPerformanceCapture, event => captureForShell(event, stopPerformanceCapture))
   handleShellIpc(IpcChannels.ShellExportPerformanceCapture, (event, en?: unknown) => captureForShell(event, () => exportPerformanceCapture(en === true)))
+
+  // 性能帧走专用通道而不是 shell:event 总线：每秒一帧，不该让首页、安装面板这些表面也跟着收。
+  handleShellIpc(IpcChannels.ShellPerformanceSubscribe, event => {
+    if (getTrustedSurfaceRole(event.sender.id) !== 'shell') throw new Error('Performance frames require the native shell settings surface')
+    const sender = event.sender
+    // 发送失败由采样服务统一摘掉订阅，避免失去接收端后仍在后台采集。
+    subscribePerformance(sender.id, frame => sender.send(IpcChannels.ShellPerformanceEvent, frame), () => sender.isDestroyed())
+  })
+  handleShellIpc(IpcChannels.ShellPerformanceUnsubscribe, event => {
+    if (getTrustedSurfaceRole(event.sender.id) !== 'shell') return
+    unsubscribePerformance(event.sender.id)
+  })
 
   handleShellIpc(IpcChannels.ShellLoadDevPlugin, async (_e, dirPath?: string, options: DevPluginLoadOptions = {}) => {
     try {

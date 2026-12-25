@@ -16,7 +16,7 @@ const entryPaths = [
   'features/notification/notification-overlay.tsx', 'features/modal/modal-overlay.tsx'
 ]
 const heavyPages = /\/features\/(?:settings|quick)\/(SettingsSurfaceController|QuickLauncherApp)\.tsx$|\/themes\/default\/(settings\/DefaultSettingsPage|workspace\/preview\/MarketPage)\.tsx$/
-const settingsSections = /\/themes\/default\/settings\/(AppearanceSettingsSection|DevConsoleSection|QuickSettingsSection|PluginMemorySection|ProfileSection)\.tsx$|\/components\/ColorPickerField\.tsx$/
+const settingsSections = /\/themes\/default\/settings\/(AppearanceSettingsSection|DevConsoleSection|QuickSettingsSection|ProfileSection)\.tsx$|\/themes\/default\/settings\/performance\/PerformanceSection\.tsx$|\/components\/ColorPickerField\.tsx$/
 
 test('shell and native overlay cold graphs exclude lazily-loaded routes and settings sections', async t => {
   const result = await build({ absWorkingDir: root,
@@ -51,7 +51,7 @@ test('shell and native overlay cold graphs exclude lazily-loaded routes and sett
   assert.deepEqual(controller.inputs.filter(path => path.endsWith('/themes/default/settings/DefaultSettingsPage.tsx')), [], 'the host controller keeps the fallback settings page lazy')
   const settings = graph('src/renderer/themes/default/settings/DefaultSettingsPage.tsx')
   assert.deepEqual(settings.inputs.filter(path => settingsSections.test(path)), [], 'general settings must not eagerly load other sections')
-  for (const name of ['AppearanceSettingsSection', 'ColorPickerField', 'DevConsoleSection', 'QuickSettingsSection', 'PluginMemorySection', 'ProfileSection']) {
+  for (const name of ['AppearanceSettingsSection', 'ColorPickerField', 'DevConsoleSection', 'QuickSettingsSection', 'ProfileSection', 'performance/PerformanceSection']) {
     const directory = name === 'ColorPickerField' ? 'components' : 'themes/default/settings'
     assert.ok(Object.values(outputs).some(output => output.entryPoint === `src/renderer/${directory}/${name}.tsx`), `${name} stays available as a lazy chunk`)
   }

@@ -13,7 +13,7 @@ const theme = file => read(`src/renderer/themes/default/settings/${file}`)
 const components = ['SettingsTabs', 'ProfileSection', 'AppearanceSettingsSection', 'ThemeSettingsFields',
   'ThemeSettingChoices', 'ThemeSelectionCards', 'QuickSettingsSection', 'PluginShortcutSettings',
   'HotkeyPresetCards', 'ShortcutRecorder', 'ShortcutProbeFeedback', 'DevConsoleSection',
-  'PluginMemorySection', 'PerformanceCaptureSection', 'LanguageSelect',
+  'LanguageSelect',
   'GeneralSettingsSection', 'PluginSettingsSection']
 
 test('settings components have one physical owner and no retired compatibility entries', () => {
@@ -43,8 +43,14 @@ test('settings components have one physical owner and no retired compatibility e
 test('default settings keeps the complete original sections, drafts, failures and lazy adapters', () => {
   const page = theme('DefaultSettingsPage.tsx')
   assert.match(page, /export function DefaultSettingsPage\(/)
-  for (const section of ['ProfileSection', 'AppearanceSettingsSection', 'DevConsoleSection', 'QuickSettingsSection', 'PluginMemorySection']) {
+  // 插件内存监控、插件占用和性能采集合并成性能页的一张卡，随 PerformanceSection 按需加载。
+  for (const section of ['ProfileSection', 'AppearanceSettingsSection', 'DevConsoleSection', 'QuickSettingsSection']) {
     assert.match(page, new RegExp(`lazy\\(\\(\\) => import\\('\\./${section}'\\)`))
+  }
+  assert.match(page, /lazy\(\(\) => import\('@renderer\/themes\/default\/settings\/performance\/PerformanceSection'\)/)
+  // 旧的独立内存卡已合并进性能页的那张卡，不留空壳
+  for (const name of ['PluginMemorySection', 'PerformanceCaptureSection']) {
+    assert.equal(existsSync(join(root, `src/renderer/themes/default/settings/${name}.tsx`)), false, name)
   }
   for (const [module, behaviors] of [
     ['DefaultSettingsPage.tsx', ['setSettingsTab', 'useGeneralSettings()', 'useSettingsUpdates()', 'usePluginSettings()']],

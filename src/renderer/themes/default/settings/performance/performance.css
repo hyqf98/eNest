@@ -1,0 +1,116 @@
+/* 性能 tab：四张机器指标卡、插件占用列表。旧内存卡沿用 pluginMemory.css，这里不重复定义。 */
+/* 嵌套表面（卡内列表行、状态点底色）跟随设置页卡片透明度，和 pluginMemory.css 的做法一致。 */
+.perf-section { --perf-surface: var(--settings-inset-surface, var(--surface-2)); --perf-raised: var(--settings-inset-raised, var(--surface)); display: grid; gap: 16px; min-width: 0; }
+
+.perf-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+.perf-sampled { font-variant-numeric: tabular-nums; }
+/* 两组切换控件：尺寸沿用设置页的分段控件（容器 36、按钮 28），这里只统一细节。
+   按钮宽度按内容走，但数字用等宽字形：「每 1 秒」「每 2 秒」「每 5 秒」因此一样宽。
+   两组之间的间距由工具栏自己的 gap 统一管，这里不再另加。 */
+.perf-toolbar > .segmented { flex: 0 0 auto; margin-left: auto; }
+.perf-toolbar > .segmented + .segmented { margin-left: 0; }
+.perf-toolbar > .segmented button { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 只给帧率组的第一项：它的文字会在「显示器」「显示器 60 帧」「显示器 120 帧」之间变，自然宽度是 97 / 101 / 109。
+   定成能容下三位数的那一档，测出来是 60 还是 144、或者还没测到，这个按钮都不跳。 */
+.perf-toolbar > .segmented:last-child > button:first-child { min-width: 110px; }
+/* 采样状态点：实心 = 正在采；空心 = 还没收到帧。颜色不单独承载含义，旁边始终有文字。 */
+.perf-live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.perf-live[data-live='false'] { background: transparent; border: 1.5px solid var(--text-3); box-shadow: none; }
+
+.perf-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.perf-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 16px 16px 96px; border: var(--appearance-border-width, 1px) solid var(--settings-glass-edge, var(--border)); border-radius: var(--radius-md); background: var(--perf-raised); overflow: hidden; text-align: left; color: inherit; font: inherit; }
+/* 可点的卡（最重插件）是个 button：清掉按钮默认外观，hover 时和设置页其他卡一致地抬一下边 */
+.perf-card-button { cursor: pointer; transition: border-color .16ms cubic-bezier(.23, 1, .32, 1), background-color .16ms cubic-bezier(.23, 1, .32, 1); }
+.perf-card-button:hover { border-color: var(--border-strong); background: var(--settings-inset-raised, var(--surface)); }
+.perf-card-button:focus-visible { outline: 2px solid transparent; outline-offset: 0; border-radius: var(--radius-md); box-shadow: var(--focus-ring-tight, 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent)); }
+.perf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; z-index: 1; }
+.perf-card-head h3 { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); font-weight: 550; letter-spacing: .01em; white-space: nowrap; }
+/* 标题旁的小标签：标出这张卡说的不是 eNest 自己的数 */
+.perf-card-badge { padding: 0 5px; border-radius: 4px; background: var(--perf-surface); color: var(--text-3); font-size: calc(10px * var(--appearance-font-scale, 1)); line-height: 1.6; font-weight: 500; }
+/* 数字区固定高度：四张卡的三行文字长短不同，不固定的话画布会被挤到不同位置，浪的底线就对不齐。
+   三行是大数字、对比行、小字；浪从小字底下开始。 */
+.perf-card-body { display: flex; flex-direction: column; gap: 2px; height: calc(70px * var(--appearance-font-scale, 1)); margin: 8px 0 0; position: relative; z-index: 1; }
+.perf-value { color: var(--text); font-size: calc(26px * var(--appearance-font-scale, 1)); font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 大数字位置是插件名时（最重插件卡）小一档：26px 下「首页（内置主题）」这种 8 个字的名字放不进一张卡，会被截成省略号。
+   20px × 1.5 的行高和 26px × 1.15 一样是 30px，三行文字的位置和别的卡对齐。 */
+.perf-value-text { font-size: calc(20px * var(--appearance-font-scale, 1)); line-height: 1.5; }
+/* 超过 8 个字的名字再降一档：窗口缩到最小 900px 宽时一张卡只剩约 160px 内容宽，18px 下常见长名也放得下 */
+.perf-value-text.is-long { font-size: calc(18px * var(--appearance-font-scale, 1)); line-height: 1.67; }
+/* CPU 偏高时数字换色，浪也跟着换（见 MetricCard 的 tone）。 */
+.perf-card[data-tone='warning'] .perf-value { color: var(--warning); }
+.perf-card[data-tone='danger'] .perf-value { color: var(--danger); }
+/* 对比行：让人有大小概念的那一句（「占整机 19%」），比小字重一点、用强调色 */
+.perf-compare { color: var(--accent); font-size: calc(12px * var(--appearance-font-scale, 1)); font-weight: 550; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.perf-card[data-tone='warning'] .perf-compare { color: var(--warning); }
+.perf-card[data-tone='danger'] .perf-compare { color: var(--danger); }
+.perf-detail { color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 画布钉在卡片底部，宽高都以卡片自身为准，不用负 margin 往外撑；四张卡的画布顶边和底线因此完全一致。
+   右侧比卡片多出 58px，让浪在卡片边缘之外才落到基线，边缘就落在浪的自然起伏里（多出的部分被卡片裁掉）。 */
+.perf-wave { position: absolute; left: 0; right: -58px; bottom: 0; display: block; width: calc(100% + 58px); height: 96px; }
+/* 悬停读数线：钉在卡片上、只盖住浪的那一段高度；left 由组件按鼠标位置给，最多到卡片右边缘 */
+.perf-cursor { position: absolute; bottom: 0; width: 1px; height: 96px; max-width: 100%; background: linear-gradient(to top, var(--text) 0%, transparent 100%); opacity: .35; pointer-events: none; }
+.perf-card[data-tone='warning'] .perf-cursor { opacity: .5; }
+.perf-card[data-tone='danger'] .perf-cursor { opacity: .5; }
+.perf-capacity { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
+/* 从「最重插件」卡跳过来时，那一行闪一下强调，让人找到它 */
+.perf-plugin-item.is-flash { animation: perf-row-flash 1.6s cubic-bezier(.23, 1, .32, 1); }
+@keyframes perf-row-flash {
+  0% { box-shadow: inset 0 0 0 2px var(--accent); }
+  100% { box-shadow: inset 0 0 0 2px transparent; }
+}
+
+.perf-plugins { min-width: 0; }
+.perf-plugins-actions { display: flex; align-items: center; gap: 6px; }
+.perf-plugins-summary { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 14px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
+.perf-paused { color: var(--text-3); }
+.perf-empty { margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
+.perf-plugin-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+/* 一个条目 = 主行 + 可选的展开区。告警底色画在条目上，展开区和主行连成一块。 */
+.perf-plugin-item { min-width: 0; border-radius: var(--radius-sm); background: var(--perf-surface); }
+.perf-plugin-item[data-alert='critical'] { background: var(--danger-soft); }
+.perf-plugin-item[data-alert='warning'] { background: var(--accent-soft); }
+.perf-plugin-row { display: grid; grid-template-columns: 20px minmax(120px, 1.4fr) minmax(80px, 2fr) 76px 64px 64px 28px 28px; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: calc(12.5px * var(--appearance-font-scale, 1)); }
+.perf-plugin-icon { flex: none; border-radius: 6px; }
+.perf-plugin-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.perf-plugin-bar { display: flex; height: 6px; border-radius: var(--radius-pill); background: var(--settings-glass-edge, var(--border)); opacity: .35; overflow: hidden; }
+.perf-plugin-bar > span { display: block; flex-basis: 0; min-width: 4px; border-radius: inherit; background: var(--accent); transition: flex-grow 220ms cubic-bezier(.23, 1, .32, 1); }
+.perf-plugin-item[data-alert='critical'] .perf-plugin-bar > span { background: var(--danger); }
+.perf-plugin-item[data-alert='warning'] .perf-plugin-bar > span { background: var(--warning); }
+.perf-plugin-metric { color: var(--text); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.perf-plugin-cpu { color: var(--text-2); }
+.perf-plugin-count { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); }
+/* 展开箭头：收起时朝下，展开后转 180°。图标库里只有朝上的，所以默认先转一次。 */
+.perf-plugin-expand svg { transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.perf-plugin-expand[data-expanded] svg { transform: rotate(180deg); }
+/* 展开区分两段：三项数值横向排、按内容宽度；进程明细另起一段跨满 */
+.perf-plugin-detail { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 10px 12px 12px 44px; border-top: 1px solid var(--border); font-size: calc(11.5px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
+.perf-plugin-detail dl { margin: 0; }
+.perf-plugin-figures { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.perf-plugin-figures > div { display: flex; flex-direction: column; }
+.perf-plugin-detail dt { color: var(--text-3); }
+.perf-plugin-detail dd { margin: 2px 0 0; color: var(--text); }
+.perf-plugin-processes ul { display: grid; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; color: var(--text-2); }
+.perf-plugin-process-meta { color: var(--text-3); }
+/* 卡内面板：设置与采集共用一个壳，嵌套表面跟随卡片透明度 */
+.perf-monitor-settings,
+.perf-capture { margin: 0 0 14px; padding: 14px 16px 16px; border: var(--appearance-border-width, 1px) solid var(--settings-inset-edge, var(--border)); border-radius: var(--radius-sm); background: var(--perf-surface); }
+.perf-monitor-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.perf-monitor-settings-head h3,
+.perf-capture-heading h3 { margin: 0; color: var(--text); font-size: calc(13px * var(--appearance-font-scale, 1)); font-weight: 600; }
+.perf-monitor-settings .field { min-height: 0; padding: 8px 0; }
+.perf-monitor-settings .field + .field { border-top: 1px solid var(--border); }
+
+@media (max-width: 760px) {
+  .perf-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .perf-plugin-row { grid-template-columns: 20px minmax(100px, 1fr) 76px 64px 28px 28px; }
+  /* 窄屏藏掉内存条和进程数，剩 6 个子元素对 6 列 */
+  .perf-plugin-bar,
+  .perf-plugin-count { display: none; }
+  .perf-plugin-detail { padding-left: 12px; }
+}
+@media (max-width: 480px) {
+  .perf-cards { grid-template-columns: minmax(0, 1fr); }
+  .perf-plugin-row { grid-template-columns: 20px minmax(0, 1fr) 76px 28px 28px; }
+  /* 再窄连 CPU 也藏掉，剩 5 个子元素对 5 列 */
+  .perf-plugin-cpu { display: none; }
+}

@@ -40,7 +40,8 @@ import { watchSystemIcons } from '@main/window/applicationIcon'
 import { presentPluginFromPanel, showMainWindowFromTray, showMainWindowOnActivate } from '@main/window/mainWindowActivation'
 import { decideCloseAction, shouldQuitAfterAllWindowsClosed } from '@main/window/windowClosePolicy'
 import { pluginHost } from '@main/plugin/PluginHost'
-import { applyPluginMemoryMonitorSetting, startPluginMemoryMonitor, stopPluginMemoryMonitor } from '@main/plugin/diagnostics/pluginMemoryMonitor'
+import { applyPluginMemoryMonitorSetting, stopPluginMemoryMonitor } from '@main/plugin/diagnostics/pluginMemoryMonitor'
+import { setPerformanceHidden, stopPerformanceSampling, unsubscribePerformance } from '@main/sys/systemMetricsService'
 import { broadcastNotice } from '@main/plugin/shellNotices'
 import { disposeGithubSession, onGithubAuthenticated, refreshProfileOnBoot } from '@main/auth/githubAuthService'
 import { restoreGithubOnLogin, waitForGithubSync } from '@main/auth/githubSyncService'
@@ -139,6 +140,7 @@ function beginShutdown(reason: string): void {
     logInfo('main', `shutdown begin (${reason})`)
   }
   stopPluginMemoryMonitor()
+  stopPerformanceSampling()
   // 无论是否重复触发，都立刻释放热键
   releaseAllGlobalShortcutsSync()
 }
@@ -415,14 +417,25 @@ void app.whenReady().then(async () => {
     }
     const shellWc = getShellWebContents()
     if (shellWc) {
+      // 重载与崩溃时旧页面没有机会退订，原生窗口仍可能保留相同的 webContents。
+      const shellId = shellWc.id
+      const releasePerformance = () => unsubscribePerformance(shellId)
+      shellWc.on('did-start-navigation', details => {
+        if (details.isMainFrame && !details.isSameDocument) releasePerformance()
+      })
+      shellWc.on('render-process-gone', releasePerformance)
+      shellWc.once('destroyed', releasePerformance)
       if (shellWc.isLoading()) shellWc.once('did-finish-load', armOpenWith)
       else armOpenWith()
     }
     // 冷启动 argv（Windows/Linux 双击文件）：窗口创建后再解析，命中插件走 shell 模式
     handleOpenWithArgv(process.argv)
 
+    setPerformanceHidden(!win.isVisible() || win.isMinimized())
     const syncShellVisibility = () => {
-      pluginHost.setShellVisible(win.isVisible() && !win.isMinimized())
+      const visible = win.isVisible() && !win.isMinimized()
+      pluginHost.setShellVisible(visible)
+      setPerformanceHidden(!visible)
       syncShellThrottling()
     }
     win.on('hide', syncShellVisibility)

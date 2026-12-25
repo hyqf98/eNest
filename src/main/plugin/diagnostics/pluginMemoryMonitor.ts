@@ -117,18 +117,18 @@ function alertCandidates(candidates: AlertCandidate[], now: number): void {
     const shared = entry.sharedMemoryBytes ? (en ? ' (includes a shared process; attribution is not exclusive)' : '（含共享进程，不能全部归属于该插件）') : ''
     const action = entry.canClose ? (en ? 'close the plugin to release its resources.' : '关闭插件释放资源。')
       : (en ? 'switch themes to release its workspace.' : '切换主题释放首页资源。')
-    body = en ? `${entry.name} is using ${formatAmount(measured)}${development}${shared}. Open Settings > General to inspect it, or ${action}`
-      : `${entry.name} 当前占用 ${formatAmount(measured)}${development}${shared}。可到“设置 → 通用”查看详情，或${action}`
+    body = en ? `${entry.name} is using ${formatAmount(measured)}${development}${shared}. Open Settings > Performance to inspect it, or ${action}`
+      : `${entry.name} 当前占用 ${formatAmount(measured)}${development}${shared}。可到“设置 → 性能”查看详情，或${action}`
   } else {
     const sorted = [...candidates].sort((left, right) => right.measured - left.measured)
     const names = sorted.slice(0, 3).map(item => item.entry.name).join(en ? ', ' : '、')
     const top = formatAmount(sorted[0].measured)
     const rest = sorted.length - Math.min(sorted.length, 3)
     body = rest > 0
-      ? (en ? `${sorted.length} plugins (${names} and ${rest} more) show high memory usage, peaking at ${top}. Open Settings > General to inspect or close them.`
-        : `${names} 等 ${sorted.length} 个插件内存占用异常，最高 ${top}。可到“设置 → 通用”查看详情并关闭插件释放资源。`)
-      : (en ? `${sorted.length} plugins (${names}) show high memory usage, peaking at ${top}. Open Settings > General to inspect or close them.`
-        : `${names} 内存占用异常，最高 ${top}。可到“设置 → 通用”查看详情并关闭插件释放资源。`)
+      ? (en ? `${sorted.length} plugins (${names} and ${rest} more) show high memory usage, peaking at ${top}. Open Settings > Performance to inspect or close them.`
+        : `${names} 等 ${sorted.length} 个插件内存占用异常，最高 ${top}。可到“设置 → 性能”查看详情并关闭插件释放资源。`)
+      : (en ? `${sorted.length} plugins (${names}) show high memory usage, peaking at ${top}. Open Settings > Performance to inspect or close them.`
+        : `${names} 内存占用异常，最高 ${top}。可到“设置 → 性能”查看详情并关闭插件释放资源。`)
   }
   for (const { entry, measured } of candidates) {
     const largest = [...entry.processes].sort((left, right) => (right.memoryBytes ?? 0) - (left.memoryBytes ?? 0)).slice(0, 12)
@@ -147,14 +147,13 @@ function alertCandidates(candidates: AlertCandidate[], now: number): void {
   }
 }
 
-async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<number, Ownership[]>): Promise<void> {
+async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<number, Ownership[]>, metrics: Electron.ProcessMetric[]): Promise<void> {
   let settings = preferences()
   if (!settings.enabled && !diagnostic) { history.clear(); trackedDescendants.clear(); snapshot = { ...emptySnapshot(), settings }; return }
   const runtimeGenerations = new Map([...roots.values()].flat().map(owner => [owner.pluginId, getRuntimeScope(owner.pluginId)?.owner.generation]))
-  const metrics = app.getAppMetrics()
   const clipboardPid = getNativeClipboardProcessId()
   const hostNativePids = new Set(clipboardPid ? [clipboardPid] : [])
-  const samples = await sampleProcessMemory([...new Set([...roots.keys(), ...trackedDescendants.keys(), ...metrics.map(item => item.pid), ...hostNativePids])])
+  const samples = await sampleProcessMemory([...roots.keys(), ...trackedDescendants.keys(), ...metrics.map(item => item.pid), ...hostNativePids], 'tree')
   if (sampleEpoch !== epoch || (!active && !diagnostic)) return
   settings = preferences()
   if (!settings.enabled && !diagnostic) { history.clear(); trackedDescendants.clear(); snapshot = { ...emptySnapshot(), settings }; return }
@@ -219,14 +218,21 @@ async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<numb
       memoryBytes, residentBytes, metric: sample?.memoryBytes != null ? sample.metric : memoryBytes !== null ? 'resident' : 'unavailable' })
   }
   const now = Date.now()
-  const ids = new Set([...runtimeOwners.map(owner => owner.pluginId), ...processes.flatMap(item => item.pluginIds)])
+  const byPlugin = new Map<string, PluginMemoryProcess[]>()
+  for (const item of processes) {
+    for (const id of item.pluginIds) {
+      const owned = byPlugin.get(id)
+      if (owned) owned.push(item)
+      else byPlugin.set(id, [item])
+    }
+  }
+  const ids = new Set([...runtimeOwners.map(owner => owner.pluginId), ...byPlugin.keys()])
   const alertQueue: AlertCandidate[] = []
   const plugins: PluginMemoryEntry[] = [...ids].map(pluginId => {
-    const owned = processes.filter(item => item.pluginIds.includes(pluginId))
+    const owned = byPlugin.get(pluginId) ?? []
     const exclusive = owned.filter(item => !item.shared), shared = owned.filter(item => item.shared)
     const memoryBytes = sumKnown(exclusive), sharedMemoryBytes = sumKnown(shared)
-    const status = pluginHost.isClosing(pluginId) ? 'closing' as const
-      : owned.length || runtimeOwners.some(owner => owner.pluginId === pluginId) ? 'running' as const : 'idle' as const
+    const status = pluginHost.isClosing(pluginId) ? 'closing' as const : 'running' as const
     const generation = runtimeGenerations.get(pluginId)
     const signature = generation === undefined
       ? owned.map(item => `${item.pid}:${byPid.get(item.pid)?.startedAt ?? metricByPid.get(item.pid)?.creationTime ?? 0}`).sort().join('|')
@@ -263,7 +269,7 @@ async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<numb
 }
 
 type SampleMode = 'passive' | 'inspect' | 'diagnostic'
-async function sample(mode: SampleMode): Promise<void> {
+async function sample(mode: SampleMode, metrics?: Electron.ProcessMetric[]): Promise<void> {
   const sampleEpoch = epoch
   if (flight) {
     if (flight.epoch === sampleEpoch) return flight.done
@@ -283,14 +289,20 @@ async function sample(mode: SampleMode): Promise<void> {
       if (snapshot.plugins.length || snapshot.error) snapshot = emptySnapshot()
       return
     }
-    const done = collect(sampleEpoch, mode === 'diagnostic', rootsForSample(renderers, children)).catch(onError).finally(() => { flight = undefined })
+    const done = collect(sampleEpoch, mode === 'diagnostic', rootsForSample(renderers, children), metrics ?? app.getAppMetrics())
+      .catch(onError).finally(() => { flight = undefined })
     flight = { epoch: sampleEpoch, done }
     return done
   } catch (error) { onError(error) }
 }
-function schedule(loopEpoch: number): void {
+function schedule(loopEpoch: number, delay = INTERVAL_MS): void {
   if (!active || loopEpoch !== epoch) return
-  timer = setTimeout(() => { void sample('passive').finally(() => schedule(loopEpoch)) }, INTERVAL_MS)
+  // 性能页或手动刷新刚取过完整快照时，从那次采样起算下一轮，避免连续启动两个进程扫描。
+  timer = setTimeout(() => {
+    const age = Date.now() - (snapshot.sampledAt ?? 0)
+    if (age >= 0 && age < INTERVAL_MS) { schedule(loopEpoch, INTERVAL_MS - age); return }
+    void sample('passive').finally(() => schedule(loopEpoch))
+  }, delay)
   timer.unref?.()
 }
 export function startPluginMemoryMonitor(): void {
@@ -319,10 +331,15 @@ export async function refreshPluginMemoryAfterClose(): Promise<void> {
   if (active) await sample('passive')
 }
 
-export async function getPluginMemorySnapshot(force = false): Promise<PluginMemorySnapshot> {
+/** 同一帧复用 Electron 的进程指标。快照整份替换，主进程只读消费者可以直接取用。 */
+export async function readPluginMemorySnapshot(force = false, metrics?: Electron.ProcessMetric[]): Promise<Readonly<PluginMemorySnapshot>> {
   const settings = preferences()
-  if (active && (force || !snapshot.sampledAt || Date.now() - snapshot.sampledAt >= INTERVAL_MS || settings.enabled !== snapshot.settings.enabled)) await sample('inspect')
-  return structuredClone({ ...snapshot, settings })
+  if (active && (force || !snapshot.sampledAt || Date.now() - snapshot.sampledAt >= INTERVAL_MS || settings.enabled !== snapshot.settings.enabled)) await sample('inspect', metrics)
+  return { ...snapshot, settings }
+}
+
+export async function getPluginMemorySnapshot(force = false): Promise<PluginMemorySnapshot> {
+  return structuredClone(await readPluginMemorySnapshot(force))
 }
 
 /** Explicit bounded recording may sample even with alerts disabled, without changing preferences. */

@@ -27,8 +27,9 @@ import type {
 } from '@shared/types/shell'
 import type { AppearanceSettings, AppearanceSnapshot, ThemePackV2, ThemeProfilePatch } from '@shared/types/appearance'
 import type { WorkspaceRoute } from '@shared/types/workspace'
-import { normalizePluginMemoryMonitor, type PluginMemoryMonitorSettings, type PluginMemorySnapshot } from '@shared/types/pluginMemory'
+import { normalizePluginMemoryMonitor, type PluginMemoryMonitorSettings, type PluginMemoryProcess, type PluginMemorySnapshot } from '@shared/types/pluginMemory'
 import { PERFORMANCE_CAPTURE_LIMITS, type PerformanceCaptureState, type PerformanceCaptureExportResult } from '@shared/types/performanceCapture'
+import { PERFORMANCE_HISTORY_LENGTH, type MetricSeries, type PerformanceFrame, type PerformanceSettings, normalizePerformanceSettings } from '@shared/types/performance'
 import type { LogRecord } from '@shared/types/logging'
 import { migrateAppearanceSettings, patchThemeProfile, resolveAppearance, themeProfileKey } from '@shared/theme/appearance'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
@@ -94,6 +95,72 @@ export function createMockApi(): ShellApi {
 
   const emit = (payload: ShellEventPayload): void => {
     for (const cb of listeners) cb(payload)
+  }
+
+  let previewFrameTick = 0
+  /** 三个样例插件的进程明细。不进每秒的帧，只在展开某一行时由 getPluginMemorySnapshot 给出，和主进程的做法一致。 */
+  const previewPluginProcesses: Record<string, PluginMemoryProcess[]> = {
+    'preview.database': [
+      { pid: 1201, kind: 'renderer', shared: false, memoryBytes: 300 * 1024 ** 2, residentBytes: null, metric: 'footprint', pluginIds: ['preview.database'] },
+      { pid: 1202, kind: 'backend', shared: false, memoryBytes: 112 * 1024 ** 2, residentBytes: null, metric: 'footprint', pluginIds: ['preview.database'] },
+    ],
+    'preview.sysguard': [
+      { pid: 1301, kind: 'renderer', shared: false, memoryBytes: 190 * 1024 ** 2, residentBytes: null, metric: 'footprint', pluginIds: ['preview.sysguard'] },
+      { pid: 1302, kind: 'runtime', shared: true, memoryBytes: 24 * 1024 ** 2, residentBytes: null, metric: 'footprint', pluginIds: ['preview.sysguard'] },
+    ],
+    'preview.clipboard': [
+      { pid: 1401, kind: 'renderer', shared: false, memoryBytes: null, residentBytes: null, metric: 'unavailable', pluginIds: ['preview.clipboard'] },
+    ],
+  }
+  /** 假帧：四张卡各自按正弦起伏，插件行给三个固定样例；数值只求看出动效，不代表任何真机读数。
+   *  四条序列都是 0 到 1 的比例。报的间隔跟着保存的设置走，预览里切到「每 2 秒」后悬停的「N 秒前」才会按 2 秒换算。 */
+  const previewPerformanceFrame = (): PerformanceFrame => {
+    const tick = previewFrameTick++
+    const intervalSeconds = normalizePerformanceSettings(readMockSettings().general?.performance as PerformanceSettings | undefined).sampleIntervalSeconds
+    // 每张卡是「时间位置」的函数，历史序列和当前值出自同一条曲线，曲线形状才连续
+    const wave = (at: number, phase: number, base: number, amplitude: number): number => Math.max(0, Math.min(1, base + amplitude * Math.sin(at / 7 + phase)))
+    const past = (produce: (at: number) => number): Array<number | null> =>
+      Array.from({ length: PERFORMANCE_HISTORY_LENGTH - 1 }, (_, index) => tick - (PERFORMANCE_HISTORY_LENGTH - 1) + index >= 0 ? produce(tick - (PERFORMANCE_HISTORY_LENGTH - 1) + index) : null)
+    const withSeries = (current: number, history: Array<number | null>): MetricSeries => {
+      const values = [...history, current]
+      return { ratio: current, value: current, series: values, values }
+    }
+    const appCpuAt = (at: number): number => wave(at, 0, 0.09, 0.04)
+    const appMemoryAt = (at: number): number => 0.05
+    const machineCpuAt = (at: number): number => wave(at, 0.8, 0.38, 0.16)
+    const topPluginAt = (at: number): number => wave(at, 2.2, 0.51, 0.03)
+    const appCpu = appCpuAt(tick)
+    const machineCpu = machineCpuAt(tick)
+    const appMemoryBytes = 812 * 1024 ** 2
+    const machineTotal = 16 * 1024 ** 3
+    const topMemory = 412 * 1024 ** 2
+    return {
+      sampledAt: Date.now(), intervalMs: intervalSeconds * 1000,
+      cards: {
+        appCpu: withSeries(appCpu, past(appCpuAt)),
+        appMemory: withSeries(appMemoryAt(tick), past(appMemoryAt)),
+        machineCpu: withSeries(machineCpu, past(machineCpuAt)),
+        topPlugin: withSeries(topPluginAt(tick), past(topPluginAt)),
+      },
+      detail: {
+        logicalCpuCount: 8,
+        // 单核口径：占整机 9%，8 核就是 72%
+        appCpuOneCorePercent: appCpu * 100 * 8, machineCpuRatio: machineCpu,
+        appMemoryBytes, machineMemoryTotalBytes: machineTotal, machineMemoryUsedBytes: Math.round(machineTotal * 0.78),
+        machineMemoryReclaimableBytes: Math.round(3.2 * 1024 ** 3),
+        topPlugin: { pluginId: 'preview.database', name: '数据库', memoryBytes: topMemory },
+        diskCapacity: { totalBytes: 994_662_582_272, freeBytes: 412_365_000_000 },
+      },
+      hostMemoryBytes: 96 * 1024 ** 2, appMemoryBytes,
+      plugins: [
+        { pluginId: 'preview.database', name: '数据库', status: 'running', canClose: true, alert: 'normal', memoryBytes: 412 * 1024 ** 2, sharedMemoryBytes: null, cpuOneCorePercent: 3.1, processCount: 3,
+          peakMemoryBytes: 430 * 1024 ** 2, unmeasuredProcessCount: 0 },
+        { pluginId: 'preview.sysguard', name: '任务管理器', status: 'running', canClose: true, alert: 'normal', memoryBytes: 190 * 1024 ** 2, sharedMemoryBytes: 24 * 1024 ** 2, cpuOneCorePercent: 0.4, processCount: 2,
+          peakMemoryBytes: 210 * 1024 ** 2, unmeasuredProcessCount: 0 },
+        { pluginId: 'preview.clipboard', name: '剪贴板', status: 'running', canClose: true, alert: 'warning', memoryBytes: 61 * 1024 ** 2, sharedMemoryBytes: null, cpuOneCorePercent: 0, processCount: 1,
+          peakMemoryBytes: 540 * 1024 ** 2, unmeasuredProcessCount: 1 },
+      ],
+    }
   }
 
   const shortcuts = createShortcutMock({
@@ -215,7 +282,12 @@ export function createMockApi(): ShellApi {
         systemTotalMemoryBytes: null,
         systemFreeMemoryBytes: null,
         unavailableProcessCount: 0,
-        plugins: [],
+        // 进程明细按需给：页面展开某个插件的行时才会来取
+        plugins: [
+          { pluginId: 'preview.database', name: '数据库', status: 'running', canClose: true, memoryBytes: 412 * 1024 ** 2, sharedMemoryBytes: null, peakMemoryBytes: 430 * 1024 ** 2, processCount: 3, unmeasuredProcessCount: 0, alert: 'normal', processes: previewPluginProcesses['preview.database'] },
+          { pluginId: 'preview.sysguard', name: '任务管理器', status: 'running', canClose: true, memoryBytes: 190 * 1024 ** 2, sharedMemoryBytes: 24 * 1024 ** 2, peakMemoryBytes: 210 * 1024 ** 2, processCount: 2, unmeasuredProcessCount: 0, alert: 'normal', processes: previewPluginProcesses['preview.sysguard'] },
+          { pluginId: 'preview.clipboard', name: '剪贴板', status: 'running', canClose: true, memoryBytes: 61 * 1024 ** 2, sharedMemoryBytes: null, peakMemoryBytes: 540 * 1024 ** 2, processCount: 1, unmeasuredProcessCount: 1, alert: 'warning', processes: previewPluginProcesses['preview.clipboard'] },
+        ],
         processes: [],
         error: 'Browser preview cannot sample native plugin memory.'
       }
@@ -227,6 +299,12 @@ export function createMockApi(): ShellApi {
     async startPerformanceCapture() { throw new Error('Browser preview cannot record native performance') },
     async stopPerformanceCapture() { throw new Error('Browser preview cannot record native performance') },
     async exportPerformanceCapture() { throw new Error('Browser preview cannot export native performance') },
+    // 浏览器预览采不到真机的数：用一组起伏的假帧按 1 秒喂，让性能页的海浪、数字和插件行能看出布局和动效。
+    onPerformanceFrame(cb) {
+      cb(previewPerformanceFrame())
+      const timer = setInterval(() => { cb(previewPerformanceFrame()) }, 1000)
+      return () => { clearInterval(timer) }
+    },
     // 浏览器预览没有宿主日志：一份内存列表供日志卡片显示。开头是四条样例让卡片能看出布局，
     // 界面层经 writeShellLog 写入的记录会追加进去；清空与导出一律不可用。
     async readLogs(query) {
@@ -561,7 +639,8 @@ export function createMockApi(): ShellApi {
         ...(scope === 'general' ? {} : settings),
         general: {
           ...settings.general,
-          pluginMemoryMonitor: normalizePluginMemoryMonitor(settings.general?.pluginMemoryMonitor as Partial<PluginMemoryMonitorSettings> | undefined)
+          pluginMemoryMonitor: normalizePluginMemoryMonitor(settings.general?.pluginMemoryMonitor as Partial<PluginMemoryMonitorSettings> | undefined),
+          performance: normalizePerformanceSettings(settings.general?.performance as PerformanceSettings | undefined)
         }
       }
     },

@@ -24,7 +24,7 @@ const DevConsoleSection = lazy(() => import('./DevConsoleSection').then(module =
 const PluginDataSection = lazy(() => import('./PluginDataSection').then(module => ({ default: module.PluginDataSection })))
 const McpServiceSection = lazy(() => import('./McpServiceSection').then(module => ({ default: module.McpServiceSection })))
 const QuickSettingsSection = lazy(() => import('./QuickSettingsSection').then(module => ({ default: module.QuickSettingsSection })))
-const PluginMemorySection = lazy(() => import('./PluginMemorySection').then(module => ({ default: module.PluginMemorySection })))
+const PerformanceSection = lazy(() => import('@renderer/themes/default/settings/performance/PerformanceSection').then(module => ({ default: module.PerformanceSection })))
 const DefaultAppsSection = lazy(() => import('@renderer/themes/default/settings/open-with/DefaultAppsSection').then(module => ({ default: module.DefaultAppsSection })))
 const TraySettingsSection = lazy(() => import('./TraySettingsSection').then(module => ({ default: module.TraySettingsSection })))
 
@@ -33,6 +33,7 @@ const systemTabs = [
   { id: 'profile', label: 'settings.tabs.profile', Icon: UserIcon },
   { id: 'appearance', label: 'settings.tabs.appearance', Icon: PaletteIcon },
   { id: 'quick', label: 'settings.tabs.quick', Icon: KeyboardIcon },
+  { id: 'performance', label: 'settings.tabs.performance', Icon: ActivityIcon },
   { id: 'dev', label: 'settings.tabs.dev', Icon: TerminalIcon },
   { id: 'plugin-data', label: 'settings.tabs.pluginData', Icon: DatabaseIcon },
 ] as const
@@ -101,6 +102,8 @@ export function DefaultSettingsPage({ themePage, onPainted, readHomeFrame }: {
         <GeneralSettingsSection settings={general} updates={updates} />
         <Suspense fallback={null}><DefaultAppsSection /><McpServiceSection /><TraySettingsSection /></Suspense>
       </>
+      {/* 插件内存监控、插件占用和性能采集合并在 PerformanceSection 的一张卡里，通用 tab 不再保留副本。 */}
+      case 'performance': return <PerformanceSection />
       case 'profile': return <ProfileSection />
       case 'appearance': return <AppearanceSettingsSection />
       case 'quick': return <QuickSettingsSection />
