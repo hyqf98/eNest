@@ -15,6 +15,7 @@
 | 用系统默认应用打开授权文件/目录（`localFiles.open`） | 可用 | 拒绝，返回 `interaction-required` |
 | 把授权文件/目录移入回收站（`localFiles.trash`） | 可用（只认可写句柄，不再弹二次确认框） | 拒绝，返回 `interaction-required` |
 | 图片目录持续授权（选择、撤销） | 可用 | 拒绝 |
+| 目录持续授权（`localFiles.grantDirectory`、`revokeDirectory`） | 可用；授权根目录或系统盘时先弹警告再确认 | 拒绝；查询状态（`directoryGrant`）同样可用 |
 | 打开外部浏览器（`shell.openExternal`） | 可用 | 拒绝 |
 | 应用内网页登录窗口 | 可用 | 拒绝 |
 | 回贴到其他程序（`clipboard.paste`） | 可用 | 拒绝 |
@@ -27,7 +28,7 @@
 | 结束进程（带原生确认框） | 可用 | 拒绝 |
 | 端口与 CPU 查询 | 可用 | 同样可用 |
 | 私有存储、图片资源、私有大文件读取 | 可用 | 同样可用 |
-| 监听已授权目录的直接子项（`localFiles.watch/unwatch`） | 可用 | 同样可用 |
+| 监听已授权目录（`localFiles.watch/unwatch`，可递归） | 可用 | 同样可用 |
 | 把私有输出导出到本机（`storage.files.export`） | 可用 | 拒绝 |
 | 在系统文件管理器中定位私有输出（`storage.files.reveal`） | 可用 | 拒绝 |
 | 设置、密钥库 | 可用 | 同样可用 |
@@ -35,7 +36,9 @@
 
 「后台运行」包括沙箱后台页、索引回填、常驻服务发起的页面调用，以及 MCP 工具调用。这些场景里没有用户手势，宿主拒绝弹窗类操作并给出 `interaction-required`，不会替用户点掉对话框。
 
-亲手操作只在当次有效。一次点击授权的是这一次选择或这一个窗口，不会变成可复用的长期能力；页面重载、实例回收、应用重启后都要重新由用户点击。
+亲手操作默认只在当次有效。一次点击授权的是这一次选择或这一个窗口，不会变成可复用的长期能力；页面重载、实例回收、应用重启后都要重新由用户点击。
+
+例外是两个「持续授权」，它们由一次亲手点击发起，重启后仍然有效：图片目录（`localFiles.imageInbox`）和目录持续授权（`localFiles.grantDirectory`）。持续授权不是路径字符串，而是宿主记录的用户选中的目录加上它的身份（设备号、inode、创建时间），目录被删除或换成别的目录就自动失效。插件随时可以用 `localFiles.directoryGrant()` 查询是否仍然有效。
 
 ## 系统权限
 
@@ -122,9 +125,9 @@ if (file) {
 const destination = await enest.localFiles.pickSave({ defaultName: 'export.csv' })
 ```
 
-`localFiles.pick/pickSave/read/list/reveal/prepareDrag/open/trash/watch`、`shell.saveFile/saveTextFile` 直接调用。文件选择器仍需用户选定目标；关闭或取消选择不会授予文件能力。`open` 和 `trash` 需要可见页面上的真实点击，`trash` 只接受可写句柄、不再追加原生确认框，也不会把回收站里仍可恢复的文件当作已删除。
+`localFiles.pick/pickSave/read/list/reveal/prepareDrag/open/trash/watch/grantDirectory/revokeDirectory`、`shell.saveFile/saveTextFile` 直接调用。文件选择器仍需用户选定目标；关闭或取消选择不会授予文件能力。`open`、`trash` 和 `grantDirectory` 需要可见页面上的真实点击，`trash` 只接受可写句柄、不再追加原生确认框，也不会把回收站里仍可恢复的文件当作已删除。
 
-句柄绑定插件、真实路径、用途和当前运行代次。另一个插件、重载后的旧页面、关闭后的句柄均无效。不要持久化 `id`，恢复时让用户重新选择。`displayPath`、字符串绝对路径或 DOM 文件输入的 `path` 不能替代能力。浏览器下载和静默直接文件系统访问不获放行；`fromDrop` 最多接收 20 个路径，宿主展示全部候选并由用户确认后才签发句柄，插件自报路径本身不授予任何能力。
+句柄绑定插件、真实路径、用途和当前运行代次。另一个插件、重载后的旧页面、关闭后的句柄均无效。不要持久化 `id`，恢复时让用户重新选择；通过 `grantDirectory` 做过持续授权的目录例外，重载后用固定标记 `directory-grant` 代替 `handleId` 即可继续访问。`displayPath`、字符串绝对路径或 DOM 文件输入的 `path` 不能替代能力。浏览器下载和静默直接文件系统访问不获放行；`fromDrop` 最多接收 20 个路径，宿主展示全部候选并由用户确认后才签发句柄，插件自报路径本身不授予任何能力。
 
 - SSH 私钥：选择只读文件，将 `id` 作为 `privateKeyHandleId`。
 - SFTP 上传：`localHandleId`；下载：选择 `{ kind:'directory', access:'write' }`，传 `localDirectoryHandleId`。
@@ -136,7 +139,9 @@ const destination = await enest.localFiles.pickSave({ defaultName: 'export.csv' 
 
 `localFiles.read` 直接读取用户已选定并授予句柄的普通文件，`encoding: 'text'` 默认上限为 2 MiB，`'dataUrl'` 默认 16 MiB；`maxBytes` 可调整但最多 32 MiB，同一插件最多两次并发读取。文本导入和图片预览都应使用此接口并显示超限/取消/失效句柄错误。官方插件的文件按钮通过宿主选择器与读取接口执行；Chromium 的普通文件输入是另一种由用户交互选择文件的机制，Electron 的权限回调不覆盖所有此类输入，不能把回调或页面补丁说成全面拦截。
 
-`localFiles.open/trash` 只接受当前实例句柄：`open` 拒绝符号链接、快捷方式、脚本与可执行文件，交给系统默认应用；`trash` 拒绝根目录、主目录及其祖先，成功后吊销路径及子树上的句柄并停止相关监听。`localFiles.watch` 监听目录的直接子项（非递归，最多 8 个/实例），只返回单个相对路径段，不跟随链接；目录被替换、监听报错或事件过多时以 `overflow` / `closed` 事件收尾。这些句柄和监听都随实例关闭、重载或释放而失效，不能跨重启持久化；除 `imageInbox` 的单目录图片授权外，没有长期目录授权入口。
+`localFiles.open/trash` 只接受当前实例句柄：`open` 拒绝符号链接、快捷方式、脚本与可执行文件，交给系统默认应用；`trash` 拒绝根目录、主目录及其祖先，成功后吊销路径及子树上的句柄并停止相关监听。`localFiles.watch` 默认监听目录的直接子项（最多 8 个/实例），加 `recursive: true` 连同所有子目录一起监听（递归最多 4 个/实例、目录树不超过 5 万项）；非递归只返回单个相对路径段，递归返回以 `/` 分隔的多段相对路径，都不跟随链接；目录被替换、监听报错或事件过多时以 `overflow` / `closed` 事件收尾。普通句柄和监听都随实例关闭、重载或释放而失效，不能跨重启持久化。
+
+长期目录授权有两个入口：`imageInbox` 的单目录图片授权（只推事件，不给句柄），和 `grantDirectory` 的目录持续授权（给句柄，可用 `list` / `read` / `watch` 访问）。`grantDirectory` 弹原生目录选择框，插件传的 `path` 只用来让选择框预定位，最终以用户选中的为准；选中文件系统根目录、Windows 任一磁盘的根目录、系统盘或用户主目录时，宿主先弹警告说明范围过大，用户再点一次「仍然授权」才落盘。授权记录存在宿主的插件私有目录，清空插件数据或卸载时一起删除。
 
 ## 页面隔离与网络
 

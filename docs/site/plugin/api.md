@@ -117,6 +117,10 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `contribute` | `unregisterQuickProvider(id)` | 注销 provider |
 | `contribute` | `onQuickQuery(cb)` | 订阅 Quick 搜索查询（资格来自 `registerQuickProvider`，纯订阅不额外校验） |
 | `contribute` | `respondQuickQuery(reqId, items)` | 回传当前 provider 的查询结果 |
+| `tray` | `onCardQuery(cb)` / `respondCard(reqId, data)` | 订阅面板打开时的卡片内容请求并回传；资格来自清单 `contributes.trayCards` |
+| `tray` | `onAction(cb)` | 订阅托盘动作（卡片请求打开主界面时） |
+| `tray` | `setMenuState(id, state)` | 改写本插件清单里已声明菜单项的文案或勾选 |
+| `tray` | `setToolTip(text)` | 改托盘图标的悬停提示 |
 | `settings` | `register(section)` | 注册设置分组 |
 | `settings` | `get(key)` | 读插件设置 |
 | `settings` | `set(key, value)` | 写插件设置 |
@@ -154,7 +158,8 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `localFiles` | `fromDrop(files)` | 需亲手操作。将本机拖入文件交由用户确认后签发句柄，不将路径字符串当作授权 |
 | `localFiles` | `read(input)` / `list(input)` / `reveal(handleId)` | `reveal` 需亲手操作。读取已选文件、列出授权目录或在文件管理器定位；不支持任意路径访问 |
 | `localFiles` | `open(handleId)` / `trash(handleId)` | 均需亲手操作。用系统默认应用打开或移入回收站；只接受当前实例的普通文件/目录句柄，打开拒绝执行文件与快捷方式，移入回收站不再额外弹确认框 |
-| `localFiles` | `watch({ handleId, relativePath? })` / `unwatch(watchId)` / `onWatch(cb)` | 非交互。监听已授权目录的直接子项；每实例最多 8 个，事件只含单个相对路径段 |
+| `localFiles` | `watch({ handleId, relativePath?, recursive? })` / `unwatch(watchId)` / `onWatch(cb)` | 非交互。监听已授权目录，加 `recursive` 连子目录一起；每实例最多 8 个（递归 4 个），事件带相对路径 |
+| `localFiles` | `grantDirectory({ path?, access?, purpose? })` / `directoryGrant()` / `revokeDirectory()` | 授权和撤销需亲手点击，查询非交互。用户在原生选择框里确认一个目录，授权跨实例、跨重启长期有效 |
 | `localFiles` | `prepareDrag(input)` / `startDrag(exportId)` / `endDrag()` | `startDrag` 需亲手操作。为已授权句柄准备并启动系统拖出，结束后回收拖出状态 |
 | `sys` | `processes()` / `ports()` / `cpuUsage()` / `kill(pid, opts)` | 本机进程 / 端口 / CPU 占用；`kill` 需亲手操作，执行前弹一次原生确认框，插件的 `confirmed` 参数不能代替 |
 | `shell` | `openExternal(url)` | 需亲手操作。系统浏览器打开 |
@@ -165,6 +170,7 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `launcher` | `showQuick()` / `showWorkspace()` | 需亲手操作。呼出宿主检索窗口，或回到本插件已有窗口 |
 | `launcher` | `activateTarget(id)` / `forgetTarget(id)` / `endSession()` | 启动已选目标、取消固定、结束启动栏会话 |
 | `deadlineTasks` | `start/get/pause/resume/skip/cancel/onChange` | 插件自定义持久化步骤计划；不含业务周期/统计 |
+| `droplet` | `notify/startActivity/updateActivity/endActivity` | 在屏幕顶部的水滴屏上显示消息与进行中的活动；开关默认关闭，关闭时全部拒绝 |
 | `quickInput` | `configure({placeholder?,value?})` / `release()` / `escape()` / `readContext()` / `onChange(cb)` / `onAction(cb)` | 当前 Quick 插件接管小窗顶部输入；`escape` 需亲手操作，`readContext` 读取本次进入携带的文本/图片/文件上下文 |
 | `vault` | `set(key, secret)` | 存密钥，返回引用 |
 | `vault` | `has(keyOrRef)` | 判断密钥是否存在 |
@@ -443,7 +449,7 @@ enest.off('theme-change', handler)
 |--|--|
 | **返回** | `Promise<{ mode: 'light' \| 'dark'; tokens: Record<string, string> }>` |
 
-取色顺序：**基础色 → 活动主题 → 生效画景的配色 → 用户保存的颜色字段 → 当前模式的颜色微调**。同一颜色以后者为准。只有默认主题的「烟江行舟」和「晴空海岸」使用[画景配色](themes.md#画景与配色)。`preferredColorScheme` 为 `light` / `dark` 时强制使用对应模式；`auto` 跟随宿主（含系统主题）。
+取色顺序为 **基础色 → 活动主题 → 生效画景的配色 → 用户保存的颜色字段 → 当前模式的颜色微调**。同一颜色以后者为准。默认主题的七幅画景使用各自的[画景配色](themes.md#画景与配色)。`preferredColorScheme` 为 `light` / `dark` 时强制使用对应模式，`auto` 跟随宿主（含系统主题）。
 
 ```js
 const { mode, tokens } = await enest.theme.getTokens()
@@ -708,6 +714,114 @@ enest.contribute.onQuickQuery(async ({ reqId, query }) => {
   await enest.contribute.respondQuickQuery(reqId, items)
 })
 ```
+
+---
+
+## tray — 托盘菜单项与卡片
+
+托盘内容由清单声明，安装后即出现在托盘，不依赖插件提前运行：`contributes.trayMenu` 是右键菜单项，`contributes.trayCards` 是单击托盘图标时弹出的面板里的卡片。声明格式见[插件清单](manifest.md#托盘菜单项与卡片)，可运行的起点见插件仓的 `templates/tray-card`。
+
+菜单由宿主绘制，点击后以命令激活唤起插件，插件在 `launch.registerHandlers` 的 `command` 处理器里响应。卡片页面是插件包内的隔离文档，只能读自己所在目录的文件、不能联网，数据由插件页面经下面的往返提供。
+
+### `tray.onCardQuery(cb)` / `tray.respondCard(reqId, data)`
+
+打开面板时，宿主为每张卡片唤起插件并发送带 `reqId` 的请求。插件用同一个 `reqId` 回传内容，宿主原样交给卡片页面。
+
+声明 `refreshIntervalMs` 的卡片会在收到内容后等待指定间隔，再次执行清单绑定的命令并发出新请求。每次都使用新的 `reqId`。同一插件的查询串行执行，所有插件最多同时查询 4 个。卡片通过 `enestTray.onData` 原位刷新，面板收起、卡片移除或查询失败时停止计时。
+
+| | |
+|--|--|
+| **亲手操作** | 不需要。后台实例同样可用 |
+| **输入与预算** | `reqId` 来自 `onCardQuery` 回调；`data` 须能通过结构化克隆，序列化后不超过 256KB |
+| **成功语义** | `respondCard` 返回 `true` 表示宿主已接收并转交；返回 `false` 表示请求已过期、来源不符或超出上限，内容被丢弃 |
+| **失败与清理** | 插件唤起最长 15 秒，发出内容请求后再等 2.5 秒。超时或请求失败时，用户可以在这张卡片上点「重试」。插件主动返回的 `null` 交给卡片绘制空状态。面板收起后宿主取消未完成的请求 |
+| **平台** | 三平台同一套接口；面板位置随平台不同，见[自绘设置与窗口边界](settings-and-windows.md#托盘卡片面板) |
+
+```js
+enest.tray.onCardQuery(({ reqId, cardId }) => {
+  const data = buildCardContent(cardId)
+  void enest.tray.respondCard(reqId, data)
+})
+```
+
+### `tray.onAction(cb)`
+
+用户点击卡片或用键盘激活卡片里的按钮，卡片调用 `enestTray.open()` 后，宿主收起面板、打开插件并发送 `{ id, source: 'card' }`。主题变量、卡片高度和打开条件见[托盘卡片面板](settings-and-windows.md#托盘卡片面板)。
+
+| | |
+|--|--|
+| **参数** | `cb({ id: string, source: 'menu' \| 'card' })` |
+| **返回** | `() => void` — 取消订阅 |
+
+### `tray.setMenuState(id, state)`
+
+改写本插件某个清单菜单项的文案或勾选状态。只对 `contributes.trayMenu` 里已声明的 `id` 生效；清单里声明了 `toggle: true` 的项，用户点击后宿主自动翻转勾选，不需要插件自己维护。
+
+| | |
+|--|--|
+| **亲手操作** | 不需要 |
+| **输入与预算** | `id` 1–64 位字母、数字、点、下划线或连字符；`label` 1–64 个字符；`checked` 布尔。两个字段都可省略，至少给一个 |
+| **成功语义** | 返回 `true` 表示菜单已按新状态重建 |
+| **失败与清理** | `id` 未声明或两个字段都没给时返回 `false`。状态只在内存里：插件实例退役（关闭、休眠、崩溃）后回到清单声明，重启同样 |
+| **平台** | 三平台一致 |
+
+### `tray.setToolTip(text)`
+
+改托盘图标的悬停提示，最长 64 个字符；空串恢复默认的「eNest」。多个插件先后设置时以后写的为准，不随单个插件实例清除。Windows 与 Linux 的部分桌面环境不显示托盘提示。
+
+---
+
+## droplet — 水滴屏
+
+水滴屏默认关闭。用户在「设置 → 通用 → 水滴屏」开启后，收到消息或有任务运行时，卡片会在鼠标所在屏幕的顶部中央展开。消息队列清空且所有活动结束后，水滴屏自动隐藏。
+
+点击未指定 `code` 的消息或活动可收成小胶囊，再点一次展开。收起时任务继续运行，进度照常更新。点击消息右侧的关闭按钮可跳过当前消息。
+
+关闭水滴屏时，四个方法都拒绝（`droplet is disabled`）。开启后，插件窗口最小化或隐藏时，`enest.ui.toast` 的应用内通知会转到水滴屏。水滴屏限流或队列已满时，消息回到应用内通知队列。指定 `channel: 'system'` 的通知仍交给操作系统。
+
+### `droplet.notify({ title, body?, level?, code?, icon? })`
+
+在水滴上显示一条消息，返回消息 id。
+
+| | |
+|--|--|
+| **调用入口与亲手操作** | 普通插件主页面可用；后台与 MCP 调用同样可用，不弹窗口、不抢焦点。不需要系统权限 |
+| **输入与预算** | `title` 必填，最长 120 字；`body` 可省略，最长 16000 字。`level` 取 `info`（默认）、`success`、`warn`、`error`。`code` 可省略，必须是本插件清单里 `activation.type` 为 `command` 的功能码。`icon` 只接受 `true`，表示用插件自己的清单图标。每插件 10 秒内最多 10 条，全局排队最多 8 条 |
+| **成功语义** | 返回字符串 id，表示已入队。前一条还在显示时，这条排队等它收回后接着显示 |
+| **失败、取消与清理** | 开关关闭、超过限流或队列已满时 Promise 拒绝，没有任何内容显示，可以稍后重试。插件实例退役（关闭、休眠、崩溃、卸载）时它未显示的消息一并清掉。正文超过 500 字时消息常驻，直到用户关闭 |
+| **平台与兼容** | 三平台同一套接口。旧宿主没有 `enest.droplet` 时该属性为 `undefined`，调用前应判断 |
+
+```js
+await enest.droplet.notify({
+  title: '导出完成',
+  body: '已保存到下载目录',
+  level: 'success',
+  code: 'show-exports',   // 点击这条消息时以该功能码打开插件
+  icon: true
+})
+```
+
+### `droplet.startActivity({ title, progress?, code?, icon? })` / `updateActivity(id, patch)` / `endActivity(id, result?)`
+
+开始一个进行中的活动，返回活动 id。活动常驻显示到 `endActivity` 或实例退役。
+
+| | |
+|--|--|
+| **调用入口与亲手操作** | 普通插件主页面可用；后台与 MCP 调用同样可用。不需要系统权限 |
+| **输入与预算** | `title` 必填，最长 120 字。`progress` 取 0 到 1，省略表示不确定进度。`code`、`icon` 同 `notify`。每插件同时最多 3 个，全局最多 12 个。`patch` 可改 `title` 或 `progress`（传 `null` 改回不确定进度）。`result.title` 最长 120 字 |
+| **成功语义** | `startActivity` 返回活动 id。`updateActivity`、`endActivity` 返回 `true` 表示找到了这个活动并已处理；活动不存在、已结束或不属于当前实例时返回 `false`。带 `result` 结束时转成一条 `success` 消息，沿用活动的 `code` 和图标 |
+| **失败、取消与清理** | 超过数量上限、开关关闭时 Promise 拒绝。活动进行中插件不会被后台休眠。实例退役时活动自动消失，不需要手动清理。结束时的完成消息受消息限流约束，被限流时活动照常结束，只是不留下这条消息 |
+| **平台与兼容** | 三平台同一套接口。活动只在内存里，宿主重启后不恢复 |
+
+```js
+const id = await enest.droplet.startActivity({ title: '正在下载', progress: 0, code: 'show-downloads' })
+for await (const { done, total } of download()) {
+  await enest.droplet.updateActivity(id, { progress: done / total })
+}
+await enest.droplet.endActivity(id, { title: '下载完成' })
+```
+
+用户点击带 `code` 的消息或活动时，宿主会显示对应的插件窗口。主窗最小化或收进托盘时会恢复，已独立显示的插件会在原窗口中激活。插件页面通过 `enest.onEnter` 收到 `{ code }`，在 `onEnter` 中按功能码处理点击。宿主只接受本插件已声明的非组件命令功能码。
 
 ---
 
@@ -1839,7 +1953,7 @@ if (!api) {
 
 ## 文件句柄与 WebSocket 新接口
 
-`localFiles.pick({ kind?, multiple?, access? })` 返回 `LocalFileHandle[]`；`localFiles.pickSave({ defaultName? })` 返回句柄或 `null`。文件选择与保存需要亲手点击；读取已选文件、列出授权目录和导出已授权内容不需要。仍由原生选择器请用户选定目标，路径字符串不当作授权。句柄包含 `id/name/kind/size/displayPath`，只在签发插件的当前实例中有效。具体能力与持久化策略见 [系统文件](permissions.md#系统文件句柄不是路径)。
+`localFiles.pick({ kind?, multiple?, access? })` 返回 `LocalFileHandle[]`；`localFiles.pickSave({ defaultName? })` 返回句柄或 `null`。文件选择与保存需要亲手点击；读取已选文件、列出授权目录和导出已授权内容不需要。仍由原生选择器请用户选定目标，路径字符串不当作授权。句柄包含 `id/name/kind/size/displayPath`，只在签发插件的当前实例中有效。需要跨重启访问同一个目录时走 `grantDirectory`（见下），不要自己保存句柄 `id`。具体能力与持久化策略见 [系统文件](permissions.md#系统文件句柄不是路径)。
 
 `localFiles.confirmPaths(paths)` 用于历史记录等**未经用户选择**的路径：与拖入一样，每次对 1–20 个绝对路径进行原生确认。允许返回当代只读句柄，取消返回 `[]`。`storage.files.import(handleId)` 只读该句柄，从已打开的普通文件分片复制并计算 SHA-256，返回 `{id,name,size,hash}`；单文件最多 1 GiB，计入私有输出 4 GiB/4096 项配额，不覆盖或淘汰旧文件。源在读取期间更换、空间不足或实例失效会拒绝；已提交但回执不确定时遵循 `files.stream.finish` 的恢复语义。`localFiles.release(handleIds)` 一次释放本实例至多 100 个不再使用的句柄，成功无返回值，不删除文件。
 
@@ -1855,7 +1969,11 @@ if (!api) {
 
 `localFiles.trash(handleId)` 将可写句柄指向的普通文件或目录移入系统回收站/废纸篓，**需亲手操作**，不需要再追加原生确认框。只接受 `access: 'write'` 的句柄；拒绝文件系统根目录、主目录及其祖先。成功后吊销指向该路径及子树的当前插件句柄，并停止对应目录监听（收到 `closed` / `changed` 事件）；不保证可恢复。后台与 MCP 调用返回 `interaction-required`；系统回收站不可用或移动失败时抛出错误，此时原文件与句柄仍保留。
 
-`localFiles.watch({ handleId, relativePath? })` 监听已授权目录（可用 `relativePath` 缩进其子目录，必须仍位于句柄授权根内）的**直接子项**变化，非交互、后台同样可用。目录不能是符号链接；每实例最多 8 个监听，单目录初始项与事件去重上限 16,384，待处理路径最多 256，事件按 300ms 去抖。成功返回 `{ watchId }`；`localFiles.onWatch(cb)` 收到 `changed` / `created` / `removed`（带相对被监听目录的单个路径段 `relativePath`）或 `overflow`（短时间内变化过多，1 秒内合并一次）；`closed` 带 `reason: 'released' | 'changed' | 'closed'`，表示句柄释放、目录身份/监听失效或实例/插件关闭，之后监听自动移除。符号链接、子目录内部变化与文件内容级 diff 不报告；达到事件预算、原生监听报错或目录被替换时以 `closed` 收尾，不保证不丢事件。`unwatch(watchId)` 立即释放并返回是否命中；监听随句柄释放和实例生命周期回收，不能跨重载复用，引用句柄或目录路径也不能替代授权。
+`localFiles.watch({ handleId, relativePath?, recursive? })` 监听已授权目录（可用 `relativePath` 缩进其子目录，必须仍位于句柄授权根内）的变化，非交互、后台同样可用。目录不能是符号链接。不加 `recursive` 时只看**直接子项**，每实例最多 8 个监听，单目录初始项与事件去重上限 16,384，待处理路径最多 256，事件按 300ms 去抖；`recursive: true` 时连同所有子目录一起监听（最多 16 层），递归监听每实例最多 4 个、目录树初始项上限 50,000、待处理路径最多 1,024、事件按 500ms 去抖。成功返回 `{ watchId }`；`localFiles.onWatch(cb)` 收到 `changed` / `created` / `removed`（带相对被监听目录的 `relativePath`：非递归是单个路径段，递归是以 `/` 分隔的多段路径）或 `overflow`（短时间内变化过多，1 秒内合并一次）；`closed` 带 `reason: 'released' | 'changed' | 'closed'`，表示句柄释放、目录身份/监听失效或实例/插件关闭，之后监听自动移除。符号链接与文件内容级 diff 不报告；达到事件预算、原生监听报错或目录被替换时以 `closed` 收尾，不保证不丢事件。`unwatch(watchId)` 立即释放并返回是否命中；监听随句柄释放和实例生命周期回收，不能跨重载复用，引用句柄或目录路径也不能替代授权。
+
+`localFiles.grantDirectory({ path?, access?, purpose? })` 让用户在原生目录选择框里确认一个目录，授权跨实例、跨重启长期有效。需亲手点击，后台调用返回 `interaction-required`。`path`（绝对路径，最长 32 KiB）只用来让选择框预定位，不构成授权，最终以用户选中的为准；`access` 默认 `read`，`write` 会在选择框标题里明示；`purpose`（最长 200 字）用来说明用途，显示在警告框里。用户选中文件系统根目录、Windows 任一磁盘的根目录、系统盘或用户主目录时，宿主先弹警告说明范围过大，用户再点「仍然授权」才生效。成功返回 `{ path, writable, active }`；用户取消抛 `operation cancelled`。每个插件只有一个持续授权目录，再次调用会替换。授权记录存在宿主的插件私有目录，清空插件数据或卸载时一起删除；目录被删除或换成别的目录后授权自动失效。
+
+`localFiles.directoryGrant()` 返回当前状态 `{ path, writable, active }`，非交互、后台同样可用。`active` 为 `true` 时，在 `list` / `read` / `watch` 里用固定标记 `'directory-grant'` 代替 `handleId` 就能访问这个目录，真实句柄 `id` 不出宿主。`localFiles.revokeDirectory()` 撤销授权并删除记录，需亲手点击。
 
 数据库插件自己的文件选择适配器组合通用 `files.pick/save`（后端控制）或 `localFiles.pick/pickSave`（页面），不再存在宿主 `db.pickSqliteFile` / `db.pickImportFile`。句柄用途与代次规则不变，不要保存句柄跨重启复用。
 

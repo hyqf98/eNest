@@ -172,6 +172,38 @@ Quick、快捷键和 Workspace 通过统一启动器解析目标：未适配请�
 - 平台能力边界：Windows 登记当前用户的候选，不覆盖受保护的系统默认选择；需要时由用户进入「默认应用」确认。macOS 只对当前安装包声明的类型请求切换，可在 Finder 用「显示简介 → 打开方式 → 全部更改」设置文件。Linux 需要已安装并声明相应 MIME 或协议的 `.desktop` 入口及相应 XDG 工具；插件运行时声明不能修改已签名的安装包或替系统创造 MIME 类型。开发版也可以选择壳内插件，但不写入操作系统关联。
 - macOS 运行时读取**当前应用包**的 `Info.plist` 与 bundle ID，并通过 AppKit `NSWorkspace` 和 `UTType` 查询扩展名对应的 UTI、默认处理程序及候选列表，不用源码里的打包快照或 `LSHandlers` 偏好替代系统事实。系统接口或查询结果不可用时显示状态未知；仅有插件声明、内部路由已保存、系统变更请求已提交，都不代表系统候选或默认已生效。URL scheme 也必须先在当前安装包声明，变更后重新查询确认。
 
+## 托盘菜单项与卡片（contributes.trayMenu / trayCards）
+
+声明插件放进 eNest 托盘的东西：`trayMenu` 是右键菜单项，`trayCards` 是单击托盘图标时弹出的面板里的卡片。安装后即出现在托盘，不需要插件提前运行。可运行的起点在插件仓的 `templates/tray-card`。
+
+```json
+{
+  "features": [
+    { "code": "tray.toggle-paused", "title": "暂停或继续", "activation": { "type": "command" } },
+    { "code": "tray.todos", "title": "待办卡片", "activation": { "type": "command" } }
+  ],
+  "contributes": {
+    "trayMenu": [
+      { "id": "paused", "label": "已暂停", "labels": { "en-US": "Paused" }, "toggle": true, "code": "tray.toggle-paused" }
+    ],
+    "trayCards": [
+      { "id": "todos", "title": "待办", "titles": { "en-US": "Todos" }, "file": "assets/vendor/todos/card.html", "code": "tray.todos" }
+    ]
+  }
+}
+```
+
+- `code` 必须指向 `features` 里 `activation.type` 为 `command` 的功能。菜单项点击后宿主以命令激活唤起插件，插件在 [`launch.registerHandlers`](api.md#launchgetcontext--launchregisterhandlershandlers) 的 `command` 处理器里响应；卡片在面板打开时经同一机制唤起，原因是 `launcher`（不抢焦点的后台命令）。处理器只按 `code` 分发，不要拿原因当守门条件，否则托盘唤起会被拒。
+- `id` 在插件内唯一，1–64 位字母、数字、点、下划线或连字符，以字母或数字开头。`label` / `title` 是默认文案，最长 64 个字符；`labels` / `titles` 按语言码覆盖，没有对应语言时回退默认文案。
+- `toggle: true` 的菜单项点击后由宿主自动翻转勾选，插件不用自己维护；需要把状态记下来时用 `enest.settings`。
+- `file` 是包内 HTML 入口。官方插件把它放在源码的 `public/assets/vendor/<插件名>/` 下，随构建原样进安装包；这个页面不经过打包，只能写原生 HTML 和 JS，用不了 React 或 `@enest/plugin-kit`。卡片页面运行在隔离沙箱里：只能读这个文件所在目录及以下的资源，不能联网、不能开子框、脚本必须是外部文件；与宿主通信只经注入的 `window.enestTray`。
+- 可用 `refreshIntervalMs` 声明卡片的刷新间隔，取 3000 到 60000 之间的整数毫秒。面板打开且上一份数据成功返回后才开始计时。省略时，每次打开面板只查询一次。
+- `width` 默认是 `full`，每张卡片占满一行。`half` 允许两张短卡并排，单独显示或面板宽度小于 380 像素时占满一行。卡片应在宽度变化后重新测量内容高度。
+- 每个插件最多 8 个菜单项、4 张卡片。用户可在托盘面板按住卡片调整不同插件的显示顺序。设置 → 通用 → 托盘里也可以调整同一插件的卡片顺序。
+- 菜单项和卡片都可以在设置 → 通用 → 托盘里按插件、按项关闭，关闭不影响插件本身运行。
+
+卡片内容不是清单里的：面板每次打开，宿主经 [`enest.tray.onCardQuery`](api.md#tray-oncardquerycb--trayrespondcardreqid-data) 向插件要内容，插件回传后由卡片页面画出。运行时的接口与限制见 [API 参考](api.md#tray--托盘菜单项与卡片)。
+
 ## 综合插件与主题插件
 
 综合插件在一个入口内组合功能和贡献点，每个 feature.code 路由到对应功能。业务类型不需要壳逐项注册；所有订阅有对应取消函数。

@@ -1,0 +1,127 @@
+/* 小窗口的顶栏和内容区共用窗口轮廓。输入栏始终在上面，内容再高也只在下方滚动。 */
+.quick-shot { cursor: pointer; }
+.workbench[data-mode="compact"] {
+  width: min(100%,720px);
+  max-width: min(100%,78svh);
+  border-radius: var(--window-radius,20px);
+  font-size: calc(16px * var(--window-size,1));
+}
+.workbench[data-mode="compact"] :is(.desk-chrome,.desk-history,.desk-tabs),
+.workbench.choosing .desk-body { display: none; }
+.workbench[data-mode="compact"] .desk-body { padding: 0; }
+.workbench[data-mode="compact"] .desk-slot { height: auto; overflow: visible; border-radius: inherit; background: transparent; }
+.workbench.choosing .desk-tabs { position: static; display: flex; justify-content: space-around; padding: 0 12px 16px; }
+.workbench.choosing .desk-tabs button { height: auto; flex-direction: column; gap: 5px; font-size: 13px; min-width: 0; flex: 1; padding: 10px 2px; white-space: nowrap; }
+.workbench.choosing .desk-tabs img { width: 31px; }
+.compact-search { padding-inline: 20px; }
+.compact-search label { display: flex; align-items: center; gap: 12px; height: 64px; }
+.compact-search p { font-weight: 600; font-size: 13px; margin: 0 0 6px; }
+.launcher:has(> [data-tool]:not([hidden])) { overflow: clip; }
+.launcher:has(> [data-tool]:not([hidden])) > form { display: none; }
+.tool-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 6px;
+  height: 63px;
+  border-bottom: 1px solid color-mix(in srgb,var(--ink) 8%,transparent);
+}
+.tool-bar .back, .tool-mark, .move-to-desktop, .tool-menu summary {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 32px;
+  color: var(--secondary);
+  border-radius: 8px;
+}
+.tool-bar .back::before { content: ''; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; rotate: 45deg; }
+.tool-mark { height: 30px; background: var(--panel); border: 1px solid var(--line); }
+.tool-query { flex: 1; width: 0; height: 40px; min-width: 0; font-size: 1em; outline: 0; }
+.tool-query::placeholder { opacity: .83; }
+.tool-query:focus-visible { box-shadow: 0 1px var(--accent); }
+.tool-query:read-only { cursor: default; }
+.tool-bar button:hover, .tool-menu summary:hover { background: var(--panel); color: var(--ink); }
+.move-to-desktop .link-out { width: 15px; height: 15px; border: 1.5px solid; border-radius: 3px; clip-path: polygon(0 0,36% 0,36% 14%,86% 14%,86% 64%,100% 64%,100% 100%,0 100%); }
+.move-to-desktop { position: relative; }
+.move-to-desktop::before, .move-to-desktop::after { content: ''; position: absolute; }
+.move-to-desktop::before { width: 8px; height: 8px; border-top: 1.5px solid; border-right: 1.5px solid; top: 6px; right: 6px; }
+.move-to-desktop::after { width: 12px; height: 1.5px; background: currentColor; transform: translate(3px,-4px) rotate(-45deg); }
+.move-to-desktop .link-out::before, .move-to-desktop .link-out::after { display: none; }
+.tool-menu { position: relative; flex: none; }
+.tool-menu summary { list-style: none; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; }
+.tool-menu summary::-webkit-details-marker { display: none; }
+.tool-menu summary img { width: 100%; transform: scale(1.26); }
+.tool-menu nav { position: absolute; display: flex; gap: 4px; align-items: center; top: -2px; right: 40px; border-radius: 24px; padding: 4px; background: var(--paper); box-shadow: 0 4px 12px #0002; animation: feedback .26s var(--ease); }
+.tool-menu a { font-size: 13px; white-space: nowrap; border-radius: 22px; padding: 6px 12px; }
+.tool-menu a:hover { background: var(--surface); }
+.quick-skin [data-tool] { --inset: 11px; padding: 0 var(--inset) var(--inset); }
+.quick-skin .tool-bar { margin-inline: calc(-1 * var(--inset)); }
+.quick-skin .tool-content {
+  display: block;
+  align-content: center;
+  max-height: calc(90svh - 65px - var(--inset));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: color-mix(in srgb, var(--panel) 92%, var(--paper));
+  border-radius: clamp(4px,calc(var(--window-radius,22px) - 5px),26px);
+  box-shadow: inset 0 0 0 1px var(--line), 0 6px 16px #1023360d;
+}
+.launcher .tool-content { height: min(469px, 90svh - 76px); }
+.workbench.quick-skin .tool-content { height: clamp(321px,49svh,438px); padding: 14px; }
+.workbench.quick-skin .timer .dial { width: clamp(136px,23svh,215px); margin-block: 12px; }
+.workbench.quick-skin .timer-summary { margin-top: 10px; }
+.workbench.quick-skin .sessions { margin: 0; }
+.desk-slot .tool-content { padding: 15px 16px; }
+.workbench:not(.quick-skin) .tool-bar { display: none; }
+.workbench:not(.quick-skin) .timer .tool-bar { display: flex; height: 34px; border: 0; padding: 0 14px; }
+.workbench:not(.quick-skin) .timer .tool-bar > :not(.tool-query) { display: none; }
+.workbench:not(.quick-skin) .timer .tool-query { height: 32px; font-size: 14px; text-align: center; border: 1px solid var(--line); border-radius: 10px; }
+.workbench:not(.quick-skin) .timer .dial { width: clamp(136px,23svh,218px); margin-block: 12px; }
+.dial { place-content: center; gap: 7px; line-height: 1.2; }
+.dial .phase, .dial .round-count, .timer-summary { font-size: 13px; color: var(--secondary); }
+.timer-summary { margin-top: 17px; }
+.workbench:not(.quick-skin) .timer-summary { display: none; }
+.quick-skin .dial { background: radial-gradient(closest-side, var(--paper) 91%,transparent 92%),conic-gradient(#d8dfeb var(--elapsed,0%),#3477cd 0); }
+.quick-skin .timer .start { color: white; background: linear-gradient(130deg,#266fca,#2944b9); box-shadow: 0 5px 13px #2565ce36; border-radius: 11px; min-width: 128px; }
+.quick-skin .dial time { font-weight: 750; font-variant-numeric: tabular-nums; }
+.quick-skin .timer .reset { font-size: 14px; margin-left: 14px; }
+.note-match { font-size: 13px; padding-bottom: 10px; }
+.workbench .brushes { gap: 8px; font-size: 13px; }
+.workbench .brushes input[type="range"] { max-width: 70px; }
+.workbench .swatches button { min-width: 0; font-size: clamp(10px, .9vw, 13px); }
+.workbench .swatches button::before { height: min(18svh,142px); }
+.workbench .palette-actions { margin-top: 21px; }
+.workbench .palette-actions .pill { padding-inline: 15px; }
+@media (max-width: 640px), (max-height: 680px) {
+  .workbench[data-mode="compact"] { width: 100%; }
+  .workbench.quick-skin .tool-content { height: clamp(285px,43svh,360px); padding-inline: 10px; }
+  .tool-bar { padding: 0 9px 3px; gap: 5px; height: 56px; }
+  .tool-bar .back, .move-to-desktop { width: 26px; }
+  .tool-mark { width: 26px; height: 26px; }
+  .tool-mark img { width: 18px; }
+  .tool-query { font-size: 14px; }
+  .tool-menu summary { width: 30px; height: 30px; }
+  .quick-skin [data-tool] { --inset: 8px; }
+  .quick-skin .timer-summary { margin-top: 10px; font-size: 12px; }
+  .quick-skin .timer .sessions button { font-size: 12px; padding-inline: 5px; white-space: nowrap; }
+  .quick-skin .dial { width: clamp(130px,23svh,194px); margin-block: 14px; }
+  .quick-skin .dial time { font-size: 35px; }
+  .workbench.quick-skin .timer .dial { width: clamp(126px,20svh,166px); margin-block: 11px; }
+  .desk-slot .timer .start { min-height: 38px; font-size: 14px; }
+  .workbench .desk-slot .timer .tool-content { padding-block: 9px; }
+  .quick-skin .timer .start { min-width: 100px; }
+  .workbench .desk-slot .dial time { font-size: 32px; }
+  .workbench .desk-slot .timer .sessions { margin-bottom: 0; }
+  .workbench .desk-slot .timer .sessions button { font-size: 12px; padding-inline: 5px; }
+  .workbench .desk-slot .note-actions small { display: none; }
+}
+@media (max-width: 380px) {
+  .tool-bar { padding-inline: 4px 7px; gap: 4px; }
+  .tool-query { font-size: 13px; }
+  .workbench .desk-slot .timer .sessions button, .launcher .sessions button { font-size: 11px; padding-inline: 4px; }
+  .workbench.choosing .desk-tabs button { font-size: 11px; }
+}

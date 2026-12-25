@@ -1,200 +1,122 @@
 <!doctype html>
-<!-- 下载页分别列出发布状态与平台入口；避免把源码版本当成可下载安装件。 -->
-<html lang="zh-CN">
+<html lang="zh-CN" data-scene="river">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#F5F7F4" />
-    <title>获取 eNest — 下载与发布</title>
-    <meta name="description" content="下载 eNest 0.0.3：支持 macOS（Apple 芯片与 Intel）、Windows 和 Linux 的安装包，附文件校验值。" />
-    <meta property="og:title" content="获取 eNest — 下载与发布" />
-    <meta property="og:description" content="eNest 0.0.3 已发布，提供 macOS、Windows 和 Linux 安装包。" />
+    <meta name="theme-color" content="#ede9dc" />
+    <title>下载 eNest · macOS、Windows 和 Linux</title>
+    <meta name="description" content="按系统和芯片选择 eNest 0.0.3 安装包，查看安装步骤和快捷键设置。" />
+    <meta property="og:title" content="下载 eNest · macOS、Windows 和 Linux" />
+    <meta property="og:description" content="按系统和芯片选择 eNest 0.0.3 安装包，查看安装步骤和快捷键设置。" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://hyqf98.github.io/eNest/assets/icons/enest-icon-256.png" />
-    <meta property="og:image:alt" content="eNest 产品标志" />
+    <meta property="og:image" content="https://hyqf98.github.io/eNest/assets/screens/river.webp" />
+    <meta property="og:image:alt" content="eNest 插件市场 · 烟江行舟" />
     <link rel="icon" href="assets/icons/enest-icon-256.png" />
-    <script src="assets/theme.js?v=cfcc1144a1"></script>
-    <link rel="stylesheet" href="assets/fonts/fonts.css" />
-    <link rel="stylesheet" href="assets/site.css?v=4b132492ac" />
-    <link rel="stylesheet" href="assets/download.css?v=33ca640115" />
-    <script src="assets/site.js?v=e11db88f32" defer></script>
+    <link rel="preload" as="font" href="assets/fonts/instrument-serif.ttf" type="font/ttf" crossorigin />
+    <link rel="preload" as="image" href="assets/scenes/ink-river.webp" />
+    <script src="assets/appearance.js?v=ca5c69c7bb"></script>
+    <link rel="stylesheet" href="assets/site.css?v=ebb118cda3" />
+    <link rel="stylesheet" href="assets/download.css?v=3c4eae1fa5" />
+    <script defer src="assets/site.js?v=30ea10f8bc"></script>
+    <link rel="stylesheet" href="assets/scenery.css?v=ded9b30619" />
   </head>
-  <body class="download-page">
-    <a class="skip-link" href="#main">跳转到内容</a>
-    <header class="site-nav">
-      <div class="wrap site-nav-inner">
-        <a class="brand" href="./" aria-label="eNest 首页">
-          <img src="assets/icons/enest-icon-256.png" alt="" width="32" height="32" />
-          <span>eNest</span>
-        </a>
-        <button class="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="site-menu">
-          菜单 <span aria-hidden="true">＋</span>
-        </button>
-        <nav id="site-menu" class="nav-links" aria-label="主导航">
-          <a href="index.html#features">工作方式</a>
-          <a href="index.html#catalog">插件目录</a>
-          <a href="plugin/">开发文档</a>
-          <button type="button" class="theme-toggle" data-theme-toggle aria-label="切换深浅主题">◐</button>
-          <a class="nav-download" href="download.html" aria-current="page">获取 eNest <span aria-hidden="true">↗</span></a>
+  <body class="download">
+    <a href="#main" class="skip">跳到正文</a>
+    <header class="masthead">
+      <div class="bar">
+        <a class="brand" href="./" aria-label="eNest 首页"><img src="assets/icons/enest-icon-256.png" width="44" height="44" alt="" />eNest</a>
+        <nav aria-label="主导航" id="navigation">
+          <a href="./#features">主题</a>
+          <a href="./#quick">小窗口</a>
+          <a href="./#desktop">桌面</a>
+          <a href="./#droplet">水滴屏</a>
+          <a href="./#performance">性能</a>
+          <a href="./#agent">Agent</a>
+          <a href="./#catalog">插件</a>
+          <a href="plugin/">开发文档 <i class="link-out" aria-hidden="true"></i></a>
         </nav>
+        <div class="utilities">
+          <button class="swatch round" type="button" aria-label="更换全站主题" aria-expanded="false" aria-controls="styles" hidden><i aria-hidden="true"></i></button>
+          <button class="mode round" type="button" aria-label="切换网页明暗" hidden><i aria-hidden="true"></i></button>
+          <a class="nav-get pill" href="./">回首页 <span aria-hidden="true">↗</span></a>
+          <button class="menu round" type="button" aria-expanded="false" aria-controls="navigation" aria-label="打开导航" hidden></button>
+        </div>
       </div>
+      <div id="styles" role="group" aria-label="网站主题" hidden></div>
     </header>
-
     <main id="main">
-      <section class="download-hero wrap" aria-labelledby="download-title">
-        <div class="download-intro">
-          <p class="eyebrow">下载与发行</p>
-          <h1 id="download-title">eNest<br /><span>下载与发布</span></h1>
-          <p class="section-copy">eNest 是插件化桌面壳。<br />提供 macOS、Windows 和 Linux 安装包。</p>
-          <a class="button primary" href="#platforms">
-            选择平台下载 <span aria-hidden="true">↓</span>
-          </a>
-          <p class="download-availability is-released"><span aria-hidden="true"></span>0.0.3 已发布</p>
+      <section class="download-cover" id="release-status" aria-labelledby="download-title">
+        <div class="bounds">
+          <h1 id="download-title">下载 <span>eNest</span></h1>
+          <p>版本 0.0.3 <span>·</span> <a href="https://github.com/hyqf98/eNest/releases/tag/v0.0.3" target="_blank" rel="noopener">发行说明与文件校验 <i class="link-out" aria-hidden="true"></i></a></p>
         </div>
-        <div class="download-emblem" aria-hidden="true">
-          <div class="download-orbit download-orbit-outer"></div>
-          <div class="download-orbit download-orbit-inner"></div>
-          <div class="download-product-mark">
-            <img src="assets/icons/enest-icon-256.png" alt="" width="128" height="128" />
-            <span>eNest</span>
+      </section>
+      <section class="bounds packages" id="platforms" aria-label="选择适合电脑的安装包">
+        <article>
+          <h2>macOS</h2>
+          <p>从苹果菜单的「关于本机」查看芯片型号。打开下载的磁盘映像，将 eNest 拖进「应用程序」。</p>
+          <div class="packages-links">
+            <a href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-mac-arm64.dmg">Apple 芯片 <small>.dmg</small><i class="download-icon" aria-hidden="true"></i></a>
+            <a href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-mac-x64.dmg">Intel 芯片 <small>.dmg</small><i class="download-icon" aria-hidden="true"></i></a>
           </div>
-          <img class="download-satellite download-satellite-markdown" src="assets/plugins/markdown.svg?v=957716b956" alt="" width="48" height="48" />
-          <img class="download-satellite download-satellite-pomodoro" src="assets/plugins/pomodoro.svg?v=aecc1f522b" alt="" width="48" height="48" />
-          <img class="download-satellite download-satellite-calculator" src="assets/plugins/calculator.svg?v=9f9cc48776" alt="" width="48" height="48" />
-          <img class="download-satellite download-satellite-json" src="assets/plugins/json-tools.svg?v=29234a4776" alt="" width="48" height="48" />
-          <p>插件化工作台</p>
-        </div>
-      </section>
-
-      <section class="download-status wrap" id="release-status" aria-labelledby="release-title">
-        <div class="download-status-label is-released">
-          <span class="download-status-dot" aria-hidden="true"></span>
-          <h2 id="release-title">公开发行状态</h2>
-        </div>
-        <div class="download-status-copy">
-          <strong>0.0.3 已公开发布。</strong>
-          <p>安装包托管在 <a class="download-text-link" href="https://github.com/hyqf98/eNest/releases/tag/v0.0.3" target="_blank" rel="noopener noreferrer">GitHub Releases</a>，四个平台由同一次构建产出。已安装旧版时，应用会通过内置更新检查获取新版本。</p>
-        </div>
-        <p class="download-checked">当前版本<br />0.0.3</p>
-      </section>
-
-      <section class="download-platforms wrap" id="platforms" aria-labelledby="platforms-title">
-        <div class="download-section-heading">
-          <div>
-            <p class="eyebrow">平台安装包</p>
-            <h2 id="platforms-title">平台与安装格式</h2>
+        </article>
+        <article>
+          <h2>Windows</h2>
+          <p>适用于 x64 电脑。安装版按向导操作，免安装版解压到本地文件夹后即可打开。</p>
+          <div class="packages-links">
+            <a href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-win-x64.exe">安装版 <small>.exe</small><i class="download-icon" aria-hidden="true"></i></a>
+            <a href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-win-x64.zip">免安装版 <small>.zip</small><i class="download-icon" aria-hidden="true"></i></a>
           </div>
-          <p>按系统与处理器架构选择。Mac 的 Apple 芯片与 Intel 是两个不同的包。</p>
-        </div>
-        <div class="download-platform-list">
-          <article class="download-platform" aria-labelledby="macos-title">
-            <div class="download-platform-heading"><span class="download-index" aria-hidden="true">01</span><h3 id="macos-title">macOS</h3></div>
-            <div class="download-platform-spec">
-              <strong>Apple Silicon / Intel</strong>
-              <span>arm64 / x64 · DMG 安装，ZIP 供自动更新使用</span>
-            </div>
-            <div class="download-platform-links">
-              <a class="download-link" href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-mac-arm64.dmg">Apple 芯片</a>
-              <a class="download-link" href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-mac-x64.dmg">Intel</a>
-            </div>
-          </article>
-          <article class="download-platform" aria-labelledby="windows-title">
-            <div class="download-platform-heading"><span class="download-index" aria-hidden="true">02</span><h3 id="windows-title">Windows</h3></div>
-            <div class="download-platform-spec"><strong>x64</strong><span>EXE 安装向导，ZIP 为免安装版</span></div>
-            <div class="download-platform-links">
-              <a class="download-link" href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-win-x64.exe">安装版 EXE</a>
-              <a class="download-link" href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-win-x64.zip">免安装 ZIP</a>
-            </div>
-          </article>
-          <article class="download-platform" aria-labelledby="linux-title">
-            <div class="download-platform-heading"><span class="download-index" aria-hidden="true">03</span><h3 id="linux-title">Linux</h3></div>
-            <div class="download-platform-spec"><strong>x64</strong><span>AppImage 免安装，deb 用于 Debian 系</span></div>
-            <div class="download-platform-links">
-              <a class="download-link" href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-linux-x86_64.AppImage">AppImage</a>
-              <a class="download-link" href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-linux-amd64.deb">deb</a>
-            </div>
-          </article>
-        </div>
-        <p class="download-release-note">安装前请核对文件来源与发布页 release-manifest.json 中的 SHA-256。更新索引、blockmap、发布清单和 Source code 压缩包均不是安装包。</p>
+        </article>
+        <article>
+          <h2>Linux</h2>
+          <p>适用于 x64 电脑。给 AppImage 文件添加执行权限后打开，Debian 系也可使用安装包。</p>
+          <div class="packages-links">
+            <a href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-linux-x86_64.AppImage">通用版 <small>.AppImage</small><i class="download-icon" aria-hidden="true"></i></a>
+            <a href="https://github.com/hyqf98/eNest/releases/download/v0.0.3/eNest-0.0.3-linux-amd64.deb">Debian / Ubuntu <small>.deb</small><i class="download-icon" aria-hidden="true"></i></a>
+          </div>
+        </article>
       </section>
-
-      <section class="download-start wrap" aria-labelledby="start-title">
-        <div class="download-start-heading">
-          <p class="eyebrow">安装后的使用方式</p>
-          <h2 id="start-title">安装常用插件，<br />安排工作台。</h2>
-          <a class="download-text-link" href="index.html#catalog">查看插件目录 <span aria-hidden="true">↗</span></a>
-        </div>
-        <ol class="download-steps">
-          <li>
-            <span class="download-step-number" aria-hidden="true">01</span>
-            <div><h3>下载并安装</h3><p>按上面的平台选择安装包。Mac 拖进「应用程序」，Windows 运行安装向导，Linux 的 AppImage 赋予执行权限后直接运行。</p></div>
-          </li>
-          <li>
-            <span class="download-step-number" aria-hidden="true">02</span>
-            <div><h3>安装常用插件</h3><p>在应用内的插件市场挑选安装，也可导入本地插件包。默认主题随壳提供，无需另外安装。</p></div>
-          </li>
-          <li>
-            <span class="download-step-number" aria-hidden="true">03</span>
-            <div><h3>选择窗口形式</h3><p>根据插件支持的视图，在 Quick、主窗口标签页或独立窗口中使用。</p></div>
-          </li>
-        </ol>
-      </section>
-
-      <section class="download-details wrap" aria-labelledby="questions-title">
+      <section class="bounds answers" id="questions" aria-labelledby="help-title">
+        <h2 id="help-title">初次使用</h2>
         <div>
-          <p class="eyebrow">常见问题</p>
-          <h2 id="questions-title">安装与使用<br />常见问题</h2>
-        </div>
-        <div class="download-faq">
           <details>
-            <summary>为什么系统提示未知开发者？</summary>
-            <p>未签名或未公证的安装包可能被系统标记为未知开发者。签名状态以对应发行说明为准。请先核对来源和文件摘要，不要关闭系统的全局安全检查；受管理的电脑还需遵循管理员策略。</p>
+            <summary>系统提示无法验证开发者，怎么办？</summary>
+            <p>0.0.3 版尚未获得 Apple 开发者证书签名和公证。请从官方发行页下载，对照发行清单核对文件校验值。确认来源后，Mac 可在「系统设置 → 隐私与安全性」中选择「仍要打开」，Windows 可在安全提示里选择「更多信息 → 仍要运行」。</p>
           </details>
           <details>
-            <summary>Mac 应该选择哪个架构？</summary>
-            <p>在苹果菜单中打开「关于本机」。Apple M 系列芯片对应 arm64，Intel 处理器对应 x64。根据文件名中的架构标记选择附件。</p>
+            <summary>在哪里添加插件和主题？</summary>
+            <p>打开「插件市场」，搜索想用的工具并安装。默认主题随 eNest 提供，在「设置 → 主题」里调整字体、背景和窗口样式。想换一种布局可以试试「素描本」。<a href="./#catalog">浏览插件</a></p>
           </details>
           <details>
-            <summary>可以添加自己的工具吗？</summary>
-            <p>可以。业务工具与第三方主题都通过插件提供。如果想开发自己的插件，可从<a href="plugin/#/getting-started">插件快速开始</a>了解接入方式；官网目录是源码项目的展示，不代表某个发行包已包含全部插件。</p>
+            <summary>怎么用快捷键唤出小窗口？</summary>
+            <p>在「设置 → 快捷键 → 小窗口」启用呼出键，选择你用着顺手的组合，例如 Mac 上的 Option + 空格。呼出后输入插件名，按回车打开。</p>
           </details>
           <details>
-            <summary>开发版的自由桌面能做什么？</summary>
-            <p><a href="index.html#plugin-free-desktop">自由桌面</a>一个插件两件事：一是壁纸、文件收纳区和四边程序栏；二是在屏幕上圈出一块画布，放时钟、便签、待办等小组件。布局分别保存，均不默认安装。桌面接管先以普通工作区打开，只有用户主动开启且平台支持时才生效。</p>
+            <summary>为什么找不到水滴屏？</summary>
+            <p>水滴屏目前在开发版中提供。你可以在官网体验任务进度和消息的显示效果。<a href="./#droplet">体验水滴屏</a></p>
           </details>
           <details>
-            <summary>轻量文件检索会取代 Anything 吗？</summary>
-            <p>不会。开发版在「设置 → 通用」中提供默认关闭的本地文件检索入口；启用后可从 Quick 或桌面页搜索框旁进入，文件与应用、插件结果分开。高级搜索、预览等仍由独立的 <a href="index.html#plugin-anything">Anything</a> 插件提供。</p>
+            <summary>已有版本怎么更新？</summary>
+            <p>eNest 会定期检查更新。出现提示后，下载并选择立即重启安装，或稍后再安装。也可以到<a href="https://github.com/hyqf98/eNest/releases/latest">最新发行页</a>查看安装包。</p>
           </details>
           <details>
-            <summary>主题能改变什么？</summary>
-            <p>主题定义外观，也可以贡献首页、Quick、窗口导航和设置页。账号、系统权限提示、路径与媒体选择等受保护操作仍由可信宿主界面处理；主题只接收允许共享的设置。详见<a href="plugin/#/themes">主题开发指南</a>。</p>
+            <summary>哪些数据和权限由 eNest 管理？</summary>
+            <p>同一个插件在各窗口间共用自己的本地记录。系统录屏、辅助功能等授权由 eNest 统一提示。带原生后端的插件可以运行本机代码，请从可信来源安装。<a href="plugin/#/permissions">查看系统权限</a></p>
           </details>
-          <details>
-            <summary>插件数据与系统权限如何管理？</summary>
-            <p>记录与设置、图片资产和文件输出按插件隔离，同一插件的不同窗口共用数据。私有存储不等于云同步，路径字符串也不能当作本机文件访问凭据。截图、剪贴板、联网在后台同样可用；会弹窗口的操作只在你亲手点击时执行。屏幕录制、辅助功能等系统层权限由宿主统一提示。插件原生后端以完整本机信任运行，请只安装信任的来源。具体说明见<a href="plugin/#/permissions">系统能力与系统权限</a>和<a href="plugin/#/storage">存储标准</a>。</p>
-          </details>
-        </div>
-      </section>
-
-      <section class="download-developer wrap" aria-labelledby="developer-title">
-        <div>
-          <p class="eyebrow">插件开发</p>
-          <h2 id="developer-title">把自己的工具<br />做成 eNest 插件。</h2>
-          <p>插件编写自己的界面和业务逻辑，eNest 负责窗口、实例生命周期与原生能力授权。</p>
-        </div>
-        <div class="download-developer-links">
-          <a class="button primary" href="plugin/">开始开发插件 <span aria-hidden="true">↗</span></a>
-          <a class="download-text-link" href="https://github.com/hyqf98/eNest" target="_blank" rel="noopener noreferrer">查看源代码 <span aria-hidden="true">↗</span></a>
         </div>
       </section>
     </main>
-
-    <footer class="site-footer wrap">
-      <a class="brand" href="./"><img src="assets/icons/enest-icon-256.png" alt="" width="28" height="28" /><span>eNest</span></a>
-      <p>eNest 是插件化桌面壳。</p>
-      <nav aria-label="页脚导航"><a href="index.html">产品首页</a><a href="plugin/">开发文档</a><a href="https://github.com/hyqf98/eNest" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav>
+    <footer class="footer bounds">
+      <a class="brand" href="./"><img src="assets/icons/enest-icon-256.png" width="38" height="38" alt="" />eNest</a>
+      <nav aria-label="更多链接">
+        <a href="download.html">下载</a>
+        <a href="plugin/#/getting-started">开发插件</a>
+        <a href="plugin/#/themes">制作主题</a>
+        <a href="plugin/#/permissions">系统权限</a>
+        <a href="https://github.com/hyqf98/eNest" rel="noopener" target="_blank">GitHub ↗</a>
+      </nav>
       <small>© 2026 eNest</small>
     </footer>
   </body>

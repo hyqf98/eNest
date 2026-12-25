@@ -1,0 +1,170 @@
+/* 全幅首屏。山水与海岸取自默认主题，场景底图、人物和指针水纹独立裁切。 */
+.cover {
+  position: relative;
+  isolation: isolate;
+  min-height: max(600px, 100dvh);
+  overflow: clip;
+  color: var(--ink);
+  background-color: var(--paper);
+  transition: color .6s, background-color .6s;
+}
+.art, .river, .sea, .splashes, .art::after { position: absolute; inset: 0; pointer-events: none; }
+.art { z-index: -1; }
+.river, .sea { background-size: cover; transition: opacity 1s var(--ease), transform 1.35s var(--ease), filter .78s; }
+.river { background-image: url('scenes/river-landing.svg'), url('scenes/ink-river.webp'); background-position: 53% 50%; }
+.sea { background-image: url('scenes/summer-coast.webp'); background-position: 59% 77%; }
+[data-scene="river"] .art::after, [data-scene="coast"] .art::after {
+  content: ''; background: linear-gradient(103deg, #f2eee1a1, #f2eee140 41%, transparent 64%);
+}
+:root:not([data-scene="coast"]) .sea, :root:not([data-scene="river"]) .river { opacity: 0; transform: scale(1.06); }
+[data-scene="coast"] .cover { color: #102d4a; background: #c8e9ff; }
+[data-scene="coast"] .art::after { background: linear-gradient(100deg,#dff2ffb8 2%,#ecf8ff7a 37%,transparent 65%), linear-gradient(180deg,#e7f5ffb0,transparent 20%,transparent 72%,#0026485c); }
+[data-theme="dark"] .cover { background-color: #1b323c; color: #fffbee; }
+[data-theme="dark"] .river { filter: brightness(.59) saturate(.78); background-image: url('scenes/river-landing.svg'), url('scenes/ink-river.webp'), radial-gradient(ellipse at 67% 55%, #c4d5d8, #7897a4 43%, #304556 91%); background-blend-mode: multiply; }
+[data-theme="dark"] .sea { filter: brightness(.69); background-image: url('scenes/summer-coast.webp'), linear-gradient(170deg, #375483 15%, #778be1 49%, #ffc6a7 73%, #545f98); background-blend-mode: multiply; }
+[data-theme="dark"] .art::after { background: linear-gradient(101deg,#0a1a27ae,transparent 74%), linear-gradient(#0d1e2e69, transparent 32%,transparent 62%,#0c1d305e); }
+[data-theme="dark"] .hull { filter: brightness(.75) saturate(.5); }
+[data-theme="dark"] .wake { filter: invert(1); }
+/* 中文印章标出当前背景名，移动端与标题一同缩放。 */
+.signature { position: absolute; top: 48.5%; left: max(10vw, (100vw - 1480px) / 2); transform: translateY(-47%); }
+.signature h1 {
+  display: inline-block;
+  font: 400 clamp(144px, min(17vw, 30vh), 315px)/.91 var(--serif);
+  letter-spacing: -.046em;
+  margin-left: -.018em;
+}
+.seal {
+  display: inline-block;
+  margin: 1.15em 0 0 1.35em;
+  padding: .25em .14em .26em .23em;
+  vertical-align: top;
+  color: #aa3f29;
+  font: 700 clamp(14px, 1.16vw, 22px)/1.08 'Kaiti SC', STKaiti, 'Songti SC', serif;
+  border: .13em solid;
+  border-radius: 15% 9% 14% 11%;
+  letter-spacing: .07em;
+  transform: rotate(4deg);
+}
+[data-theme="dark"] .seal { color: #ff9977; }
+.signature p { font: 600 clamp(22px, 2.1vw, 36px)/1.5 var(--serif); letter-spacing: .1em; margin-block: clamp(21px,3.8vh,44px) clamp(24px,4.4vh,42px); }
+.actions { display: flex; align-items: center; gap: 14px; }
+.frosted, .pause { border: 1px solid #ffffff88; color: #1a332b; background: #ffffff69; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.frosted:hover, .pause:hover { background: #fff9; }
+[data-theme="dark"] :is(.frosted,.pause) { color: inherit; background: #1929346b; border-color: #ffffff45; }
+[data-theme="dark"] :is(.frosted,.pause):hover { background: #35444eaa; }
+.signature small { display: block; margin-top: 17px; font-size: 13px; letter-spacing: .02em; opacity: .76; }
+.signature small b { font-weight: 600; padding: 0 .48em; }
+.cover-bottom { position: absolute; inset: auto max(4.5vw, (100vw - 1720px) / 2) clamp(24px,5.2vh,64px); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.cover-bottom > * { pointer-events: auto; }
+.scenes { display: flex; gap: 10px; align-items: center; font-weight: 600; font-size: 14px; }
+.scenes span { margin-left: 6px; }
+.scenes button {
+  width: clamp(52px,4.8vw,75px);
+  height: 46px;
+  border-radius: 10px;
+  border: 1px solid #ffffffad;
+  box-shadow: 0 4px 14px #10282729;
+  background-size: cover;
+  background-position: 50% 76%;
+  transition: transform .42s var(--ease), box-shadow .42s;
+  position: relative;
+}
+.scenes button:hover { transform: translateY(-4px) scale(1.05); }
+
+[data-scene-name="river"] { background-image: url('scenes/ink-river.webp'); }
+[data-scene-name="coast"] { background-image: url('scenes/summer-coast.webp'); }
+[data-scene="coast"] .scenes, [data-scene="coast"] .next { color: white; text-shadow: 0 2px 6px #144769; }
+.next { position: absolute; left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 44px; height: 44px; }
+.next i { width: 13px; height: 13px; border: solid currentColor; border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); transition: translate .38s; }
+.next:hover i { translate: 0 5px; }
+.pause::before { content: ''; height: 14px; width: 10px; border-inline: 3px solid; }
+.paused .pause::before { height: 0; width: 0; border: 7px solid transparent; border-right: 0; border-left: 11px solid; margin-left: 3px; }
+/* 舟可从江面直接唤起 Quick，悬停时停船，撑篙和水纹与船体同轴。 */
+.boat { display: block; position: absolute; width: clamp(196px, 18.5vw, 380px); right: 20%; bottom: 14.5%; aspect-ratio: 320/140; }
+
+:root:not([data-scene="river"]) .boat { display: none !important; }
+.hull, .boatman, .boatman::before, .boatman::after, .wake { position: absolute; inset: 0; background: center / contain no-repeat; }
+.hull { background-image: url('scenes/skiff.svg'); transform-origin: 50% 70%; }
+.boatman { transform-origin: 73% 42%; }
+.boatman::after { content: ''; background-image: url('scenes/boatman.svg'); }
+.boatman::before { content: ''; background-image: url('scenes/bamboo-pole.svg'); transform-origin: 76.6% 30%; }
+.wake { background-image: url('scenes/pole-ripple.svg'); inset: 72% auto auto 80%; width: 19%; height: 6%; }
+.boat-tip { position: absolute; bottom: 92%; left: 50%; translate: -50% 8px; padding: 8px 16px; border-radius: 40px; background: var(--ink); color: var(--paper); opacity: 0; white-space: nowrap; font-size: 13px; transition: opacity .25s, translate .38s var(--ease); }
+.boat-tip kbd { margin-left: 5px; }
+.boat:is(:hover,:focus-visible) .boat-tip { opacity: 1; translate: -50% 0; }
+.birds { position: absolute; width: clamp(85px,8vw,170px); height: 45px; left: 51%; top: 21%; color: #263832; opacity: .75; }
+[data-theme="dark"] .birds { color: #e1e1cb; }
+.birds i { position: absolute; width: 24%; height: 10px; transform: rotate(-10deg); }
+.birds i:nth-child(2) { top: 36%; left: 34%; width: 17%; transform: rotate(11deg); }
+.birds i:nth-child(3) { top: -12%; left: 70%; width: 14%; }
+.birds i::before, .birds i::after { content: ''; background: currentColor; position: absolute; inset: 0 48% 0 0; clip-path: polygon(0 0,45% 13%,70% 28%,100% 52%,100% 81%,60% 39%,40% 22%); }
+.birds i::after { transform: scaleX(-1); inset: 0 0 0 48%; }
+.comet { position: absolute; width: 35%; top: 21%; right: 10%; rotate: -15deg; aspect-ratio: 560/76; background: url('scenes/coast-meteor.svg') center / contain no-repeat; }
+.surf { position: absolute; inset: 80% 21% auto 0; height: 11%; background: url('scenes/coast-swell.svg') center / 100% 100% no-repeat; }
+.splashes { z-index: 1; }
+.splashes i, .splashes i::before, .splashes i::after { position: absolute; border: 1px solid; border-radius: 50%; }
+.splashes i { width: clamp(110px,15vw,275px); aspect-ratio: 4.5; translate: -50% -50%; box-shadow: 0 2px 0 #ffffffbd, inset 0 2px 1px #ffffffa8; animation: ripple 1.55s ease-out both; }
+.splashes i::before, .splashes i::after { content: ''; inset: 12%; box-shadow: inherit; }
+.splashes i::after { inset: 27%; }
+[data-scene="coast"] .splashes { color: white; }
+@media (prefers-reduced-motion: no-preference) {
+  .signature > :not(.seal) { animation: appear .88s var(--ease) both; }
+  .signature p { animation-delay: .08s; }
+  .signature .actions { animation-delay: .16s; }
+  .signature small { animation-delay: .22s; }
+  .seal { animation: stamp .64s .3s var(--ease) both; }
+  .boat { animation: passage 28s ease-in-out infinite alternate; }
+  .hull { animation: rock 4.9s ease-in-out infinite; }
+  .boatman { animation: lean 4.9s ease-in-out infinite; }
+  .boatman::before { animation: pole 4.9s ease-in-out infinite; }
+  .wake { animation: trail 4.9s ease-out infinite; }
+  .birds { animation: soar 22s ease-in-out infinite alternate; }
+  .birds i { animation: wing 4s ease infinite; }
+  .birds i:nth-child(2) { animation-delay: -1.2s; }
+  .birds i:nth-child(3) { animation-delay: -2.6s; }
+  [data-scene="coast"] .comet { animation: streak 12s linear infinite; }
+  [data-scene="coast"] .surf { animation: glint 4.2s ease-in-out infinite; }
+  .boat:is(:hover, :focus-visible), .cover:is(.paused,.offscreen) :is(.boat,.hull,.boatman,.wake,.birds,.birds i,.comet,.surf) { animation-play-state: paused; }
+  .cover:is(.paused,.offscreen) .boatman::before { animation-play-state: paused; }
+}
+@keyframes appear { from { opacity: 0; transform: translateY(18px); } }
+@keyframes stamp { from { opacity: 0; scale: 1.6; } 53% { scale: .93; } }
+@keyframes passage { from { translate: 8% 0; } to { translate: -36% 2%; } }
+@keyframes rock { 45% { transform: translateY(1.5%) rotate(-.8deg); } }
+@keyframes lean { 15% { rotate: 4deg; } 65% { rotate: -6deg; } }
+@keyframes pole { 0%,100% { transform: rotate(8deg) translate(-3%,-10%); } 20% { transform: rotate(8deg); } 75% { transform: rotate(-6deg); } }
+@keyframes trail { 0%,15% { opacity: 0; scale: .25; } 25% { opacity: .9; } 95%,100% { opacity: 0; scale: 1.45; } }
+@keyframes soar { 0% { translate: -40% 30%; } 55% { translate: 120% -45%; } 100% { translate: 208% 8%; } }
+@keyframes wing { 0%,22%,100% { scale: 1; } 7%,31% { scale: 1 .28; } 41%,80% { scale: 1 .8; } }
+@keyframes streak { 0% { opacity: 0; translate: 68% -110%; } 17%,57% { opacity: 1; } 87%,100% { opacity: 0; translate: -35% 90%; } }
+@keyframes glint { 0%,100% { opacity: .1; translate: 0 -16%; } 45% { opacity: .8; } 95% { opacity: 0; translate: -3% 42%; } }
+@keyframes ripple { 0% { opacity: .1; scale: .05; } 25% { opacity: .65; } 100% { opacity: 0; scale: 1.25; } }
+@media (max-width: 1000px) {
+  .signature { left: 7vw; }
+  .boat { right: 11%; }
+  .river { background-position: 58% center; }
+}
+@media (max-aspect-ratio: 1/1) {
+  .cover { min-height: max(610px,100dvh); }
+  .signature { top: 33%; }
+  .river { background-size: auto 88%; background-position: 64% bottom; background-repeat: no-repeat; mask-image: linear-gradient(transparent 12%,#000 25%); }
+  [data-scene="river"][data-theme="light"] .art::after { background: linear-gradient(#ece8d9 4%, #eeeadea3 39%, transparent 66%); }
+  [data-scene="coast"][data-theme="light"] .art::after { background: linear-gradient(#e7f5ffb6,#ecf8ff88 44%,transparent 70%,#001f418a); }
+  .boat { bottom: 15%; right: 13%; width: clamp(165px,37vw,245px); }
+  .birds { left: 54%; top: 52%; width: 80px; }
+}
+@media (max-width: 700px) {
+  .signature { left: 6.5vw; right: 5vw; }
+  .signature h1 { font-size: min(34vw,160px); }
+  .signature p { font-size: clamp(19px,5.15vw,26px); margin-block: 18px 25px; letter-spacing: .09em; }
+  .seal { font-size: clamp(12px,3.6vw,16px); margin-left: .82em; }
+  .actions { gap: 9px; }
+  .actions .pill { padding-inline: clamp(12px,4.45vw,22px); font-size: 14px; min-height: 48px; gap: 8px; }
+  .signature small { font-size: 12px; margin-top: 13px; }
+  .cover-bottom { left: 6.5%; right: 6.5%; bottom: 30px; }
+  .scenes button { height: 35px; width: clamp(38px,11vw,54px); border-radius: 7px; }
+  .scenes span { display: none; }
+  .next { display: none; }
+  .comet { width: 60%; right: 0; top: 55%; }
+}
+@media (prefers-reduced-motion: reduce) { .pause { display: none; } }

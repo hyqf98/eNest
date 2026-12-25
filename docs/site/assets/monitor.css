@@ -1,0 +1,58 @@
+/* 采样曲线与列表共用同一时刻。视觉上的纵轴按当前指标变化，数值保留原始单位。 */
+.monitor {
+  width: 100%;
+  padding: clamp(18px,2.4vw,38px);
+  background: color-mix(in srgb,var(--paper) 88%,transparent);
+  backdrop-filter: blur(18px);
+  border-radius: 26px;
+  box-shadow: 0 18px 50px #11282c26;
+  border: 1px solid #fff7;
+  font-variant-numeric: tabular-nums;
+}
+.monitor-top, .process-top { display: flex; align-items: center; gap: 12px; }
+.monitor-top strong, .process-top strong { font-size: 17px; }
+.monitor-top span { color: var(--secondary); font-size: 12px; }
+.monitor-top button, .process-top button { margin-left: auto; font-size: 13px; background: var(--surface); padding: 7px 15px; border-radius: 22px; }
+.monitor-top button:hover, .process-top button:hover { background: var(--ink); color: var(--paper); }
+.reading { display: block; font-size: clamp(32px,min(4vw,6svh),62px); font-weight: 650; letter-spacing: -.05em; line-height: 1.28; }
+.plot { margin-top: 8px; position: relative; color: var(--accent); background: repeating-linear-gradient(0deg,var(--line) 0 1px,transparent 1px 33%); }
+.plot canvas { display: block; width: 100%; height: clamp(80px,14svh,180px); }
+.cursor { position: absolute; top: 0; bottom: 0; border-right: 1px dashed currentColor; pointer-events: none; }
+.plot input { position: absolute; inset: 0 -5px; width: calc(100% + 10px); height: 100%; margin: 0; cursor: ew-resize; opacity: 0; }
+.plot:focus-within { outline: 2px solid var(--accent); }
+.scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary); padding-top: 5px; }
+.scale output { color: var(--accent); font-weight: 700; }
+.process-top { margin-block: 18px 9px; }
+.process-list { display: flex; flex-direction: column; }
+.process-list button { display: grid; grid-template-columns: 25px 5em 1fr 6em 5em 12px; text-align: left; align-items: center; gap: 12px; width: 100%; padding: 8px 5px; font-size: 14px; border-radius: 10px; }
+.process-list button:disabled { opacity: .46; }
+.process-list button span, .process-list button b { white-space: nowrap; }
+.process-list button[aria-expanded="true"], .process-list button:enabled:hover { background: var(--panel); }
+.process-list button::after { content: ''; width: 7px; height: 7px; border-right: 1.5px solid; border-bottom: 1.5px solid; rotate: 45deg; }
+.process-list button[aria-expanded="true"]::after { rotate: 225deg; }
+.process-list b { font-size: 13px; font-weight: 500; text-align: right; }
+.process-list i { width: 100%; height: 5px; border-radius: 6px; background: var(--line); }
+.process-list i::after { content: ''; display: block; background: var(--accent); width: var(--usage); border-radius: inherit; height: 100%; transition: width .48s var(--ease); }
+.process-list p { font-size: 13px; padding: 8px 8px 12px 40px; color: var(--secondary); animation: feedback .28s var(--ease); }
+@media (max-width: 900px) {
+  #performance .feature-layout { gap: 2.8svh; }
+  #performance .switch-shots { margin-top: 12px; }
+  #performance .capture { margin-top: 12px; }
+  .monitor { padding: 16px; }
+  .process-list button { height: 39px; font-size: 13px; gap: 8px; }
+  .monitor-top strong, .process-top strong { font-size: 15px; }
+  .plot canvas { height: 85px; }
+  .process-top { margin-block: 10px 6px; }
+}
+@media (max-width: 560px) {
+  .process-list button { grid-template-columns: 20px 55px minmax(0,1fr) 62px 43px 9px; font-size: 12px; gap: 5px; padding-inline: 2px; }
+  .process-list b { font-size: 11px; }
+  .process-list p { padding: 5px; font-size: 11px; }
+  .monitor-top { gap: 8px; }
+  .monitor-top button, .process-top button { padding: 6px 10px; }
+  #performance .switch-shots button { font-size: 13px; padding: 10px 8px; }
+}
+@media (max-width: 355px) {
+  .process-list button { grid-template-columns: 18px 54px 1fr 44px 9px; }
+  .process-list i { display: none; }
+}

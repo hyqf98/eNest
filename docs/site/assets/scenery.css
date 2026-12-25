@@ -1,0 +1,164 @@
+/* 官网的五套画境。页面只消费 --picture、--focus 和色板，所有截屏保留原始内容。 */
+:root {
+  --river: url('scenes/ink-river.webp');
+  --coast: url('scenes/summer-coast.webp');
+  --glass: radial-gradient(ellipse 80% 78% at 6% 12%,#ffcfaa 0%,transparent 70%),radial-gradient(ellipse at 85% 12%,#ffcddd,transparent 60%),linear-gradient(150deg,#faf2ea,#f4dedf 50%,#c3dcfa);
+  --sketchbook: repeating-linear-gradient(0deg,#8755350a 0 1px,transparent 1px 12px),repeating-linear-gradient(90deg,#8755350a 0 1px,transparent 1px 12px),radial-gradient(ellipse at 10% 10%,#ffdab6,transparent 53%),radial-gradient(ellipse at 90% 30%,#fff2b6,transparent 64%),linear-gradient(130deg,#fffdf4,#ede3d6);
+  --graphite: radial-gradient(ellipse at 10% 8%,#48617c,transparent 60%),radial-gradient(ellipse at 95% 2%,#66465e,transparent 55%),linear-gradient(145deg,#292b31,#171e28);
+  --picture: var(--river);
+  --focus: 53% 50%;
+}
+[data-scene="coast"] { --picture: var(--coast); --focus: 61% 77%; --ink: #102e4d; --accent: #035699; --secondary: #314860; --paper: #f0f8ff; --surface: #d9edff; }
+[data-scene="glass"] { --picture: var(--glass); --ink: #391f2b; --accent: #9a4235; --secondary: #684b50; --paper: #fffbf8; --surface: #fae8de; }
+[data-scene="sketchbook"] { --picture: var(--sketchbook); --ink: #30251b; --accent: #ab4824; --secondary: #564b3f; --paper: #fffcf0; --surface: #f4eadc; }
+[data-scene="ink"] { --picture: var(--graphite); }
+:root[data-scene="ink"], :root[data-theme="dark"][data-scene] {
+  --ink: #f0f6f2;
+  --secondary: #c4d3d3;
+  --paper: #122229;
+  --panel: #243942;
+  --surface: #192f36;
+  --line: #ebf8ff38;
+  --accent: #a8e5d9;
+  color-scheme: dark;
+}
+:root[data-scene="ink"] { --paper: #1b2029; --panel: #303643; --surface: #272d38; --accent: #add2ff; }
+:root[data-theme="dark"][data-scene="sketchbook"] { --paper: #29211d; --surface: #372e28; --panel: #47382c; --accent: #ffb079; }
+:root[data-theme="dark"][data-scene="glass"] { --paper: #2a212b; --surface: #362936; --panel: #50364a; --accent: #ffbaa0; }
+:root[data-scene="ink"][data-theme="dark"] { --paper: #10161f; --picture: linear-gradient(#06091f73,#02091b8c),var(--graphite); }
+/* 多层渐变的尺寸和位置需分别设置，避免多重背景被解释成颜色。 */
+.home main > section:not(.cover) { position: relative; isolation: isolate; overflow: clip; }
+.home main > section:not(.cover)::before {
+  content: '';
+  position: absolute;
+  inset: -12% 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--picture);
+  background-position: var(--focus);
+  background-size: cover;
+  opacity: var(--strength,.46);
+  transition: opacity .52s;
+}
+.mosaic { --strength: .38; }
+.studio { --strength: .6; }
+.quick { --strength: .46; }
+.droplet { --strength: .84; }
+.droplet::after, .invitation::after { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 62% 50% at 50% 57%,color-mix(in srgb,var(--paper) 89%,transparent),transparent); pointer-events: none; }
+.windows { --strength: .25; }
+.gallery { --strength: .46; }
+.catalog { --strength: .23; }
+.invitation { --strength: .79; }
+.invitation::after { background: linear-gradient(transparent,var(--paper) 105%); }
+[data-scene="coast"] .studio { --strength: .36; }
+[data-scene="coast"] .quick { --strength: .58; }
+[data-scene="coast"] .droplet { --strength: .98; }
+[data-scene="coast"] .droplet::after { background: linear-gradient(transparent 10%,#e1f2ffb5 45%,#e2efffa6 61%,transparent 81%); }
+[data-scene="coast"] .try-tools { color: #15355b; text-shadow: 0 0 8px #fff; }
+[data-theme="dark"] main > section:not(.cover)::before { opacity: calc(var(--strength) * .47); }
+[data-theme="dark"][data-scene="coast"] .droplet::after { background: radial-gradient(ellipse at 50% 48%,#102238b8,transparent); }
+[data-theme="dark"] .try-tools { color: var(--ink); text-shadow: none; }
+[data-theme="dark"] .canvas { background-color: #1d3343; background-blend-mode: soft-light; }
+[data-scene="ink"] .canvas { background-color: #313440; }
+.canvas { background-image: var(--picture); background-size: cover; background-position: var(--focus); }
+.quick-skin::before { background-image: linear-gradient(var(--tint),var(--tint)),var(--picture); background-size: cover; background-position: var(--focus); }
+.bubble { position: relative; isolation: isolate; overflow: hidden; background: var(--panel); color: var(--ink); border-color: color-mix(in srgb,var(--ink) 15%,transparent); }
+.bubble::before { content: ''; position: absolute; inset: 0; z-index: -1; background-image: var(--picture); background-size: cover; background-position: var(--focus); opacity: .25; }
+.bubble small { color: var(--secondary); }
+.bubble b { color: var(--accent); }
+.drop-note { border-color: var(--line); }
+.drop-actions { background: color-mix(in srgb,var(--paper) 76%,transparent); color: var(--ink); }
+.drop-actions [aria-pressed="true"] { background: var(--panel); }
+.drop-actions button:hover { color: var(--accent); }
+.drop-actions .pill, .drop-actions .pill:hover { color: var(--paper); background: var(--ink); }
+.download-cover { background-image: linear-gradient(100deg,var(--paper),transparent 85%),var(--picture); background-position: var(--focus); background-size: cover; }
+.download main { background: var(--paper); isolation: isolate; position: relative; }
+.download main::before { content: ''; position: absolute; inset: 0; z-index: -1; background-image: var(--picture); background-size: cover; background-position: var(--focus); opacity: .14; }
+[data-theme="dark"] .download-cover { background-image: linear-gradient(110deg,var(--paper),#14253766),var(--picture); }
+/* 同一组控件只使用一圈边框和一个选中标识，键盘焦点独立可见。 */
+[data-scene-name="river"], .adjust input[value="river"] + i { background-image: var(--river); }
+[data-scene-name="coast"], .adjust input[value="coast"] + i { background-image: var(--coast); }
+[data-scene-name="glass"], .adjust input[value="glass"] + i { background-image: var(--glass); }
+[data-scene-name="ink"], .adjust input[value="ink"] + i { background-image: var(--graphite); }
+[data-scene-name="sketchbook"], .adjust input[value="sketchbook"] + i { background-image: url('screens/sketchbook.webp'); background-size: 215%; background-position: 0 0; }
+.scenes button[aria-pressed="true"], .adjust :checked + i { border: none; box-shadow: inset 0 0 0 2px #14715b,0 4px 14px #162e3024; }
+.scenes button[aria-pressed="true"]::after, .adjust :checked + i::after {
+  content: '✓'; position: absolute; bottom: 3px; right: 3px;
+  font: 700 11px/17px system-ui, sans-serif;
+  color: white; background: #0e624f; border-radius: 50%; width: 17px; height: 17px; text-align: center;
+}
+.swatch i { width: 24px; height: 24px; border-radius: 50%; background-image: var(--picture); background-size: cover; background-position: right 74%; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--line); }
+.utilities { gap: 9px; }
+#styles { position: absolute; right: max(4.5vw, (100vw - 1720px)/2); top: calc(100% - 4px); display: grid; gap: 2px; padding: 9px; border-radius: 18px; background: var(--panel); box-shadow: 0 18px 60px #12252333; color: var(--ink); animation: palette-in .36s var(--ease); }
+#styles button { display: flex; align-items: center; gap: 12px; padding: 8px 12px; font-size: 14px; font-weight: 600; border-radius: 12px; }
+#styles i { width: 48px; aspect-ratio: 1.6; background-size: cover; background-position: center 73%; border-radius: 7px; box-shadow: 0 0 0 1px var(--line) inset; }
+#styles button:hover, #styles button[aria-pressed="true"] { background: var(--surface); }
+#styles button::after { content: ''; width: 1em; }
+#styles button[aria-pressed="true"]::after { content: '✓'; color: var(--accent); }
+@keyframes palette-in { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
+/* 纸张、玻璃和石墨的主视觉沿用相应主题的色带，右侧陈列真实界面。 */
+.folios { position: absolute; inset: 0; background-image: var(--picture); background-size: cover; }
+[data-scene="river"] .folios, [data-scene="coast"] .folios { display: none; }
+:root:not([data-scene="river"],[data-scene="coast"]) .birds { display: none; }
+.folios i { position: absolute; width: min(39vw,68svh); aspect-ratio: 1.5; right: 9%; top: 50%; background-size: cover; border-radius: 16px; box-shadow: 0 20px 50px #3e364634; animation: float-in .8s var(--ease) both; }
+.folios i:nth-child(1) { background-image: url('previews/clipboard.webp'); transform: translate(-7%,-60%) rotate(-10deg); }
+.folios i:nth-child(2) { background-image: url('screens/glass.webp'); transform: translate(5%,-43%) rotate(6deg); }
+.folios i:nth-child(3) { background-image: url('screens/quick-glass.webp'); aspect-ratio: 720/236; width: min(29vw,52svh); transform: translate(-34%,40%) rotate(-3deg); }
+[data-scene="sketchbook"] .folios i:nth-child(1) { background-image: url('previews/drawboard.webp'); }
+[data-scene="sketchbook"] .folios i:nth-child(2) { background-image: url('screens/sketchbook.webp'); }
+[data-scene="sketchbook"] .folios i:nth-child(3) { background-image: url('screens/quick-sketchbook.webp'); }
+[data-scene="ink"] .folios i:nth-child(1) { background-image: url('previews/screen-assistant.webp'); }
+[data-scene="ink"] .folios i:nth-child(2) { background-image: url('screens/quick-ink.webp'); aspect-ratio: 720 / 236; }
+[data-scene="ink"] .folios i:nth-child(3) { display: none; }
+[data-scene="sketchbook"] .folios i { border-radius: 2px; outline: 7px solid #fffef9; }
+[data-scene="sketchbook"] h2 { font-family: 'Hannotate SC','Kaiti SC',KaiTi,var(--serif); }
+[data-scene="sketchbook"] .canvas, [data-scene="sketchbook"] .window { border-radius: 5px; }
+[data-scene="ink"] :is(.seal,.frosted,.pause) { color: var(--ink); }
+[data-scene="ink"] :is(.frosted,.pause) { background: #17253099; }
+[data-theme="dark"] .folios { background-image: linear-gradient(#0e1829ad,#131e2bc7),var(--picture); }
+[data-theme="dark"] .folios i { filter: brightness(.87); }
+@keyframes float-in { from { opacity: 0; translate: 0 65px; } }
+@media (max-width: 960px) {
+  .utilities { gap: 3px; }
+}
+@media (max-width: 800px) {
+  #styles { top: 100%; }
+  .adjust fieldset { gap: 2vw; }
+  .scenes { gap: 7px; }
+}
+@media (max-width: 700px), (max-aspect-ratio: 1/1) {
+  :root:not([data-scene="river"],[data-scene="coast"]) .signature { top: 30%; }
+  .folios i { top: 68%; right: 18%; width: min(56vw,38svh); }
+  .folios i:nth-child(3) { width: min(48vw,32svh); }
+  .home .studio .bounds { gap: 22px; }
+  .home .adjust { padding-top: 12px; }
+  .home .adjust fieldset { margin-bottom: 8px; }
+  .home .adjust > label { min-height: 35px; }
+  .home .tune-actions, .home .tuning > a, .home .tuning p { margin-top: 12px; }
+  .home .tuning p { font-size: 15px; line-height: 1.7; }
+  .home .tuning > a { font-size: 13px; }
+  .studio .styled-preview .mini-icons > :nth-child(n+9) { display: none; }
+  .scenes span { display: none; }
+  .cover-bottom .next { display: none; }
+  .home .studio .styled-preview { max-width: 440px; }
+  .home .droplet .sample-text { padding-top: 65px; }
+  .adjust input[type="range"] { height: 12px; }
+}
+@media (max-width: 520px) {
+  .filter-bar > div { flex-wrap: wrap; }
+  .home .catalog .section-title { gap: 12px; margin-bottom: 14px; }
+  .home .catalog .section-title p { font-size: 14px; }
+  .home .catalog .library a { padding-block: 8px; }
+  .home .library { padding-top: 6px; }
+  .home .library a { padding-block: 10px; }
+  .show-all { margin-top: 20px; }
+}
+@media (max-width: 370px) {
+  .utilities .round { width: 34px; }
+  .brand img { width: 30px; }
+  .nav-get { padding-inline: 12px; }
+  .scenes { gap: 5px; }
+  .scenes button { width: 36px; }
+  .actions .pill { padding-inline: 10px; font-size: 13px; }
+  .adjust fieldset label { font-size: 12px; }
+}

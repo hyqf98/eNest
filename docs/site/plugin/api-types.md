@@ -108,6 +108,17 @@ export interface EnestPluginApi {
         /** 订阅主题变更；壳子 setTheme / OS 主题切换时推送 */
         onThemeChange(cb: (event: PluginThemeChangeEvent) => void): Unsubscribe;
     };
+    /** 水滴屏在屏幕顶部显示消息和活动，空闲时自动隐藏。开关关闭时所有方法拒绝。 */
+    droplet: {
+        /** 在水滴上显示一条消息；返回消息 id。带 code 时点击会以该功能码打开本插件。 */
+        notify(input: DropletNotifyInput): Promise<string>;
+        /** 开始一个进行中的活动，常驻显示到结束；返回活动 id。 */
+        startActivity(input: DropletActivityInput): Promise<string>;
+        /** 更新活动的标题或进度；活动不存在或已结束时返回 false。 */
+        updateActivity(id: string, patch: DropletActivityPatch): Promise<boolean>;
+        /** 结束活动；带 result 时转成一条完成消息。 */
+        endActivity(id: string, result?: DropletActivityResult): Promise<boolean>;
+    };
     /** 主题命名空间：enest.theme.getTokens() / register() */
     theme: {
         getTokens(): Promise<{
@@ -189,6 +200,29 @@ export interface EnestPluginApi {
         onQuickQuery(cb: (event: PluginQuickQueryEvent) => void): Unsubscribe;
         /** 回传查询结果（reqId 来自 onQuickQuery；items 为命令项数组） */
         respondQuickQuery(reqId: string, items: PluginQuickQueryItem[]): Promise<boolean>;
+    };
+    /**
+     * 托盘贡献的运行时入口。菜单项与卡片在清单里声明（contributes.trayMenu / trayCards），
+     * 这里只负责运行时状态；基础能力，无需声明或授权。
+     */
+    tray: {
+        /**
+         * 改写本插件某个菜单项的文案或勾选状态；只对清单里已声明的 id 生效。
+         * 插件实例退役后状态不保留，重新打开时回到清单声明。
+         */
+        setMenuState(id: string, state: {
+            label?: string;
+            labels?: TrayLocalizedText;
+            checked?: boolean;
+        }): Promise<boolean>;
+        /** 改托盘图标的悬停提示；最长 64 个字符，空串恢复默认。多个插件同时设置时以后写为准。 */
+        setToolTip(text: string): Promise<boolean>;
+        /** 订阅托盘动作：用户点击菜单项，或卡片请求打开主界面；等价 enest.on('tray-action', cb) */
+        onAction(cb: (event: PluginTrayActionEvent) => void): Unsubscribe;
+        /** 订阅卡片查询：面板打开时宿主请本插件提供卡片内容；等价 enest.on('tray-card-query', cb) */
+        onCardQuery(cb: (event: PluginTrayCardQueryEvent) => void): Unsubscribe;
+        /** 回传卡片内容（reqId 来自 onCardQuery）；宿主原样转给卡片页面，超过 256KB 拒收。 */
+        respondCard(reqId: string, data: unknown): Promise<boolean>;
     };
     settings: {
         register(section: SettingsSectionContribution): Promise<boolean>;
@@ -478,15 +512,29 @@ export interface EnestPluginApi {
         open(handleId: string): Promise<boolean>;
         /** 将授权目标移入系统回收站/废纸篓并吊销相关句柄；需亲手操作，不再额外弹确认框。 */
         trash(handleId: string): Promise<boolean>;
-        /** 监听已授权目录的直接子项变化；v1 仅非递归，最多 8 个/实例。 */
+        /**
+         * 监听已授权目录的变化，最多 8 个/实例。默认只监听直接子项；
+         * `recursive: true` 时连同所有子目录一起监听，`relativePath` 变成 `/` 分隔的相对路径。
+         */
         watch(input: {
             handleId: string;
             relativePath?: string;
+            recursive?: boolean;
         }): Promise<{
             watchId: string;
         }>;
         unwatch(watchId: string): Promise<boolean>;
         onWatch(callback: (event: LocalFileWatchEvent) => void): Unsubscribe;
+        /**
+         * 持续目录授权：让用户在原生目录选择框里确认一个目录，授权跨实例、跨重启长期有效。
+         * `path` 只是建议，最终以用户选中的为准。会弹系统窗口，需亲手操作。
+         * 授权文件系统根目录或 Windows 系统盘时，宿主先弹警告再让用户确认。
+         */
+        grantDirectory(options?: LocalDirectoryGrantOptions): Promise<LocalDirectoryGrantState>;
+        /** 查询当前实例的持续目录授权状态。后台也可调用。 */
+        directoryGrant(): Promise<LocalDirectoryGrantState>;
+        /** 撤销持续目录授权并清掉记录；需亲手操作。 */
+        revokeDirectory(): Promise<void>;
         prepareDrag(input: {
             handleIds: string[];
         }): Promise<{
@@ -715,6 +763,65 @@ export interface PluginShortcutContribution {
     screen?: 'snapshot' | 'select-stream' | 'stream';
 }
 
+/**
+ * 托盘右键菜单项（manifest.contributes.trayMenu）。菜单由宿主绘制，插件只提供文案；
+ * 点击后宿主以命令激活唤起插件并下发 code。菜单项与卡片共用同一组配额上限。
+ */
+export interface TrayMenuContribution {
+    /** 插件内唯一。 */
+    id: string;
+    /** 默认文案（中文）。 */
+    label: string;
+    /** 按语言码覆盖文案。 */
+    labels?: TrayLocalizedText;
+    /** 可切换项：点击后宿主自动翻转勾选状态。 */
+    toggle?: boolean;
+    /** 点击后传给插件的功能码，必须是 activation.type=command 的功能。 */
+    code: string;
+    /** 贡献点 schema 版本；缺省视为当前版本 */
+    schemaVersion?: string;
+}
+
+/**
+ * 托盘卡片（manifest.contributes.trayCards）。卡片页面是插件包内的隔离文档，
+ * 由宿主限定最大宽高并渲染；数据由插件页面经宿主的查询往返提供。
+ */
+export interface TrayCardContribution {
+    /** 插件内唯一。 */
+    id: string;
+    /** 默认标题（中文），加载中与出错时显示。 */
+    title: string;
+    /** 按语言码覆盖标题。 */
+    titles?: TrayLocalizedText;
+    /** 包内 HTML 入口，必须位于 assets/ 下。 */
+    file: string;
+    /** 打开面板时唤起插件用的功能码，必须是 activation.type=command 的功能。 */
+    code: string;
+    /** 面板打开期间自动刷新间隔，3000–60000 毫秒。省略则只在首次就绪时请求。 */
+    refreshIntervalMs?: number;
+    /** half 可与另一张半宽卡片并排，缺省或落单时占满一行。 */
+    width?: 'half' | 'full';
+    /** 贡献点 schema 版本；缺省视为当前版本 */
+    schemaVersion?: string;
+}
+
+/** 隔离卡片页可用的桥；运行在不可信页面，没有 IPC 权限。 */
+export interface EnestTrayCardApi {
+    /** 握手：告诉宿主桥已就绪。必须在监听都注册完之后调用，只生效一次。 */
+    ready(): void;
+    /** 上报页面自然高度；宿主据此定卡片在面板里占的高度，上限由宿主决定。 */
+    setHeight(height: number): void;
+    /** 宿主送来了这张卡片的内容；data 为 null 表示本次取不到。 */
+    onData(listener: (reqId: string, data: unknown) => void): () => void;
+    /** 请求打开插件主界面，宿主会收起面板；code 必须是该插件声明过的命令功能码，缺省用卡片自己的 code。 */
+    open(options?: {
+        code?: string;
+    }): Promise<TrayPanelResult>;
+    /** 当前主题；握手后才有值。 */
+    theme(): TrayCardTheme | null;
+    onTheme(listener: (theme: TrayCardTheme) => void): () => void;
+}
+
 /** V2 以各模式和设置声明为准；保留 V1 字段供旧消费者读取。 */
 export interface ThemePackV2 extends ThemePack {
     schemaVersion: 2;
@@ -802,6 +909,34 @@ export interface DeadlineTaskSnapshot {
     receipts: DeadlineTaskReceipt[];
 }
 
+/** 插件能提交给宿主的内容；字段在服务层逐项校验，不接受透传对象。 */
+export interface DropletNotifyInput {
+    title: string;
+    body?: string;
+    level?: DropletLevel;
+    /** 点击时以这个功能码打开本插件；必须是本插件声明过的命令功能。 */
+    code?: string;
+    icon?: DropletIcon;
+}
+
+export interface DropletActivityInput {
+    title: string;
+    /** 0 到 1；不传表示不确定进度。 */
+    progress?: number;
+    code?: string;
+    icon?: DropletIcon;
+}
+
+export interface DropletActivityPatch {
+    title?: string;
+    /** 0 到 1；传 null 表示改回不确定进度。 */
+    progress?: number | null;
+}
+
+export interface DropletActivityResult {
+    title: string;
+}
+
 export interface FileStreamsApi {
     open(options: FileStreamOpen): Promise<{
         streamId: string;
@@ -862,7 +997,30 @@ export type LocalImageInboxEvent = {
     error: string;
 };
 
-/** 已授权目录的只读监听事件；只含相对被监听目录的单个路径段，不暴露绝对路径。 */
+/**
+ * 持续目录授权的申请选项。`path` 只是插件给用户的建议，不构成授权：
+ * 最终授权的是用户在原生目录选择框里确认的目录。`access` 默认只读。
+ */
+export interface LocalDirectoryGrantOptions {
+    /** 建议授权的绝对路径，选择框会预定位到这里 */
+    path?: string;
+    /** 默认只读；`write` 由用户在选择框标题里单独看到并确认 */
+    access?: 'read' | 'write';
+    /** 插件说明用途，显示在确认框里 */
+    purpose?: string;
+}
+
+/** 持续目录授权的当前状态。`path` 只用于显示，不构成授权。 */
+export interface LocalDirectoryGrantState {
+    /** 已授权目录的绝对路径；未授权时为 null */
+    path: string | null;
+    writable: boolean;
+    /** 本实例里是否已能通过 `list` 读取；目录被替换或不可读时为 false */
+    active: boolean;
+}
+
+/** 已授权目录的只读监听事件；不暴露绝对路径。
+ *  非递归监听时 `relativePath` 是单个路径段；递归监听时是相对被监听目录的 `/` 分隔相对路径。 */
 export type LocalFileWatchEvent = {
     watchId: string;
     kind: 'changed' | 'created' | 'removed' | 'overflow';
@@ -1069,6 +1227,9 @@ export interface SettingsSectionContribution {
     schemaVersion?: string;
 }
 
+/** 托盘菜单项的多语言文案：键是语言码，缺省回退 label。 */
+export type TrayLocalizedText = Record<string, string>;
+
 /** 可由主题插件动态注册的主题包（V2 完整契约见 types/appearance.ts） */
 export interface ThemePack {
     id: string;
@@ -1156,6 +1317,12 @@ export type PluginHotkeyEvent = {
 export type PluginLocaleChangeEvent = {
     locale: AppLocale;
 };
+
+/** 托盘动作事件（enest.on('tray-action')）：用户点击了菜单项，或卡片请求打开主界面。 */
+export type PluginTrayActionEvent = TrayActionEvent;
+
+/** 托盘卡片查询事件（enest.on('tray-card-query')）：面板打开时宿主向插件取卡片内容。 */
+export type PluginTrayCardQueryEvent = TrayCardQueryEvent;
 
 /** Quick 搜索查询事件（enest.contribute.onQuickQuery） */
 export type PluginQuickQueryEvent = {
@@ -1992,6 +2159,17 @@ export interface WidgetPlacement {
     bounds: DesktopDipBounds;
 }
 
+export interface TrayPanelResult {
+    ok: boolean;
+    error?: string;
+}
+
+/** 隔离卡片页收到的数据；内容由插件页面决定，宿主不解释。 */
+export interface TrayCardTheme {
+    mode: 'light' | 'dark';
+    tokens: Record<string, string>;
+}
+
 export type AppearanceColorMode = 'light' | 'dark';
 
 /** A pack-declared atmosphere preset; both paints are validated before the pack is accepted. */
@@ -2253,6 +2431,11 @@ export interface DeadlineTaskReceipt {
     stepData?: DeadlineTaskData;
 }
 
+export type DropletLevel = 'info' | 'success' | 'warn' | 'error';
+
+/** 图标只支持「用插件自己的清单图标」：传 true。不接受包内路径或网址。 */
+export type DropletIcon = true;
+
 /** 有序写入插件私有的临时输出，不接收调用方指定的文件路径。 */
 export interface FileStreamOpen {
     /** 1..12 lowercase letters/digits; "part" is reserved for incomplete streams. */
@@ -2417,6 +2600,21 @@ export interface PluginEnterPayload {
 
 /** 关闭原因：用户关 Tab / 卸载插件 / 应用退出 */
 export type PluginCloseReason = 'tab-close' | 'update' | 'uninstall' | 'app-quit';
+
+/** 主进程 → 插件页面：用户点了菜单项，或卡片请求打开主界面。 */
+export interface TrayActionEvent {
+    /** 菜单项 id 或卡片 id。 */
+    id: string;
+    /** 事件来源，插件据此区分点击与打开请求。 */
+    source: 'menu' | 'card';
+}
+
+/** 插件页面回传给卡片的查询结果；宿主按请求编号转交，不解释内容。 */
+export interface TrayCardQueryEvent {
+    /** 请求编号，回传时原样带回。 */
+    reqId: string;
+    cardId: string;
+}
 
 /**
  * 系统权限的跨端类型：主进程、preload 与插件页面共用同一套名称。
@@ -3221,6 +3419,6 @@ export type ThemeTabStripKey = 'tabOpacity' | 'tabAutoHide';
 /** Which window edge the orb rail docks to. The native view bounds mirror this value. */
 export type ThemeOrbKey = 'orbDock';
 
-declare global { interface Window { enest: EnestPluginApi; /** @deprecated Use enest. */ zapi: EnestPluginApi; /** Dedicated workspace surfaces only. */ enestWorkspace?: EnestWorkspaceApi; /** Compatibility alias for enestWorkspace. */ enestHome?: EnestHomeApi; /** Isolated Quick theme pages only. */ enestQuick?: EnestQuickApi; /** Isolated theme chrome renderers only. */ enestChrome?: ThemeChromeApi; /** Isolated settings pages only. */ enestSettings?: EnestSettingsApi; /** Sandboxed background pages only. */ enestBackground?: PluginBackgroundBridge; /** Auxiliary pages only. */ enestAux?: AuxiliaryPageApi } }
+declare global { interface Window { enest: EnestPluginApi; /** @deprecated Use enest. */ zapi: EnestPluginApi; /** Dedicated workspace surfaces only. */ enestWorkspace?: EnestWorkspaceApi; /** Compatibility alias for enestWorkspace. */ enestHome?: EnestHomeApi; /** Isolated Quick theme pages only. */ enestQuick?: EnestQuickApi; /** Isolated theme chrome renderers only. */ enestChrome?: ThemeChromeApi; /** Isolated settings pages only. */ enestSettings?: EnestSettingsApi; /** Sandboxed background pages only. */ enestBackground?: PluginBackgroundBridge; /** Auxiliary pages only. */ enestAux?: AuxiliaryPageApi; /** Sandboxed tray card pages only. */ enestTray?: EnestTrayCardApi } }
 export {}
 ```
