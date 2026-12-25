@@ -253,6 +253,13 @@ export function bindPluginEventBridge(): void {
       case 'net.websocket.close':
         emit(payload.type, { socketId: payload.socketId, code: payload.code, reason: payload.reason })
         break
+      // 托盘：只透传 id 与来源；菜单项文案、卡片内容仍由插件自己持有。
+      case 'tray-action':
+        emit(payload.type, { id: payload.id, source: payload.source })
+        break
+      case 'tray-card-query':
+        emit(payload.type, { reqId: payload.reqId, cardId: payload.cardId })
+        break
       default: {
         // Every declared host event must have a bridge; unknown runtime payloads are ignored.
         const unhandled: never = payload

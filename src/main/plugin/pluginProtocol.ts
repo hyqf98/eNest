@@ -18,6 +18,7 @@ import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { resolveThemeTokens, themeTokensToCss } from '@main/theme/resolveThemeCss'
 import { resolveAppearanceResource } from '@main/theme/appearanceResources'
 import { QUICK_THEME_PROTOCOL, registerQuickThemeProtocolForSession } from '@main/theme/quickThemeProtocol'
+import { TRAY_CARD_PROTOCOL } from '@main/tray/trayCardBridge'
 import { pluginAssetCache, pluginFileResponse } from './pluginFileResponse'
 import { resolvePluginFile } from './pluginPaths'
 import { getPluginContentSecurityPolicy } from './pluginSessionPolicy'
@@ -104,6 +105,11 @@ export function registerSchemesAsPrivileged(): void {
     {
       scheme: 'enest-settings',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
+    },
+    {
+      // 托盘卡片页面：隔离的插件包内文档，只读自己入口目录内的静态文件。
+      scheme: TRAY_CARD_PROTOCOL,
+      privileges: { standard: true, secure: true, corsEnabled: true, supportFetchAPI: true }
     }
   ])
 }

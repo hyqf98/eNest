@@ -31,7 +31,7 @@ const BRIDGE = '__bridge.js'
 const MAX_BYTES = 8 * 1024 * 1024
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf' }
 interface Selection { signature: string; rootInput: string; entry: string }
-type FieldTarget = { type: 'general'; key: 'locale' | 'closeBehavior' | 'notifyPosition' }
+type FieldTarget = { type: 'general'; key: 'locale' | 'closeBehavior' | 'notifyPosition' | 'dropletEnabled' }
   | { type: 'appearance'; source: string; themeId: string; key: string }
   | { type: 'plugin'; pluginId: string; key: string; label: string; name: string }
 interface Grant extends Selection { key: string; root: string; fields: Map<string, { descriptor: ThemeSettingsFieldDescriptor; target: FieldTarget }> }
@@ -161,7 +161,9 @@ function snapshot(key: string): ThemeSettingsSnapshot {
   const groups: ThemeSettingsSnapshot['groups'] = [{ id: 'general', title: en ? 'General' : '通用', fields: [
     add('locale', { label: en ? 'Language' : '语言', type: 'select', value: all.general.locale, options: [{ label: '简体中文', value: 'zh-CN' }, { label: 'English', value: 'en-US' }] }, { type: 'general', key: 'locale' }),
     add('close', { label: en ? 'Close button' : '关闭窗口时', type: 'select', value: all.general.closeBehavior === 'quit' ? 'quit' : 'minimize-tray', options: [{ label: en ? 'Keep in tray' : '最小化到托盘', value: 'minimize-tray' }, { label: en ? 'Quit' : '退出软件', value: 'quit' }] }, { type: 'general', key: 'closeBehavior' }),
-    add('notify', { label: en ? 'Notifications' : '通知位置', type: 'select', value: all.general.notifyPosition === 'bottom-right' ? 'bottom-right' : 'center', options: [{ label: en ? 'Center' : '居中', value: 'center' }, { label: en ? 'Bottom right' : '右下角', value: 'bottom-right' }] }, { type: 'general', key: 'notifyPosition' })
+    add('notify', { label: en ? 'Notifications' : '通知位置', type: 'select', value: all.general.notifyPosition === 'bottom-right' ? 'bottom-right' : 'center', options: [{ label: en ? 'Center' : '居中', value: 'center' }, { label: en ? 'Bottom right' : '右下角', value: 'bottom-right' }] }, { type: 'general', key: 'notifyPosition' }),
+    // 这一页只有下拉控件，开关用「开启 / 关闭」两项表达，和同组其他字段一致。
+    add('droplet', { label: en ? 'Drop screen' : '水滴屏', type: 'select', value: all.general.dropletEnabled === true ? 'on' : 'off', options: [{ label: en ? 'On' : '开启', value: 'on' }, { label: en ? 'Off' : '关闭', value: 'off' }] }, { type: 'general', key: 'dropletEnabled' })
   ] }]
   const pack = themePackRegistry.list().find(pack => pack.source === appearance.theme.source && pack.id === appearance.theme.id) as ThemePackV2 | undefined
   if (pack?.schemaVersion === 2) {
@@ -351,6 +353,7 @@ export function registerThemeSettingsHandlers(): void {
       } else {
         if (target.key === 'locale') settingsStore.commitGeneralPreferences({ locale: action.value as 'zh-CN' | 'en-US' })
         else if (target.key === 'closeBehavior') settingsStore.commitGeneralPreferences({ closeBehavior: action.value as 'quit' | 'minimize-tray' })
+        else if (target.key === 'dropletEnabled') settingsStore.commitGeneralPreferences({ dropletEnabled: action.value === 'on' })
         else settingsStore.commitGeneralPreferences({ notifyPosition: action.value as 'center' | 'bottom-right' })
         sendShellEvent({ type: 'settings-changed', generalKeys: [target.key] })
         if (target.key === 'locale') {

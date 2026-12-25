@@ -267,6 +267,29 @@
 .page-settings .field.field-wide { grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width-wide)); }
 .page-settings .field:first-of-type { padding-top: 0; }
 .page-settings .field:last-child { padding-bottom: 0; }
+
+/* 开关带子设置：开关行下面只在该开关打开时展开一块从属区域（水滴屏的「看效果」）。
+   .field-group 里的开关行是容器内唯一的 .field，会被上面两条首尾规则去掉上下内边距，这里补回，
+   让它和相邻的普通设置行保持同样的间距。 */
+.page-settings .field-group > .field { padding: calc(16px * var(--settings-density)) 0; }
+/* 从属区域：比设置行矮，靠左侧一条细竖线和缩进表示「属于上面的开关」。
+   底色与里面的合并控件同浓度（内嵌表面不能比卡片更实），所以不靠底色区分；竖线用强调色。
+   按钮贴右；窄屏时竖线收到最左、标签和控件上下排。 */
+.page-settings .field-subsettings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 calc(16px * var(--settings-density)) calc(16px * var(--settings-density));
+  padding: calc(10px * var(--settings-density)) calc(12px * var(--settings-density));
+  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 0 calc(var(--appearance-control-radius, 8px)) calc(var(--appearance-control-radius, 8px)) 0;
+  background: var(--settings-inset-surface);
+}
+.page-settings .field-subsettings-label { flex: 1 1 auto; min-width: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.5; }
+.page-settings .field-subsettings .settings-combo { flex: 0 0 auto; width: auto; }
+.page-settings .field-subsettings .btn { display: inline-flex; align-items: center; gap: 6px; }
+.page-settings .field-subsettings .btn > svg { width: 14px; height: 14px; flex: none; }
 .page-settings .field > div:first-child { min-width: 0; }
 .page-settings .field > :nth-child(2) { justify-self: end; max-width: 100%; }
 /* 宽档行里的复合控件：内容需要吸收剩余宽度时才铺满整列（路径、地址这类长文本），
@@ -448,6 +471,9 @@
   .page-settings .field.field-wide { grid-template-columns: minmax(0, 1fr); }
   .page-settings .field.field-wide > :nth-child(2) { justify-self: stretch; width: 100%; }
   .page-settings .field:has(> .switch) { grid-template-columns: minmax(0, 1fr) auto; }
+  /* 窄屏下从属区域上下排，竖线收到最左，控件占满一行。 */
+  .page-settings .field-subsettings { flex-wrap: wrap; margin-inline-start: 0; }
+  .page-settings .field-subsettings .settings-combo { flex: 1 1 100%; }
   /* 合并控件内部的下拉要按内容取宽，不能吃满整行；其余单独成行的控件照旧占满。 */
   .page-settings .field :is(.ui-select, .plugin-setting-input, .plugin-setting-select, .plugin-slider-row, .font-size-slider-row),
   .page-settings .field > input[type='range'] { width: 100%; }

@@ -12,7 +12,9 @@ const sources = [
   'features/notification/notification-overlay.html',
   'features/permission/permission-guide.html',
   'themes/default/workspace/home.html',
-  'features/modal/modal-overlay.html'
+  'features/modal/modal-overlay.html',
+  'features/tray/tray.html',
+  'features/droplet/droplet.html'
 ]
 
 export function rendererPages(root: string): Plugin {

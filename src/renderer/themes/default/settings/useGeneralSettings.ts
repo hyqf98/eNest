@@ -30,6 +30,7 @@ function pickGeneral(settings: Awaited<ReturnType<typeof shellApi.getSettings>>)
     dataRoot: g.dataRoot,
     closeBehavior: normalizeCloseBehavior(g.closeBehavior),
     notifyPosition: normalizeNotifyPosition(g.notifyPosition),
+    dropletEnabled: g.dropletEnabled === true,
     proxy: (g.proxy as ProxyConfig | undefined) ?? undefined,
   }
 }
@@ -57,6 +58,8 @@ export function useGeneralSettings(active = true) {
   const [canChangeDataRoot, setCanChangeDataRoot] = useState(false)
   const [closeBehavior, setCloseBehavior] = useState<CloseBehavior>('minimize-tray')
   const [notifyPosition, setNotifyPosition] = useState<NotifyPosition>('center')
+  const [dropletEnabled, setDropletEnabled] = useState(false)
+  const [savingDroplet, setSavingDroplet] = useState(false)
   const [logRetentionDays, setLogRetentionDays] = useState(DEFAULT_LOGGING_SETTINGS.retentionDays)
   /** 显示行数的当前值；只用于提交时补齐 logging，不在通用页单独渲染。 */
   const logVisibleLinesRef = useRef<number>(DEFAULT_LOGGING_SETTINGS.visibleLines)
@@ -78,6 +81,7 @@ export function useGeneralSettings(active = true) {
         const general = pickGeneral(settings)
         setCloseBehavior(general.closeBehavior)
         setNotifyPosition(general.notifyPosition)
+        setDropletEnabled(general.dropletEnabled)
         const logging = normalizeLoggingSettings(settings.general?.logging as Partial<LoggingSettings> | undefined)
         setLogRetentionDays(logging.retentionDays)
         // 记下显示行数，改保留天数时原样带上：logging 整体替换，漏了会被重置成默认。
@@ -178,6 +182,21 @@ export function useGeneralSettings(active = true) {
       })
     },
     [closeBehavior, t],
+  )
+
+  /** 开关提交成功后才允许播放，防止预览抢在宿主保存设置前到达。 */
+  const handleDropletEnabled = useCallback(
+    async (value: boolean) => {
+      if (savingDroplet) return
+      setSavingDroplet(true)
+      try {
+        await shellApi.setSettings({ general: { dropletEnabled: value } })
+        setDropletEnabled(value)
+      } catch {
+        toastStore.getState().push(t('settings.general.dropletSaveFailed'))
+      } finally { setSavingDroplet(false) }
+    },
+    [savingDroplet, t],
   )
 
   /** 消息通知位置：UI 乐观更新，主进程显示通知时实时读取，新消息即时生效 */
@@ -357,11 +376,11 @@ export function useGeneralSettings(active = true) {
   }, [canChangeDataRoot, pendingRoot, migrating, t, locale])
 
   return {
-    launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
-    logRetentionDays, handleLogRetention,
+    launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, dropletEnabled, loadingGeneral,
+    logRetentionDays, handleLogRetention, savingDroplet,
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,
-    handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition,
+    handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition, handleDropletEnabled,
     handleProxyType, handleProxyFieldBlur, handleTestProxy, handleOpenDataRoot
   }
 }

@@ -140,9 +140,11 @@ function waitReady(pluginId: string, runtime: McpRuntime, signal: AbortSignal): 
       if (registration && same(runtime, registration.runtime)) { clean(); resolve(registration) }
     }
     callbacks.add(check); ready.set(pluginId, callbacks)
-    signal.addEventListener('abort', abort, { once: true }); check()
+    signal.addEventListener('abort', abort, { once: true })
     // 文档换代后新文档会重新注册；旧记录因代次不符被忽略，这里等待新记录到达。
     offRetired = pluginHost.onMcpRuntimeRetired(id => { if (id === pluginId) setTimeout(check, 0) })
+    // 热实例可能同步就绪。先订阅再检查，确保同步完成也能注销退役监听。
+    check()
   })
 }
 
@@ -180,8 +182,10 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
   if (options.signal?.aborted || options.guard?.() === false) return Promise.reject(new Error('Plugin activation cancelled'))
   if (options.shortcut && (kind !== 'command' || options.reason !== 'shortcut' || !options.guard)) return Promise.reject(new Error('Invalid screen shortcut'))
   const foregroundCommand = kind === 'command' && !['mcp', 'launcher', 'index-sync', 'resident-restore', 'resident-setting'].includes(options.reason)
+  // 托盘唤起也要等插件读完首屏设置，但执行期间仍持有非交互租约。
+  const launcherCommand = kind === 'command' && options.reason === 'launcher'
   const running = jobs.get(pluginId)
-  if (!stopping && running?.kind === 'index-sync' && foregroundCommand) return afterIndexSync(running, kind, options)
+  if (!stopping && running?.kind === 'index-sync' && (foregroundCommand || launcherCommand)) return afterIndexSync(running, kind, options)
   if (stopping || running || jobs.size >= 4) return Promise.reject(new Error('Plugin activation is busy'))
   const existing = getRuntimeScope(pluginId)
   if (options.shortcut && existing && hasNonInteractiveLease(existing)) return Promise.reject(new Error('插件正在处理后台任务，请稍后重试'))
@@ -208,9 +212,10 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
         job.runtime = runtime
         if (job.cancelled || options.guard?.() === false) throw new Error('Plugin activation retired')
         if (job.nonInteractive) {
-          if (hasNativeInteraction() || getHostRpcCount(runtime.scope)) throw new Error('Plugin has pending native requests')
+          if (hasNativeInteraction() || (!launcherCommand && getHostRpcCount(runtime.scope))) throw new Error('Plugin has pending native requests')
           job.releaseActivation = acquireActivation(runtime.scope, job.controller.signal, true)
-          pluginHost.restrictMcpInteraction(pluginId, runtime)
+          // 前台插件只在托盘命令和数据查询期间受限，返回时恢复原有交互资格。
+          if (!launcherCommand || !pluginHost.isPluginForeground(pluginId)) pluginHost.restrictMcpInteraction(pluginId, runtime)
         }
         if (kind === 'index-sync' && !isIndexSyncActivation(runtime.scope)) throw new Error('Index synchronization context changed')
         let registration = await waitReady(pluginId, runtime, job.controller.signal)
@@ -226,7 +231,7 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
         }
         if (job.cancelled || options.guard?.() === false || !same(job.runtime, pluginHost.getMcpRuntime(pluginId))) throw new Error('Plugin activation retired')
         // 首屏读取设置/历史可能早于视图准备或常驻命令。只在就绪时限内等普通请求，不接管原生对话框。
-        const mayWaitForStartup = foregroundCommand || kind === 'prepare-view' || (resident && !hasNativeInteraction())
+        const mayWaitForStartup = foregroundCommand || launcherCommand || kind === 'prepare-view' || (resident && !hasNativeInteraction())
         if (mayWaitForStartup && !(job.nonInteractive ? hasNativeInteraction() : hasNonInteractiveLease(job.runtime.scope)) && getHostRpcCount(job.runtime.scope)) {
           await Promise.race([whenHostRpcIdle(job.runtime.scope), new Promise<never>((_, reject) => {
             const abort = () => reject(new Error('Plugin activation cancelled'))

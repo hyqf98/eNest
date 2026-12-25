@@ -32,6 +32,11 @@ export const shellBridge: NativeShellApi = {
   listMcpTools: query => ipcRenderer.invoke(IpcChannels.ShellMcpCatalog, query),
   listMcpToolStates: query => ipcRenderer.invoke(IpcChannels.ShellMcpToolStates, query),
   setMcpToolSwitch: patch => ipcRenderer.invoke(IpcChannels.ShellMcpSetToolSwitch, patch),
+  listTrayContributions: () => ipcRenderer.invoke(IpcChannels.ShellTrayList),
+  previewTrayPanel: () => ipcRenderer.invoke(IpcChannels.ShellTrayPreview),
+  setTraySwitch: patch => ipcRenderer.invoke(IpcChannels.ShellTraySetSwitch, patch),
+  setTrayCardOrder: patch => ipcRenderer.invoke(IpcChannels.ShellTraySetCardOrder, patch),
+  runDropletDemo: scene => ipcRenderer.invoke(IpcChannels.ShellDropletDemo, scene),
   openExternal: url => ipcRenderer.invoke(IpcChannels.ShellOpenExternal, url),
   setPluginInset: (left: number) =>
     expectOk(ipcRenderer.invoke(IpcChannels.ShellSetPluginInset, left)),

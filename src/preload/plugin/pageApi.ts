@@ -11,6 +11,7 @@ import { contributionApi } from './contributions'
 import { storageApi } from './storage'
 import { captureApi, systemApi } from './system'
 import { networkApi } from './network'
+import { dropletApi } from './droplet'
 
 export const pluginPageApi: EnestPluginApi = {
   launch: { getContext: getActivationContext, registerHandlers: registerActivationHandlers },
@@ -21,6 +22,7 @@ export const pluginPageApi: EnestPluginApi = {
   ...captureApi,
   ...networkApi,
   ...systemApi,
+  droplet: dropletApi,
   on: onPluginEvent,
   off: offPluginEvent,
 

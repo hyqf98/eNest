@@ -1,5 +1,6 @@
 /** 简体中文词典是壳文案和键结构的基准，也是缺少英文翻译时的回退；插值占位符须两边同名。 */
 import { windowControlLabels } from './windowControls'
+import { trayCardLabels } from './trayCard'
 
 const zhCN = {
   common: {
@@ -169,6 +170,19 @@ const zhCN = {
       notifyPositionDesc: '消息卡片弹出的位置；切换对新消息即时生效',
       notifyPositionCenter: '顶部居中',
       notifyPositionCorner: '右下角',
+      droplet: '水滴屏',
+      dropletDesc: '有消息或任务时在屏幕顶部显示，结束后自动隐藏。点击卡片可收起、展开或打开插件。',
+      dropletSaveFailed: '水滴屏设置保存失败，请重新切换开关。',
+      dropletDemoFailed: '水滴屏预览未能显示，请重新播放或关闭后再开启水滴屏。',
+      dropletDemo: '看效果',
+      dropletDemoAria: '选择要演示的效果',
+      dropletDemoPlay: '播放',
+      dropletDemoMessage: '一条消息',
+      dropletDemoLevels: '四种级别',
+      dropletDemoActivity: '进度活动',
+      dropletDemoMixed: '活动加消息',
+      dropletDemoLong: '长正文',
+      dropletDemoQueue: '消息排队',
       logRetention: '日志保留',
       logRetentionDesc: '运行日志按天保存在数据目录的 logs 文件夹，超过天数后自动删除',
       logRetentionDays: '{count} 天',
@@ -854,6 +868,19 @@ const zhCN = {
       linesPreset: '常用行数',
       linesCustom: '自定义行数（1–5000）',
       linesClamped: '最多 {max} 行，已按上限设置',
+    },
+  },
+  tray: {
+    card: trayCardLabels['zh-CN'],
+    settings: {
+      title: '托盘',
+      hint: '插件放到托盘里的菜单项和卡片；关掉后插件本身照常运行',
+      pluginSwitch: '在托盘中显示「{name}」',
+      menu: '右键菜单',
+      menuSwitch: '在托盘右键菜单中显示「{name}」',
+      cardSwitch: '在托盘面板中显示「{name}」',
+      moveUp: '上移「{name}」',
+      moveDown: '下移「{name}」',
     },
   },
   mcp: {

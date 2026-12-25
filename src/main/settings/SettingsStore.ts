@@ -15,6 +15,8 @@ import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
 import type { PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
 import { normalizeMcpToolSwitch, normalizeMcpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
 import type { McpToolSwitch, McpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
+import { normalizeTrayOrder, normalizeTraySwitch, normalizeTraySwitchSettings } from '@shared/types/traySwitch'
+import type { TraySwitch, TraySwitchSettings } from '@shared/types/traySwitch'
 import type { ProfileSettings, UserProfile } from '@shared/types/accountProfile'
 import type { QuickLauncherSettings } from '@shared/types/quickPreferences'
 import type { ThemeMode, ThemeTokens } from '@shared/types/appearanceRegistration'
@@ -28,6 +30,7 @@ import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import type { PluginShortcutBinding } from '@shared/types/shortcuts'
 import { DEFAULT_PLUGIN_MEMORY_MONITOR, normalizePluginMemoryMonitor } from '@shared/types/pluginMemory'
 import { DEFAULT_LOGGING_SETTINGS, LOG_VISIBLE_LINES_MAX, LOG_VISIBLE_LINES_MIN, normalizeLoggingSettings } from '@shared/types/logging'
+import { DEFAULT_PERFORMANCE_SETTINGS, normalizePerformanceSettings, type PerformanceSettings } from '@shared/types/performance'
 import { emptyOpenWithRoutes, validOpenWithValue, type OpenWithRoutes } from '@shared/types/openWith'
 import type { AppearanceSettings, LegacyAppearanceBackup } from '@shared/types/appearance'
 import { DEFAULT_ANIMATION_LEVEL, resolveAnimationLevel } from '@shared/theme/animationLevel'
@@ -60,6 +63,10 @@ export interface SettingsData {
   pluginLaunch: PluginLaunchSettings
   /** 每插件 MCP 工具开关；键 = pluginId。存「被关掉」的，缺省即暴露。 */
   mcpToolSwitches: McpToolSwitchSettings
+  /** 每插件托盘贡献开关与卡片排序；键 = pluginId。存「被关掉」的，缺省即显示。 */
+  traySwitches: TraySwitchSettings
+  /** 面板内所有插件的混排顺序，旧版仅有各插件内部的顺序。 */
+  trayCardOrder: string[]
   pluginShortcuts: PluginShortcutBinding[]
   /** 个人资料段（GitHub OAuth 配置 + 已连接账号；token 不在此处） */
   profile: ProfileSettings
@@ -74,9 +81,11 @@ const DEFAULTS: SettingsData = {
     hardwareAcceleration: true,
     closeBehavior: 'minimize-tray',
     notifyPosition: 'center',
+    dropletEnabled: false,
     launchAtLogin: false,
     pluginMemoryMonitor: { ...DEFAULT_PLUGIN_MEMORY_MONITOR },
     logging: { ...DEFAULT_LOGGING_SETTINGS },
+    performance: { ...DEFAULT_PERFORMANCE_SETTINGS },
     tabStyle: 'classic',
     animationLevel: DEFAULT_ANIMATION_LEVEL,
     fontFamily: '',
@@ -92,6 +101,8 @@ const DEFAULTS: SettingsData = {
   plugins: {},
   pluginLaunch: {},
   mcpToolSwitches: {},
+  traySwitches: {},
+  trayCardOrder: [],
   pluginShortcuts: [],
   profile: {},
   openWith: emptyOpenWithRoutes()
@@ -200,6 +211,7 @@ export class SettingsStore {
     const general = { ...DEFAULTS.general, ...raw.general }
     if (getFixedDataRoot() !== undefined) delete general.dataRoot
     Reflect.deleteProperty(general, 'themeSetupComplete')
+    general.performance = normalizePerformanceSettings(general.performance as Partial<PerformanceSettings> | undefined)
     return {
       theme: { ...DEFAULTS.theme, ...raw.theme, overrides: raw.theme?.overrides ?? {} },
       appearance: migratedAppearance,
@@ -207,6 +219,8 @@ export class SettingsStore {
       plugins: { ...raw.plugins },
       pluginLaunch: migrated.pluginLaunch,
       mcpToolSwitches: normalizeMcpToolSwitchSettings(raw.mcpToolSwitches),
+      traySwitches: normalizeTraySwitchSettings(raw.traySwitches),
+      trayCardOrder: normalizeTrayOrder(raw.trayCardOrder),
       pluginShortcuts: migrated.pluginShortcuts,
       profile: { ...DEFAULTS.profile, ...raw.profile },
       openWith: normalizeOpenWithRoutes(raw.openWith)
@@ -232,6 +246,12 @@ export class SettingsStore {
     return normalizeLoggingSettings(this.data.general.logging)
   }
 
+  /** 性能页的偏好：海浪帧率、采样间隔 */
+  getPerformanceSettings() {
+    this.ensureLoaded()
+    return normalizePerformanceSettings(this.data.general.performance as PerformanceSettings | undefined)
+  }
+
   getHardwareAccelerationPreference(): boolean {
     this.ensureLoaded()
     return this.data.general.hardwareAcceleration !== false
@@ -242,10 +262,16 @@ export class SettingsStore {
     return this.data.general.locale
   }
 
+  /** 通知分发和进度更新频繁读取此开关，避免连带复制整个通用设置。 */
+  isDropletEnabled(): boolean {
+    this.ensureLoaded()
+    return this.data.general.dropletEnabled === true
+  }
+
   getGeneralPreferences() {
     this.ensureLoaded()
-    const { locale, dataRoot, closeBehavior, notifyPosition, proxy, logging, pluginMemoryMonitor, launchAtLogin } = this.data.general
-    return structuredClone({ locale, dataRoot, closeBehavior, notifyPosition, proxy, logging, pluginMemoryMonitor, launchAtLogin })
+    const { locale, dataRoot, closeBehavior, notifyPosition, dropletEnabled, proxy, logging, pluginMemoryMonitor, launchAtLogin, performance } = this.data.general
+    return structuredClone({ locale, dataRoot, closeBehavior, notifyPosition, dropletEnabled, proxy, logging, pluginMemoryMonitor, launchAtLogin, performance: normalizePerformanceSettings(performance as PerformanceSettings | undefined) })
   }
 
   getStoredPluginSettings(): SettingsData['plugins'] {
@@ -415,16 +441,16 @@ export class SettingsStore {
   }
 
   /** The workspace receives descriptors, not permission to replace a settings bag. */
-  commitGeneralPreferences(patch: Partial<Pick<GeneralSettings, 'locale' | 'hardwareAcceleration' | 'closeBehavior' | 'notifyPosition'>>): void {
+  commitGeneralPreferences(patch: Partial<Pick<GeneralSettings, 'locale' | 'hardwareAcceleration' | 'closeBehavior' | 'notifyPosition' | 'dropletEnabled'>>): void {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
       ![null, Object.prototype].includes(Object.getPrototypeOf(patch))) throw new Error('Invalid general preferences')
     const descriptors = Object.getOwnPropertyDescriptors(patch)
-    const allowed = new Set(['locale', 'hardwareAcceleration', 'closeBehavior', 'notifyPosition'])
+    const allowed = new Set(['locale', 'hardwareAcceleration', 'closeBehavior', 'notifyPosition', 'dropletEnabled'])
     for (const key of Reflect.ownKeys(patch)) {
       if (typeof key !== 'string' || !allowed.has(key) || !('value' in descriptors[key])) throw new Error('Invalid general preference key')
       const value: unknown = descriptors[key].value
       if (key === 'locale' ? value !== 'zh-CN' && value !== 'en-US'
-        : key === 'hardwareAcceleration' ? typeof value !== 'boolean'
+        : key === 'hardwareAcceleration' || key === 'dropletEnabled' ? typeof value !== 'boolean'
           : key === 'closeBehavior' ? value !== 'quit' && value !== 'minimize-tray'
             : value !== 'center' && value !== 'bottom-right') throw new Error('Invalid general preference value')
     }
@@ -527,6 +553,10 @@ export class SettingsStore {
         : typeof openAtLogin === 'boolean' ? openAtLogin : undefined
       if (value === undefined) throw new Error('invalid launch-at-login preference')
       partial = { ...partial, general: { ...rest, launchAtLogin: value } }
+    }
+    // 水滴屏开关只接受布尔；其他类型直接报错，不悄悄当成开或关。
+    if (partial.general && 'dropletEnabled' in partial.general && typeof partial.general.dropletEnabled !== 'boolean') {
+      throw new Error('invalid dropletEnabled preference')
     }
     this.ensureLoaded()
     const previousAppearance = appearanceInputs(this.data)
@@ -673,6 +703,38 @@ export class SettingsStore {
     else {
       const { hotkey: _legacyHotkey, ...preferences } = config
       this.data.pluginLaunch[pluginId] = preferences
+    }
+    this.schedulePersist()
+  }
+
+  getTraySwitches(): TraySwitchSettings {
+    this.ensureLoaded()
+    return structuredClone(this.data.traySwitches ?? {})
+  }
+
+  getTrayCardOrder(): string[] {
+    this.ensureLoaded()
+    return [...this.data.trayCardOrder]
+  }
+
+  /** 唯一写入点。写盘成功才应答，拖拽与设置页更新共用同一份顺序。 */
+  commitTrayCardOrder(order: string[]): void {
+    this.ensureLoaded()
+    this.commitSettings({ ...this.data, trayCardOrder: normalizeTrayOrder(order) })
+  }
+
+  /**
+   * 写入单插件托盘开关；null = 删除该插件条目（恢复全部显示）。
+   * 空对象也一并删掉，避免设置里攒一堆 `{}`。
+   */
+  async setTraySwitch(pluginId: string, config: TraySwitch | null): Promise<void> {
+    this.ensureLoaded()
+    if (!this.data.traySwitches) this.data.traySwitches = {}
+    const normalized = config ? normalizeTraySwitch(config) : null
+    if (!normalized || (!normalized.disabled && !normalized.disabledItems?.length && !normalized.cardOrder?.length)) {
+      delete this.data.traySwitches[pluginId]
+    } else {
+      this.data.traySwitches[pluginId] = normalized
     }
     this.schedulePersist()
   }

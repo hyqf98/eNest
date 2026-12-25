@@ -110,6 +110,22 @@ export const ModalOpen = 'modal:open'
 export const ModalReady = 'modal:ready'
 export const ModalState = 'modal:state'
 export const ModalRespond = 'modal:respond'
+/** 托盘卡片面板：读取卡片清单与外观、上报卡片高度与打开请求。 */
+export const TrayPanelGetState = 'tray-panel:get-state'
+export const TrayPanelRequest = 'tray-panel:request'
+/** 主进程 → 面板渲染页：卡片内容到达、面板已收起、清单已变。 */
+export const TrayPanelEvent = 'tray-panel:event'
+/** 水滴屏：渲染页读取消息与活动、上报关闭与打开请求；宿主经事件下发状态。 */
+export const DropletGetState = 'droplet:get-state'
+export const DropletRequest = 'droplet:request'
+export const DropletEvent = 'droplet:event'
+/** 设置页：在水滴上放一组演示内容，用来看效果；只认原生壳页面。 */
+export const ShellDropletDemo = 'shell:droplet-demo'
+/** 设置页：托盘贡献清单、开关与卡片排序。 */
+export const ShellTrayList = 'shell:tray-list'
+export const ShellTrayPreview = 'shell:tray-preview'
+export const ShellTraySetSwitch = 'shell:tray-set-switch'
+export const ShellTraySetCardOrder = 'shell:tray-set-card-order'
 export const ShellLoadDevPlugin = 'shell:load-dev-plugin'
 export const ShellForgetDevPlugin = 'shell:forget-dev-plugin'
 /** 开发者控制台：登记了但已无法加载的开发插件（目录被移走、清单读不出或 id 变了），只读，不进 registry */
@@ -410,6 +426,17 @@ export const IpcChannels = {
   ModalReady,
   ModalState,
   ModalRespond,
+  TrayPanelGetState,
+  TrayPanelRequest,
+  TrayPanelEvent,
+  DropletGetState,
+  DropletRequest,
+  DropletEvent,
+  ShellDropletDemo,
+  ShellTrayList,
+  ShellTrayPreview,
+  ShellTraySetSwitch,
+  ShellTraySetCardOrder,
   ShellLoadDevPlugin,
   ShellForgetDevPlugin,
   ShellListMissingDevPlugins,

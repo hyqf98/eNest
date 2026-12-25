@@ -38,6 +38,12 @@ export type PluginLocaleChangeEvent = {
   locale: AppLocale
 }
 
+/** 托盘动作事件（enest.on('tray-action')）：用户点击了菜单项，或卡片请求打开主界面。 */
+export type PluginTrayActionEvent = import('@shared/types/tray').TrayActionEvent
+
+/** 托盘卡片查询事件（enest.on('tray-card-query')）：面板打开时宿主向插件取卡片内容。 */
+export type PluginTrayCardQueryEvent = import('@shared/types/tray').TrayCardQueryEvent
+
 /** Quick 搜索查询事件（enest.contribute.onQuickQuery） */
 export type PluginQuickQueryEvent = {
   reqId: string

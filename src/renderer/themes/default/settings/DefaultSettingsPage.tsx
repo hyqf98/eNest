@@ -26,6 +26,7 @@ const McpServiceSection = lazy(() => import('./McpServiceSection').then(module =
 const QuickSettingsSection = lazy(() => import('./QuickSettingsSection').then(module => ({ default: module.QuickSettingsSection })))
 const PluginMemorySection = lazy(() => import('./PluginMemorySection').then(module => ({ default: module.PluginMemorySection })))
 const DefaultAppsSection = lazy(() => import('@renderer/themes/default/settings/open-with/DefaultAppsSection').then(module => ({ default: module.DefaultAppsSection })))
+const TraySettingsSection = lazy(() => import('./TraySettingsSection').then(module => ({ default: module.TraySettingsSection })))
 
 const systemTabs = [
   { id: 'general', label: 'settings.tabs.general', Icon: SettingsIcon },
@@ -98,7 +99,7 @@ export function DefaultSettingsPage({ themePage, onPainted, readHomeFrame }: {
     switch (tab) {
       case 'general': return <>
         <GeneralSettingsSection settings={general} updates={updates} />
-        <Suspense fallback={null}><DefaultAppsSection /><McpServiceSection /><PluginMemorySection /></Suspense>
+        <Suspense fallback={null}><DefaultAppsSection /><McpServiceSection /><TraySettingsSection /></Suspense>
       </>
       case 'profile': return <ProfileSection />
       case 'appearance': return <AppearanceSettingsSection />

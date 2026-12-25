@@ -1,0 +1,185 @@
+/* 托盘沿用 Quick 的主题、画景和外轮廓。窗口与卡片边线只在内部绘制，不占用内容上报的高度。 */
+:root[data-surface='tray'],
+:root[data-surface='tray'] body,
+:root[data-surface='tray'] #root {
+  background: transparent;
+  overflow: hidden;
+}
+
+.tray-panel {
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--tray-radius);
+  color: var(--text);
+  background: var(--page-paint, var(--bg));
+}
+
+.tray-panel__background,
+.tray-panel__background > :is(.app-bg-fill, .app-bg-media) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.tray-panel::after,
+.tray-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* 滚动条放在右侧留白内。内容超出屏幕高度时才滚动，停下跟随全壳的自动隐藏节奏。 */
+.tray-panel__list {
+  --tray-scrollbar: 6px;
+  --card-radius: clamp(10px, var(--appearance-card-radius, 16px), var(--tray-card-radius));
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  align-items: start;
+  reading-flow: grid-rows;
+  gap: var(--tray-card-gap);
+  height: 100%;
+  padding: var(--tray-panel-inset);
+  padding-right: calc(var(--tray-panel-inset) - var(--tray-scrollbar));
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scroll-padding: var(--tray-panel-inset);
+}
+.tray-panel__list::-webkit-scrollbar { width: var(--tray-scrollbar); }
+.tray-panel__list::-webkit-scrollbar-thumb { border-width: 1px 2px 1px 1px; }
+.tray-panel__list[data-scrolling]::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-2) 42%, transparent);
+}
+
+/* 整张卡片均可长按，容器只承担网格定位。半宽卡片由宿主成对排入同一行。 */
+.tray-row {
+  position: relative;
+  min-width: 0;
+  grid-column: span 2;
+  border-radius: var(--card-radius);
+}
+.tray-row[data-half] { grid-column: span 1; }
+.tray-panel .tray-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.tray-row__surface { position: relative; min-width: 0; }
+.tray-card {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--card-radius);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 2px 7px color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+/* 画面贯穿整块面板，给文字下方多一点衬色，右侧透出背景细节。 */
+:root.has-bg-media .tray-card {
+  --glass: calc(72% + var(--appearance-card-opacity, .2) * 28%);
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--surface) min(100%, var(--glass) + 16%), transparent),
+    color-mix(in srgb, var(--surface) var(--glass), transparent));
+  backdrop-filter: blur(5px) saturate(1.08);
+}
+.tray-card::after {
+  box-shadow: inset 0 0 0 var(--appearance-border-width, 1px) color-mix(in srgb, var(--border) 60%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--surface) 56%, transparent);
+}
+.tray-card[data-state='ready']:is(:hover, :focus-within)::after {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.tray-card__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+.tray-card__frame[aria-hidden='true'] { visibility: hidden; }
+
+.tray-card__status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 14px;
+  color: var(--text-2);
+  font-size: .86rem;
+}
+.tray-card__title,
+.tray-card__message {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tray-card__title {
+  flex: 1;
+  color: var(--text);
+  font: 600 .94rem var(--font-heading, var(--font));
+}
+.tray-card__retry {
+  flex: none;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tray-card__retry:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.tray-card__retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 槽位保留实际文档尺寸，移动的是上层卡片。拖动时避开子框，鼠标松开不会打开插件。 */
+.tray-panel__list[data-sorting] { cursor: grabbing; }
+.tray-panel__list[data-sorting] iframe { pointer-events: none; }
+.tray-panel .tray-row[data-moving] { z-index: 2; outline: none; }
+.tray-row[data-moving] .tray-row__surface {
+  translate: var(--drag-x, 0px) var(--drag-y, 0px);
+  pointer-events: none;
+}
+.tray-row[data-moving]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 2px dashed color-mix(in srgb, var(--accent) 72%, var(--text-2));
+  border-radius: var(--card-radius);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.tray-row[data-moving] .tray-card {
+  opacity: .76;
+  scale: .965;
+  background: var(--surface);
+  box-shadow: 0 9px 24px rgb(0 0 0 / .18), 0 0 0 1px var(--accent);
+}
+.tray-panel__error {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  translate: -50% 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--danger);
+  border-radius: 10px;
+  font-size: .9rem;
+  padding: 8px 12px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-anim='low']) .tray-card { transition: scale .14s ease-out, opacity .14s ease-out; }
+  :root:is([data-anim='medium'], [data-anim='high']) .tray-card::after { transition: box-shadow 150ms ease-out; }
+  :root:is([data-anim='medium'], [data-anim='high']) .tray-card[data-state='ready'] .tray-card__frame {
+    animation: tray-content-in 160ms ease-out;
+  }
+}
+@keyframes tray-content-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}

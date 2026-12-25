@@ -23,6 +23,8 @@ export interface GeneralSettings {
   closeBehavior: 'minimize-tray' | 'quit'
   /** 消息通知默认位置（中间弹框 / 右下角）；变更对新消息即时生效 */
   notifyPosition?: 'center' | 'bottom-right'
+  /** 水滴屏默认关闭。开启后有消息或活动时在屏幕顶部显示，空闲时自动隐藏。 */
+  dropletEnabled?: boolean
   /** 插件内存监控任务及异常通知偏好。 */
   pluginMemoryMonitor?: PluginMemoryMonitorSettings
   /** 日志保留天数；缺省 7 天。 */

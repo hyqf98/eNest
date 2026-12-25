@@ -1,6 +1,7 @@
 /** 英文词典以中文源词条的结构为类型约束；键和插值占位符须同步维护。 */
 import type { DictSource } from '@renderer/i18n/zh-CN'
 import { windowControlLabels } from './windowControls'
+import { trayCardLabels } from './trayCard'
 
 /** 结构与 zh-CN 对齐的英文词典；递归将叶子约束为 string */
 type DeepStringify<T> = {
@@ -178,6 +179,19 @@ const enUS: EnDict = {
       notifyPositionDesc: 'Where message cards appear — applies to new messages instantly',
       notifyPositionCenter: 'Top center',
       notifyPositionCorner: 'Bottom-right',
+      droplet: 'Drop screen',
+      dropletDesc: 'Show messages and progress at the top of the display. Click a card to collapse, expand or open its plugin. The drop hides when empty.',
+      dropletSaveFailed: 'Could not save the drop screen setting. Try toggling the switch again.',
+      dropletDemoFailed: 'Could not show the preview. Try playing it again or switch the drop screen off and back on.',
+      dropletDemo: 'Preview',
+      dropletDemoAria: 'Choose an effect to preview',
+      dropletDemoPlay: 'Play',
+      dropletDemoMessage: 'One message',
+      dropletDemoLevels: 'Four levels',
+      dropletDemoActivity: 'Progress activity',
+      dropletDemoMixed: 'Activities and message',
+      dropletDemoLong: 'Long body',
+      dropletDemoQueue: 'Queued messages',
       logRetention: 'Log retention',
       logRetentionDesc: 'Runtime logs are stored per day in the logs folder of the data directory and deleted after this many days',
       logRetentionDays: '{count} days',
@@ -862,6 +876,19 @@ const enUS: EnDict = {
       linesPreset: 'Preset',
       linesCustom: 'Custom line count (1–5000)',
       linesClamped: '{max} lines is the maximum; set to the limit',
+    },
+  },
+  tray: {
+    card: trayCardLabels['en-US'],
+    settings: {
+      title: 'Tray',
+      hint: 'Menu items and cards plugins place in the tray; turning them off does not affect the plugin itself',
+      pluginSwitch: 'Show “{name}” in the tray',
+      menu: 'Context menu',
+      menuSwitch: 'Show “{name}” in the tray context menu',
+      cardSwitch: 'Show “{name}” in the tray panel',
+      moveUp: 'Move “{name}” up',
+      moveDown: 'Move “{name}” down',
     },
   },
   mcp: {

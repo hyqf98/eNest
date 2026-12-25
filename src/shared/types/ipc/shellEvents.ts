@@ -96,5 +96,7 @@ export type ShellEventPayload =
    * （home-cards 区块、rail-entries、settings sections 等）。
    */
   | { type: 'contributions-changed'; slot: string; source: string }
+  /** 托盘贡献变更或语言切换后菜单已重建；渲染层据此刷新设置页的托盘清单。 */
+  | { type: 'tray-changed' }
   /** 外部打开无人接手或启动失败：渲染层提示用户（toast） */
   | { type: 'open-with-unhandled'; kind: 'ext' | 'scheme'; value: string; reason: 'no-provider' | 'launch-failed' }

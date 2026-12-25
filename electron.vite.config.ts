@@ -73,7 +73,7 @@ function browserPreview(): Plugin {
 
 /** 沙箱中的 preload 不能加载其他本地代码块，每个窗口入口须独立打成一个 CJS 文件。 */
 function sandboxedPreloads(production: boolean): Plugin {
-  const entries = ['shellPreload', 'quickPreload', 'railPreload', 'dockPreload', 'pluginPreload', 'backgroundPreload', 'auxiliaryPreload', 'detachedPluginPreload', 'installPreload', 'notificationPreload', 'permissionGuidePreload', 'homePreload', 'modalPreload', 'themeChromePreload']
+  const entries = ['shellPreload', 'quickPreload', 'railPreload', 'dockPreload', 'pluginPreload', 'backgroundPreload', 'auxiliaryPreload', 'detachedPluginPreload', 'installPreload', 'notificationPreload', 'permissionGuidePreload', 'homePreload', 'modalPreload', 'themeChromePreload', 'trayPreload', 'dropletPreload']
   return {
     name: 'enest:sandboxed-preloads',
     async generateBundle(_options, bundle) {

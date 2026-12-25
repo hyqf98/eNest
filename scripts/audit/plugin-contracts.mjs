@@ -405,7 +405,8 @@ function ipcInventory(preloads, mainFiles) {
 function restrictedRoles(requests) {
   const roles = {
     install: 'installPreload', notification: 'notificationPreload', permission: 'permissionGuidePreload', home: 'homePreload',
-    detached: 'detachedPluginPreload', modal: 'modalPreload', auxiliary: 'auxiliaryPreload',
+    detached: 'detachedPluginPreload', modal: 'modalPreload', auxiliary: 'auxiliaryPreload', tray: 'trayPreload',
+    droplet: 'dropletPreload',
     quick: 'quickPreload', orb: 'railPreload', dock: 'dockPreload'
   }
   const security = load(securityPath)
@@ -440,7 +441,8 @@ const plugin = wrapperMethods('src/preload/plugin/rpc.ts', 'call', [
   'src/preload/plugin/contributions.ts',
   'src/preload/plugin/storage.ts',
   'src/preload/plugin/system.ts',
-  'src/preload/plugin/network.ts'
+  'src/preload/plugin/network.ts',
+  'src/preload/plugin/droplet.ts'
 ])
 const interactive = interactiveMethods('src/main/ipc/pluginHandlers.ts', 'METHOD_INTERACTIVE')
 const dispatch = dispatchMethods('src/main/ipc/pluginHandlers.ts', 'dispatch')

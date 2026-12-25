@@ -3,7 +3,7 @@ import type { QuickEnterInput } from '@shared/types/quick'
 import * as IpcChannels from '@shared/types/ipc'
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import type { AppLocale } from '@shared/types/locale'
-import type { Listener, PluginThemeTokens, PluginHotkeyEvent, PluginLocaleChangeEvent, PluginQuickQueryEvent, PluginQuickQueryItem, PluginQuickProviderMeta, PluginHotkeyRegisterResult } from '@shared/types/pluginApi/events'
+import type { Listener, PluginThemeTokens, PluginHotkeyEvent, PluginLocaleChangeEvent, PluginQuickQueryEvent, PluginQuickQueryItem, PluginQuickProviderMeta, PluginHotkeyRegisterResult, PluginTrayActionEvent, PluginTrayCardQueryEvent } from '@shared/types/pluginApi/events'
 import type { EnestPluginApi } from '@shared/types/pluginApi'
 import { call } from './rpc'
 import { onPluginEvent, offPluginEvent, subscribePluginEvent } from './events'
@@ -77,6 +77,27 @@ export const contributionApi = {
     respondQuickQuery: (reqId: string, items: PluginQuickQueryItem[]) =>
       call<boolean>('contribute.respondQuickQuery', [reqId, items])
   },
+  tray: {
+    setMenuState: (id, state) => call<boolean>('tray.setMenuState', [id, state]),
+    setToolTip: text => call<boolean>('tray.setToolTip', [text]),
+    onAction(cb) {
+      const handler: Listener = (data) => {
+        const p = data as PluginTrayActionEvent
+        if (p && typeof p === 'object' && typeof p.id === 'string') cb(p)
+      }
+      onPluginEvent('tray-action', handler)
+      return () => offPluginEvent('tray-action', handler)
+    },
+    onCardQuery(cb) {
+      const handler: Listener = (data) => {
+        const p = data as PluginTrayCardQueryEvent
+        if (p && typeof p === 'object' && typeof p.reqId === 'string' && typeof p.cardId === 'string') cb(p)
+      }
+      onPluginEvent('tray-card-query', handler)
+      return () => offPluginEvent('tray-card-query', handler)
+    },
+    respondCard: (reqId, data) => call<boolean>('tray.respondCard', [reqId, data])
+  },
   settings: {
     register: (section) => call<boolean>('settings.register', [section]),
     get: (key: string) => call<unknown>('settings.get', [key]),
@@ -91,4 +112,4 @@ export const contributionApi = {
     onChange: cb => subscribePluginEvent('quick-input-change', cb),
     onAction: cb => subscribePluginEvent('quick-input-action', cb)
   }
-} satisfies Pick<EnestPluginApi, 'theme' | 'home' | 'openWith' | 'hotkey' | 'i18n' | 'contribute' | 'settings' | 'quickInput'>
+} satisfies Pick<EnestPluginApi, 'theme' | 'home' | 'openWith' | 'hotkey' | 'i18n' | 'contribute' | 'tray' | 'settings' | 'quickInput'>

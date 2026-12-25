@@ -2,7 +2,7 @@ import type { AnimationLevel, BackgroundConfig, TabStyle, ThemeMode } from '@sha
 import type { PluginWindowGeometry, SessionTabRef } from '@shared/types/plugin/session'
 import type { SplashBackgroundConfig } from '@shared/types/splashAppearance'
 
-/** 通用设置（契约：locale / hardwareAcceleration / dataRoot? / closeBehavior / notifyPosition / tabStyle / animationLevel） */
+/** 通用设置（契约：locale / hardwareAcceleration / dataRoot? / closeBehavior / notifyPosition / dropletEnabled / tabStyle / animationLevel） */
 export interface GeneralSettingsData {
   locale?: 'zh-CN' | 'en-US'
   hardwareAcceleration?: boolean
@@ -11,6 +11,8 @@ export interface GeneralSettingsData {
   closeBehavior?: 'minimize-tray' | 'quit'
   /** 与 @shared GeneralSettings 对齐：center | bottom-right */
   notifyPosition?: 'center' | 'bottom-right'
+  /** 与 @shared GeneralSettings 对齐：水滴屏开关。 */
+  dropletEnabled?: boolean
   tabStyle?: TabStyle
   animationLevel?: AnimationLevel
   openAtLogin?: boolean

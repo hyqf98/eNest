@@ -48,10 +48,10 @@ export async function navigateWorkspace(input: WorkspaceRoute): Promise<void> {
 }
 
 /** One host-owned transition, shared by shell controls and constrained theme actions. */
-export function openShellSettings(): void {
+export function openShellSettings(sectionId?: 'general'): void {
   workspaceNavigationIntent++
   if (appearanceService.getAppearance().home.source !== BUILT_IN_HOME_SOURCE) setHomeSurfaceVisible(false)
-  sendShellEvent({ type: 'set-view', view: 'settings' })
+  sendShellEvent({ type: 'set-view', view: 'settings', sectionId })
   pluginHost.hideAllViews()
 }
 

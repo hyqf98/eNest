@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<!-- 托盘卡片面板主文档先启用透明和表面标记，避免渲染根尚未挂载时泄漏窗口底色。 -->
+<html lang="zh-CN" data-theme="light" data-surface="tray">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>html[data-surface='tray'], html[data-surface='tray'] body, html[data-surface='tray'] #root { background: transparent !important; border-radius: 0; }</style>
+    <title>eNest</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/features/tray/tray.tsx"></script>
+  </body>
+</html>

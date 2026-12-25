@@ -1,4 +1,5 @@
 // 呈现通用设置分区，并在同一页级状态上提交路径、关闭方式、通知、代理与更新意图。
+import { useState } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Select } from '@renderer/components/ui/Select'
 import { Switch } from '@renderer/components/ui/Switch'
@@ -6,11 +7,14 @@ import { Segmented } from '@renderer/components/ui/Segmented'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { CircleProgressButton } from '@renderer/components/ui/CircleProgressButton'
-import { ArrowRightIcon, DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlugIcon, RefreshCwIcon, RotateCwIcon, XIcon } from '@renderer/components/icons'
+import { ArrowRightIcon, DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlayIcon, PlugIcon, RefreshCwIcon, RotateCwIcon, XIcon } from '@renderer/components/icons'
 import { LOG_RETENTION_DAYS_OPTIONS } from '@shared/types/logging'
+import type { DropletDemoScene } from '@shared/types/droplet'
 import { Input } from '@renderer/components/ui/Input'
 import { ReleaseNotes } from '@renderer/features/modal/ReleaseNotes'
 import { GpuRenderingSetting } from '@renderer/features/settings/GpuRenderingSetting'
+import { shellApi } from '@renderer/services/shellApi'
+import { toastStore } from '@renderer/features/notification/useToast'
 import { availableUpdateVersion } from '@shared/shell/updateAvailability'
 import { LanguageSelect } from './LanguageSelect'
 import { FileSearchSettings } from './FileSearchSettings'
@@ -18,16 +22,38 @@ import { Card, Field } from './SettingsFields'
 import type { NotifyPosition, useGeneralSettings } from './useGeneralSettings'
 import type { useSettingsUpdates } from './useSettingsUpdates'
 
+/** 水滴屏的演示场景，按设置页下拉里的先后排列；内容写在宿主的服务层。 */
+const DROPLET_DEMO_SCENES: readonly DropletDemoScene[] = ['message', 'levels', 'activity', 'mixed', 'long', 'queue']
+const DROPLET_DEMO_LABELS: Record<DropletDemoScene, string> = {
+  message: 'settings.general.dropletDemoMessage',
+  levels: 'settings.general.dropletDemoLevels',
+  activity: 'settings.general.dropletDemoActivity',
+  mixed: 'settings.general.dropletDemoMixed',
+  long: 'settings.general.dropletDemoLong',
+  queue: 'settings.general.dropletDemoQueue'
+}
+
 export function GeneralSettingsSection({ settings, updates }: {
   settings: ReturnType<typeof useGeneralSettings>
   updates: ReturnType<typeof useSettingsUpdates>
 }) {
   const { t, locale } = useI18n()
+  /** 设置页里选中的演示场景；只是界面选择，不写入设置。 */
+  const [dropletDemoScene, setDropletDemoScene] = useState<DropletDemoScene>('message')
+  const [preparingDemo, setPreparingDemo] = useState(false)
+  const playDemo = async () => {
+    setPreparingDemo(true)
+    try {
+      if (await shellApi.runDropletDemo(dropletDemoScene)) return
+    } catch { /* 页面载入失败与通信出错均可重新播放。 */ }
+    finally { setPreparingDemo(false) }
+    toastStore.getState().push(t('settings.general.dropletDemoFailed'))
+  }
   const {
-    launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, loadingGeneral,
+    launchAtLogin, launchAtLoginSupported, launchAtLoginError, dataRoot, canChangeDataRoot, closeBehavior, notifyPosition, dropletEnabled, loadingGeneral,
     proxyType, proxyHost, proxyPort, testingProxy, setProxyHost, setProxyPort,
     pendingRoot, migrating, pickNewDataRoot, cancelMigrate, handleMigrate,
-    handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition, logRetentionDays, handleLogRetention,
+    handleLocale, handleLaunchAtLogin, handleCloseBehavior, handleNotifyPosition, handleDropletEnabled, logRetentionDays, handleLogRetention,
     handleProxyType, handleProxyFieldBlur, handleTestProxy, handleOpenDataRoot
   } = settings
   const { updateState, checkingUpdate, handleCheckUpdate, handleDownloadUpdate, handleInstallUpdate } = updates
@@ -119,6 +145,34 @@ export function GeneralSettingsSection({ settings, updates }: {
           ]}
           />
         </Field>
+      {/* 水滴屏：开关打开后，下面才展开它的子设置（选一种效果并播放）。关着时整块不渲染，不占位置。 */}
+      <div className="field-group">
+        <Field label={t('settings.general.droplet')} desc={t('settings.general.dropletDesc')}>
+          <Switch
+            checked={dropletEnabled}
+            disabled={loadingGeneral || settings.savingDroplet}
+            onCheckedChange={handleDropletEnabled}
+            aria-label={t('settings.general.droplet')}
+          />
+        </Field>
+        {dropletEnabled && (
+          <div className="field-subsettings">
+            <div className="field-subsettings-label">{t('settings.general.dropletDemo')}</div>
+            <div className="settings-combo">
+              <Select
+                value={dropletDemoScene}
+                onChange={setDropletDemoScene}
+                ariaLabel={t('settings.general.dropletDemoAria')}
+                fitOptions
+                options={DROPLET_DEMO_SCENES.map(scene => ({ value: scene, label: t(DROPLET_DEMO_LABELS[scene]) }))}
+              />
+              <Button size="sm" disabled={preparingDemo || settings.savingDroplet} onClick={playDemo}>
+                <PlayIcon />{t('settings.general.dropletDemoPlay')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
       <Field label={t('settings.general.logRetention')} desc={t('settings.general.logRetentionDesc')}>
         <Select
           ariaLabel={t('settings.general.logRetention')}

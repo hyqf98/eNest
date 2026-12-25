@@ -61,6 +61,9 @@ import { appearanceService } from '@main/theme/appearanceService'
 import { contributionRegistry } from '@main/contrib/ContributionRegistry'
 import { associationService } from '@main/openWith/associationService'
 import { resolveQuickQuery } from '@main/launcher/quickProviders'
+import { resolveTrayCardQuery } from '@main/tray/trayPanelService'
+import { dropletNotify, dropletStartActivity, dropletUpdateActivity, dropletEndActivity, dropletTakesOver, dropletNotifyFromToast } from '@main/droplet/dropletService'
+import { onTrayLocaleChanged, setTrayMenuState, setTrayToolTip } from '@main/window/trayService'
 import { sendShellEvent } from '@main/window/createShellWindow'
 import { captureScreen, listCaptureDisplays, resolveCaptureDisplay } from '@main/screen/screenService'
 import { listScreenWindows } from '@main/screen/windowListService'
@@ -138,6 +141,15 @@ const METHOD_INTERACTIVE: Record<string, boolean> = {
   'localFiles.startDrag': false,
   'localFiles.endDrag': false,
   'ui.toast': false,
+  // 托盘：只改本插件自己的菜单项状态与悬停提示，不弹窗口；回传卡片内容按请求编号核对。
+  'tray.setMenuState': false,
+  'tray.setToolTip': false,
+  'tray.respondCard': false,
+  // 水滴屏按需展示消息与活动，不抢焦点。只有用户实际点击水滴才允许宿主打开插件。
+  'droplet.notify': false,
+  'droplet.startActivity': false,
+  'droplet.updateActivity': false,
+  'droplet.endActivity': false,
   'log.write': false,
   'settings.register': false,
   'settings.get': false,
@@ -245,6 +257,8 @@ function recordPluginCall(entry: PluginCallTraceEntry): void {
  */
 export function broadcastPluginLocale(locale: AppLocale): void {
   pluginHost.broadcastEvent({ type: 'locale-change', locale })
+  // 托盘菜单由主进程绘制，文案不会随插件页面一起更新，需要重建。
+  onTrayLocaleChanged()
 }
 
 /** 插件 UI 常传对象形参；与宿主位置参数签名对齐 */
@@ -434,7 +448,11 @@ async function dispatch(
       // 应用内提示不抢焦点，后台与 MCP 调用同样可用。
       const scope = getRuntimeScope(pluginId)
       if (!scope || !scope.isCurrent() || scope.isClosing) throw new Error('plugin runtime unavailable')
-      showNotification(pluginHost.getContainerWindow(pluginId), args[0], {
+      const container = pluginHost.getContainerWindow(pluginId)
+      // 最小化时有些平台仍报告窗口可见。仅在水滴确实接收消息后才跳过原通知渠道。
+      const hidden = container && !container.isDestroyed() && (!container.isVisible() || container.isMinimized())
+      if (hidden && dropletTakesOver() && dropletNotifyFromToast(pluginId, args[0], manifest.name)) return true
+      showNotification(container, args[0], {
         owner: scope, source: manifest.name, signal: scope.signal
       })
       return true
@@ -727,6 +745,30 @@ async function dispatch(
       resolveQuickQuery(pluginId, String(args[0] ?? ''), args[1])
       return true
     }
+    case 'tray.setMenuState': {
+      const id = args[0], state = (args[1] ?? {}) as { label?: unknown; checked?: unknown }
+      if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)) throw new Error('invalid tray menu id')
+      if (state.label !== undefined && (typeof state.label !== 'string' || !state.label.trim() || state.label.length > 64)) throw new Error('invalid tray menu label')
+      if (state.checked !== undefined && typeof state.checked !== 'boolean') throw new Error('invalid tray menu checked')
+      return setTrayMenuState(pluginId, id, {
+        ...(state.label !== undefined ? { label: state.label } : {}),
+        ...(state.checked !== undefined ? { checked: state.checked } : {})
+      })
+    }
+    case 'tray.setToolTip': {
+      const value = args[0]
+      if (value !== undefined && value !== '' && (typeof value !== 'string' || !value.trim())) throw new Error('invalid tray tooltip')
+      return setTrayToolTip(value)
+    }
+    case 'tray.respondCard': {
+      // 托盘卡片内容回传：reqId 命中 pending、来源与运行代次一致才接收
+      return resolveTrayCardQuery(pluginId, String(args[0] ?? ''), args[1])
+    }
+    // 水滴屏：归属、配额与功能码都在服务层按调用插件校验。
+    case 'droplet.notify': return dropletNotify(pluginId, args[0])
+    case 'droplet.startActivity': return dropletStartActivity(pluginId, args[0])
+    case 'droplet.updateActivity': return dropletUpdateActivity(pluginId, args[0], args[1])
+    case 'droplet.endActivity': return dropletEndActivity(pluginId, args[0], args[1])
     case 'i18n.getLocale': {
       const locale = settingsStore.getAll().general.locale
       return locale === 'en-US' ? 'en-US' : 'zh-CN'

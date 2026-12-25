@@ -2,7 +2,7 @@
 import { ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 
-export type SurfaceRole = 'install' | 'notification' | 'permission' | 'shell' | 'quick' | 'orb' | 'dock' | 'home' | 'detached' | 'modal' | 'auxiliary'
+export type SurfaceRole = 'install' | 'notification' | 'permission' | 'shell' | 'quick' | 'orb' | 'dock' | 'home' | 'detached' | 'modal' | 'auxiliary' | 'tray' | 'droplet'
 type SenderEvent = IpcMainEvent | IpcMainInvokeEvent
 const surfaces = new Map<number, { contents: WebContents; role: SurfaceRole; url: string }>()
 /** 浮层自身的通道：状态、关闭结果、中止任务、关闭面板与清除已结束历史。展开入口归壳与工作区。 */
@@ -12,6 +12,10 @@ const notificationClientChannels = [IpcChannels.NotificationShow, IpcChannels.No
 const notificationChannels = new Set<string>([IpcChannels.NotificationDismiss, IpcChannels.NotificationState, IpcChannels.NotificationMeasure, IpcChannels.NotificationOpenLink])
 const permissionChannels = new Set<string>([IpcChannels.PermissionGuideState, IpcChannels.PermissionGuideDrag, IpcChannels.PermissionGuideOpenSettings, IpcChannels.PermissionGuideClose])
 const modalChannels = new Set<string>([IpcChannels.ModalReady, IpcChannels.ModalRespond])
+/** 托盘主文档按会话句柄提交布局、排序与打开请求。设置页的预览入口仅对主壳开放。 */
+const trayChannels = new Set<string>([IpcChannels.TrayPanelGetState, IpcChannels.TrayPanelRequest])
+/** 水滴渲染页只能读取消息与活动、上报关闭与打开请求和内容尺寸；外观随状态下发。 */
+const dropletChannels = new Set<string>([IpcChannels.DropletGetState, IpcChannels.DropletRequest])
 const auxiliaryChannels = new Set<string>([IpcChannels.AuxiliaryPost, IpcChannels.AuxiliaryContext, IpcChannels.AuxiliaryClose, IpcChannels.AuxiliaryHitRegions, IpcChannels.AuxiliaryDrop, IpcChannels.AuxiliaryPrepareDrag, IpcChannels.AuxiliaryStartDrag, IpcChannels.AuxiliaryPlaceWidget])
 const accountChannels = new Set<string>([IpcChannels.ShellAccountState, IpcChannels.ShellAccountLogin, IpcChannels.ShellAccountCancel, IpcChannels.ShellAccountLogout,
   IpcChannels.ShellGithubLogin, IpcChannels.ShellGithubCancelLogin, IpcChannels.ShellGetProfile, IpcChannels.ShellGithubLogout,
@@ -120,6 +124,8 @@ export function assertSurfaceSender(event: SenderEvent, channel: string): void {
     surface.role === 'detached' && !detachedChannels.has(channel)
     || surface.role === 'modal' && !modalChannels.has(channel)
     || surface.role === 'auxiliary' && !auxiliaryChannels.has(channel)
+    || surface.role === 'tray' && !trayChannels.has(channel)
+    || surface.role === 'droplet' && !dropletChannels.has(channel)
   ) {
     throw new Error('IPC denied: surface capability')
   }

@@ -130,6 +130,51 @@ export interface PluginShortcutContribution {
   screen?: 'snapshot' | 'select-stream' | 'stream'
 }
 
+/** 托盘菜单项的多语言文案：键是语言码，缺省回退 label。 */
+export type TrayLocalizedText = Record<string, string>
+
+/**
+ * 托盘右键菜单项（manifest.contributes.trayMenu）。菜单由宿主绘制，插件只提供文案；
+ * 点击后宿主以命令激活唤起插件并下发 code。菜单项与卡片共用同一组配额上限。
+ */
+export interface TrayMenuContribution {
+  /** 插件内唯一。 */
+  id: string
+  /** 默认文案（中文）。 */
+  label: string
+  /** 按语言码覆盖文案。 */
+  labels?: TrayLocalizedText
+  /** 可切换项：点击后宿主自动翻转勾选状态。 */
+  toggle?: boolean
+  /** 点击后传给插件的功能码，必须是 activation.type=command 的功能。 */
+  code: string
+  /** 贡献点 schema 版本；缺省视为当前版本 */
+  schemaVersion?: string
+}
+
+/**
+ * 托盘卡片（manifest.contributes.trayCards）。卡片页面是插件包内的隔离文档，
+ * 由宿主限定最大宽高并渲染；数据由插件页面经宿主的查询往返提供。
+ */
+export interface TrayCardContribution {
+  /** 插件内唯一。 */
+  id: string
+  /** 默认标题（中文），加载中与出错时显示。 */
+  title: string
+  /** 按语言码覆盖标题。 */
+  titles?: TrayLocalizedText
+  /** 包内 HTML 入口，必须位于 assets/ 下。 */
+  file: string
+  /** 打开面板时唤起插件用的功能码，必须是 activation.type=command 的功能。 */
+  code: string
+  /** 面板打开期间自动刷新间隔，3000–60000 毫秒。省略则只在首次就绪时请求。 */
+  refreshIntervalMs?: number
+  /** half 可与另一张半宽卡片并排，缺省或落单时占满一行。 */
+  width?: 'half' | 'full'
+  /** 贡献点 schema 版本；缺省视为当前版本 */
+  schemaVersion?: string
+}
+
 /**
  * 插件贡献点声明（manifest.contributes + 运行时注册统一形状）。
  * - settings / homeCards / railEntries / themePacks / homePages / shortcuts：声明式，Registry scan 时入库；
@@ -154,13 +199,17 @@ export interface PluginContributes {
   openWith?: OpenWithContribution[]
   /** 插件自带默认全局快捷键；宿主负责注册，用户只能开关不能删除 */
   shortcuts?: PluginShortcutContribution[]
+  /** 托盘右键菜单项；宿主绘制菜单，点击后以命令激活唤起插件 */
+  trayMenu?: TrayMenuContribution[]
+  /** 托盘卡片；页面由插件提供，宿主限定最大宽高并渲染 */
+  trayCards?: TrayCardContribution[]
 }
 
 /**
  * 贡献点插槽名（contributions 表 slot 字段枚举）。
  * `shortcuts` 不在其中：默认快捷键由快捷键注册表按 manifest 播种，不入贡献点数据库。
  */
-export type ContributionSlot = 'settings' | 'home-cards' | 'rail-entries' | 'theme-packs' | 'home-pages' | 'open-with' | 'mcp-tools'
+export type ContributionSlot = 'settings' | 'home-cards' | 'rail-entries' | 'theme-packs' | 'home-pages' | 'open-with' | 'mcp-tools' | 'tray-menu' | 'tray-cards'
 
 /** 运行时读取贡献项时附加的来源信息 */
 export interface SourcedContribution<T> {

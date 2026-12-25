@@ -10,6 +10,8 @@ import { stopPluginProcesses } from '@main/plugin/pluginOwnedProcesses'
 import { releaseSockets } from '@main/net/socketBridge'
 import { releaseLocalFiles } from '@main/plugin/localFiles'
 import { releasePluginStorage } from '@main/db/pluginStorage'
+import { releaseTrayMenuState } from '@main/window/trayService'
+import { releasePluginDroplets } from '@main/droplet/dropletService'
 
 export function bindPluginRuntimeResources(scope: PluginRuntimeScope, session: Session, clearInputContext: () => void): void {
   const { pluginId, generation } = scope.owner
@@ -17,6 +19,10 @@ export function bindPluginRuntimeResources(scope: PluginRuntimeScope, session: S
   scope.addDisposer(() => session.closeAllConnections())
   scope.addDisposer(() => releasePluginHotkeys(pluginId))
   scope.addDisposer(() => { contributionRegistry.releaseQuickProviders(pluginId) })
+  // 托盘菜单项的运行时改写随实例失效，菜单回到清单声明。
+  scope.addDisposer(() => releaseTrayMenuState(pluginId))
+  // 水滴屏上的活动与未显示的消息跟着实例走：实例没了，它们也一并收掉。
+  scope.addDisposer(() => releasePluginDroplets(pluginId))
   scope.addDisposer(() => releasePluginActivities(pluginId))
   scope.addDisposer(clearInputContext)
   scope.addDisposer(() => { if (readQuickEnterInput(pluginId, generation)) forgetQuickEnterInput(pluginId) })

@@ -901,6 +901,117 @@
           "items": {
             "$ref": "#/$defs/mcpTool"
           }
+        },
+        "trayMenu": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "托盘右键菜单项。宿主按声明绘制菜单；点击后以命令激活唤起插件并下发 code，插件在 launch.registerHandlers 的 command 处理器里响应。每个插件一组，组名是插件名。",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "code"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "labels": {
+                "type": "object",
+                "description": "按语言码覆盖文案（如 zh-CN、en-US）；没有对应语言时用 label",
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "toggle": {
+                "type": "boolean",
+                "description": "可切换项：点击后宿主自动翻转勾选状态"
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "必须是 features 里 activation.type 为 command 的功能码"
+              },
+              "schemaVersion": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "trayCards": {
+          "type": "array",
+          "maxItems": 4,
+          "description": "托盘卡片。面板打开时宿主唤起插件取内容并渲染卡片页面；页面是插件包内 assets/ 下的 HTML，运行在隔离沙箱里，只能经桥与宿主通信。",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "file",
+              "code"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "titles": {
+                "type": "object",
+                "description": "按语言码覆盖标题；没有对应语言时用 title",
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512,
+                "pattern": "^assets/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_-]+\\.html$",
+                "description": "包内 HTML 入口；页面只能读这个文件所在目录及以下的资源"
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "面板打开时唤起插件用的功能码，必须是 activation.type 为 command 的功能"
+              },
+              "refreshIntervalMs": {
+                "type": "integer",
+                "minimum": 3000,
+                "maximum": 60000,
+                "description": "面板打开期间，收到上一份内容后再次查询的等待毫秒数。省略则只在就绪时查询。"
+              },
+              "width": {
+                "enum": [
+                  "half",
+                  "full"
+                ],
+                "description": "half 表示可以与另一张短卡并排，默认整行。"
+              },
+              "schemaVersion": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
         }
       }
     },

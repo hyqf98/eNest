@@ -346,6 +346,19 @@
 /* 插件级关闭时计数标签也降一档，避免和「全部可用」看起来一样 */
 .mcp-tag-off { color: var(--text-3); }
 
+/* 托盘贡献：菜单组与每张卡片各占一行，排序按钮与开关靠右。 */
+.tray-settings { display: flex; flex-direction: column; gap: 4px; }
+.tray-settings__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border-radius: 8px;
+}
+.tray-settings__item:hover { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+.tray-settings__label { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
 /* 分组行上的插件级开关：summary 里不能触发折叠，故放在 caret 之前并单独收窄 */
 .mcp-tool-group > summary .switch { flex: none; }
 

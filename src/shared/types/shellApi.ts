@@ -40,6 +40,16 @@ export interface ShellApi {
   listMcpToolStates(query?: McpCatalogQuery): Promise<McpCatalogStatePage>
   /** 写单插件 MCP 工具开关；返回写入后的该插件记录（空对象 = 全部暴露）。 */
   setMcpToolSwitch(patch: McpToolSwitchPatch): Promise<McpToolSwitch>
+  /** 设置页用：每个注册了托盘菜单或卡片的插件一行。 */
+  listTrayContributions(): Promise<import('@shared/types/tray').TrayContributionEntry[]>
+  /** 从可信设置页呼出实际托盘面板，使用同一份卡片与顺序。 */
+  previewTrayPanel(): Promise<void>
+  /** 写托盘开关（插件级、菜单组或单张卡片）；返回写入后的完整清单。 */
+  setTraySwitch(patch: import('@shared/types/tray').TraySwitchPatch): Promise<import('@shared/types/tray').TrayContributionEntry[]>
+  /** 写某插件的卡片顺序；返回写入后的完整清单。 */
+  setTrayCardOrder(patch: import('@shared/types/tray').TrayCardOrderPatch): Promise<import('@shared/types/tray').TrayContributionEntry[]>
+  /** 设置页用：在水滴屏上放一组演示内容；返回 false 表示水滴屏没开。 */
+  runDropletDemo(scene: import('@shared/types/droplet').DropletDemoScene): Promise<boolean>
   getPlugins(): Promise<PluginSummary[]>
   getMarketStatus(refresh?: boolean): Promise<PluginMarketStatus>
   /** 只读性能采样，浏览器 mock 不提供原生进程数据。 */

@@ -185,6 +185,11 @@ export function createMockApi(): ShellApi {
     async listMcpTools() { return { tools: [] } },
     async listMcpToolStates() { return { tools: [], switches: {} } },
     async setMcpToolSwitch() { throw new Error('MCP tool switches require the native eNest application') },
+    async listTrayContributions() { return [] },
+    async previewTrayPanel() { throw new Error('Tray panel requires the native eNest application') },
+    async setTraySwitch() { throw new Error('Tray switches require the native eNest application') },
+    async setTrayCardOrder() { throw new Error('Tray switches require the native eNest application') },
+    async runDropletDemo() { return false },
     async getPlugins() {
       return mockRegistry.getPlugins()
     },

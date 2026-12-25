@@ -1,0 +1,323 @@
+/* 独立透明窗口。覆盖公共页面底色和系统画布配色，避免胶囊外露出矩形背景。 */
+:root[data-surface='droplet'],
+:root[data-surface='droplet'] body,
+:root[data-surface='droplet'] #root {
+  background: transparent !important;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.droplet-stage {
+  --available-width: min(var(--droplet-max-width), 100vw - 2 * var(--droplet-inset));
+  --available-height: min(var(--droplet-max-height), 100vh - var(--droplet-top) - var(--droplet-inset));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: start;
+  height: 100%;
+  padding: var(--droplet-top) var(--droplet-inset) var(--droplet-inset);
+  font-size: calc(14px * var(--appearance-font-scale, 1));
+  color: var(--text);
+  --drop-edge: rgb(255 255 255 / 82%);
+  --drop-shine: rgb(255 255 255 / 75%);
+  --drop-subtle: color-mix(in srgb, var(--text) 35%, var(--text-2));
+  --drop-shadow: rgb(24 32 48 / 18%);
+}
+:root[data-theme='dark'] .droplet-stage {
+  --drop-edge: rgb(255 255 255 / 25%);
+  --drop-shine: rgb(255 255 255 / 28%);
+  --drop-shadow: rgb(0 0 0 / 42%);
+}
+
+/* 新旧两层在顶边居中对齐，内容按最终尺寸排版。空闲时连同原生窗口一起隐藏。 */
+.droplet {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: start center;
+  width: min(var(--droplet-idle-width), var(--available-width));
+  height: var(--droplet-idle-height);
+  border-radius: calc(var(--droplet-idle-height) / 2);
+  overflow: clip;
+  opacity: 0;
+  transform-origin: 50% 0;
+  background: var(--bg);
+  box-shadow: 0 0 0 .75px var(--border), 0 2px 5px -1px var(--drop-shadow), 0 5px 10px -5px var(--drop-shadow);
+}
+:root.has-bg-atmosphere .droplet { background: var(--atmosphere-surface); }
+
+/* 外沿的两道反光与背景独立。遮罩仅覆盖文字所在的中心区域，边缘保留原画色彩。 */
+.droplet::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1.5px 1px var(--drop-edge),
+    inset 0 -1px 1px color-mix(in srgb, var(--border-strong) 66%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--drop-edge) 56%, transparent);
+  background: radial-gradient(ellipse 60% 22px at 30% -6px, var(--drop-shine), transparent);
+}
+.droplet-material,
+.droplet-shine,
+.droplet-ripple {
+  position: absolute;
+  pointer-events: none;
+}
+.droplet-material {
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+}
+.droplet-scenery,
+.droplet-scenery > :is(.app-bg-fill, .app-bg-media) {
+  position: absolute;
+  display: block;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* 动态画布固定在展开画幅中央，避免弹性形变期间逐帧重建绘制缓冲。 */
+.droplet-material > .background-effect:not(.scenic-effect) {
+  width: var(--available-width);
+  height: var(--available-height);
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+}
+.droplet-material::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--surface) 21%, transparent);
+}
+.droplet-material:is([data-kind='image'], [data-kind='video'], :has(.background-effect))::after {
+  background: radial-gradient(ellipse 79% 112% at 44% 50%, color-mix(in srgb, var(--surface) 84%, transparent), color-mix(in srgb, var(--surface) 45%, transparent));
+  backdrop-filter: blur(1px) saturate(1.12);
+}
+.droplet-shine {
+  inset: 0 auto 0 0;
+  width: 58%;
+  z-index: 3;
+  opacity: 0;
+  background: linear-gradient(110deg, transparent 12%, var(--drop-shine) 47%, transparent 74%);
+}
+.droplet-ripple {
+  top: 0;
+  left: 0;
+  width: 80px;
+  height: 80px;
+  opacity: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 20%, color-mix(in srgb, var(--accent) 18%, transparent) 49%, var(--drop-shine) 61%, transparent 70%);
+}
+
+/* 只有整层在达到屏幕上限时才出现滚动，长标题、正文和活动共用滚动位置。 */
+.droplet-content {
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 1;
+  width: max-content;
+  height: max-content;
+  min-width: min(284px, var(--available-width));
+  max-width: var(--available-width);
+  max-height: var(--available-height);
+  padding: 1px 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  transform-origin: center top;
+  opacity: 0;
+}
+.droplet-content[data-live] { min-width: min(320px, var(--available-width)); }
+.droplet-content[data-droplet-content='out'] { pointer-events: none; }
+.droplet-row {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 11px 12px 13px;
+}
+.droplet-message + .droplet-activities::before,
+.droplet-activity + .droplet-activity::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin: 0 15px 0 65px;
+  background: var(--border);
+}
+.droplet-activity + .droplet-activity::before {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.droplet-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.droplet-error { color: var(--danger); font-size: .9em; margin-top: 4px; }
+.droplet-meta {
+  color: var(--drop-subtle);
+  font-size: .82em;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.droplet-title { margin-top: 2px; font: 630 1.06em/1.36 var(--font-heading, var(--font)); }
+.droplet-body { margin-top: 2px; color: var(--drop-subtle); font-size: .93em; line-height: 1.48; white-space: pre-wrap; }
+
+/* 状态图标占固定位置。插件图标到达后，级别符号留在图标右下角。 */
+.droplet-message[data-level='info'] { --tone: var(--accent); }
+.droplet-message[data-level='success'] { --tone: var(--ok); }
+.droplet-message[data-level='warn'] { --tone: var(--warning); }
+.droplet-message[data-level='error'] { --tone: var(--danger); }
+.droplet-mark {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--tone);
+}
+.droplet-mark:not([data-icon]) {
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 65% 40% at 32% 7%, var(--drop-edge), transparent),
+    linear-gradient(145deg, color-mix(in srgb, var(--surface) 64%, transparent), color-mix(in srgb, var(--tone) 22%, transparent));
+  box-shadow: inset 0 1px 2px var(--drop-edge), inset 0 -1px 2px color-mix(in srgb, var(--tone) 32%, transparent), 0 1px 4px var(--border);
+}
+.droplet-mark img { width: 100%; height: 100%; object-fit: contain; border-radius: 11px; }
+.droplet-symbol {
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 67%, white), var(--tone) 46%, color-mix(in srgb, var(--tone) 75%, black));
+  color: var(--accent-contrast);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--tone) 36%, transparent), inset 0 1px 1px rgb(255 255 255 / 48%);
+}
+.droplet-symbol svg { width: 74%; height: 74%; }
+.droplet-mark[data-icon] .droplet-symbol {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 17px;
+  height: 17px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.droplet-message[data-level='info'] .droplet-symbol svg { transform: rotate(180deg); }
+
+/* 圆环内的液面直接跟随数值升降，用同一主题强调色。 */
+.droplet-activity { --tone: color-mix(in srgb, var(--accent) 82%, var(--text)); }
+.droplet-activity[data-unknown] { --tone: color-mix(in srgb, var(--accent) 76%, var(--text-2)); }
+.droplet-activity .droplet-mark img { position: relative; width: 24px; height: 24px; border-radius: 7px; }
+.droplet-liquid { position: absolute; inset: 4px; overflow: clip; border-radius: 50%; pointer-events: none; }
+.droplet-liquid::before {
+  content: '';
+  position: absolute;
+  left: -45%;
+  top: calc(100% - var(--fill));
+  width: 190%;
+  aspect-ratio: 1;
+  background: color-mix(in srgb, var(--tone) 28%, transparent);
+  border-radius: 40% 48% 46% 44%;
+}
+.droplet-activity .droplet-mark > svg:not(.droplet-ring) { position: relative; }
+.droplet-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.droplet-percent {
+  min-width: 4.6ch;
+  color: var(--tone);
+  text-align: right;
+  font-size: 1.05em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.droplet-activity[data-unknown] .droplet-percent { font-size: .88em; font-weight: 500; }
+
+/* 整行接受点击。关闭按钮单独置顶，避免触发收起或打开插件。 */
+.droplet .droplet-open {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 12px;
+  border-radius: 24px;
+  color: var(--drop-subtle);
+  background: transparent;
+}
+.droplet .droplet-open svg { opacity: .7; }
+.droplet .droplet-message .droplet-open { align-items: flex-end; padding: 0 16px 10px; }
+.droplet-message:not(:has(.droplet-body)) .droplet-open svg { display: none; }
+.droplet .droplet-activity.droplet-row { padding-right: 36px; }
+.droplet .droplet-open:hover svg { color: var(--accent); opacity: 1; }
+.droplet .droplet-close {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--drop-subtle);
+}
+.droplet .droplet-open:hover, .droplet-compact .btn:hover { background: color-mix(in srgb, var(--surface) 16%, transparent); }
+.droplet .droplet-open:active, .droplet-compact .btn:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.droplet .droplet-close:hover { background: var(--border-strong); color: var(--text); }
+.droplet .droplet-close:active { transform: scale(.88); }
+.droplet .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 轻点非跳转行收成一颗带内容的胶囊，进度与标题继续实时变化。 */
+.droplet-compact {
+  min-width: min(158px, var(--available-width));
+  max-width: min(244px, var(--available-width));
+  padding: 0;
+  overflow: hidden;
+}
+.droplet-compact .btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 13px 0 10px;
+  border-radius: 24px;
+  font-size: .93em;
+  font-weight: 550;
+}
+.droplet-compact .droplet-mark { width: 24px; height: 24px; }
+.droplet-compact .droplet-symbol { width: 18px; height: 18px; }
+.droplet-compact .droplet-mark[data-icon] .droplet-symbol { width: 12px; height: 12px; }
+.droplet-compact .droplet-activity img, .droplet-compact .droplet-activity svg:not(.droplet-ring) { width: 13px; height: 13px; }
+.droplet-compact-title { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.droplet-compact .droplet-percent { font-size: 1em; }
+.droplet-expand { flex: none; transform: rotate(180deg); color: var(--drop-subtle); }
+
+@media (max-width: 310px) {
+  .droplet-row { gap: 8px; padding-inline: 10px; }
+  .droplet-mark { width: 32px; height: 32px; }
+  .droplet-symbol { width: 23px; height: 23px; }
+  .droplet-percent { min-width: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .droplet-progress { transition: stroke-dashoffset 160ms ease-out; }
+  .droplet-liquid::before { transition: top 160ms ease-out; }
+  :root:not([data-anim='low']) .droplet-liquid::before { animation: droplet-spin 4s linear infinite; }
+  :root:not([data-anim='low']) .droplet-activity[data-unknown] .droplet-ring { animation: droplet-spin 1.1s linear infinite; }
+  :root:not([data-anim='low']) .droplet .btn { transition: background-color 140ms, color 140ms; }
+  :root:not([data-anim='low']) .droplet-message[data-level='success'] .droplet-symbol path {
+    stroke-dasharray: 26;
+    animation: droplet-check 260ms ease-out 140ms backwards;
+  }
+}
+@keyframes droplet-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+@keyframes droplet-check { from { stroke-dashoffset: 26; } }

@@ -8,6 +8,7 @@ import type { DeadlineTaskStart, DeadlineTaskSnapshot } from './deadline-task'
 import type { VaultSetResult } from './vault'
 import type { LocalFileHandle, LocalFilePickOptions, LocalFileWatchEvent, LocalImageInboxEvent, LocalImageInboxState, PluginInputContext } from './local-files'
 import type { PluginToastOptions } from './notification'
+import type { DropletApi, DropletActivityInput, DropletActivityPatch, DropletActivityResult, DropletNotifyInput } from './droplet'
 import type { LogLevel } from './logging'
 import type { McpToolHandlers } from './mcp'
 import type { PluginLaunchApi, PluginLaunchIndexEntry, PluginLaunchIndexState } from './pluginLaunch'
@@ -21,7 +22,7 @@ import type { CaptureDisplay, ScreenBounds, ScreenCaptureResult, ScreenWindowCan
 import type { OpenWithContribution, SettingsSectionContribution } from '@shared/types/plugin/contributions'
 import type { PluginLaunchMode } from '@shared/types/plugin/presentation'
 import type { PluginPathResolveInput, PluginPathResolveResult } from '@shared/types/plugin/paths'
-import type { Listener, PluginEnterEvent, PluginOutEvent, PluginBeforeCloseEvent, PluginThemeTokens, PluginThemeChangeEvent, PluginHotkeyEvent, PluginLocaleChangeEvent, PluginQuickQueryEvent, PluginQuickQueryItem, PluginQuickProviderMeta, PluginHotkeyRegisterResult } from '@shared/types/pluginApi/events'
+import type { Listener, PluginEnterEvent, PluginOutEvent, PluginBeforeCloseEvent, PluginThemeTokens, PluginThemeChangeEvent, PluginHotkeyEvent, PluginLocaleChangeEvent, PluginQuickQueryEvent, PluginQuickQueryItem, PluginQuickProviderMeta, PluginHotkeyRegisterResult, PluginTrayActionEvent, PluginTrayCardQueryEvent } from '@shared/types/pluginApi/events'
 import type { NetDataEvent, NetCloseEvent, NetChunkEvent, NetSocketHandle, NetWsEndpoint, NetSocketListItem, NetFetchResult } from '@shared/types/pluginApi/network'
 import type { SysProcessInfo, SysPortInfo, Unsubscribe, LauncherTarget, SystemPermissionApi } from '@shared/types/pluginApi/system'
 
@@ -114,6 +115,17 @@ export interface EnestPluginApi {
     /** 订阅主题变更；壳子 setTheme / OS 主题切换时推送 */
     onThemeChange(cb: (event: PluginThemeChangeEvent) => void): Unsubscribe
   }
+  /** 水滴屏在屏幕顶部显示消息和活动，空闲时自动隐藏。开关关闭时所有方法拒绝。 */
+  droplet: {
+    /** 在水滴上显示一条消息；返回消息 id。带 code 时点击会以该功能码打开本插件。 */
+    notify(input: DropletNotifyInput): Promise<string>
+    /** 开始一个进行中的活动，常驻显示到结束；返回活动 id。 */
+    startActivity(input: DropletActivityInput): Promise<string>
+    /** 更新活动的标题或进度；活动不存在或已结束时返回 false。 */
+    updateActivity(id: string, patch: DropletActivityPatch): Promise<boolean>
+    /** 结束活动；带 result 时转成一条完成消息。 */
+    endActivity(id: string, result?: DropletActivityResult): Promise<boolean>
+  }
   /** 主题命名空间：enest.theme.getTokens() / register() */
   theme: {
     getTokens(): Promise<{ mode: 'light' | 'dark'; tokens: PluginThemeTokens }>
@@ -187,6 +199,25 @@ export interface EnestPluginApi {
     onQuickQuery(cb: (event: PluginQuickQueryEvent) => void): Unsubscribe
     /** 回传查询结果（reqId 来自 onQuickQuery；items 为命令项数组） */
     respondQuickQuery(reqId: string, items: PluginQuickQueryItem[]): Promise<boolean>
+  }
+  /**
+   * 托盘贡献的运行时入口。菜单项与卡片在清单里声明（contributes.trayMenu / trayCards），
+   * 这里只负责运行时状态；基础能力，无需声明或授权。
+   */
+  tray: {
+    /**
+     * 改写本插件某个菜单项的文案或勾选状态；只对清单里已声明的 id 生效。
+     * 插件实例退役后状态不保留，重新打开时回到清单声明。
+     */
+    setMenuState(id: string, state: { label?: string; labels?: import('@shared/types/plugin/contributions').TrayLocalizedText; checked?: boolean }): Promise<boolean>
+    /** 改托盘图标的悬停提示；最长 64 个字符，空串恢复默认。多个插件同时设置时以后写为准。 */
+    setToolTip(text: string): Promise<boolean>
+    /** 订阅托盘动作：用户点击菜单项，或卡片请求打开主界面；等价 enest.on('tray-action', cb) */
+    onAction(cb: (event: PluginTrayActionEvent) => void): Unsubscribe
+    /** 订阅卡片查询：面板打开时宿主请本插件提供卡片内容；等价 enest.on('tray-card-query', cb) */
+    onCardQuery(cb: (event: PluginTrayCardQueryEvent) => void): Unsubscribe
+    /** 回传卡片内容（reqId 来自 onCardQuery）；宿主原样转给卡片页面，超过 256KB 拒收。 */
+    respondCard(reqId: string, data: unknown): Promise<boolean>
   }
   settings: {
     register(section: SettingsSectionContribution): Promise<boolean>

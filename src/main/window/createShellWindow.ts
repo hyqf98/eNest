@@ -356,7 +356,12 @@ let detachedAppearanceSink: (() => void) | null = null
 export function setDetachedAppearanceSink(sink: (() => void) | null): void { detachedAppearanceSink = sink }
 let notificationAppearanceSink: (() => void) | null = null
 export function setNotificationAppearanceSink(sink: () => void): void { notificationAppearanceSink = sink }
+/** 水滴屏跟随外观与开关变化；由水滴接入模块注入，避免窗口层反向依赖。 */
+let dropletShellEventSink: ((payload: ShellEventPayload) => void) | null = null
+export function setDropletShellEventSink(sink: ((payload: ShellEventPayload) => void) | null): void { dropletShellEventSink = sink }
 const appearanceSettings = new Set(['locale', 'animationLevel', 'fontFamily', 'fontFamilyEn', 'fontSizeScale', 'customFonts'])
+/** 这些通用设置键变了，各副窗口要按新外观重画。 */
+export function isAppearanceSettingKey(key: string): boolean { return appearanceSettings.has(key) }
 
 let installEventSink: ((payload: ShellEventPayload) => void) | null = null
 export function setInstallEventSink(sink: (payload: ShellEventPayload) => void): void { installEventSink = sink }
@@ -369,6 +374,7 @@ export function sendShellEvent(payload: ShellEventPayload): void {
   try { homeEventSink?.(payload) } catch { /* home retirement must not interrupt the host event */ }
   try { installEventSink?.(payload) } catch { /* transient UI must not interrupt installation */ }
   try { modalEventSink?.(payload) } catch { /* modal retirement must not interrupt the host */ }
+  try { dropletShellEventSink?.(payload) } catch { /* the drop may be retiring */ }
   if (payload.type === 'appearance-changed' || payload.type === 'theme-changed' || payload.type === 'theme-packs-changed' || payload.type === 'settings-changed' && payload.generalKeys.some(key => appearanceSettings.has(key))) {
     try { detachedAppearanceSink?.() } catch { /* independent chrome may be retiring */ }
     try { notificationAppearanceSink?.() } catch { /* notifications may be retiring */ }

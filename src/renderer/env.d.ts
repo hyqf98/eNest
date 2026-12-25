@@ -15,4 +15,8 @@ interface Window {
   enestNotifications?: import('@shared/types/notification').NotificationClientApi
   enestNotificationOverlay?: import('@shared/types/notification').NotificationOverlayApi
   enestPermissionGuide?: import('@shared/types/permissionGuide').PermissionGuideApi
+  /** 托盘卡片面板：读取卡片清单并上报卡片高度与打开请求。 */
+  enestTrayPanel?: import('@shared/types/tray').TrayPanelApi
+  /** 水滴屏：读取消息与活动，上报关闭、打开、尺寸与收回完成。 */
+  enestDroplet?: import('@shared/types/droplet').DropletSurfaceApi
 }

@@ -14,7 +14,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { extractPluginArchive, writePluginBuildRevision } from './pluginInstallTasks'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
-import { collectPluginActivationIssues, collectPluginFeatureIssues } from '@shared/plugin/commands'
+import { collectPluginActivationIssues, collectPluginFeatureIssues, collectPluginTrayIssues } from '@shared/plugin/commands'
 import { collectMcpToolDeclarationIssues } from '@shared/mcp/tools'
 import { marketImageSize, PLUGIN_ICON_MAX_BYTES, pluginIconIssues, pluginScreenshotIssues, type MarketAssetIssue } from '@shared/plugin/marketAssets'
 import { isPluginAssetPath, isPluginBackendPath, normalizePluginDevUrl, PLUGIN_ENTRY, PLUGIN_ICON, PLUGIN_README, PLUGIN_SCREENSHOTS } from '@shared/plugin/contract'
@@ -154,6 +154,7 @@ function validateManifest(
 
   for (const issue of collectPluginFeatureIssues(m.features)) pushError(errors, m.id, issue)
   for (const issue of collectPluginActivationIssues(m)) pushError(errors, m.id, issue)
+  for (const issue of collectPluginTrayIssues(m)) pushError(errors, m.id, issue)
   for (const issue of collectMcpToolDeclarationIssues((m.contributes as Record<string, unknown> | undefined)?.mcpTools)) pushError(errors, m.id, issue)
 
   // net.allowInsecure：只影响宿主 net.fetch，页面直连仍受 session 策略约束。

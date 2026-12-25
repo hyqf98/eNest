@@ -1,6 +1,7 @@
 /**
  * ContributionRegistry — 插件贡献点注册中心（插槽化架构核心）
- * 职责：统一管理插件的声明式贡献（settings/home-cards/rail-entries/theme-packs/home-pages）
+ * 职责：统一管理插件的声明式贡献（settings/home-cards/rail-entries/theme-packs/home-pages/
+ *       open-with/mcp-tools/tray-menu/tray-cards）
  *       与运行时贡献（Quick 搜索 provider），声明式贡献持久化到 enest.db
  *       contributions 表，重启后无需插件运行即可回显。
  * 存储：
@@ -15,7 +16,7 @@
  * 重新启用由 PluginRegistry 按当前 manifest 重放声明，来源始终由宿主绑定。
  */
 import type { DatabaseSync } from 'node:sqlite'
-import type { ContributionSlot, OpenWithContribution, PluginContributes, QuickProviderContribution, RailEntryContribution, SettingsSectionContribution, SourcedContribution } from '@shared/types/plugin/contributions'
+import type { ContributionSlot, OpenWithContribution, PluginContributes, QuickProviderContribution, RailEntryContribution, SettingsSectionContribution, SourcedContribution, TrayCardContribution, TrayMenuContribution } from '@shared/types/plugin/contributions'
 import { CONTRIB_SCHEMA_VERSION } from '@shared/types/plugin/contributions'
 import { kvStore, runInTransaction } from '@main/db/sqliteService'
 import { logInfo, logWarn } from '@main/logs/logService'
@@ -32,7 +33,9 @@ const DECLARABLE_SLOTS: Record<ContributionSlot, keyof PluginContributes> = {
   'theme-packs': 'themePacks',
   'home-pages': 'homePages',
   'open-with': 'openWith',
-  'mcp-tools': 'mcpTools'
+  'mcp-tools': 'mcpTools',
+  'tray-menu': 'trayMenu',
+  'tray-cards': 'trayCards'
 }
 
 interface ContribStatements {
@@ -369,4 +372,22 @@ export function listOpenWithContributions(): Array<{
   data: OpenWithContribution
 }> {
   return contributionRegistry.listSlot<OpenWithContribution>('open-with')
+}
+
+/** 读取托盘菜单项插槽（托盘服务绘制右键菜单）。 */
+export function listTrayMenuContributions(): Array<{
+  source: string
+  id: string
+  data: TrayMenuContribution
+}> {
+  return contributionRegistry.listSlot<TrayMenuContribution>('tray-menu')
+}
+
+/** 读取托盘卡片插槽（托盘面板服务排布卡片）。 */
+export function listTrayCardContributions(): Array<{
+  source: string
+  id: string
+  data: TrayCardContribution
+}> {
+  return contributionRegistry.listSlot<TrayCardContribution>('tray-cards')
 }

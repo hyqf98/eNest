@@ -19,7 +19,7 @@ import { markStartupPhase } from '@main/logs/startupTiming'
 import { kvStore } from '@main/db/sqliteService'
 import { flushAll } from '@main/db/pluginStorage'
 import { themePackRegistry } from '@main/theme/themePacks'
-import { createShellWindow, getMainWindow, getShellWebContents, syncShellThrottling } from '@main/window/createShellWindow'
+import { createShellWindow, getMainWindow, getShellWebContents, sendShellEvent, syncShellThrottling } from '@main/window/createShellWindow'
 import { isLaunchHidden, upgradeLoginItemToHidden } from '@main/settings/loginItemService'
 import { hideDockForTray, restoreDock } from '@main/window/dockVisibility'
 import { flushMainWindowState } from '@main/window/mainWindowState'
@@ -28,9 +28,16 @@ import {
   layoutOrbRailViews
 } from '@main/window/orbRailViews'
 import { destroyQuickWindow } from '@main/window/createQuickWindow'
-import { destroyTray, ensureTray, setTrayHandlers, updateTrayIcon } from '@main/window/trayService'
+import { destroyTray, ensureTray, handleDockClick, rebuildTrayMenu, setTrayHandlers, updateTrayIcon } from '@main/window/trayService'
+import {
+  destroyTrayPanel, hideTrayPanel, isTrayPanelVisible, postTrayPanelEvent, relayoutTrayPanel,
+  refreshTrayPanel, shouldSuppressMainWindowActivationForTray, toggleTrayPanel
+} from '@main/window/trayPanelWindow'
+import { bindTrayPanel, hasTrayContributions, trayPanelAppearance } from '@main/tray/trayPanelService'
+import { registerTrayHandlers } from '@main/ipc/trayHandlers'
+import { bindDroplet, shutdownDroplet } from '@main/ipc/dropletHandlers'
 import { watchSystemIcons } from '@main/window/applicationIcon'
-import { showMainWindowFromTray, showMainWindowOnActivate } from '@main/window/mainWindowActivation'
+import { presentPluginFromPanel, showMainWindowFromTray, showMainWindowOnActivate } from '@main/window/mainWindowActivation'
 import { decideCloseAction, shouldQuitAfterAllWindowsClosed } from '@main/window/windowClosePolicy'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { applyPluginMemoryMonitorSetting, startPluginMemoryMonitor, stopPluginMemoryMonitor } from '@main/plugin/diagnostics/pluginMemoryMonitor'
@@ -350,8 +357,44 @@ void app.whenReady().then(async () => {
     // 不受 Quick 激活抑制影响），退出统一交给 before-quit。
     setTrayHandlers({
       restore: () => showMainWindowFromTray(win),
-      quit: () => app.quit()
+      quit: () => app.quit(),
+      togglePanel: toggleTrayPanel,
+      openQuick: () => { void import('@main/window/createQuickWindow').then(module => module.toggleQuickWindow()) },
+      // 打开设置走宿主统一的入口：它同时收起首页表面与插件视图，不能只发一个切换事件。
+      openTraySettings: () => {
+        showMainWindowFromTray(win)
+        void import('@main/ipc/shellHandlers').then(module => module.openShellSettings('general'))
+      }
     })
+
+    // 托盘面板：窗口层与服务层在这里接上。菜单与卡片按清单声明重建，不为任何插件写专属分支。
+    const refreshTray = (): void => {
+      if (hasTrayContributions()) ensureTray()
+      rebuildTrayMenu()
+      if (isTrayPanelVisible()) void refreshTrayPanel().catch(error => logWarn('tray', `refresh failed: ${String(error)}`))
+    }
+    bindTrayPanel({
+      open: async (pluginId, code, cardId, current) => {
+        await presentPluginFromPanel(pluginHost, pluginId, code, current)
+        if (current()) pluginHost.sendEvent(pluginId, { type: 'tray-action', id: cardId, source: 'card' })
+      },
+      hide: reason => hideTrayPanel(reason),
+      send: event => postTrayPanelEvent(event),
+      resize: () => relayoutTrayPanel()
+    }, change => {
+      if (change !== 'order') refreshTray()
+      sendShellEvent({ type: 'tray-changed' })
+    })
+    // 有插件往托盘放了东西时，启动就把图标挂上，用户才找得到入口；否则维持按需创建。
+    refreshTray()
+    pluginRegistry.onInstalledChanged(refreshTray)
+    // 面板与卡片跟随宿主主题，和 Quick 小窗同一份外观快照；收起时下次打开会重新读到。
+    appearanceService.subscribeAppearance(change => {
+      if (isTrayPanelVisible()) postTrayPanelEvent({ type: 'appearance', ...trayPanelAppearance(change.appearance) })
+    })
+
+    // 水滴屏启动只注册消息入口，窗口随第一条消息或活动创建。
+    bindDroplet(pluginHost)
 
     // 隐藏启动时窗口从不显示，'show'/'hide' 事件都不会来：这里直接按「不可见」同步各处状态，
     // 与「关闭到托盘」之后的形态一致。否则 PluginHost 的 shellVisible 会停在初始的 true，
@@ -410,7 +453,7 @@ void app.whenReady().then(async () => {
      * 决策本身在 windowClosePolicy 里（纯函数，可测）；这里只负责执行。
      */
     win.on('close', (e) => {
-      const behavior = settingsStore.getAll().general?.closeBehavior ?? 'minimize-tray'
+      const behavior = settingsStore.getGeneralPreferences().closeBehavior ?? 'minimize-tray'
       // 「关闭到托盘」三平台语义一致：窗口隐藏，恢复入口统一是菜单栏/托盘图标。
       // macOS 关窗后连 Dock 项一起收走，避免「窗口已关、图标还挂着」；托盘图标就是唯一入口。
       // Win/Linux 任务栏项会随窗口消失，必须挂托盘图标才谈得上后台常驻。
@@ -462,6 +505,7 @@ void app.whenReady().then(async () => {
     registerPluginHandlers()
     registerMcpHandlers()
     registerQuickHandlers()
+    registerTrayHandlers()
     registerPluginWindowHandlers()
     registerAuxiliaryHandlers()
     registerThemeSettingsHandlers()
@@ -516,7 +560,7 @@ void app.whenReady().then(async () => {
     void refreshProfileOnBoot().catch(() => { /* best effort */ })
 
     app.on('activate', () => {
-      if (shuttingDown) return
+      if (shuttingDown || handleDockClick() || shouldSuppressMainWindowActivationForTray()) return
       showMainWindowOnActivate(win)
     })
   } catch (err) {
@@ -529,7 +573,7 @@ app.on('window-all-closed', () => {
   if (shuttingDown) return
   // 「最小化到托盘」必须三平台一致：Windows/Linux 原本在这里无条件 app.quit()，
   // 于是关窗=退出，托盘的常驻语义根本无从谈起。
-  const behavior = settingsStore.getAll().general?.closeBehavior ?? 'minimize-tray'
+  const behavior = settingsStore.getGeneralPreferences().closeBehavior ?? 'minimize-tray'
   // 恢复入口统一是菜单栏/托盘图标；macOS 不再依赖 Dock。
   const hasRestoreEntry = ensureTray()
   if (shouldQuitAfterAllWindowsClosed({ behavior, hasRestoreEntry })) {
@@ -591,6 +635,8 @@ app.on('before-quit', (event) => {
     })
     .then(() => {
       destroyQuickWindow()
+      destroyTrayPanel()
+      shutdownDroplet()
       destroyAllDetachedWindows()
       // 托盘最后销毁：清理链跑完之前，用户仍能从这里看到应用还在。
       destroyTray()

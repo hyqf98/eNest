@@ -1,5 +1,10 @@
 /** 此处仅校验插件命令声明；对实际输入的匹配在独立 Worker 中进行。 */
+
 export const PLUGIN_COMMAND_PATTERN_MAX_LENGTH = 2048
+
+/** 托盘菜单项与卡片的每插件配额；超出时安装校验拒绝。贡献点类型从这里取值，保持单一出处。 */
+export const TRAY_MENU_LIMIT = 8
+export const TRAY_CARD_LIMIT = 4
 
 export interface PluginCommandPattern {
   source: string
@@ -179,5 +184,78 @@ export function collectPluginActivationIssues(manifest: unknown): string[] {
     && !declaredInline) issues.push('activation.resident.setting 必须绑定本插件已声明的布尔设置（或自带 default 的布尔声明）')
   const feature = Array.isArray(manifest.features) ? manifest.features.find(item => isRecord(item) && item.code === resident.code) : undefined
   if (!isRecord(feature) || !isRecord(feature.activation) || feature.activation.type !== 'command') issues.push('activation.resident.code 必须绑定 activation.type=command 的功能')
+  return issues
+}
+
+const TRAY_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+const TRAY_LABEL_MAX = 64
+
+function isTrayCommandFeature(manifest: Record<string, unknown>, code: unknown): boolean {
+  return isNonemptyString(code) && Array.isArray(manifest.features)
+    && manifest.features.some(feature => isRecord(feature) && feature.code === code && feature.widget !== true && isRecord(feature.activation) && feature.activation.type === 'command')
+}
+
+function trayLocalizedIssues(path: string, value: unknown): string[] {
+  if (value === undefined) return []
+  if (!isRecord(value)) return [`${path} 必须是对象（语言码 → 文案）`]
+  const issues: string[] = []
+  for (const [locale, text] of Object.entries(value)) {
+    if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(locale)) issues.push(`${path} 的语言码 "${locale}" 不合法`)
+    if (!isNonemptyString(text) || text.length > TRAY_LABEL_MAX) issues.push(`${path}.${locale} 必须是 1-${TRAY_LABEL_MAX} 个字符`)
+  }
+  return issues
+}
+
+/** 托盘菜单项与卡片共用：id 唯一、功能码绑定命令功能、多语言文案格式。 */
+function trayEntryIssues(entry: unknown, index: number, listPath: string, textKey: 'label' | 'title', textsKey: 'labels' | 'titles', ids: Set<string>, manifest: Record<string, unknown>): string[] {
+  const path = `${listPath}[${index}]`
+  if (!isRecord(entry)) return [`${path} 必须是对象`]
+  const issues: string[] = []
+  if (!isNonemptyString(entry.id) || !TRAY_ID_PATTERN.test(entry.id)) issues.push(`${path}.id 必须是 1-64 位字母、数字、点、下划线或连字符，且以字母或数字开头`)
+  else if (ids.has(entry.id)) issues.push(`${path}.id 重复`)
+  else ids.add(entry.id)
+  if (!isNonemptyString(entry[textKey]) || entry[textKey].length > TRAY_LABEL_MAX) issues.push(`${path}.${textKey} 必须是 1-${TRAY_LABEL_MAX} 个字符`)
+  issues.push(...trayLocalizedIssues(`${path}.${textsKey}`, entry[textsKey]))
+  if (!isTrayCommandFeature(manifest, entry.code)) issues.push(`${path}.code 必须绑定已声明的非组件命令功能（activation.type=command）`)
+  return issues
+}
+
+/** 托盘菜单项与卡片：数量配额、功能码绑定、卡片入口限定在 assets/ 下。 */
+export function collectPluginTrayIssues(manifest: unknown): string[] {
+  if (!isRecord(manifest) || !isRecord(manifest.contributes)) return []
+  const contributes = manifest.contributes, issues: string[] = []
+  if (contributes.trayMenu !== undefined) {
+    if (!Array.isArray(contributes.trayMenu)) issues.push('contributes.trayMenu 必须是数组')
+    else {
+      if (contributes.trayMenu.length > TRAY_MENU_LIMIT) issues.push(`contributes.trayMenu 最多 ${TRAY_MENU_LIMIT} 项`)
+      const ids = new Set<string>()
+      contributes.trayMenu.forEach((entry, index) => {
+        issues.push(...trayEntryIssues(entry, index, 'contributes.trayMenu', 'label', 'labels', ids, manifest))
+        if (isRecord(entry) && entry.toggle !== undefined && typeof entry.toggle !== 'boolean') issues.push(`contributes.trayMenu[${index}].toggle 必须是布尔值`)
+      })
+    }
+  }
+  if (contributes.trayCards === undefined) return issues
+  if (!Array.isArray(contributes.trayCards)) return [...issues, 'contributes.trayCards 必须是数组']
+  if (contributes.trayCards.length > TRAY_CARD_LIMIT) issues.push(`contributes.trayCards 最多 ${TRAY_CARD_LIMIT} 张`)
+  const ids = new Set<string>()
+  contributes.trayCards.forEach((entry, index) => {
+    issues.push(...trayEntryIssues(entry, index, 'contributes.trayCards', 'title', 'titles', ids, manifest))
+    if (!isRecord(entry)) return
+    const interval = entry.refreshIntervalMs
+    if (entry.width !== undefined && entry.width !== 'half' && entry.width !== 'full') {
+      issues.push('contributes.trayCards[' + index + '].width 仅支持 half 或 full')
+    }
+    if (interval !== undefined && (typeof interval !== 'number' || !Number.isInteger(interval) || interval < 3000 || interval > 60000)) {
+      issues.push('contributes.trayCards[' + index + '].refreshIntervalMs 必须是 3000 到 60000 之间的整数毫秒')
+    }
+    // 卡片页面按包内路径由宿主发布，只允许公开资源目录，不能指向清单或后端文件。
+    // 路径规则与 isPluginAssetPath 一致；此处不复用它，本文件会被原样转译进插件 SDK。
+    if (typeof entry.file !== 'string' || !entry.file || /[\\\u0000-\u001f\u007f?#%:]/.test(entry.file)
+      || !entry.file.startsWith('assets/') || !entry.file.endsWith('.html')
+      || !entry.file.split('/').every(part => !!part && part !== '.' && part !== '..' && !part.startsWith('.'))) {
+      issues.push(`contributes.trayCards[${index}].file 必须是 assets/ 下的 HTML 文件路径`)
+    }
+  })
   return issues
 }

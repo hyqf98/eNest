@@ -4,11 +4,16 @@ import type { LocalImageInboxEvent, LocalFileWatchEvent } from '@shared/types/lo
 import type { ShellNotice } from '@shared/types/notice'
 import type { QuickInputAction } from '@shared/types/plugin-tools'
 import type { PluginLaunchMode } from '@shared/types/plugin/presentation'
+import type { TrayActionEvent, TrayCardQueryEvent } from '@shared/types/tray'
 
 /** 主进程 → 插件 WebContents（IpcChannels.PluginEvent）负载 */
 export type PluginEventPayload =
   | { type: 'quick-query-cancel'; reqId: string }
   | AuxiliaryEvent
+  /** 托盘菜单项被点击，或卡片请求打开插件主界面。 */
+  | ({ type: 'tray-action' } & TrayActionEvent)
+  /** 托盘面板打开，宿主向插件页面取卡片内容；插件经 tray.respondCard 回传。 */
+  | ({ type: 'tray-card-query' } & TrayCardQueryEvent)
   | { type: 'localFiles.inbox'; data: LocalImageInboxEvent }
   | { type: 'localFiles.watch'; data: LocalFileWatchEvent }
   | { type: 'deadline-task-change'; taskId: string }
