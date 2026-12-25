@@ -17,6 +17,7 @@ import { DATA_SUBDIR, PLUGINS_DIR } from '@shared/shell/application'
 import { pluginPartition, pluginPartitionDirName } from '@shared/plugin/identity'
 import { clearPluginStorage } from '@main/db/pluginStorage'
 import { clearImageInboxGrant } from './localImageInbox'
+import { clearDirectoryGrant } from './localDirectoryGrant'
 import { kvDelete } from '@main/db/sqliteService'
 import { logError, logInfo, logWarn } from '@main/logs/logService'
 import { getAppPaths, getAppPathsGeneration, pluginStorageFile, retainAppPaths } from '@main/paths/pathsService'
@@ -225,6 +226,7 @@ async function uninstallLocked(id: string, tree: OwnedInstallTree | null): Promi
   }
   try {
     await clearImageInboxGrant(id)
+    await clearDirectoryGrant(id)
     await settingsStore.removePluginSettings(id)
     refreshPluginBackgrounds()
     logInfo('uninstall', `cleared plugin settings ${id}`)

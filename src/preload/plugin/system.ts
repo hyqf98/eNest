@@ -1,7 +1,7 @@
 /** 系统能力由宿主执行；预加载负责转发请求、取得原生拖放路径和检查启动器所需的用户手势。 */
 import { webUtils } from 'electron'
 import type { VaultSetResult } from '@shared/types/vault'
-import type { LocalFileHandle } from '@shared/types/local-files'
+import type { LocalDirectoryGrantState, LocalFileHandle } from '@shared/types/local-files'
 import type { WebLoginRequest, WebLoginResult } from '@shared/types/webLogin'
 import type { PluginPathResolveInput, PluginPathResolveResult } from '@shared/types/plugin/paths'
 import type { ScreenBounds, ScreenCaptureResult } from '@shared/types/plugin/screen'
@@ -114,6 +114,9 @@ export const systemApi = {
     watch: (input) => call<{ watchId: string }>('localFiles.watch', [input]),
     unwatch: (watchId) => call<boolean>('localFiles.unwatch', [watchId]),
     onWatch: (callback) => subscribePluginEvent('localFiles.watch', callback),
+    grantDirectory: (options) => call<LocalDirectoryGrantState>('localFiles.grantDirectory', [options ?? {}]),
+    directoryGrant: () => call<LocalDirectoryGrantState>('localFiles.directoryGrant', []),
+    revokeDirectory: () => call<void>('localFiles.revokeDirectory', []),
     prepareDrag: (input) => call('localFiles.prepareDrag', [input]),
     startDrag: (exportId) => call('localFiles.startDrag', [exportId]),
     endDrag: () => call('localFiles.endDrag', [])

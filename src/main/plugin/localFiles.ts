@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { constants, existsSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { lstat, open, realpath, readdir, rename, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { app, dialog, nativeImage, shell } from 'electron'
 import type { LocalFileHandle, LocalFilePickOptions, LocalFileWatchEvent } from '@shared/types/local-files'
 import type { ClipboardFileInspection } from '@shared/types/plugin-tools'
@@ -87,8 +87,38 @@ export function releaseLocalFileHandles(pluginId: string, handles: Pick<LocalFil
   for (const handle of handles) bag?.delete(handle.id)
 }
 
+/** 页面用这个固定标记引用自己的持续目录授权，真实句柄 id 不出宿主。 */
+export const DIRECTORY_GRANT_HANDLE = 'directory-grant'
+/** 每个插件当前实例的持续目录授权句柄 id；实例退役时 releaseLocalFiles 清掉。 */
+const directoryGrantHandles = new Map<string, string>()
+
+export function setDirectoryGrantHandle(pluginId: string, handleId: string | null): void {
+  if (handleId) directoryGrantHandles.set(pluginId, handleId)
+  else directoryGrantHandles.delete(pluginId)
+}
+
+export function hasDirectoryGrantHandle(pluginId: string): boolean {
+  return directoryGrantHandles.has(pluginId)
+}
+
+/** 取出当前实例的持续授权句柄 id 并清掉记录；调用方负责吊销这个句柄。 */
+export function takeDirectoryGrantHandle(pluginId: string): string | null {
+  const id = directoryGrantHandles.get(pluginId) ?? null
+  directoryGrantHandles.delete(pluginId)
+  return id
+}
+
+/** 把持续目录授权的标记换成当前实例的真实句柄 id；不是标记或没有授权时原样返回。 */
+function expandGrantHandle(pluginId: string, id: string): string {
+  if (id !== DIRECTORY_GRANT_HANDLE) return id
+  const real = directoryGrantHandles.get(pluginId)
+  if (!real) throw new Error('directory grant unavailable; call localFiles.directoryGrant() to check')
+  return real
+}
+
 export async function resolveLocalFileHandle(pluginId: string, id: string, access: 'read' | 'write' = 'read'): Promise<string> {
   const assertOwner = guardOwner(pluginId)
+  id = expandGrantHandle(pluginId, id)
   const grant = grants.get(pluginId)?.get(id)
   if (!grant || (access === 'write' && !grant.writable)) throw new Error('invalid or expired local file handle')
   const canonical = grant.pendingCreate
@@ -298,7 +328,7 @@ export async function listLocalFiles(pluginId: string, input: { handleId: string
   const assertOwner = guardOwner(pluginId)
   const base = await resolveLocalFileHandle(pluginId, input.handleId)
   assertOwner()
-  const parentGrant = grants.get(pluginId)!.get(input.handleId)!
+  const parentGrant = grants.get(pluginId)!.get(expandGrantHandle(pluginId, input.handleId))!
   const path = await realpath(resolve(base, input.relativePath ?? '.'))
   if (!inside(parentGrant.root, path)) throw new Error('directory is outside selected scope')
   const dirInfo = await stat(path)
@@ -539,6 +569,8 @@ interface LocalWatch {
   overflowed: boolean
   overflowTimer?: ReturnType<typeof setTimeout>
   active: boolean
+  /** 递归监听时连同子目录一起盯，relativePath 是多段相对路径 */
+  recursive?: boolean
 }
 const watches = new Map<string, Map<string, LocalWatch>>()
 const OPEN_BLOCKED_EXTENSIONS = new Set([
@@ -549,6 +581,12 @@ const WATCH_DEBOUNCE_MS = 300
 const WATCH_MAX_EVENTS = 256
 const WATCH_MAX_WATCHERS = 8
 const WATCH_MAX_ENTRIES = 16384
+/* 递归监听单独一套配额：一个目录树动辄上千个文件，沿用单层的上限立刻就满 */
+const WATCH_RECURSIVE_DEBOUNCE_MS = 500
+const WATCH_RECURSIVE_MAX_EVENTS = 1024
+const WATCH_RECURSIVE_MAX_WATCHERS = 4
+const WATCH_RECURSIVE_MAX_ENTRIES = 50000
+const WATCH_RECURSIVE_MAX_DEPTH = 16
 
 function watchBag(pluginId: string): Map<string, LocalWatch> {
   let bag = watches.get(pluginId)
@@ -580,6 +618,24 @@ async function directoryIdentity(path: string): Promise<{ dev: string; ino: stri
   const info = await lstat(path, { bigint: true })
   if (!info.isDirectory() || await realpath(path) !== path) throw new Error('watched directory changed')
   return { dev: String(info.dev), ino: String(info.ino), birth: String(info.birthtimeNs) }
+}
+
+/** 递归列出一棵目录树里的所有条目，返回以 / 分隔的相对路径。跳过符号链接，深度和数量有上限。 */
+async function scanTree(root: string): Promise<string[]> {
+  const out: string[] = []
+  const walk = async (dir: string, rel: string, depth: number): Promise<void> => {
+    if (depth > WATCH_RECURSIVE_MAX_DEPTH || out.length >= WATCH_RECURSIVE_MAX_ENTRIES) return
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+    for (const entry of entries) {
+      if (out.length >= WATCH_RECURSIVE_MAX_ENTRIES) return
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isSymbolicLink()) continue
+      out.push(childRel)
+      if (entry.isDirectory()) await walk(join(dir, entry.name), childRel, depth + 1)
+    }
+  }
+  await walk(root, '', 0)
+  return out
 }
 
 function looksExecutable(head: Buffer): boolean {
@@ -642,8 +698,8 @@ export async function trashLocalFile(pluginId: string, handleId: string): Promis
   return true
 }
 
-/** 监听已授权目录的直接子项变化；只返回相对单个路径段。 */
-export async function startLocalWatch(pluginId: string, input: { handleId?: unknown; relativePath?: unknown }): Promise<{ watchId: string }> {
+/** 监听已授权目录的变化。默认只看直接子项；recursive 时连同子目录，relativePath 为多段相对路径。 */
+export async function startLocalWatch(pluginId: string, input: { handleId?: unknown; relativePath?: unknown; recursive?: unknown }): Promise<{ watchId: string }> {
   const scope = getRuntimeScope(pluginId)
   if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) throw new Error('plugin runtime unavailable')
   const handleId = input?.handleId
@@ -651,8 +707,9 @@ export async function startLocalWatch(pluginId: string, input: { handleId?: unkn
   if (input.relativePath !== undefined && (typeof input.relativePath !== 'string' || input.relativePath.length > 4096 || input.relativePath.includes('\0'))) {
     throw new Error('Invalid directory path')
   }
+  const recursive = input.recursive === true
   const assertOwner = guardOwner(pluginId)
-  const grant = grants.get(pluginId)?.get(handleId)
+  const grant = grants.get(pluginId)?.get(expandGrantHandle(pluginId, handleId))
   if (!grant) throw new Error('invalid or expired local file handle')
   const base = await resolveLocalFileHandle(pluginId, handleId)
   assertOwner()
@@ -663,19 +720,22 @@ export async function startLocalWatch(pluginId: string, input: { handleId?: unkn
   const dir = await realpath(raw)
   if (!inside(grant.root, dir)) throw new Error('directory is outside selected scope')
   const identity = await directoryIdentity(dir)
-  const names = await readdir(dir)
-  if (names.length > WATCH_MAX_ENTRIES) throw new Error('directory too large to watch')
+  const names = recursive ? await scanTree(dir) : await readdir(dir)
+  const maxEntries = recursive ? WATCH_RECURSIVE_MAX_ENTRIES : WATCH_MAX_ENTRIES
+  if (names.length > maxEntries) throw new Error(recursive ? 'directory tree too large to watch (50000 entries)' : 'directory too large to watch')
   const bag = watchBag(pluginId)
-  if (bag.size >= WATCH_MAX_WATCHERS) throw new Error('local file watch limit (8) reached')
+  const maxWatchers = recursive ? WATCH_RECURSIVE_MAX_WATCHERS : WATCH_MAX_WATCHERS
+  const recursiveCount = [...bag.values()].filter(w => w.recursive).length
+  if (bag.size >= WATCH_MAX_WATCHERS || (recursive && recursiveCount >= maxWatchers)) throw new Error(recursive ? 'recursive file watch limit (4) reached' : 'local file watch limit (8) reached')
   const watchId = randomUUID()
   const entry: LocalWatch = {
     id: watchId, pluginId, handleId, scope, dir, identity,
     watcher: null as unknown as FSWatcher, seen: new Set(names), pending: new Map(),
-    overflowed: false, active: true
+    overflowed: false, active: true, recursive
   }
   const grantBag = grants.get(pluginId)
   const valid = (): boolean => entry.active && scope.isCurrent() && !scope.isClosing && !scope.signal.aborted
-    && grants.get(pluginId) === grantBag && grants.get(pluginId)?.has(handleId) === true
+    && grants.get(pluginId) === grantBag && grants.get(pluginId)?.has(expandGrantHandle(pluginId, handleId)) === true
   const stillSame = async (): Promise<boolean> => {
     try {
       const current = await directoryIdentity(dir)
@@ -697,28 +757,39 @@ export async function startLocalWatch(pluginId: string, input: { handleId?: unkn
     if (!valid()) return
     if (!(await stillSame())) { if (valid()) failChanged(); return }
     const target = resolve(dir, name)
+    if (!inside(dir, target)) return
     const info = await lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error })
     if (!valid()) return
     if (info?.isSymbolicLink() || (info && !info.isFile() && !info.isDirectory())) return
     let kind: 'changed' | 'created' | 'removed'
     if (info && entry.seen.has(name)) kind = 'changed'
-    else if (info) { entry.seen.add(name); kind = 'created' }
+    else if (info) {
+      entry.seen.add(name); kind = 'created'
+      // 递归模式下新建的可能是个目录，把它里面已有的文件也记进来，否则之后会被误报成新建
+      if (recursive && info.isDirectory()) for (const child of await scanTree(target)) entry.seen.add(`${name}/${child}`)
+    }
     else if (entry.seen.has(name)) { entry.seen.delete(name); kind = 'removed' }
     else return
     publishWatch(pluginId, { watchId, kind, relativePath: name })
   }
   const schedule = (name: string): void => {
     if (!valid() || entry.overflowed) return
-    if (!name || name.length > 255 || name === '.' || name === '..' || name.includes('/') || name.includes('\\') || name.includes('\0')) {
+    // 递归模式下 name 是多段相对路径（macOS 用 /，Windows 用 \），统一成 / 再校验不跳出目录
+    const normalized = recursive ? name.split(sep === '\\' ? /[\\/]/ : /\//).filter(Boolean).join('/') : name
+    const bad = !name || name.length > 4096 || name === '.' || name === '..' || name.includes('\0')
+      || (!recursive && (name.includes('/') || name.includes('\\')))
+      || (recursive && (normalized === '..' || normalized.startsWith('../') || normalized.includes('/../') || !inside(dir, resolve(dir, normalized))))
+    if (bad) {
       void stillSame().then(ok => { if (!ok && valid()) failChanged() })
       return
     }
-    const previous = entry.pending.get(name)
+    const key = recursive ? normalized : name
+    const previous = entry.pending.get(key)
     if (previous) clearTimeout(previous)
-    if (!previous && entry.pending.size >= WATCH_MAX_EVENTS) { emitOverflow(); return }
-    entry.pending.set(name, setTimeout(() => { void inspect(name).catch(() => { if (valid()) failChanged() }) }, WATCH_DEBOUNCE_MS))
+    if (!previous && entry.pending.size >= (recursive ? WATCH_RECURSIVE_MAX_EVENTS : WATCH_MAX_EVENTS)) { emitOverflow(); return }
+    entry.pending.set(key, setTimeout(() => { void inspect(key).catch(() => { if (valid()) failChanged() }) }, recursive ? WATCH_RECURSIVE_DEBOUNCE_MS : WATCH_DEBOUNCE_MS))
   }
-  entry.watcher = watch(dir, { persistent: false }, (_event, name) => {
+  entry.watcher = watch(dir, { persistent: false, recursive }, (_event, name) => {
     if (!valid()) return
     if (name === null || name === undefined) { void stillSame().then(ok => { if (!ok && valid()) failChanged() }); return }
     schedule(String(name))
@@ -745,5 +816,6 @@ export function releaseLocalFiles(pluginId: string): void {
   for (const watch of [...(watches.get(pluginId)?.values() ?? [])]) stopLocalWatch(watch, 'closed', false)
   watches.delete(pluginId)
   grants.delete(pluginId)
+  directoryGrantHandles.delete(pluginId)
   exportsByPlugin.delete(pluginId)
 }

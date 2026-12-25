@@ -19,7 +19,29 @@ export type PluginInputContext = 'workbench' | 'terminal' | 'editor' | 'overlay'
 export interface LocalImageInboxState { name: string | null; active: boolean }
 export type LocalImageInboxEvent = { token: string; name: string } | { error: string }
 
-/** 已授权目录的只读监听事件；只含相对被监听目录的单个路径段，不暴露绝对路径。 */
+/**
+ * 持续目录授权的申请选项。`path` 只是插件给用户的建议，不构成授权：
+ * 最终授权的是用户在原生目录选择框里确认的目录。`access` 默认只读。
+ */
+export interface LocalDirectoryGrantOptions {
+  /** 建议授权的绝对路径，选择框会预定位到这里 */
+  path?: string
+  /** 默认只读；`write` 由用户在选择框标题里单独看到并确认 */
+  access?: 'read' | 'write'
+  /** 插件说明用途，显示在确认框里 */
+  purpose?: string
+}
+/** 持续目录授权的当前状态。`path` 只用于显示，不构成授权。 */
+export interface LocalDirectoryGrantState {
+  /** 已授权目录的绝对路径；未授权时为 null */
+  path: string | null
+  writable: boolean
+  /** 本实例里是否已能通过 `list` 读取；目录被替换或不可读时为 false */
+  active: boolean
+}
+
+/** 已授权目录的只读监听事件；不暴露绝对路径。
+ *  非递归监听时 `relativePath` 是单个路径段；递归监听时是相对被监听目录的 `/` 分隔相对路径。 */
 export type LocalFileWatchEvent =
   | { watchId: string; kind: 'changed' | 'created' | 'removed' | 'overflow'; relativePath?: string }
   | { watchId: string; kind: 'closed'; reason: 'released' | 'changed' | 'closed' }

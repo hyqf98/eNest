@@ -22,6 +22,7 @@ import { stopPluginBackend } from '@main/plugin/pluginBackendRpc'
 import { clearPrivateDocuments } from '@main/plugin/pluginPrivateDocuments'
 import { clearPluginFileStreams } from '@main/plugin/pluginFileStreams'
 import { clearImageInboxGrant } from './localImageInbox'
+import { clearDirectoryGrant } from './localDirectoryGrant'
 import { clearPluginAssets } from '@main/plugin/pluginAssets'
 import { clearPluginDeadlineTasks } from '@main/timer/deadlineTaskService'
 import { clearPluginLaunch } from '@main/hotkey/pluginLaunchHotkeys'
@@ -58,6 +59,7 @@ async function clearLocalData(pluginId: string): Promise<void> {
   try {
     await closeForClear(pluginId)
     await clearImageInboxGrant(pluginId)
+    await clearDirectoryGrant(pluginId)
 
     clearPluginStorage(pluginId)
     releasePluginStorage(pluginId)

@@ -8,6 +8,8 @@ import { DATA_SUBDIR } from '@shared/shell/application'
 export const PRIVATE_DOCUMENTS_DIR = 'plugin-documents'
 export const PRIVATE_EXTENSIONS_DIR = 'extensions'
 export const LOCAL_INBOX_GRANTS_DIR = 'local-inbox-grants'
+/** 持续目录授权记录；和图片收件目录授权分开存放，互不影响。 */
+export const DIRECTORY_GRANTS_DIR = 'directory-grants'
 
 export function pluginPrivateNamespace(pluginId: string): string {
   return createHash('sha256').update(pluginId).digest('hex')

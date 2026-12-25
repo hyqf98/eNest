@@ -38,6 +38,7 @@ import type { PluginStorageOperation } from '@shared/types/storage'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { hideQuickWindow } from '@main/window/createQuickWindow'
 import { pickLocalFiles, readLocalFile, localFilesFromDrop, listLocalFiles, revealLocalFile, openLocalFile, trashLocalFile, startLocalWatch, stopLocalWatchById, prepareLocalDrag, startLocalDrag, endLocalDrag } from '@main/plugin/localFiles'
+import { grantDirectory, refreshDirectoryGrantState, revokeDirectory } from '@main/plugin/localDirectoryGrant'
 import type { LocalFilePickOptions, PluginInputContext } from '@shared/types/local-files'
 import { socketClose, socketConnect, socketList, socketSend, socketServeWs, type SocketConnectInput } from '@main/net/socketBridge'
 import { renameLocalFile, renameLocalFiles, pickLocalSaveFile } from '@main/plugin/localFiles'
@@ -136,6 +137,10 @@ const METHOD_INTERACTIVE: Record<string, boolean> = {
   'localFiles.trash': true,
   'localFiles.watch': false,
   'localFiles.unwatch': false,
+  // 持续目录授权会弹原生选择框和警告框，只认亲手点击；查询状态后台也能用
+  'localFiles.grantDirectory': true,
+  'localFiles.directoryGrant': false,
+  'localFiles.revokeDirectory': true,
   'localFiles.prepareDrag': false,
   // A prepared export is already a caller-owned capability; asking during dragstart cancels the gesture.
   'localFiles.startDrag': false,
@@ -405,10 +410,14 @@ async function dispatch(
       const o = asObj(args)
       return startLocalWatch(pluginId, {
         handleId: o.handleId != null ? o.handleId : args[0],
-        relativePath: o.relativePath
+        relativePath: o.relativePath,
+        recursive: o.recursive === true
       })
     }
     case 'localFiles.unwatch': return stopLocalWatchById(pluginId, String(args[0] ?? ''))
+    case 'localFiles.grantDirectory': return grantDirectory(pluginId, args[0])
+    case 'localFiles.directoryGrant': return refreshDirectoryGrantState(pluginId)
+    case 'localFiles.revokeDirectory': return revokeDirectory(pluginId)
     case 'localFiles.prepareDrag': return prepareLocalDrag(pluginId, asObj(args).handleIds as string[])
     case 'localFiles.startDrag': return startLocalDrag(pluginId, String(args[0] ?? ''))
     case 'localFiles.endDrag': return endLocalDrag(pluginId)

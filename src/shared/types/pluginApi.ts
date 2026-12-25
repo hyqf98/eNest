@@ -6,7 +6,7 @@ import type { AuxiliaryApi } from './auxiliary'
 import type { FileStreamsApi, ImportedPrivateFile } from './file-stream'
 import type { DeadlineTaskStart, DeadlineTaskSnapshot } from './deadline-task'
 import type { VaultSetResult } from './vault'
-import type { LocalFileHandle, LocalFilePickOptions, LocalFileWatchEvent, LocalImageInboxEvent, LocalImageInboxState, PluginInputContext } from './local-files'
+import type { LocalDirectoryGrantOptions, LocalDirectoryGrantState, LocalFileHandle, LocalFilePickOptions, LocalFileWatchEvent, LocalImageInboxEvent, LocalImageInboxState, PluginInputContext } from './local-files'
 import type { PluginToastOptions } from './notification'
 import type { DropletApi, DropletActivityInput, DropletActivityPatch, DropletActivityResult, DropletNotifyInput } from './droplet'
 import type { LogLevel } from './logging'
@@ -421,10 +421,23 @@ export interface EnestPluginApi {
     open(handleId: string): Promise<boolean>
     /** 将授权目标移入系统回收站/废纸篓并吊销相关句柄；需亲手操作，不再额外弹确认框。 */
     trash(handleId: string): Promise<boolean>
-    /** 监听已授权目录的直接子项变化；v1 仅非递归，最多 8 个/实例。 */
-    watch(input: { handleId: string; relativePath?: string }): Promise<{ watchId: string }>
+    /**
+     * 监听已授权目录的变化，最多 8 个/实例。默认只监听直接子项；
+     * `recursive: true` 时连同所有子目录一起监听，`relativePath` 变成 `/` 分隔的相对路径。
+     */
+    watch(input: { handleId: string; relativePath?: string; recursive?: boolean }): Promise<{ watchId: string }>
     unwatch(watchId: string): Promise<boolean>
     onWatch(callback: (event: LocalFileWatchEvent) => void): Unsubscribe
+    /**
+     * 持续目录授权：让用户在原生目录选择框里确认一个目录，授权跨实例、跨重启长期有效。
+     * `path` 只是建议，最终以用户选中的为准。会弹系统窗口，需亲手操作。
+     * 授权文件系统根目录或 Windows 系统盘时，宿主先弹警告再让用户确认。
+     */
+    grantDirectory(options?: LocalDirectoryGrantOptions): Promise<LocalDirectoryGrantState>
+    /** 查询当前实例的持续目录授权状态。后台也可调用。 */
+    directoryGrant(): Promise<LocalDirectoryGrantState>
+    /** 撤销持续目录授权并清掉记录；需亲手操作。 */
+    revokeDirectory(): Promise<void>
     prepareDrag(input: { handleIds: string[] }): Promise<{ exportId: string }>
     startDrag(exportId: string): Promise<boolean>
     endDrag(): Promise<boolean>

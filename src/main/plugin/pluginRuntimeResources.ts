@@ -9,6 +9,7 @@ import { forgetQuickEnterInput, readQuickEnterInput } from '@main/launcher/quick
 import { stopPluginProcesses } from '@main/plugin/pluginOwnedProcesses'
 import { releaseSockets } from '@main/net/socketBridge'
 import { releaseLocalFiles } from '@main/plugin/localFiles'
+import { forgetDirectoryGrant, restoreDirectoryGrant } from '@main/plugin/localDirectoryGrant'
 import { releasePluginStorage } from '@main/db/pluginStorage'
 import { releaseTrayMenuState } from '@main/window/trayService'
 import { releasePluginDroplets } from '@main/droplet/dropletService'
@@ -29,5 +30,9 @@ export function bindPluginRuntimeResources(scope: PluginRuntimeScope, session: S
   scope.addDisposer(() => stopPluginProcesses(pluginId, generation))
   scope.addDisposer(() => releaseSockets(pluginId, generation))
   scope.addDisposer(() => releaseLocalFiles(pluginId))
+  // 实例退役后当前代次的目录句柄随之失效；持久授权记录留着，下次打开再签发
+  scope.addDisposer(() => forgetDirectoryGrant(pluginId))
   scope.addDisposer(() => { if (!releasePluginStorage(pluginId)) throw new Error('pending local storage writes retained for retry') })
+  // 持续目录授权在实例启动时恢复：读记录、验目录身份、签发本代次句柄。失败只影响这一项，不阻断实例
+  void restoreDirectoryGrant(pluginId, scope).catch(() => { forgetDirectoryGrant(pluginId) })
 }
