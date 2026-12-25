@@ -299,13 +299,12 @@ void app.whenReady().then(async () => {
       applyLogRetention(logging.retentionDays)
       applyLogLineLimit(logging.visibleLines)
     }
-    // 代理需在创建窗口/启动 updater 前应用，确保首批网络请求走代理
-    await applyProxyFromSettings()
-    logInfo('main', 'proxy ok')
+    // 设置加载已打开数据根对应的库。系统代理探测与本地主题读取互不依赖，联网和建窗前都要完成。
     ensureAppDirs()
-    const backend = await kvStore.initDatabase()
+    const backend = kvStore.getBackend()
     logInfo('main', `kv backend=${backend}`)
-    await themePackRegistry.load()
+    await Promise.all([applyProxyFromSettings(), themePackRegistry.load()])
+    logInfo('main', 'proxy ok')
     appearanceService.invalidate()
     logInfo('main', 'theme packs ok')
     markStartupPhase('registry-scan-start')

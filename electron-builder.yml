@@ -23,6 +23,13 @@ files:
   - '!**/node_modules/**/build/node_gyp_bins{,/**/*}'
   - '!**/node_modules/json-schema-traverse/spec{,/**/*}'
   - '!**/node_modules/ajv/lib{,/**/*}'
+  # 更新器用 require('js-yaml') 读取清单，只走 index.js 和 lib。命令行解析器仅供 bin 使用。
+  - '!**/node_modules/js-yaml/{bin,dist}{,/**/*}'
+  - '!**/node_modules/argparse/{argparse.js,lib,lib/**/*}'
+  - '!**/node_modules/semver/bin{,/**/*}'
+  # 校验器使用 fast-uri 的运行入口，排除开发工具与基准样本。依赖许可证照常保留。
+  - '!**/node_modules/fast-uri/{benchmark,types}{,/**/*}'
+  - '!**/node_modules/fast-uri/{eslint.config.js,tsconfig.json}'
   - '!**/node_modules/**/*.d.{cts,mts}'
   - '!**/*.map'
 
@@ -114,6 +121,15 @@ fileAssociations:
     mimeType: "text/csv"
 
 mac:
+  # macOS 更新走 macUpdateInstaller。只去掉 electron-updater 独占的脚本，保留包元数据和许可证。
+  # 这组规则必须显式列出许可证。只有排除项时 builder 会给应用目录补上 **/*，把源码也装进包。
+  # after-pack 从实际归档检查其余运行依赖的入口，新增共享依赖时同步调整这里。
+  files:
+    - from: .
+      filter:
+        - 'node_modules/**/LICENSE*'
+        - '!**/node_modules/{electron-updater,builder-util-runtime,debug,ms,sax,semver}/**/*.{js,mjs,cjs}'
+        - '!**/node_modules/{fs-extra,graceful-fs,jsonfile,universalify,js-yaml,lazy-val,lodash.escaperegexp,lodash.isequal,tiny-typed-emitter}/**/*.{js,mjs,cjs}'
   # macOS .lproj 使用下划线；26.x 同时裁剪 app 与 Framework 中的语言包。
   electronLanguages: [en, zh_CN, zh_TW]
   category: public.app-category.productivity

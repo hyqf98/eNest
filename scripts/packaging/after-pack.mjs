@@ -25,6 +25,10 @@ const noticeRoot = 'out/licenses/bundled-ui'
 export function verifyShellArchiveEntries(entries) {
   const paths = entries.map(path => path.replaceAll('\\', '/').replace(/^\//, ''))
   for (const path of paths) {
+    if (path !== 'package.json' && !/^(?:out|node_modules)(?:\/|$)/.test(path)) throw new Error(`Unexpected shell archive path: ${path}`)
+    if (/(?:^|\/)node_modules\/(?:js-yaml\/(?:bin|dist)|argparse\/(?:argparse\.js|lib)|semver\/bin|fast-uri\/(?:benchmark|types))(?:\/|$)/.test(path)) {
+      throw new Error(`Redundant dependency files in release: ${path}`)
+    }
     if (path.endsWith('.map')) throw new Error(`Source map leaked into release: ${path}`)
     if (/^out\/renderer\/assets\/(?:mockShellApi|MarketPage)-[^/]+\.js$/.test(path)) throw new Error(`Development preview chunk leaked into release: ${path}`)
     if (/(?:^|\/)node_modules\/json-schema-traverse\/spec(?:\/|$)/.test(path)) throw new Error(`Dependency test fixture leaked into release: ${path}`)
@@ -65,12 +69,40 @@ export function verifyShellBundleSource(path, source) {
   }
 }
 
-export function verifyShellArchive(archive) {
+/** 从包内声明沿依赖树核对实际脚本，防止其他能力开始共用某个被裁掉的更新器依赖。 */
+function verifyRuntimeDependencies(paths, read, platform) {
+  const visited = new Set()
+  function visit(dir) {
+    if (visited.has(dir)) return
+    visited.add(dir)
+    const metadata = JSON.parse(read(posix.join(dir, 'package.json')))
+    const entry = posix.join(dir, metadata.main || 'index.js')
+    if (!paths.has(entry) && !paths.has(`${entry}.js`)) throw new Error(`Missing runtime dependency entry: ${entry}`)
+    for (const name of Object.keys(metadata.dependencies || {})) {
+      if (!dir && platform === 'darwin' && name === 'electron-updater') continue
+      // argparse 只被已排除的 js-yaml 命令行入口引用。
+      if (metadata.name === 'js-yaml' && name === 'argparse') continue
+      const nested = posix.join(dir, 'node_modules', name)
+      visit(paths.has(`${nested}/package.json`) ? nested : `node_modules/${name}`)
+    }
+  }
+  visit('')
+  const updater = 'node_modules/electron-updater/out/main.js'
+  if (platform === 'darwin' && paths.has(updater)) throw new Error('Unexpected electron-updater runtime on macOS')
+  const required = ['ws/wrapper.mjs', 'electron-updater/LICENSE', 'js-yaml/LICENSE', 'argparse/LICENSE']
+  if (platform !== 'darwin') required.push('js-yaml/lib/loader.js')
+  for (const path of required) {
+    if (!read(`node_modules/${path}`).trim()) throw new Error(`Missing runtime file or notice: ${path}`)
+  }
+}
+
+export function verifyShellArchive(archive, platform = process.platform) {
   uncache(archive)
   try {
     const entries = listPackage(archive)
     verifyShellArchiveEntries(entries)
     const read = path => extractFile(archive, normalize(path)).toString('utf8')
+    verifyRuntimeDependencies(new Set(entries.map(path => path.replaceAll('\\', '/').replace(/^\//, ''))), read, platform)
     const manifest = JSON.parse(read(`${noticeRoot}/manifest.json`))
     for (const name of [...transportPackages, 'undici']) {
       const notice = manifest.packages?.find(item => item.name === name)
@@ -149,7 +181,7 @@ async function preserveMacElectronLicenses(appOutDir, resourcesDir) {
 
 export default async function afterPack(context) {
   const resourcesDir = context.packager.getResourcesDir(context.appOutDir)
-  verifyShellArchive(join(resourcesDir, 'app.asar'))
+  verifyShellArchive(join(resourcesDir, 'app.asar'), context.electronPlatformName)
   if (context.electronPlatformName === 'darwin') await preserveMacElectronLicenses(context.appOutDir, resourcesDir)
   await verifyElectronResources({ platform: context.electronPlatformName, appOutDir: context.appOutDir, resourcesDir })
   const platform = context.electronPlatformName, product = context.packager.appInfo.productFilename

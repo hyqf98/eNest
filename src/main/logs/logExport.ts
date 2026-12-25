@@ -5,7 +5,6 @@
  * 不收插件私有数据、剪贴板历史、设置正文、密钥库与崩溃转储：要么隐私太重，要么体积太大。
  */
 import { app } from 'electron'
-import AdmZip from 'adm-zip'
 import { cpus, homedir, release, totalmem } from 'node:os'
 import { mkdir, open, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -23,7 +22,7 @@ const PREVIEW_TTL_MS = 5 * 60_000
 /** 单个文件参与扫描的上限；超大的文件只处理末尾这一段，避免导出时卡住。 */
 const MAX_FILE_BYTES = 8 * 1024 * 1024
 /**
- * 整包内容上限。压缩在内存里同步完成，读进来的总量必须有上限，
+ * 整包内容上限。压缩在内存里完成，读进来的总量必须有上限，
  * 否则日志积压多时会把主进程的内存和响应一起拖垮。超出后停止加入后续文件。
  */
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024
@@ -153,6 +152,7 @@ export async function performExport(token: number, archivePath: string): Promise
   // 先校验再清空：凭据不对时保留它，用户不必重新预览。
   if (!current || token !== previewSequence || current.createdAt + PREVIEW_TTL_MS < Date.now()) return { cancelled: true }
   pending = null
+  const { default: AdmZip } = await import('adm-zip')
   const zip = new AdmZip()
   let count = 0
   let totalBytes = 0
@@ -184,6 +184,6 @@ export async function performExport(token: number, archivePath: string): Promise
   zip.addFile('README.txt', Buffer.from(readme, 'utf8'))
   // 确保目标目录存在；用户选的是完整文件路径，上级目录一般已存在，这里兜底。
   await mkdir(dirname(archivePath), { recursive: true })
-  await writeFile(archivePath, zip.toBuffer(), { mode: 0o600 })
+  await writeFile(archivePath, await zip.toBufferPromise(), { mode: 0o600 })
   return { cancelled: false, archivePath, files: count + 4 }
 }

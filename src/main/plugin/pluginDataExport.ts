@@ -13,7 +13,6 @@
  *   plugins/<id>/snapshot.json 每个插件的完整数据（format 与同步快照一致）
  */
 import { app } from 'electron'
-import AdmZip from 'adm-zip'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { logWarn } from '@main/logs/logService'
@@ -37,6 +36,7 @@ export function defaultPluginDataArchiveName(): string {
  * 单个插件失败不影响其它插件，失败原因带回调用方在界面展示。
  */
 export async function exportPluginData(pluginIds: string[], archivePath: string): Promise<PluginDataExportResult> {
+  const { default: AdmZip } = await import('adm-zip')
   const installed = new Map(pluginRegistry.getInstalledDescriptors().map(item => [item.id, item]))
   const zip = new AdmZip()
   const exported: string[] = []
@@ -67,7 +67,7 @@ export async function exportPluginData(pluginIds: string[], archivePath: string)
     plugins: exported.map(id => ({ pluginId: id, version: installed.get(id)!.manifest.version })),
   }, null, 2) + '\n', 'utf8'))
   await mkdir(dirname(archivePath), { recursive: true })
-  await writeFile(archivePath, zip.toBuffer(), { mode: 0o600 })
+  await writeFile(archivePath, await zip.toBufferPromise(), { mode: 0o600 })
   return { cancelled: false, archivePath, exported, failed, entries }
 }
 

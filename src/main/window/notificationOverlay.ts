@@ -14,7 +14,7 @@ import { resolvePreload, setNotificationAppearanceSink } from './createShellWind
 import { registerTransientView, raiseTransientViews } from './transientViews'
 
 interface Entry { item: NotificationItem; owner: object; removeAbort?: () => void }
-interface Layer { host: Host; position: NotificationPosition; view: WebContentsView; measured: { width: number; height: number }; ready: boolean; release: () => void }
+interface Layer { host: Host; position: NotificationPosition; view: WebContentsView; wcId: number; measured: { width: number; height: number }; ready: boolean; release: () => void }
 interface Host { win: BaseWindow; entries: Entry[]; layers: Map<NotificationPosition, Layer> }
 const hosts = new Map<number, Host>()
 const layers = new Map<number, Layer>()
@@ -61,7 +61,7 @@ function send(layer: Layer): void {
   layout(layer)
 }
 function closeLayer(layer: Layer): void {
-  layers.delete(layer.view.webContents.id)
+  layers.delete(layer.wcId)
   if (layer.host.layers.get(layer.position) === layer) layer.host.layers.delete(layer.position)
   layer.release()
   if (!layer.host.win.isDestroyed() && layer.host.win.contentView.children.includes(layer.view)) layer.host.win.contentView.removeChildView(layer.view)
@@ -91,9 +91,9 @@ function createLayer(host: Host, position: NotificationPosition): Layer {
   view.setBackgroundColor('#00000000')
   view.setVisible(false)
   host.win.contentView.addChildView(view)
-  const layer: Layer = { host, position, view, measured: { width: range.min, height: 180 }, ready: false, release: registerTransientView(host.win, view, 100) }
+  const layer: Layer = { host, position, view, wcId: view.webContents.id, measured: { width: range.min, height: 180 }, ready: false, release: registerTransientView(host.win, view, 100) }
   host.layers.set(position, layer)
-  layers.set(view.webContents.id, layer)
+  layers.set(layer.wcId, layer)
   layout(layer)
   view.webContents.once('did-finish-load', () => { layer.ready = true; send(layer) })
   view.webContents.once('render-process-gone', () => {
@@ -120,10 +120,12 @@ function createLayer(host: Host, position: NotificationPosition): Layer {
   return layer
 }
 function hostFor(win: BaseWindow): Host {
-  const existing = hosts.get(win.id)
+  // closed 触发时原生窗口可能已经销毁，注销时使用创建阶段保存的标识。
+  const windowId = win.id
+  const existing = hosts.get(windowId)
   if (existing) return existing
   const host: Host = { win, entries: [], layers: new Map() }
-  hosts.set(win.id, host)
+  hosts.set(windowId, host)
   const refresh = () => { for (const layer of host.layers.values()) send(layer) }
   win.on('resize', refresh)
   win.on('show', refresh)
@@ -131,7 +133,7 @@ function hostFor(win: BaseWindow): Host {
   win.on('minimize', refresh)
   win.on('restore', refresh)
   win.once('closed', () => {
-    hosts.delete(win.id)
+    hosts.delete(windowId)
     for (const entry of host.entries) entry.removeAbort?.()
     host.entries = []
     for (const layer of [...host.layers.values()]) closeLayer(layer)

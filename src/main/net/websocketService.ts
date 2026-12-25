@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { isIP, type Socket } from 'node:net'
 import { connect as connectTls } from 'node:tls'
-import WebSocket from 'ws'
+import type WebSocket from 'ws'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { openHostProxy } from '@main/net/hostProxy'
@@ -62,6 +62,9 @@ export async function websocketConnect(pluginId: string, input: { url: string; p
   scope.signal.addEventListener('abort', connection.abort, { once: true })
   connection.detach = scope.addDisposer(connection.abort)
   try {
+    // 首次连接才加载协议库，加载期间实例可能已退出或超时。
+    const { default: WebSocket } = await import('ws')
+    if (!current(connection)) throw new Error('plugin runtime closed')
     let createConnection: WebSocket.ClientOptions['createConnection']
     const host = url.hostname.replace(/^\[|\]$/g, '')
     const transport = await openHostProxy({ host, port: Number(url.port) || (url.protocol === 'wss:' ? 443 : 80) }, {
@@ -99,7 +102,7 @@ export function websocketSend(pluginId: string, id: string, data: string, binary
   if (binary && (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data))) throw new Error('invalid WebSocket base64 payload')
   const payload = binary ? Buffer.from(data, 'base64') : data
   if (Buffer.byteLength(payload) > MAX_PAYLOAD) throw new Error('WebSocket message exceeds 1 MiB')
-  if (connection.ws?.readyState !== WebSocket.OPEN) throw new Error('WebSocket is not open')
+  if (!connection.ws || connection.ws.readyState !== connection.ws.OPEN) throw new Error('WebSocket is not open')
   const bytes = Buffer.byteLength(payload)
   replenish(connection)
   if (connection.sentMessages < 1 || connection.tokens < bytes || connection.ws.bufferedAmount + bytes > MAX_BUFFERED) throw new Error('WebSocket send budget exceeded; wait before sending')

@@ -8,7 +8,7 @@
 import { execFile } from 'node:child_process'
 import { Socket } from 'node:net'
 import { session } from 'electron'
-import { Agent, EnvHttpProxyAgent, ProxyAgent, setGlobalDispatcher } from 'undici'
+import type { Dispatcher } from 'undici'
 import { SHELL_PARTITION } from '@shared/shell/application'
 import type { ProxyConfig, ProxyType } from '@shared/types/proxy'
 import { logInfo, logWarn } from '@main/logs/logService'
@@ -63,6 +63,7 @@ let current: ProxyConfig = DEFAULT_PROXY
 let envSnapshot: { HTTP_PROXY?: string; HTTPS_PROXY?: string; ALL_PROXY?: string; NO_PROXY?: string } | null = null
 let systemProbe: Promise<string> | undefined
 let latestApplication = Promise.resolve(DEFAULT_PROXY)
+let ownedDispatcher: Dispatcher | undefined
 const pluginSessions = new Map<string, WeakRef<Electron.Session>>()
 
 export function getActiveProxy(): ProxyConfig {
@@ -153,18 +154,17 @@ function applyEnv(proxyUrl: string): void {
  * 调用方（applyProxy）已把地址写进环境变量，
  * 这里统一用 EnvHttpProxyAgent 构造，NO_PROXY 的本机回环与内网例外才会生效。
  */
-function applyNodeDispatcher(config: ProxyConfig): void {
-  const c = normalizeProxy(config)
-  if (c.type === 'http') {
-    const proxyUrl = buildProxyEnvUrl(c)
-    setGlobalDispatcher(new ProxyAgent({ uri: proxyUrl }))
-    return
-  }
-  if (c.type === 'system') {
-    setGlobalDispatcher(new EnvHttpProxyAgent())
-    return
-  }
-  setGlobalDispatcher(new Agent())
+function applyNodeDispatcher(config: ProxyConfig, api: typeof import('undici')): void {
+  let next: Dispatcher
+  if (config.type === 'http') next = new api.ProxyAgent({ uri: buildProxyEnvUrl(config) })
+  else if (config.type === 'system') next = new api.EnvHttpProxyAgent()
+  else next = new api.Agent()
+
+  const previous = ownedDispatcher
+  api.setGlobalDispatcher(next)
+  ownedDispatcher = next
+  // 只回收宿主自己建的连接池。close 等在途请求完成，切换设置无需等待旧连接。
+  if (previous?.close) void previous.close().catch(() => logWarn('proxy', 'previous dispatcher close failed'))
 }
 
 /** 将当前代理应用到指定 session（webContents / net） */
@@ -184,18 +184,22 @@ export async function applyProxyToSession(
 
 export function applyProxy(config: ProxyConfig): Promise<ProxyConfig> {
   const next = normalizeProxy(config)
-  const application: Promise<ProxyConfig> = resolveProxyEnvironment(next).then(envUrl => {
+  const application: Promise<ProxyConfig> = resolveProxyEnvironment(next).then(async envUrl => {
     if (latestApplication !== application) return latestApplication
-    return applyResolvedProxy(next, envUrl)
+    // 系统模式首次启动且没有代理时沿用 Node 默认连接池。曾经接管过则必须显式切回。
+    const useDefault = next.type === 'system' && !envUrl && !ownedDispatcher
+    const api = useDefault ? undefined : await import('undici')
+    if (latestApplication !== application) return latestApplication
+    return applyResolvedProxy(next, envUrl, api)
   })
   latestApplication = application
   return application
 }
 
-async function applyResolvedProxy(next: ProxyConfig, envUrl: string): Promise<ProxyConfig> {
+async function applyResolvedProxy(next: ProxyConfig, envUrl: string, api: typeof import('undici') | undefined): Promise<ProxyConfig> {
   current = next
   applyEnv(envUrl)
-  applyNodeDispatcher(next)
+  if (api) applyNodeDispatcher(next, api)
   logInfo('proxy', `applied mode=${next.type}, node proxy=${envUrl ? 'configured' : 'direct'}`)
 
   const targets = new Set([session.defaultSession, session.fromPartition(SHELL_PARTITION)])

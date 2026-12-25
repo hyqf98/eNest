@@ -41,7 +41,8 @@ function pluginManifestValidator(): Plugin {
     async buildStart() {
       this.addWatchFile(path)
       const rules = JSON.parse(await readFile(path, 'utf8'))
-      const compiler = new Ajv2020({ allErrors: true, strict: false, code: { source: true } })
+      // 清单多处引用同一条规则，生成共享校验函数，避免把规则逐处展开。
+      const compiler = new Ajv2020({ allErrors: true, strict: false, inlineRefs: false, code: { source: true } })
       const source = standaloneCode(compiler, compiler.compile(rules))
       const { code } = await transform(source, { minify: true, target: 'node22' })
       this.emitFile({ type: 'asset', fileName, source: code })
