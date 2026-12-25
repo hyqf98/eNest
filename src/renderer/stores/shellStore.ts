@@ -18,6 +18,9 @@ import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/plugin/marketPresentation
 import { shellApi } from '@renderer/services/shellApi'
 import { toastStore } from '@renderer/features/notification/useToast'
 
+/** 仅用于设置页内的隔离主题标签，与宿主的「主题」配置页分开。 */
+export const THEME_SETTINGS_TAB = 'theme-page'
+
 let nativeChromeSyncEnabled = false
 
 /** 将当前 Tab 状态推送到主进程，供左侧悬浮窗渲染 */

@@ -1,6 +1,6 @@
 // 以页级状态维持设置页签与草稿；低频分区按需加载，首屏落地后才交回主窗层级。
-import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { useShellStore } from '@renderer/stores/shellStore'
+import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { THEME_SETTINGS_TAB, useShellStore } from '@renderer/stores/shellStore'
 import type { ReadHomeFrame } from '@renderer/features/shell/homeTransitionFrame'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
@@ -13,7 +13,7 @@ import { useGeneralSettings } from './useGeneralSettings'
 import { usePluginSettings } from './usePluginSettings'
 import { useSettingsUpdates } from './useSettingsUpdates'
 import { PluginIcon } from '@renderer/components/PluginIcon'
-import { SettingsIcon, UserIcon, PaletteIcon, KeyboardIcon, TerminalIcon, DatabaseIcon } from '@renderer/components/icons'
+import { SettingsIcon, UserIcon, PaletteIcon, KeyboardIcon, TerminalIcon, DatabaseIcon, ActivityIcon, PencilIcon } from '@renderer/components/icons'
 import { TooltipProvider } from '@renderer/components/ui/Tooltip'
 import './pluginSettings.css'
 import './settings.css'
@@ -36,26 +36,31 @@ const systemTabs = [
   { id: 'plugin-data', label: 'settings.tabs.pluginData', Icon: DatabaseIcon },
 ] as const
 
-export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: () => Promise<void>; readHomeFrame?: ReadHomeFrame }) {
-  const settingsTab = useShellStore((s) => s.settingsTab)
+export function DefaultSettingsPage({ themePage, onPainted, readHomeFrame }: {
+  themePage?: ReactNode; onPainted?: () => Promise<void>; readHomeFrame?: ReadHomeFrame
+}) {
+  const selectedTab = useShellStore((s) => s.settingsTab)
+  const themeName = useAppearanceStore(state => themePage ? state.appearance.theme.name : null)
+  const settingsTab = selectedTab === THEME_SETTINGS_TAB && !themePage ? 'general' : selectedTab
+  const showTheme = settingsTab === THEME_SETTINGS_TAB
   const setSettingsTab = useShellStore((s) => s.setSettingsTab)
   const plugins = useShellStore((s) => s.plugins)
   const transition = useAppearanceStore(state => state.appearance.layout.settingsTransition ?? 'none')
   const { t, locale } = useI18n()
   const installed = useMemo(() => plugins.filter(plugin => plugin.installed), [plugins])
-  const panelTab = useDeferredValue(settingsTab)
-  const panelPending = panelTab !== settingsTab
+  const panelTab = useDeferredValue(showTheme ? 'general' : settingsTab)
+  const panelPending = !showTheme && panelTab !== settingsTab
   const [panel, setPanel] = useState<HTMLDivElement | null>(null)
-  const pageRef = useSettingsEntryMotion(panel !== null, transition, onPainted, readHomeFrame)
+  const pageRef = useSettingsEntryMotion(showTheme || panel !== null, transition, onPainted, readHomeFrame)
   useLayoutEffect(() => {
     if (panel) panel.inert = panelPending
   }, [panel, panelPending])
 
   useLayoutEffect(() => {
     if (pageRef.current) pageRef.current.scrollTop = 0
-  }, [panelTab, pageRef])
+  }, [panelTab, showTheme, pageRef])
 
-  const general = useGeneralSettings()
+  const general = useGeneralSettings(!showTheme)
   const { pluginSections, pluginSettings, handlePluginSetting } = usePluginSettings()
   const updates = useSettingsUpdates()
 
@@ -81,13 +86,14 @@ export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: 
   }, [settingsTab, settingsPlugins, setSettingsTab])
 
   const allTabs = useMemo(() => [
+    ...(themeName ? [{ id: THEME_SETTINGS_TAB, label: themeName, icon: <PencilIcon size={14} strokeWidth={1.7} /> }] : []),
     ...systemTabs.map(({ id, label, Icon }) => ({ id, label: t(label), icon: <Icon size={14} strokeWidth={1.7} /> })),
     ...settingsPlugins.map((p) => ({
       id: `p:${p.id}`,
       label: p.name,
       icon: <PluginIcon className="settings-tab-plugin-icon" slot="tab" size={16} src={p.icon ?? undefined} glyph={p.glyph} style={{ background: p.color }} />,
     })),
-  ], [settingsPlugins, t, locale])
+  ], [themeName, settingsPlugins, t, locale])
   const renderPanel = (tab: string) => {
     switch (tab) {
       case 'general': return <>
@@ -111,7 +117,8 @@ export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: 
   return (
     // 一组提示共用一个 Provider：相邻图标按钮之间能跳过首次延迟，不必各自包一层。
     <TooltipProvider>
-      <section ref={pageRef} className="page page-settings" data-scrollbar="auto-hide">
+      <section ref={pageRef} className="page page-settings" data-has-theme-page={themeName ? '' : undefined}
+        data-show-theme-page={showTheme ? '' : undefined} data-scrollbar="auto-hide" data-scroll-edge>
         <div className="settings-shell">
           {/* 页头只有标签栏：分区名由下方各卡片的标题给出，不再单独放一个「设置」大标题。 */}
           <SettingsTabs
@@ -122,12 +129,13 @@ export function DefaultSettingsPage({ onPainted, readHomeFrame }: { onPainted?: 
             onChange={setSettingsTab}
           />
 
-          <Suspense fallback={<div className="settings-section-loading" role="status" aria-busy="true" />}>
+          {!showTheme && <Suspense fallback={<div className="settings-section-loading" role="status" aria-busy="true" />}>
             <div ref={setPanel} aria-busy={panelPending}>
               <SettingsPanelTransition tab={panelTab} tabs={allTabs} preset={transition} renderPanel={renderPanel} />
             </div>
-          </Suspense>
+          </Suspense>}
         </div>
+        {showTheme && themePage}
       </section>
     </TooltipProvider>
   )

@@ -1,0 +1,27 @@
+/* 三个滚动区都从各自的标题下沿开始。只在接缝的一小段采样，保留原背景和控件的点击区域。 */
+[data-scroll-edge] {
+  --edge-depth: 32px;
+  scroll-padding-top: var(--edge-depth);
+}
+.detail-body { --edge-depth: 22px; }
+
+/* 淡出的是滚动内容本身，接缝透出下方的原画。设置页转场使用自己的横向遮罩。 */
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  [data-scroll-edge][data-scrolled]:not([data-settings-reveal]):not(:has(> .detail-overlay)) {
+    mask-image: linear-gradient(transparent, rgb(0 0 0 / 55%) calc(var(--edge-depth) * .38), #000 var(--edge-depth));
+  }
+  [data-scroll-edge][data-scrolled]::before {
+    content: '';
+    display: block;
+    position: sticky;
+    top: calc(-1 * var(--detail-body-pad-top, 0px));
+    z-index: 5;
+    pointer-events: none;
+    height: var(--edge-depth);
+    margin-bottom: calc(-1 * var(--edge-depth));
+    backdrop-filter: blur(5px);
+    mask-image: linear-gradient(to bottom, #000, rgb(0 0 0 / 82%) 24%, rgb(0 0 0 / 26%) 68%, transparent);
+  }
+  .detail-body[data-scrolled]::before { margin-inline: calc(-1 * var(--detail-body-pad-x)); }
+  :root[data-anim='low'] [data-scroll-edge][data-scrolled]::before { backdrop-filter: blur(3px); }
+}

@@ -1,11 +1,9 @@
 // 负责选择可信本地设置页或隔离设置页；快照、动作校验和故障回退不委托给主题。
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@renderer/components/ui/Button'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { shellApi } from '@renderer/services/shellApi'
-import { GpuRenderingSetting } from './GpuRenderingSetting'
-import { waitForSettingsPaint } from './settingsPaint'
-import { useShellStore } from '@renderer/stores/shellStore'
+import { THEME_SETTINGS_TAB, useShellStore } from '@renderer/stores/shellStore'
 import type { NativeSettingsSection, ThemeSettingsAction, ThemeSettingsConfig, ThemeSettingsSnapshot, ThemeSettingsValue } from '@shared/types/themeSettings'
 import './settingsSurface.css'
 
@@ -16,16 +14,6 @@ const loadSettingsPage = () => settingsPage ??= importSettingsPage().catch(error
   throw error
 })
 const DefaultSettingsPage = lazy(loadSettingsPage)
-
-function SettingsPainted({ notify }: { notify?: () => Promise<void> }) {
-  useLayoutEffect(() => {
-    if (!notify) return
-    const controller = new AbortController()
-    void waitForSettingsPaint(controller.signal).then(() => { if (!controller.signal.aborted) return notify() })
-    return () => controller.abort()
-  }, [notify])
-  return null
-}
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const only = (value: Record<string, unknown>, keys: string[]): boolean => Object.keys(value).every(key => keys.includes(key))
@@ -38,9 +26,9 @@ function readAction(value: unknown): ThemeSettingsAction | null {
   return { type: 'set', fieldId: value.fieldId, value: fieldValue as ThemeSettingsValue }
 }
 
-function SettingsFrame({ config, snapshot, revision, onNative, refresh, onFailure, onPainted }: {
+function SettingsFrame({ config, snapshot, revision, onNative, refresh, onFailure }: {
   config: ThemeSettingsConfig; snapshot: ThemeSettingsSnapshot; revision: number; onNative: (section: NativeSettingsSection) => void
-  refresh: () => Promise<void>; onFailure: () => void; onPainted?: () => Promise<void>
+  refresh: () => Promise<void>; onFailure: () => void
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const publish = useRef<(() => void) | null>(null)
@@ -160,8 +148,11 @@ function SettingsFrame({ config, snapshot, revision, onNative, refresh, onFailur
     frame.addEventListener('error', fail)
     return dispose
   }, [config.key, config.url, generation])
-  return <><iframe className="settings-theme-frame" ref={frameRef} src={`${config.url}#generation=${generation}`} sandbox="allow-scripts" referrerPolicy="no-referrer" title="Theme settings (isolated)" aria-hidden={!ready} tabIndex={ready ? 0 : -1} />
-    {ready && <SettingsPainted notify={onPainted} />}</>
+  const en = snapshot.locale === 'en-US'
+  return <div className="settings-theme-panel" aria-busy={!ready}>
+    {!ready && <div className="settings-surface-status" role="status">{en ? 'Loading theme settings…' : '正在加载主题设置…'}</div>}
+    <iframe className="settings-theme-frame" ref={frameRef} src={`${config.url}#generation=${generation}`} sandbox="allow-scripts" referrerPolicy="no-referrer" title={en ? 'Theme settings' : '主题设置'} aria-hidden={!ready} tabIndex={ready ? 0 : -1} />
+  </div>
 }
 
 type SettingsSurface = { config: ThemeSettingsConfig | null; snapshot: ThemeSettingsSnapshot | null; revision: number }
@@ -231,9 +222,6 @@ export function SettingsSurfaceController({ onPainted }: { onPainted?: () => Pro
   const [{ config, snapshot, revision }, setSurface] = useState<SettingsSurface>(() => ({ config: null, snapshot: null, revision: surfaceRevision }))
   const [loading, setLoading] = useState(cachedConfig !== null)
   const [failed, setFailed] = useState(false)
-  const settingsTab = useShellStore(state => state.settingsTab)
-  const previousTab = useRef(settingsTab)
-  const [native, setNative] = useState(() => settingsTab !== 'general')
   const request = useRef(0)
   const key = useRef<string | null>(config?.key ?? null)
   const refresh = useCallback(async (reuseConfig = false) => {
@@ -246,9 +234,6 @@ export function SettingsSurfaceController({ onPainted }: { onPainted?: () => Pro
     } catch { if (sequence === request.current) setFailed(true) }
     finally { if (sequence === request.current) setLoading(false) }
   }, [])
-  useEffect(() => {
-    if (previousTab.current !== settingsTab) { previousTab.current = settingsTab; setNative(true) }
-  }, [settingsTab])
   useLayoutEffect(() => {
     const firstOpen = !settingsOpened
     settingsOpened = true
@@ -256,39 +241,28 @@ export function SettingsSurfaceController({ onPainted }: { onPainted?: () => Pro
     surfaceListeners.add(update)
     void loadSettingsPage().catch(() => undefined)
     if (initial !== surfaceRevision) void refresh(firstOpen)
-    const off = shellApi.onEvent(event => {
-      if (event.type === 'plugin-open-settings') {
-        useShellStore.getState().setSettingsTab(`p:${event.pluginId}`)
-        setNative(true)
-      } else if (event.type === 'set-view' && event.view === 'settings' && event.sectionId) {
-        useShellStore.getState().setSettingsTab(event.sectionId)
-        setNative(true)
-      }
-    })
-    return () => { request.current++; surfaceListeners.delete(update); off() }
+    return () => { request.current++; surfaceListeners.delete(update) }
   }, [initial, refresh])
   const openNative = useCallback((section: NativeSettingsSection) => {
     useShellStore.getState().setSettingsTab(section === 'theme' ? 'appearance' : section)
-    setNative(true)
   }, [])
-  const fallback = <Suspense fallback={<div className="settings-surface-controller" role="status" aria-busy="true" />}>
-    <DefaultSettingsPage onPainted={onPainted} readHomeFrame={shellApi.getHomeTransitionFrame} />
-  </Suspense>
-  if (loading) return <div className="settings-surface-controller" role="status" aria-busy="true" />
-  if (!config && !failed) return fallback
-  if (failed || !config || !snapshot) return <div className="settings-surface-controller">
-    <div className="settings-surface-toolbar" role="status">
+  const pending = <div className="settings-surface-status" role="status" aria-busy="true">{en ? 'Loading settings…' : '正在加载设置…'}</div>
+  if (loading) return pending
+  const retry = () => {
+    useShellStore.getState().setSettingsTab(THEME_SETTINGS_TAB)
+    setFailed(false)
+    setLoading(true)
+    void refresh()
+  }
+  // 宿主始终掌握导航。切走即卸载隔离页面，原生设置与主题不会互相遮挡或同时接收输入。
+  const themePage = !failed && config && snapshot
+    ? <SettingsFrame key={config.key} config={config} snapshot={snapshot} revision={revision} onNative={openNative} refresh={refresh} onFailure={() => setFailed(true)} />
+    : null
+  return <Suspense fallback={pending}>
+    <DefaultSettingsPage themePage={themePage} onPainted={onPainted} readHomeFrame={shellApi.getHomeTransitionFrame} />
+    {(failed || (config && !snapshot)) && <div className="settings-surface-error" role="status">
       <span>{en ? 'Theme settings are unavailable. Showing system settings.' : '主题设置暂不可用，已显示系统设置。'}</span>
-      <Button size="sm" variant="ghost" onClick={() => { setNative(false); setFailed(false); setLoading(true); void refresh() }}>{en ? 'Retry theme' : '重试主题设置'}</Button>
-    </div>
-    {fallback}
-  </div>
-  return <div className="settings-surface-controller">
-    <div className="settings-surface-toolbar">
-      {native ? <Button size="sm" variant="ghost" onClick={() => { setNative(false); void refresh() }}>{en ? 'Back to theme settings' : '返回主题设置'}</Button> : <span>{en ? 'Theme settings' : '主题设置'}</span>}
-      {!native && <GpuRenderingSetting />}
-      <Button size="sm" variant="ghost" onClick={() => openNative('general')}>{en ? 'System & security' : '系统与安全设置'}</Button>
-    </div>
-    {native ? fallback : <SettingsFrame key={config.key} config={config} snapshot={snapshot} revision={revision} onNative={openNative} refresh={refresh} onFailure={() => setFailed(true)} onPainted={onPainted} />}
-  </div>
+      <Button size="sm" variant="ghost" onClick={retry}>{en ? 'Retry theme' : '重试主题设置'}</Button>
+    </div>}
+  </Suspense>
 }

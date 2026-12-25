@@ -238,8 +238,10 @@ function response(request: Request, status: number, body: Uint8Array | string | 
 /** No redirects, arbitrary HTML, backend, local media, settings or host resources are exposed. */
 async function handleQuickThemeResource(request: Request): Promise<Response> {
   try {
-    const grant = liveGrant(), parsed = parseResourceUrl(request.url)
-    if (!grant || !parsed || parsed.key !== grant.key || (extname(parsed.path).toLowerCase() === '.html' && parsed.path !== grant.entry)) return response(request, 403, 'forbidden')
+    // 有些 Electron 版本保留入口的代次片段。脚本、图片和其他资源仍只接受原始资源地址。
+    const grant = liveGrant(), parsed = parseResourceUrl(request.url, true)
+    if (!grant || !parsed || parsed.key !== grant.key) return response(request, 403, 'forbidden')
+    if (parsed.path !== grant.entry && (parsed.generation || extname(parsed.path).toLowerCase() === '.html')) return response(request, 403, 'forbidden')
     if (!['GET', 'HEAD'].includes(request.method)) return response(request, 405, 'method not allowed')
     if (await realpath(grant.rootInput) !== grant.root || liveGrant() !== grant) return response(request, 403, 'retired')
     if (parsed.path === QUICK_THEME_BRIDGE_FILE) return response(request, 200, QUICK_THEME_BRIDGE_SOURCE, MIME['.js'])

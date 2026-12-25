@@ -48,7 +48,7 @@ function normalizeProxyForm(
 }
 
 /** Kept at page scope so tab switches retain drafts and the original loading lifetime. */
-export function useGeneralSettings() {
+export function useGeneralSettings(active = true) {
   const { t, locale, setLocale } = useI18n()
   const [launchAtLoginSupported, setLaunchAtLoginSupported] = useState(false)
   const [launchAtLogin, setLaunchAtLogin] = useState(false)
@@ -66,8 +66,9 @@ export function useGeneralSettings() {
   const [proxyPort, setProxyPort] = useState('')
   const [testingProxy, setTestingProxy] = useState(false)
 
-  /** 读取通用设置和数据根路径。 */
+  /** 从隔离主题切回宿主时重新读取，避免覆盖用户刚在主题页修改的通用选项。 */
   useEffect(() => {
+    if (!active) return
     let cancelled = false
     void (async () => {
       setLoadingGeneral(true)
@@ -125,7 +126,7 @@ export function useGeneralSettings() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [active])
 
   const handleLocale = useCallback(
     (next: Locale) => {

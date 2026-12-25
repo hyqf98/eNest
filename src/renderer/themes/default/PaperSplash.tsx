@@ -1,7 +1,7 @@
 // 纸张风格开屏由内置渲染器执行动效；主题只提供色彩、字体和动画档位，不提供可执行代码。
 import { useCallback, useRef, type CSSProperties } from 'react'
 import type { HomeResolvedAppearance } from '@shared/types/home'
-import { playPaperSplash } from '@renderer/themes/default/motion/splashMotion'
+import { playPaperSplash, type PrepareSplashExit } from '@renderer/themes/default/motion/splashMotion'
 import { useSplashLifecycle } from '@renderer/themes/default/useSplashLifecycle'
 import { Button } from '@renderer/components/ui/Button'
 
@@ -11,7 +11,7 @@ interface Props {
   onDone: () => void
   preview?: boolean
   ready?: boolean
-  prepareExit?: (signal: AbortSignal) => Promise<boolean>
+  prepareExit?: PrepareSplashExit
 }
 
 /** Host-rendered paper choreography; a theme supplies only semantic appearance data. */

@@ -122,14 +122,30 @@ export default function App() {
     return () => controller.abort()
   }, [quick, workspacePrepared, workspaceReady, previewSplash, view, builtinHome, settingsLeaving])
 
-  const prepareSplashExit = useCallback(async (signal: AbortSignal) => {
-    if (!builtinHome) return false
-    const frame = await prepareIncomingHome(signal)
-    if (!frame || signal.aborted) return false
-    document.body.append(frame.image)
-    const painted = await waitForSettingsPaint(signal)
-    if (painted && frame.valid() && frame.image.isConnected) return true
-    frame.dispose()
+  const prepareSplashExit = useCallback(async (signal: AbortSignal): Promise<false | (() => boolean)> => {
+    if (!builtinHome || signal.aborted) return false
+    const controller = new AbortController()
+    const captureSignal = AbortSignal.any([signal, controller.signal])
+    const invalidate = () => controller.abort()
+    // 开屏末段复用同一张交接帧。换页、换外观或窗口几何变化时让原生交接重新检查。
+    const presentation = useAppearanceStore.getState().presentation
+    const offAppearance = useAppearanceStore.subscribe((state) => {
+      if (state.presentation !== presentation) invalidate()
+    })
+    const offHome = shellApi.onEvent(event => { if (event.type === 'home-status') invalidate() })
+    window.addEventListener('resize', invalidate, { signal: captureSignal })
+    document.addEventListener('visibilitychange', invalidate, { signal: captureSignal })
+    captureSignal.addEventListener('abort', () => { offAppearance(); offHome() }, { once: true })
+
+    try {
+      const frame = await prepareIncomingHome(captureSignal)
+      if (frame && !captureSignal.aborted) {
+        document.body.append(frame.image)
+        const valid = () => frame.valid() && frame.image.isConnected
+        if (await waitForSettingsPaint(captureSignal) && valid()) return valid
+      }
+    } catch { /* 临时帧准备失败时仍走宿主原生交接。 */ }
+    invalidate()
     return false
   }, [builtinHome])
 

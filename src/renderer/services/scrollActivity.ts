@@ -28,6 +28,9 @@ export function installScrollActivity(): void {
   document.addEventListener('scroll', event => {
     // scroll 事件的 target 就是被滚动的元素本身，无需再向上找。
     const element = event.target
-    if (element instanceof Element && element.matches('[data-scrollbar="auto-hide"]')) mark(element)
+    if (!(element instanceof Element)) return
+    // 渐隐取决于上方是否还有内容。只在越过页首时切换标记，停下滚动后继续保留。
+    if (element.hasAttribute('data-scroll-edge')) element.toggleAttribute('data-scrolled', element.scrollTop > 0)
+    if (element.matches('[data-scrollbar="auto-hide"]')) mark(element)
   }, { capture: true, passive: true })
 }

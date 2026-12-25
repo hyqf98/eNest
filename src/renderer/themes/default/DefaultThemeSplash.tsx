@@ -1,6 +1,6 @@
 /** 默认开屏编排品牌节点和背景；宿主页未就绪时保留交接门禁，预览可独立关闭。 */
 import { useCallback, useRef } from 'react'
-import { playSplash, type SplashHandles } from '@renderer/themes/default/motion/splashMotion'
+import { playSplash, type PrepareSplashExit, type SplashHandles } from '@renderer/themes/default/motion/splashMotion'
 import type { HomeResolvedAppearance } from '@shared/types/home'
 import { useSplashLifecycle, type StartSplash } from '@renderer/themes/default/useSplashLifecycle'
 import { resolveBackgroundEffect } from '@shared/theme/backgroundEffects'
@@ -12,7 +12,7 @@ import { Button } from '@renderer/components/ui/Button'
 export function DefaultThemeSplash({ appearance, hydrated = true, onDone, preview = false, ready = true, prepareExit }: {
   appearance: Pick<HomeResolvedAppearance, 'theme' | 'background' | 'animation' | 'splash'>
   hydrated?: boolean; onDone: () => void; preview?: boolean; ready?: boolean
-  prepareExit?: (signal: AbortSignal) => Promise<boolean>
+  prepareExit?: PrepareSplashExit
 }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const level = appearance.animation.effective

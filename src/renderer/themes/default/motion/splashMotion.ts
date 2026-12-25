@@ -19,21 +19,23 @@ export interface SplashPlayback {
   setReady(ready: boolean): void
 }
 
+export type PrepareSplashExit = (signal: AbortSignal) => Promise<false | (() => boolean)>
+
 /** 主题可调的编排参数；未给出的项按内置默认执行。 */
 export interface SplashChoreographyOptions {
   exitStyle?: 'fade' | 'wipe' | 'scale'
   /** 整段编排时长倍率；1 为内置节奏。 */
   tempo?: number
-  prepareExit?: (signal: AbortSignal) => Promise<boolean>
+  prepareExit?: PrepareSplashExit
 }
 
 function splashGate(ready: boolean, onDone: () => void, prepare?: SplashChoreographyOptions['prepareExit']) {
   const controller = new AbortController()
   let timeline: gsap.core.Timeline | undefined
-  let phase: 'playing' | 'holding' | 'waiting' | 'exiting' = 'playing'
+  let phase: 'playing' | 'preparing' | 'waiting' | 'exiting' = 'playing'
   let pending = false
   let completed = false
-  let prepared = prepare ? undefined : true
+  let prepared: boolean | (() => boolean) | undefined = prepare ? undefined : true
   const complete = () => {
     if (controller.signal.aborted || completed) return
     completed = true
@@ -44,12 +46,15 @@ function splashGate(ready: boolean, onDone: () => void, prepare?: SplashChoreogr
     if (prepared === undefined && prepare) {
       if (pending) return
       pending = true
-      void prepare(controller.signal).catch(() => false).then(result => { prepared = result; release() })
+      void prepare(controller.signal).catch(() => false).then(result => {
+        if (prepared === undefined) prepared = result
+        release()
+      })
       return
     }
     if (phase !== 'waiting') return
     phase = 'exiting'
-    if (prepared) timeline?.resume()
+    if (typeof prepared === 'function' ? prepared() : prepared) timeline?.resume()
     else complete()
   }
   const onVisibility = () => {
@@ -63,11 +68,14 @@ function splashGate(ready: boolean, onDone: () => void, prepare?: SplashChoreogr
   const onResize = () => {
     if (completed || !prepare) return
     if (phase === 'exiting') complete()
-    else if (prepared) prepared = false
+    else if (pending) {
+      prepared = false
+      release()
+    }
   }
   return {
     complete,
-    hold: () => { phase = 'holding'; release() },
+    prime: () => { phase = 'preparing'; release() },
     wait: () => { phase = 'waiting'; release() },
     setReady: (value: boolean) => { ready = value; release() },
     attach(playback: gsap.core.Timeline) {
@@ -82,6 +90,14 @@ function splashGate(ready: boolean, onDone: () => void, prepare?: SplashChoreogr
       window.removeEventListener('resize', onResize)
     },
   }
+}
+
+/** 标识收尾时可在遮罩后取交接帧，原有停留和退场起点沿用同一条时间轴。 */
+function addSplashHandoff(timeline: gsap.core.Timeline, gate: ReturnType<typeof splashGate>) {
+  const assembled = timeline.duration()
+  const prepareAt = Math.max(0, assembled - d(0.18))
+  timeline.call(gate.prime, [], prepareAt).addPause(assembled + d(0.15), gate.wait)
+  return timeline
 }
 
 /** tempo 只缩放时长，不改变位移与缓动性格，避免主题把编排改成另一种动作语汇。 */
@@ -132,7 +148,7 @@ export function playSplash(
     }
     // The original completed logo remains visible until the workspace can take over.
     const stage = h.root.querySelector('.splash-stage')
-    timeline.call(gate.hold).addPause(`+=${d(0.15)}`, gate.wait)
+    addSplashHandoff(timeline, gate)
       .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.38) * tempo, ease('sine.inOut')))
     if (stage && (!choreography.exitStyle || choreography.exitStyle === 'fade')) {
       timeline.to(stage, { scale: 0.97, y: dy(-5), opacity: 0, duration: d(0.31) * tempo, ease: ease('sine.inOut') }, '<')
@@ -170,7 +186,7 @@ export function playPaperSplash(h: PaperSplashHandles, onDone: () => void, ready
       .to(h.tabs, { autoAlpha: 1, x: 0, duration: d(0.26) * tempo, stagger: d(0.18) / 3, ease: ease('power2.out') }, '<')
       .to(h.strokes, { strokeDashoffset: 0, duration: d(0.4) * 2 * tempo, stagger: d(0.2) / 3, ease: ease('none') }, `-=${d(0.12)}`)
       .to(h.labels, { autoAlpha: 1, y: 0, duration: d(0.28) * tempo, stagger: d(0.16) / 6, ease: ease('power2.out') }, `-=${d(0.24)}`)
-      .call(gate.hold).addPause(`+=${d(0.15)}`, gate.wait)
+    addSplashHandoff(timeline, gate)
       .to(h.root, exitTween(h.root, choreography.exitStyle, d(0.38) * tempo, ease('sine.inOut')))
     gate.attach(timeline)
   }, h.root)

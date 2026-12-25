@@ -73,9 +73,10 @@ function parseUrl(raw: string, entryOnly = false): { key: string; path: string }
   try {
     const url = new URL(raw), [key, ...parts] = url.pathname.slice(1).split('/').map(decodeURIComponent)
     if (url.protocol !== `${THEME_SETTINGS_SCHEME}:` || url.hostname !== 'surface' || url.port || url.username || url.password || url.search || !/^[a-f0-9]{64}$/.test(key)
-      || parts.some(part => /[/\\]/.test(part)) || url.hash && (!entryOnly || !/^#generation=[A-Za-z0-9_-]{16,160}$/.test(url.hash))) return null
+      || parts.some(part => /[/\\]/.test(part)) || url.hash && !/^#generation=[A-Za-z0-9_-]{16,160}$/.test(url.hash)) return null
     const path = parts.join('/'), current = live(key)
-    if (!current || !chromeAssetPath(path) || urlFor(key, path) !== raw.split('#')[0] || entryOnly && path !== current.entry) return null
+    // Electron 可能把导航片段保留到协议处理器。只有当前授权的入口能携带运行代次。
+    if (!current || !chromeAssetPath(path) || urlFor(key, path) + url.hash !== raw || (entryOnly || url.hash) && path !== current.entry) return null
     return { key, path }
   } catch { return null }
 }

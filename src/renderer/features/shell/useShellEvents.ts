@@ -5,7 +5,8 @@
 import { useEffect } from 'react'
 import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import { shellApi } from '@renderer/services/shellApi'
-import { useShellStore } from '@renderer/stores/shellStore'
+import { THEME_SETTINGS_TAB, useShellStore } from '@renderer/stores/shellStore'
+import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { toastStore } from '@renderer/features/notification/useToast'
 import { notify } from '@renderer/features/notification/notifyService'
 import { invalidateSettingsSurface } from '@renderer/features/settings/SettingsSurfaceController'
@@ -13,6 +14,11 @@ import { invalidateSettingsSurface } from '@renderer/features/settings/SettingsS
 function handleEvent(payload: ShellEventPayload): void {
   const store = useShellStore.getState()
   invalidateSettingsSurface(payload.type)
+  // 普通入口打开当前主题的设置页。指定分区的请求优先，直接落到可信的宿主页签。
+  if ((payload.type === 'set-view' || payload.type === 'quick-open-view') && payload.view === 'settings') {
+    if (payload.type === 'set-view' && payload.sectionId) store.setSettingsTab(payload.sectionId)
+    else if (useAppearanceStore.getState().appearance.settingsPage) store.setSettingsTab(THEME_SETTINGS_TAB)
+  }
   switch (payload.type) {
     case 'preview-splash':
       window.dispatchEvent(new Event('enest:preview-splash'))
@@ -43,7 +49,6 @@ function handleEvent(payload: ShellEventPayload): void {
       store.goHome()
       break
     case 'set-view':
-      if (payload.sectionId) store.setSettingsTab(payload.sectionId)
       store.applyView(payload.view)
       break
     case 'settings-sections':
