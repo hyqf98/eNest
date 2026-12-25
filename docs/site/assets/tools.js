@@ -24,16 +24,14 @@
     let state = '待开始';
     if (deadline) state = '计时中';
     else if (!remaining) state = '已完成';
-    else if (remaining < total) state = '已暂停';
     phase.textContent = (total === 15 ? '体验' : mode.textContent) + ' · ' + state;
     round.textContent = '第 ' + (completed + (remaining || mode !== sessions[0] ? 1 : 0)) + ' 轮';
     summary.textContent = '本页完成 ' + completed + ' 次专注';
     dock.querySelector('span').textContent = remaining ? label : '计时结束';
     window.dispatchEvent(new CustomEvent('timer-state', { detail: { total, remaining, mode: mode.textContent } }));
-    if (deadline) start.textContent = '暂停';
-    else if (!remaining) start.textContent = '再来一轮';
-    else if (total === 15) start.textContent = remaining === total ? '开始体验' : '继续体验';
-    else start.textContent = (remaining === total ? '开始' : '继续') + mode.textContent;
+    start.hidden = Boolean(deadline);
+    if (!remaining) start.textContent = '再来一轮';
+    else start.textContent = total === 15 ? '开始体验' : '开始' + mode.textContent;
   }
   function stop() {
     deadline = 0;
@@ -65,15 +63,12 @@
   }
   timer.querySelector('.reset').addEventListener('click', resetTimer);
   start.addEventListener('click', () => {
-    if (deadline) {
-      advance();
-      stop();
-    } else {
-      if (!remaining) remaining = total;
-      deadline = Date.now() + remaining * 1000;
-      dock.hidden = false;
-      interval = setInterval(advance, 1000);
-    }
+    // 小窗口的输入框回车也会触发开始，已有计时继续沿用原截止时间。
+    if (deadline) return;
+    remaining = total;
+    deadline = Date.now() + total * 1000;
+    dock.hidden = false;
+    interval = setInterval(advance, 1000);
     drawTimer();
   });
   document.addEventListener('visibilitychange', advance);

@@ -10,6 +10,7 @@
   font-variant-numeric: tabular-nums;
 }
 .monitor-top, .process-top { display: flex; align-items: center; gap: 12px; }
+.monitor-top { min-height: 36px; }
 .monitor-top strong, .process-top strong { font-size: 17px; }
 .monitor-top span { color: var(--secondary); font-size: 12px; }
 .monitor-top button, .process-top button { margin-left: auto; font-size: 13px; background: var(--surface); padding: 7px 15px; border-radius: 22px; }

@@ -1,9 +1,9 @@
 /* 远景留在后方，船向前走。页面始终使用原生滚动，减少动态时各段按内容自然排开。 */
 @media (prefers-reduced-motion: no-preference) {
   .cover { --cover-scroll: calc(var(--travel,0) * 100dvh); }
-  .cover:not(.paused) .art { transform: translateY(calc(var(--cover-scroll,0px) * .38)); }
-  .cover:not(.paused) .boat { transform: translate(calc(var(--cover-scroll,0px) * -.21),calc(var(--cover-scroll,0px) * .08)); }
-  .cover:not(.paused) .signature { translate: 0 calc(var(--cover-scroll,0px) * -.14); }
+  .cover .art { transform: translateY(calc(var(--cover-scroll,0px) * .38)); }
+  .cover .boat { transform: translate(calc(var(--cover-scroll,0px) * -.21),calc(var(--cover-scroll,0px) * .08)); }
+  .cover .signature { translate: 0 calc(var(--cover-scroll,0px) * -.14); }
 }
 .mosaic { display: grid; }
 .pin { display: flex; flex-direction: column; justify-content: center; gap: clamp(22px,3.4svh,42px); align-items: center; overflow: clip; padding: var(--top-gap) 0 var(--bottom-gap); }
@@ -65,9 +65,6 @@
 .gallery-copy { display: grid; justify-items: center; gap: 14px; padding: clamp(12px,2.2svh,35px) 5vw; text-align: center; }
 .gallery-copy h2 { font: 600 clamp(30px, min(4.7vw, 6svh),82px)/1.45 var(--serif); }
 .gallery-copy a { color: var(--accent); }
-.gallery-controls { display: flex; align-items: center; gap: 20px; }
-.gallery-motion { color: var(--secondary); padding: 6px 16px; border: 1px solid var(--line); border-radius: 30px; font-size: 13px; }
-.gallery-motion:hover { background: var(--panel); }
 .portfolio .belt { flex: none; display: flex; gap: var(--spacing); padding-right: var(--spacing); }
 .portfolio { --spacing: clamp(14px,2.2vw,42px); width: 116%; display: flex; position: relative; overflow-x: auto; scrollbar-width: none; padding: clamp(18px,3svh,36px) 1vw clamp(20px,3.6svh,46px); }
 .portfolio a { flex: none; width: clamp(202px,max(min(25vw,36svh),19.5vw),490px); position: relative; border-radius: 1.12vw; overflow: hidden; box-shadow: 0 8px 22px #162a3930; transition: transform .36s var(--ease); background: #fff; }

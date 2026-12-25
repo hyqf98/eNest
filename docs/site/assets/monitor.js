@@ -1,4 +1,4 @@
-/* 回放桌面性能页的一段采样，横轴使用相对毫秒。切换指标和暂停只影响当前网页。 */
+/* 回放桌面性能页的一段采样，拖动时间轴或查看明细时停在对应采样点。 */
 (() => {
   const section = document.querySelector('#performance');
   const data = JSON.parse(document.querySelector('#samples').textContent);
@@ -114,7 +114,8 @@
   }
   function playNext() {
     clearTimeout(timeout);
-    play.textContent = running ? '暂停' : sample === last ? '重播' : '播放';
+    play.hidden = running;
+    play.textContent = sample === last ? '重播' : '播放';
     if (!running || !visible || document.hidden) return;
     timeout = setTimeout(() => {
       sample++;
@@ -129,7 +130,7 @@
   }
   play.addEventListener('click', () => {
     if (sample === last) sample = 0;
-    running = !running;
+    running = true;
     show();
     playNext();
   });

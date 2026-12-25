@@ -89,6 +89,14 @@
 }
 .swatch i { width: 24px; height: 24px; border-radius: 50%; background-image: var(--picture); background-size: cover; background-position: right 74%; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--line); }
 .utilities { gap: 9px; }
+/* GitHub 图标跟随顶栏文字配色，明暗模式和五种画境共用同一份图标。 */
+.github::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: url('icons/github.svg') center / contain no-repeat;
+}
 #styles { position: absolute; right: max(4.5vw, (100vw - 1720px)/2); top: calc(100% - 4px); display: grid; gap: 2px; padding: 9px; border-radius: 18px; background: var(--panel); box-shadow: 0 18px 60px #12252333; color: var(--ink); animation: palette-in .36s var(--ease); }
 #styles button { display: flex; align-items: center; gap: 12px; padding: 8px 12px; font-size: 14px; font-weight: 600; border-radius: 12px; }
 #styles i { width: 48px; aspect-ratio: 1.6; background-size: cover; background-position: center 73%; border-radius: 7px; box-shadow: 0 0 0 1px var(--line) inset; }
@@ -113,8 +121,8 @@
 [data-scene="sketchbook"] .folios i { border-radius: 2px; outline: 7px solid #fffef9; }
 [data-scene="sketchbook"] h2 { font-family: 'Hannotate SC','Kaiti SC',KaiTi,var(--serif); }
 [data-scene="sketchbook"] .canvas, [data-scene="sketchbook"] .window { border-radius: 5px; }
-[data-scene="ink"] :is(.seal,.frosted,.pause) { color: var(--ink); }
-[data-scene="ink"] :is(.frosted,.pause) { background: #17253099; }
+[data-scene="ink"] :is(.seal,.frosted) { color: var(--ink); }
+[data-scene="ink"] .frosted { background: #17253099; }
 [data-theme="dark"] .folios { background-image: linear-gradient(#0e1829ad,#131e2bc7),var(--picture); }
 [data-theme="dark"] .folios i { filter: brightness(.87); }
 @keyframes float-in { from { opacity: 0; translate: 0 65px; } }
@@ -153,12 +161,19 @@
   .home .library a { padding-block: 10px; }
   .show-all { margin-top: 20px; }
 }
+@media (max-width: 400px) {
+  .utilities .round { width: 36px; }
+  .nav-get { padding-inline: 12px; }
+}
 @media (max-width: 370px) {
   .utilities .round { width: 34px; }
   .brand img { width: 30px; }
-  .nav-get { padding-inline: 12px; }
+  .nav-get > [aria-hidden="true"] { display: none; }
   .scenes { gap: 5px; }
   .scenes button { width: 36px; }
   .actions .pill { padding-inline: 10px; font-size: 13px; }
   .adjust fieldset label { font-size: 12px; }
+}
+@media (max-width: 350px) {
+  .bar .brand img { display: none; }
 }

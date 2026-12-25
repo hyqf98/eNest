@@ -1,8 +1,7 @@
-/* 画境与小窗口预览共用选择。自动动画在离开画面、后台和用户暂停时一起停下。 */
+/* 画境与小窗口预览共用选择。首屏移出视口或页面转到后台时停止动效。 */
 (() => {
   const cover = document.querySelector('.cover');
   const choices = cover.querySelector('.scenes');
-  const pause = cover.querySelector('.pause');
   const seal = cover.querySelector('.seal');
   const water = cover.querySelector('.splashes');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -40,20 +39,11 @@
   observer.observe(cover);
   document.addEventListener('visibilitychange', updateView);
 
-  function setPause(paused) {
-    cover.classList.toggle('paused', paused);
-    pause.title = paused ? '播放背景动画' : '暂停背景动画';
-    pause.setAttribute('aria-label', pause.title);
-    if (paused) water.replaceChildren();
-  }
-  pause.hidden = false;
-  setPause(false);
-  pause.addEventListener('click', () => setPause(!cover.classList.contains('paused')));
   motion.addEventListener('change', () => water.replaceChildren());
 
   // 上方惊动飞鸟，下方荡起水纹。滚动和触摸滑动不会触发 click。
   cover.addEventListener('click', event => {
-    if (event.target.closest('a, button') || motion.matches || cover.classList.contains('paused')) return;
+    if (event.target.closest('a, button') || motion.matches) return;
     const rect = cover.getBoundingClientRect();
     const y = event.clientY - rect.top;
     if (y < rect.height * .57) {

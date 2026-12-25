@@ -48,13 +48,13 @@
 [data-theme="dark"] .seal { color: #ff9977; }
 .signature p { font: 600 clamp(22px, 2.1vw, 36px)/1.5 var(--serif); letter-spacing: .1em; margin-block: clamp(21px,3.8vh,44px) clamp(24px,4.4vh,42px); }
 .actions { display: flex; align-items: center; gap: 14px; }
-.frosted, .pause { border: 1px solid #ffffff88; color: #1a332b; background: #ffffff69; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-.frosted:hover, .pause:hover { background: #fff9; }
-[data-theme="dark"] :is(.frosted,.pause) { color: inherit; background: #1929346b; border-color: #ffffff45; }
-[data-theme="dark"] :is(.frosted,.pause):hover { background: #35444eaa; }
+.frosted { border: 1px solid #ffffff88; color: #1a332b; background: #ffffff69; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.frosted:hover { background: #fff9; }
+[data-theme="dark"] .frosted { color: inherit; background: #1929346b; border-color: #ffffff45; }
+[data-theme="dark"] .frosted:hover { background: #35444eaa; }
 .signature small { display: block; margin-top: 17px; font-size: 13px; letter-spacing: .02em; opacity: .76; }
 .signature small b { font-weight: 600; padding: 0 .48em; }
-.cover-bottom { position: absolute; inset: auto max(4.5vw, (100vw - 1720px) / 2) clamp(24px,5.2vh,64px); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.cover-bottom { position: absolute; inset: auto max(4.5vw, (100vw - 1720px) / 2) clamp(24px,5.2vh,64px); display: flex; align-items: center; pointer-events: none; }
 .cover-bottom > * { pointer-events: auto; }
 .scenes { display: flex; gap: 10px; align-items: center; font-weight: 600; font-size: 14px; }
 .scenes span { margin-left: 6px; }
@@ -77,8 +77,6 @@
 .next { position: absolute; left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 44px; height: 44px; }
 .next i { width: 13px; height: 13px; border: solid currentColor; border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); transition: translate .38s; }
 .next:hover i { translate: 0 5px; }
-.pause::before { content: ''; height: 14px; width: 10px; border-inline: 3px solid; }
-.paused .pause::before { height: 0; width: 0; border: 7px solid transparent; border-right: 0; border-left: 11px solid; margin-left: 3px; }
 /* 舟可从江面直接唤起 Quick，悬停时停船，撑篙和水纹与船体同轴。 */
 .boat { display: block; position: absolute; width: clamp(196px, 18.5vw, 380px); right: 20%; bottom: 14.5%; aspect-ratio: 320/140; }
 
@@ -124,8 +122,8 @@
   .birds i:nth-child(3) { animation-delay: -2.6s; }
   [data-scene="coast"] .comet { animation: streak 12s linear infinite; }
   [data-scene="coast"] .surf { animation: glint 4.2s ease-in-out infinite; }
-  .boat:is(:hover, :focus-visible), .cover:is(.paused,.offscreen) :is(.boat,.hull,.boatman,.wake,.birds,.birds i,.comet,.surf) { animation-play-state: paused; }
-  .cover:is(.paused,.offscreen) .boatman::before { animation-play-state: paused; }
+  .boat:is(:hover, :focus-visible), .cover.offscreen :is(.boat,.hull,.boatman,.wake,.birds,.birds i,.comet,.surf) { animation-play-state: paused; }
+  .cover.offscreen .boatman::before { animation-play-state: paused; }
 }
 @keyframes appear { from { opacity: 0; transform: translateY(18px); } }
 @keyframes stamp { from { opacity: 0; scale: 1.6; } 53% { scale: .93; } }
@@ -167,4 +165,3 @@
   .next { display: none; }
   .comet { width: 60%; right: 0; top: 55%; }
 }
-@media (prefers-reduced-motion: reduce) { .pause { display: none; } }

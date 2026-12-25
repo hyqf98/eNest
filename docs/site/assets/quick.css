@@ -89,6 +89,7 @@
 .quick-skin .timer .start { color: white; background: linear-gradient(130deg,#266fca,#2944b9); box-shadow: 0 5px 13px #2565ce36; border-radius: 11px; min-width: 128px; }
 .quick-skin .dial time { font-weight: 750; font-variant-numeric: tabular-nums; }
 .quick-skin .timer .reset { font-size: 14px; margin-left: 14px; }
+.timer .start[hidden] + .reset { margin-left: 0; min-height: 44px; padding-inline: 20px; border-radius: 22px; background: var(--surface); }
 .note-match { font-size: 13px; padding-bottom: 10px; }
 .workbench .brushes { gap: 8px; font-size: 13px; }
 .workbench .brushes input[type="range"] { max-width: 70px; }
