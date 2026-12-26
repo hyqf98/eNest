@@ -1,6 +1,82 @@
-/* 首页失效后的轻量恢复布局；用稳定的宿主令牌确保重试按钮不依赖主题样式。 */
-.home-recovery { display:flex; flex:1; min-height:0; padding:clamp(24px,6vw,80px); flex-direction:column; align-items:flex-start; justify-content:center; gap:16px; color:var(--text); }
-.home-recovery-mark { color:var(--accent); font:600 calc(16px * var(--appearance-font-scale, 1)) var(--font-heading,var(--font)); letter-spacing:.08em; }
-.home-recovery h1 { margin:0; font:500 clamp(calc(24px * var(--appearance-font-scale, 1)),calc(3vw * var(--appearance-font-scale, 1)),calc(38px * var(--appearance-font-scale, 1)))/1.3 var(--font-heading,var(--font)); }
-.home-recovery p { max-width:38em; margin:0; color:var(--text-2); line-height:1.8; }
-.home-recovery-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:12px; }
+/* 独立首页无法呈现时，壳的本地入口沿用系统主题令牌。窗口控件和标签由标题栏提供。 */
+.home-recovery {
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: clamp(18px, 4vh, 44px) clamp(24px, 5vw, 80px);
+  background: var(--bg);
+  color: var(--text);
+  -webkit-app-region: no-drag;
+}
+.home-recovery-heading,
+.home-recovery-notice,
+.home-recovery-actions,
+.home-recovery-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.home-recovery-heading { flex-wrap: wrap; margin-bottom: 18px; }
+.home-recovery-heading h1 {
+  margin: 0 auto 0 0;
+  font: 650 calc(25px * var(--appearance-font-scale, 1))/1.3 var(--font-heading, var(--font));
+  letter-spacing: -.035em;
+}
+.home-recovery-search {
+  width: min(38%, 360px);
+  padding-inline: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.home-recovery-search:focus-within { border-color: var(--accent); }
+.home-recovery-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  border: 0;
+  padding: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.home-recovery-notice {
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+.home-recovery-notice p { margin: 0; flex: 1 1 285px; color: var(--text-2); line-height: 1.6; }
+.home-recovery-actions { flex-wrap: wrap; gap: 6px; }
+.home-recovery-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(182px * var(--appearance-font-scale, 1))), 1fr));
+  gap: 12px;
+}
+.home-recovery-list .btn {
+  min-width: 0;
+  min-height: 68px;
+  height: auto;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 15px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-weight: 550;
+}
+.home-recovery-list .btn:is(:hover, :focus-visible) { border-color: var(--accent); background: var(--accent-soft); }
+.home-recovery-name { white-space: normal; overflow-wrap: anywhere; }
+.home-recovery-empty { margin-top: 15vh; color: var(--text-2); text-align: center; }
+
+/* 没有本地条目时，将原因和可执行操作合在窗口中部，避开空列表和无效的搜索框。 */
+.home-recovery[data-empty] { display: grid; align-content: safe center; justify-items: center; }
+.home-recovery[data-empty] > * { width: min(100%, 560px); }
+.home-recovery[data-empty] .home-recovery-notice { flex-direction: column; align-items: start; gap: 18px; padding: 22px; }
+.home-recovery[data-empty] .home-recovery-notice p { flex: none; }
+.home-recovery[data-empty] .home-recovery-empty { margin: 0; font-size: calc(13px * var(--appearance-font-scale, 1)); }

@@ -2,13 +2,15 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { EnestWorkspaceApi } from '@shared/types/home'
+import type { HomeFailureStage } from '@shared/types/homeSurface'
+import { SurfaceErrorBoundary } from '@renderer/components/SurfaceErrorBoundary'
 import type { SearchFiles } from '@shared/types/fileSearch'
 import { useI18nStore } from '@renderer/i18n'
 import { applyAppearanceToDom, releaseAppearanceResources } from '@renderer/services/appearanceDom'
 import { installScrollActivity } from '@renderer/services/scrollActivity'
 import { DefaultWorkspace } from '@renderer/themes/default/workspace/DefaultWorkspace'
 import { alignScenery, visibleScenery, warmScenery } from '@renderer/themes/default/scenery/sceneryLayer'
-import { createDefaultWorkspaceController, type DefaultWorkspaceState } from '@renderer/themes/default/workspace/WorkspaceController'
+import { createDefaultWorkspaceController, type DefaultWorkspaceController, type DefaultWorkspaceState } from '@renderer/themes/default/workspace/WorkspaceController'
 import '@renderer/styles/tokens.css'
 import '@renderer/styles/base.css'
 import './workspaceStyles.css'
@@ -24,11 +26,12 @@ root.dataset.surface = 'workspace'
 // 首页视图独立文档：同样需要"只在滚动时出现"的滚动条信号。
 installScrollActivity()
 const bridge = (window as Window & { enestWorkspace?: EnestWorkspaceApi }).enestWorkspace
+const health = (window as Window & { enestWorkspaceHealth?: { reportFailure(stage: HomeFailureStage): void } }).enestWorkspaceHealth
 
 if (!bridge) {
   container.textContent = 'Workspace bridge is unavailable. Open eNest to use the default theme.'
 } else {
-  const view = createRoot(container)
+  let view: ReturnType<typeof createRoot> | undefined
   let scene: string | undefined
   let prepared: Promise<void> | undefined
   let committed: DefaultWorkspaceState | undefined
@@ -37,9 +40,17 @@ if (!bridge) {
     for (const resolve of commitWaiters) resolve()
     commitWaiters.clear()
   }
-  const controller = createDefaultWorkspaceController(bridge, {
+  const controller: DefaultWorkspaceController = createDefaultWorkspaceController(bridge, {
     searchFiles: (window as Window & { enestWorkspaceFiles?: { searchFiles: SearchFiles } }).enestWorkspaceFiles?.searchFiles,
-    afterCommit: state => state === committed ? Promise.resolve() : new Promise<void>(resolve => commitWaiters.add(resolve)),
+    afterCommit: state => {
+      // 首轮外观与目录读取会等待宿主注册。此时才挂载，避免先渲染一次空目录。
+      if (!view) {
+        view = createRoot(container)
+        view.render(createElement(SurfaceErrorBoundary, { onFailure: () => health?.reportFailure('render') },
+          createElement(DefaultWorkspace, { controller, onCommit })))
+      }
+      return state === committed ? Promise.resolve() : new Promise<void>(resolve => commitWaiters.add(resolve))
+    },
     applyAppearance: snapshot => {
       const effect = visibleScenery(snapshot.appearance.background)
       if (effect !== scene) { scene = effect; prepared = warmScenery(effect) }
@@ -72,14 +83,16 @@ if (!bridge) {
     committed = state
     releaseWaiters()
   }
-  view.render(createElement(DefaultWorkspace, { controller, onCommit }))
   window.addEventListener('pagehide', () => {
     controller.dispose()
     releaseWaiters()
     syncVisibility()
     window.removeEventListener('resize', syncScale)
-    view.unmount()
+    view?.unmount()
     releaseAppearanceResources()
   }, { once: true })
-  void controller.start().catch(controller.reportError)
+  void controller.start().catch(error => {
+    if (health) health.reportFailure(controller.getState().appearance ? 'startup' : 'appearance')
+    else controller.reportError(error)
+  })
 }

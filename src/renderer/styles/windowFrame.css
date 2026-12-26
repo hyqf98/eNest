@@ -199,11 +199,11 @@ header.titlebar.titlebar-autohide:not(.is-revealed) :is(.tab-strip, .titlebar-dr
   -webkit-app-region: no-drag;
 }
 
-.app[data-shell-view='home'] .titlebar,
-.app[data-shell-view='home'] .titlebar :is(.tab-strip, .titlebar-drag-fill, .titlebar-spacer, .titlebar-plugin-label) {
+.app[data-shell-view='home']:not([data-local-home]) .titlebar,
+.app[data-shell-view='home']:not([data-local-home]) .titlebar :is(.tab-strip, .titlebar-drag-fill, .titlebar-spacer, .titlebar-plugin-label) {
   -webkit-app-region: no-drag;
 }
-.app[data-shell-view='home'] .titlebar > * { visibility: hidden; }
+.app[data-shell-view='home']:not([data-local-home]) .titlebar > * { visibility: hidden; }
 
 .titlebar-spacer {
   height: 100%;

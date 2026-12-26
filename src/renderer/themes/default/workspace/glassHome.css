@@ -5,9 +5,9 @@
    两行都不铺底板，直接放在背景上。 */
 .installed-rail,
 .home-quick-entries {
-  --rail-fade: clamp(56px, 8vw, 120px);
+  --rail-fade: 20px;
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: minmax(72px, max-content) minmax(0, 1fr) max-content;
   align-items: center;
   gap: 14px;
   min-width: 0;
@@ -15,7 +15,7 @@
 }
 .installed-rail { margin: 0 0 6px; }
 .home-quick-entries { margin: 0 0 10px; }
-/* 尾部渐隐加在滚动容器上：滚到最右时遮罩还在，但内容已经到了边上。 */
+/* 尾部渐隐只覆盖预留的滚动边距，最末项与键盘焦点都能完全露出。 */
 .installed-rail-scroll,
 .home-quick-scroll {
   display: flex;
@@ -24,7 +24,8 @@
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 6px 0;
+  padding: 6px var(--rail-fade) 6px 2px;
+  scroll-padding-inline: 3px var(--rail-fade);
   scrollbar-width: none;
   scroll-snap-type: x proximity;
   mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - var(--rail-fade)), transparent 100%);
@@ -69,18 +70,7 @@
   font-weight: 650;
   text-shadow: none;
 }
-.installed-rail-dot {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--ok);
-}
 .installed-rail-item:disabled { opacity: .45; cursor: default; }
-.installed-rail-item:disabled .installed-rail-dot { background: var(--text-3); }
 .installed-rail-item:hover:not(:disabled) { transform: translateY(-2px) scale(1.06); }
 .installed-rail-item:hover:not(:disabled) .installed-rail-icon { box-shadow: 0 6px 12px color-mix(in srgb, var(--text) 22%, transparent); }
 .installed-rail-item:active:not(:disabled) { transform: translateY(0) scale(.98); }
@@ -120,7 +110,24 @@
 }
 .home-quick-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-quick-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--quick-tint, var(--accent)); box-shadow: 0 0 8px color-mix(in srgb, var(--quick-tint, var(--accent)) 55%, transparent); }
-.home-quick-glyph { display: grid; place-items: center; width: 18px; height: 18px; color: var(--text-2); font-size: 14px; line-height: 1; }
+.home-rail-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 84px;
+  height: 30px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--surface) 56%, transparent);
+  border: 1px solid var(--catalog-edge);
+  font-size: calc(12px * var(--appearance-font-scale, 1));
+  font-weight: 550;
+  cursor: pointer;
+}
+.home-rail-action:is(:hover, :focus-visible) { color: var(--accent); background: var(--accent-soft); }
+.home-rail-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-quick-chip.is-plugin { padding-left: 6px; gap: 8px; }
 /* 插件声明的颜色只给图标底，不铺满胶囊，免得一排胶囊五颜六色。 */
 .home-quick-plugin-icon { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: color-mix(in srgb, var(--quick-tint, var(--accent)) 16%, var(--surface)); color: var(--quick-tint, var(--accent)); }
@@ -132,7 +139,19 @@
   .installed-rail-item, .home-quick-chip { transition: none; }
 }
 @media (max-width: 660px) {
-  .installed-rail, .home-quick-entries { grid-template-columns: 1fr; gap: 2px; }
+  .installed-rail, .home-quick-entries { grid-template-columns: minmax(0, 1fr) auto; gap: 2px; }
+  .installed-rail-label, .home-quick-label { display: none; }
+}
+@media (max-height: 760px) {
+  .default-workspace .page-home .home-scroll { padding-top: calc(14px * var(--appearance-density, 1)); }
+  .default-workspace .market-page-heading { margin-bottom: 12px; align-items: center; }
+  .default-workspace .market-page-heading h1 { font-size: calc(24px * var(--appearance-font-scale, 1)); }
+  .default-workspace .market-featured { margin-bottom: 6px; }
+  .default-workspace .market-featured-heading { margin-bottom: 0; }
+  .installed-rail, .home-quick-entries { margin-bottom: 4px; gap: 8px; }
+  .installed-rail-scroll, .home-quick-scroll { padding-block: 3px; gap: 8px; }
+  .installed-rail-item { width: 40px; height: 40px; }
+  .installed-rail-item .installed-rail-icon { width: 32px; height: 32px; }
 }
 
 /* ========== 分类区：流式排布 ========== */

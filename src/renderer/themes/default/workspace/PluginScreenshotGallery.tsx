@@ -44,12 +44,12 @@ function ScreenshotGallery({ name, sources }: { name: string; sources: string[] 
   }, [previewOpen])
 
   useEffect(() => {
-    for (const container of [thumbnailsRef.current, previewThumbnailsRef.current]) {
-      const thumbnail = container?.children[selected] as HTMLElement | undefined
-      if (container?.clientWidth && thumbnail) {
-        container.scrollLeft = thumbnail.offsetLeft - (container.clientWidth - thumbnail.offsetWidth) / 2
-      }
-    }
+    // 详情右侧缩略图纵排，大图底栏横排。只滚动当前栏，保留详情正文的阅读位置。
+    const container = previewOpen ? previewThumbnailsRef.current : thumbnailsRef.current
+    const thumbnail = container?.children[selected] as HTMLElement | undefined
+    if (!container || !thumbnail) return
+    if (previewOpen) container.scrollLeft = thumbnail.offsetLeft - (container.clientWidth - thumbnail.offsetWidth) / 2
+    else container.scrollTop = thumbnail.offsetTop - (container.clientHeight - thumbnail.offsetHeight) / 2
   }, [selected, previewOpen])
 
   const markStatus = (url: string, next: ImageStatus) => {
@@ -121,9 +121,9 @@ function ScreenshotGallery({ name, sources }: { name: string; sources: string[] 
   /** 大图预览的切换留在底栏：那是独立对话框，没有列表里的正文流可以借用。 */
   const renderNavigation = () => (
     <div className="detail-gallery-navigation">
-      {multiple && <button type="button" className="detail-gallery-arrow" aria-label={t('plugin.screenshots.previous')} title={t('plugin.screenshots.previous')} onClick={() => move(-1)}><ChevronLeftIcon size={20} /></button>}
+      <button type="button" className="detail-gallery-arrow" aria-label={t('plugin.screenshots.previous')} title={t('plugin.screenshots.previous')} onClick={() => move(-1)}><ChevronLeftIcon size={20} /></button>
       {renderPosition()}
-      {multiple && <button type="button" className="detail-gallery-arrow" aria-label={t('plugin.screenshots.next')} title={t('plugin.screenshots.next')} onClick={() => move(1)}><ChevronRightIcon size={20} /></button>}
+      <button type="button" className="detail-gallery-arrow" aria-label={t('plugin.screenshots.next')} title={t('plugin.screenshots.next')} onClick={() => move(1)}><ChevronRightIcon size={20} /></button>
     </div>
   )
 
@@ -191,17 +191,17 @@ function ScreenshotGallery({ name, sources }: { name: string; sources: string[] 
           >
             <header className="detail-gallery-preview-header">
               <h3 id={previewHeadingId}>{t('plugin.screenshots.previewTitle', { name })}</h3>
-              <button type="button" className="detail-gallery-arrow" autoFocus aria-label={t('plugin.screenshots.closePreview')} onClick={() => dialogRef.current?.close()}><XIcon size={20} /></button>
+              <button type="button" className="detail-gallery-arrow" autoFocus aria-label={t('plugin.screenshots.closePreview')}
+                title={t('plugin.screenshots.previewHint')} onClick={() => dialogRef.current?.close()}><XIcon size={20} /></button>
             </header>
             <div className="detail-gallery-preview-stage" aria-busy={status === 'loading'}>
               {previewOpen && status !== 'error' && renderImage()}
               {renderImageState()}
             </div>
-            <footer className="detail-gallery-preview-footer">
-              <span>{t('plugin.screenshots.previewHint')}</span>
+            {multiple && <footer className="detail-gallery-preview-footer">
+              {previewOpen && renderThumbnails(true)}
               {renderNavigation()}
-            </footer>
-            {previewOpen && renderThumbnails(true)}
+            </footer>}
           </dialog>
         </>
       ) : <p className="detail-gallery-empty">{t('plugin.screenshots.empty')}</p>}

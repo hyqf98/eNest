@@ -1,6 +1,5 @@
 /*
- * 默认主题详情：盖在首页上的玻璃薄层，保持容器几何供卡片到详情的过渡测量。
- * 遮罩只模糊不压暗（首页透过来，用户知道"我从哪来"）；弹层宽 94vw、高 92vh，正文独立滚动。
+ * 默认主题详情：遮罩保留首页位置，正文使用实底独立滚动。容器几何用于卡片到详情的过渡测量。
  * 颜色、圆角和阴影取自主题语义令牌。
  */
 
@@ -18,13 +17,11 @@
 .detail-backdrop {
   position: absolute;
   inset: 0;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  background: rgb(17 26 43 / 18%);
 }
 
 :root[data-theme="dark"] .detail-backdrop {
-  background: transparent;
+  background: rgb(0 0 0 / 32%);
 }
 
 .detail-modal {
@@ -35,15 +32,12 @@
   flex-direction: column;
   border-radius: 24px;
   border: 1px solid var(--catalog-edge, var(--border-strong));
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  background: var(--surface);
   box-shadow: inset 0 1px var(--catalog-gleam, transparent), 0 24px 64px rgba(15, 23, 42, 0.18), 0 6px 18px rgba(15, 23, 42, 0.08);
-  backdrop-filter: blur(32px) saturate(1.2);
-  -webkit-backdrop-filter: blur(32px) saturate(1.2);
   overflow: hidden;
   transform-origin: 50% 50%;
 }
 :root[data-theme="dark"] .detail-modal {
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.08), 0 24px 64px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
@@ -52,10 +46,6 @@
 .detail-overlay[data-detail-phase="closing"] .detail-modal { will-change: transform, opacity; }
 .detail-overlay[data-detail-phase="opening"] .detail-backdrop,
 .detail-overlay[data-detail-phase="closing"] .detail-backdrop { will-change: opacity; }
-
-@media (prefers-reduced-motion: reduce) {
-  .detail-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
-}
 
 /* ========== Header ========== */
 .detail-header {
@@ -233,9 +223,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  /* 左右留白写成变量：截图要铺到弹层两边，需要用它做负边距。
-     scrollbar-gutter 双向留白：右边给滚动条、左边对称留白，正文两侧才等宽，
-     否则截图右侧永远差一个滚动条宽度，看起来仍是偏左。 */
+  /* 为滚动条对称留位，截图和管理区共享正文的中心线。 */
   --detail-body-pad-x: 24px;
   padding: 4px var(--detail-body-pad-x) 28px;
   scrollbar-gutter: stable both-edges;
@@ -437,34 +425,44 @@
   }
 }
 
-/* 中窄屏：头部压缩、路径省略 */
+/* 主窗最小宽度下也能放下四列，主按钮留在插件名称右侧。 */
 @media (max-width: 900px) {
+  .detail-overlay { padding-inline: 2vw; }
   .detail-modal { width: 96vw; }
-  .detail-header { gap: 12px; padding: 14px 16px 12px; grid-template-columns: auto auto minmax(0, 1fr); }
-  .detail-icon-wrap, .detail-icon { width: 56px; height: 56px; border-radius: 16px; }
+  .detail-modal .detail-header { gap: 12px; padding: 14px 16px 12px; }
+  .detail-modal :is(.detail-icon-wrap, .detail-icon) { width: 56px; height: 56px; border-radius: 16px; }
   .detail-icon { font-size: calc(20px * var(--appearance-font-scale, 1)); }
-  .detail-meta h2 { font-size: calc(24px * var(--appearance-font-scale, 1)); }
-  /* 中窄屏：主按钮单独占一行铺满。 */
-  .detail-actions { grid-column: 1 / -1; width: 100%; justify-content: flex-end; padding-top: 0; }
-  .detail-body { --detail-body-pad-x: 18px; padding: 4px var(--detail-body-pad-x) 24px; }
+  .detail-modal .detail-body { --detail-body-pad-x: 18px; padding: 14px var(--detail-body-pad-x) 24px; }
+}
+
+@media (max-height: 700px) and (min-width: 641px) {
+  .detail-modal .detail-header { padding-block: 12px; align-items: center; }
+  .detail-modal :is(.detail-icon-wrap, .detail-icon) { width: 52px; height: 52px; border-radius: 15px; }
+  .detail-meta, .detail-actions { padding-top: 0; }
+  .detail-back { margin-top: 0; }
+  .detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+  .detail-meta .detail-sub { margin-top: 0; }
+  .detail-meta .detail-chips { flex-basis: 100%; margin-top: 0; }
+  .detail-modal .detail-body { padding-top: 12px; }
+  .detail-modal .detail-lead { margin: 0 0 12px; }
 }
 
 /* 小屏：头部两行，图标缩小、主按钮铺满 */
 @media (max-width: 640px) {
   .detail-overlay { padding: 2vh 3vw; align-items: end; }
   .detail-modal { width: 100%; max-height: 92vh; border-radius: 20px; }
-  .detail-header { grid-template-columns: auto minmax(0, 1fr); padding: 12px 14px; gap: 10px 12px; }
+  .detail-modal .detail-header { grid-template-columns: auto minmax(0, 1fr); padding: 12px 14px; gap: 10px 12px; }
   .detail-back { grid-column: 1 / -1; justify-self: start; margin-top: 0; }
-  .detail-icon-wrap, .detail-icon { width: 48px; height: 48px; border-radius: 14px; }
+  .detail-modal :is(.detail-icon-wrap, .detail-icon) { width: 48px; height: 48px; border-radius: 14px; }
   .detail-icon { font-size: calc(17px * var(--appearance-font-scale, 1)); }
   .detail-meta h2 { font-size: calc(20px * var(--appearance-font-scale, 1)); }
   .detail-sub { font-size: calc(12px * var(--appearance-font-scale, 1)); }
-  .detail-actions { grid-column: 1 / -1; justify-content: stretch; }
+  .detail-actions { grid-column: 1 / -1; width: 100%; justify-content: stretch; padding-top: 0; }
   .detail-primary { flex: 1; justify-content: center; }
   .detail-manage-row { gap: 10px 14px; }
   .detail-info-list > div { grid-template-columns: 80px minmax(0, 1fr); }
   /* 窄屏只收紧左右留白；图标按钮尺寸不随窗口宽度变。 */
-  .detail-body { --detail-body-pad-x: 14px; padding: 4px var(--detail-body-pad-x) 20px; }
+  .detail-modal .detail-body { --detail-body-pad-x: 14px; padding: 4px var(--detail-body-pad-x) 20px; }
 }
 
 /* 极限窄屏：整屏铺满 */
@@ -568,10 +566,10 @@
   color: var(--text);
 }
 
-/* 截图区留在正文宽度内，不再铺到弹层两边：弹层本身已经是玻璃，截图再贴边会显得挤。
-   舞台是 16:10 的圆角面板，高度交给图片按自身比例撑开，不写 max-height（限高会让 contain 把图缩成一条）。 */
+/* 宿主截图为 3:2。按可用高度收窄整个画面，给标题和插件说明留空间。 */
 .detail-gallery {
-  margin: 0 0 20px;
+  max-width: clamp(420px, 74dvh, 820px);
+  margin: 0 auto 20px;
   padding: 0;
   border-bottom: 0;
 }
@@ -645,7 +643,7 @@
 }
 .detail-gallery-stage {
   width: 100%;
-  height: auto;
+  aspect-ratio: 3 / 2;
   display: grid;
   justify-items: stretch;
   background: var(--surface-2);
@@ -653,15 +651,7 @@
   border-radius: 16px;
   box-shadow: 0 10px 30px color-mix(in srgb, var(--text) 10%, transparent);
 }
-/* 列表里的截图：宽度铺满弹层，高度按图自身比例自然长高，正文区滚动查看。
-   不在图片上再限高——限高会让 contain 把图缩窄、两侧留白，就退回「图偏小」的样子。 */
-.detail-gallery-stage .detail-gallery-open { height: auto; }
-.detail-gallery-stage .detail-gallery-image {
-  width: 100%;
-  height: min(42vh, 460px);
-  object-fit: cover;
-  object-position: top;
-}
+.detail-gallery-stage .detail-gallery-open { position: absolute; inset: 0; }
 /* 列表里的截图区不显示标题行：截图就在那，"功能截图"四个字是多余的。 */
 .detail-gallery > .detail-gallery-header { display: none; }
 .detail-gallery-open {
@@ -729,36 +719,36 @@
   padding: 4px;
   margin: 10px -4px 0;
 }
-/* 列表里的缩略图收成一行圆点：截图本身就在上面，再来一排小图是重复。
-   预览弹窗里的缩略图保持小图（那里没有主舞台可看）。 */
-.detail-gallery > .detail-gallery-thumbnails { justify-content: center; gap: 2px; margin: 6px 0 0; padding: 2px; overflow: visible; }
-.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail {
-  width: 24px;
-  height: 24px;
+/* 多图详情直接展示可选缩略图。纵向栏高度跟随主图，切换时不改变弹窗位置。 */
+.detail-gallery:has(> .detail-gallery-thumbnails) {
+  --thumb-width: clamp(60px, 10.75dvh, 108px);
+  display: grid;
+  /* 右栏最多同时显示六张。五个纵向间距折合 45px 图宽，再预留栏间的 14px。 */
+  grid-template-columns: minmax(0, 1fr) clamp(48px, (100% - 59px) / 7, var(--thumb-width));
+  gap: 14px;
+  max-width: calc(clamp(420px, 74dvh, 820px) + var(--thumb-width) + 14px);
+}
+.detail-gallery > .detail-gallery-thumbnails {
+  margin: 0;
   padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  box-shadow: none;
+  gap: 6px;
+  flex-direction: column;
+  contain: size;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
 }
-.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail::before {
-  content: '';
-  position: absolute;
-  inset: 9px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text) 24%, transparent);
-  transition: background var(--detail-gallery-duration), transform var(--detail-gallery-duration);
+.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  padding: 2px;
 }
-.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail > img,
-.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail-number,
-.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail-error { display: none; }
-.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail[aria-pressed="true"] { background: transparent; }
-.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail[aria-pressed="true"]::before {
-  background: var(--accent);
-  transform: scale(1.3);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 50%, transparent);
+.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail-number { display: none; }
+.detail-gallery > .detail-gallery-thumbnails button:focus-visible { outline-offset: -3px; }
+@media (hover: hover) {
+  .detail-gallery-stage:not(:hover, :focus-within) :is(.detail-gallery-stage-arrow, .detail-gallery-expand) { opacity: 0; }
 }
-.detail-gallery > .detail-gallery-thumbnails .detail-gallery-thumbnail:hover::before { background: var(--text-2); }
 .detail-gallery-hint { display: none; }
 .detail-gallery-thumbnail {
   position: relative;
@@ -796,11 +786,12 @@
   overscroll-behavior: contain;
 }
 .detail-gallery-preview::backdrop { background: color-mix(in srgb, var(--bg) 74%, transparent); backdrop-filter: blur(8px); }
-.detail-gallery-preview-header { padding: 14px 18px; border-bottom: 1px solid var(--border); }
-.detail-gallery-preview-stage { height: min(62dvh, 680px); min-height: 160px; }
-.detail-gallery-preview-footer { padding: 12px 18px; }
-.detail-gallery-preview-footer > span { color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
-.detail-gallery-preview > .detail-gallery-thumbnails { margin: 0 14px 14px; }
+/* 标题与底栏始终可见。中间图片按窗口的剩余高度缩放，单图无需为翻页预留空间。 */
+.detail-gallery-preview[open] { display: flex; flex-direction: column; }
+.detail-gallery-preview-header { flex: none; padding: 9px 16px; border-bottom: 1px solid var(--border); }
+.detail-gallery-preview-stage { height: min(66.66vw - 34px, 746px); min-height: 160px; }
+.detail-gallery-preview-footer { flex: none; padding: 6px 16px; border-top: 1px solid var(--border); }
+.detail-gallery-preview-footer .detail-gallery-thumbnails { min-width: 0; margin: 0; }
 .detail-gallery button:focus-visible,
 .detail-gallery-preview button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .detail-gallery-open:focus-visible { outline-offset: -4px !important; }
@@ -821,7 +812,7 @@
   .detail-gallery-preview { width: calc(100vw - 20px); max-height: calc(100dvh - 24px); }
   .detail-gallery-preview-header,
   .detail-gallery-preview-footer { padding: 10px 12px; }
-  .detail-gallery-preview-stage { height: min(55dvh, 540px); }
+  .detail-gallery-preview-stage { height: calc(66.66vw - 15px); }
   .detail-gallery-hint { font-size: calc(10px * var(--appearance-font-scale, 1)); }
 }
 

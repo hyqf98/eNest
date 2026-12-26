@@ -1,7 +1,12 @@
 /* 原生表单与轻量控件共用标签、边框、禁用和选择结构；门户弹层样式另行补齐。 */
 .switch {
-  width: 40px;
-  height: 24px;
+  /* 轨道四边各留 1px 边框和 2px 内距。紧凑款只需指定轨道宽高。 */
+  --switch-width: 40px;
+  --switch-height: 24px;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  flex: none;
+  padding: 0;
   border-radius: 99px;
   background: var(--surface-3);
   border: 1px solid var(--border);
@@ -11,10 +16,9 @@
 .switch::after {
   content: "";
   position: absolute;
-  top: 2px;
+  inset-block: 2px;
   left: 2px;
-  width: 18px;
-  height: 18px;
+  aspect-ratio: 1;
   border-radius: 50%;
   background: white;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
@@ -24,7 +28,10 @@
   background: var(--accent);
   border-color: transparent;
 }
-.switch.on::after { background: var(--accent-contrast); transform: translateX(16px); }
+.switch.on::after {
+  background: var(--accent-contrast);
+  transform: translateX(calc(var(--switch-width) - var(--switch-height)));
+}
 
 /* —— 自定义下拉（向下弹出） —— */
 .ui-select {

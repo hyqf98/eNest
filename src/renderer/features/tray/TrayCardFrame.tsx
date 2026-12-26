@@ -4,12 +4,13 @@
  * 卡片页面运行在不可信的源里，只经桥说话。宿主这边校验来源窗口、授权键与代次，
  * 并逐字段核对每个动作（报高度、请求打开）；任何违规都让这张卡片停摆，不影响别的卡片。
  */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { TrayCardAction, TrayCardHostMessage, TrayCardTheme, TrayPanelApi, TrayPanelCard, TrayPanelEvent, TrayPanelRequest, TrayPanelResult } from '@shared/types/tray'
 import { clampTrayCardHeight, TRAY_CARD_MAX_HEIGHT, TRAY_CARD_MIN_HEIGHT } from '@shared/tray/geometry'
 import { trayCardLabels } from '@renderer/i18n/trayCard'
 
 const READY_TIMEOUT_MS = 8000
+const BRIDGE_RETRY_MS = 650
 const MESSAGE_LIMIT = 120
 const ID_LIMIT = 64
 const CODE_LIMIT = 64
@@ -40,10 +41,10 @@ function readAction(value: unknown): TrayCardAction | 'invalid' | null {
 }
 
 /** 从隔离地址里取出授权键；握手时用它核对「发消息的框确实是这张卡片」。 */
-function cardSession(url: string) {
+function cardSession(url: string, retryDeadline?: number) {
   const generation = crypto.randomUUID()
   const key = new URL(url).pathname.split('/')[1] ?? ''
-  return { key, generation, src: `${url}#generation=${generation}` }
+  return { key, generation, src: `${url}#generation=${generation}`, retryDeadline }
 }
 
 export interface TrayCardFrameHandle {
@@ -65,6 +66,9 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
   const [phase, setPhase] = useState<Phase>('loading')
   const failed = phase === 'failed'
   const connected = phase === 'requesting' || phase === 'ready'
+  const [measured, setMeasured] = useState(false)
+  // 已经主动报出自然高度的卡片可以先展示自身的等待画面。首次数据到达前仍不接受操作。
+  const showContent = phase === 'ready' || (phase === 'requesting' && measured)
   const [height, setHeight] = useState(card.height)
   const reportedHeight = useRef(card.height)
   const frameRef = useRef<HTMLIFrameElement>(null)
@@ -105,16 +109,26 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
     if (!frame) return
     let disposed = false, ready = false, attached = false
     let untransferred: MessagePort | null = null
+    const deadline = session.retryDeadline ?? performance.now() + READY_TIMEOUT_MS
+    // 桥是入口中的第一个脚本。只在它完全没有响应时重建一次子框，共用原来的总时限。
+    // 已连接但正在异步初始化的卡片继续等待，不重复执行插件命令。
+    const reconnect = session.retryDeadline === undefined ? window.setTimeout(() => {
+      if (disposed || attached || performance.now() >= deadline) return
+      disposed = true
+      setSession(cardSession(card.url, deadline))
+    }, BRIDGE_RETRY_MS) : undefined
     const messageTimes: number[] = []
     const fail = (): void => {
       if (disposed) return
+      disposed = true
       ready = false
+      window.clearTimeout(reconnect)
       window.clearTimeout(timer)
       disconnect()
       untransferred?.close(); untransferred = null
       setPhase('failed')
     }
-    const timer = window.setTimeout(fail, READY_TIMEOUT_MS)
+    const timer = window.setTimeout(fail, Math.max(0, deadline - performance.now()))
     const acceptMessage = (): boolean => {
       const now = performance.now()
       while (messageTimes.length && messageTimes[0] <= now - 1000) messageTimes.shift()
@@ -129,7 +143,10 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
       const handle = card.handle
       if (action.type === 'height') {
         const next = clampTrayCardHeight(action.height)
-        if (next !== null) resize(next)
+        if (next !== null) {
+          setMeasured(true)
+          resize(next)
+        }
         return
       }
       const result = await request({ type: 'card-open', handle, ...(action.code !== undefined ? { code: action.code } : {}) })
@@ -166,6 +183,7 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
       if (!isRecord(message) || message.type !== 'enest-tray-card:connect') return
       if (!hasOnlyKeys(message, ['type', 'key', 'generation']) || message.key !== session.key || message.generation !== session.generation) { fail(); return }
       attached = true
+      window.clearTimeout(reconnect)
       try {
         const channel = new MessageChannel()
         untransferred = channel.port2
@@ -181,6 +199,7 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
     frame.addEventListener('error', fail)
     return () => {
       disposed = true
+      window.clearTimeout(reconnect)
       window.clearTimeout(timer)
       window.removeEventListener('message', receiveConnect)
       frame.removeEventListener('error', fail)
@@ -188,14 +207,14 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
       untransferred?.close(); untransferred = null
     }
     // 会话键与代次在一次挂载内固定；卡片换地址时由父组件换 key 重建。
-  }, [session.key, session.generation, disconnect, bridge, card.handle, send, failed, resize])
+  }, [session, disconnect, bridge, card.handle, card.url, send, failed, resize])
 
   // 首次查询前先让卡片套用颜色和字体。后续换主题不重复唤起插件。
   useLayoutEffect(() => {
     if (connected && !send({ type: 'theme', theme })) setPhase('failed')
   }, [theme, connected, send])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (phase !== 'requesting') return
     let active = true
     const fail = () => { if (active) setPhase('failed') }
@@ -206,13 +225,14 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
   }, [bridge, card.handle, phase])
 
   const retry = (): void => {
+    setMeasured(false)
     setPhase('loading')
     setSession(cardSession(card.url))
   }
 
   return (
     <section className="tray-card" data-state={phase} style={{ height }} aria-label={card.title}>
-      {phase !== 'ready' && (
+      {!showContent && (
         <div className="tray-card__status" role="status">
           <span className="tray-card__title">{card.title}</span>
           {!failed && <span className="tray-card__message">{labels.loading}</span>}
@@ -226,7 +246,8 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
       )}
       {!failed && (
         <iframe key={session.generation} ref={frameRef} className="tray-card__frame" src={session.src} sandbox="allow-scripts" referrerPolicy="no-referrer"
-          title={card.title} aria-hidden={phase !== 'ready'} tabIndex={phase === 'ready' ? 0 : -1} />
+          title={card.title} data-preview={showContent && phase === 'requesting' || undefined}
+          aria-hidden={phase !== 'ready'} tabIndex={phase === 'ready' ? 0 : -1} />
       )}
     </section>
   )

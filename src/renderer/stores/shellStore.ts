@@ -57,6 +57,7 @@ let settingsExitTimer: ReturnType<typeof setTimeout> | undefined
 /** 离开设置页时进入退场态，与 view 的变化合并成同一次状态更新；返回是否处于退场。 */
 function settingsExitTo(next: ShellView): boolean {
   const current = useShellStore.getState()
+  if (current.homeFailure) return false
   if (next === 'home' && current.view === 'home' && current.settingsLeaving) return true
   clearTimeout(settingsExitTimer)
   settingsExitTimer = undefined
@@ -72,6 +73,8 @@ function settingsExitTo(next: ShellView): boolean {
 
 interface ShellState {
   view: ShellView
+  /** 仅本次运行的故障信息。首页失效后由可信壳提供已安装插件入口。 */
+  homeFailure?: { message: string; reloadShell: boolean }
   tabs: ShellTab[]
   activeTabId: string | null
   plugins: PluginSummary[]
@@ -151,8 +154,8 @@ export const useShellStore = create<ShellState>((set, get) => ({
   setView: (view) => {
     // 设置由原生壳渲染层独占：隐藏 Workspace 表面与插件，不再导航 Workspace 设置路由。
     if (view === 'plugin') void shellApi.setHomeVisible?.(false).catch(() => undefined)
-    if (view === 'settings') void shellApi.hidePlugins?.().catch(() => undefined)
-    if (view === 'home') void shellApi.navigateWorkspace?.({ page: 'catalog' }).catch(() => undefined)
+    if (view === 'settings' || (view === 'home' && get().homeFailure)) void shellApi.hidePlugins?.().catch(() => undefined)
+    if (view === 'home' && !get().homeFailure) void shellApi.navigateWorkspace?.({ page: 'catalog' }).catch(() => undefined)
     set({ view, settingsLeaving: settingsExitTo(view) })
     pushOrbState(get())
   },

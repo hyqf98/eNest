@@ -3,6 +3,8 @@ import { memo } from 'react'
 import type { HomeCatalogCard } from '@shared/types/home'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { PluginIcon } from '@renderer/components/PluginIcon'
+import { SettingsIcon } from '@renderer/components/icons'
+import { useHorizontalRail } from '@renderer/themes/default/chrome/useHorizontalRail'
 
 /** 插件声明的首页卡片连同归属插件；宿主按 pluginId + cardId 解析启动 code，主题不接触可执行字段。 */
 export interface HomeCardEntry {
@@ -25,12 +27,13 @@ const TINTS = ['#ff9f0a', '#0a84ff', '#8e5cf6', '#f45d9a', '#30d158', '#ff453a']
 
 export const HomeQuickEntries = memo(function HomeQuickEntries({ english, categories, activeCategory, cards, onCategory, onCard, onOpenSettings }: Props) {
   const { t } = useI18n()
+  const scroll = useHorizontalRail()
   const settings = t('nav.settings')
   const names: Record<string, string> = { 效率: t('market.catProductivity'), 开发: t('market.catDev'), 设计: t('market.catDesign'), 媒体: t('market.catMedia'), 其它: t('market.catOther') }
   return (
     <section className="home-quick-entries" aria-label={english ? 'Quick entries' : '快捷入口'}>
       <span className="home-quick-label">{english ? 'Quick entries' : '快捷入口'}</span>
-      <div className="home-quick-scroll">
+      <div className="home-quick-scroll" ref={scroll}>
       {categories.filter(key => key !== '全部').map((key, index) => (
         <button key={key} type="button" className={`home-quick-chip${key === activeCategory ? ' is-active' : ''}`}
           aria-pressed={key === activeCategory} onClick={() => onCategory(key)}>
@@ -48,12 +51,11 @@ export const HomeQuickEntries = memo(function HomeQuickEntries({ english, catego
           <span>{card.title}</span>
         </button>
       ))}
-      <span className="home-quick-sep" aria-hidden="true" />
-      <button type="button" className="home-quick-chip" onClick={onOpenSettings}>
-        <span className="home-quick-glyph" aria-hidden="true">⚙</span>
+      </div>
+      <button type="button" className="home-rail-action" onClick={onOpenSettings}>
+        <SettingsIcon size={15} />
         <span>{settings}</span>
       </button>
-      </div>
     </section>
   )
 })

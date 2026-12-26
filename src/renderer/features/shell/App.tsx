@@ -1,14 +1,14 @@
 /** 主窗启动以外观加载、首页 ready 和路由 ACK、开屏结束为交接门禁；各自完成不能提前显示主界面。 */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ShellLayout } from './ShellLayout'
+import { SurfaceErrorBoundary } from '@renderer/components/SurfaceErrorBoundary'
 import { NotificationHost } from '@renderer/features/notification/NotificationHost'
-import { notify } from '@renderer/features/notification/notifyService'
 import { Splash } from './Splash'
 import { AppBackground } from './AppBackground'
 import { prepareIncomingHome } from './homeTransitionFrame'
 import { waitForSettingsPaint } from '@renderer/features/settings/settingsPaint'
 import { scheduleSettingsPreload } from '@renderer/features/settings/SettingsSurfaceController'
-import { Button } from '@renderer/components/ui/Button'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { DEFAULT_THEME_IDENTITY } from '@shared/theme/defaultTheme/package'
@@ -39,13 +39,13 @@ export default function App() {
   const builtinHome = useAppearanceStore(state => state.appearance.home.source === DEFAULT_THEME_IDENTITY.source)
   const scenery = useAppearanceStore(state => visibleScenery(state.presentation.background))
   const hydrateSessionTabs = useShellStore((s) => s.hydrateSessionTabs)
-  const [splashDone, setSplashDone] = useState(shouldSkipSplash)
+  const [splashDone, setSplashDone] = useState(false)
   const [splashPlayed, setSplashPlayed] = useState(false)
+  const [splashFailed, setSplashFailed] = useState(false)
   const [previewSplash, setPreviewSplash] = useState(false)
   const [startupStatus, setStartupStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [startupError, setStartupError] = useState<string>()
+  const homeFailure = useShellStore(state => state.homeFailure)
   const [workspacePrepared, setWorkspacePrepared] = useState(false)
-  const [bootAttempt, setBootAttempt] = useState(0)
   const bootRef = useRef<HTMLDivElement>(null)
   const previewOpenerRef = useRef<HTMLElement | null>(null)
   const settingsReadRef = useRef<ReturnType<typeof shellApi.getSettings> | null>(null)
@@ -55,8 +55,23 @@ export default function App() {
   const view = useShellStore((s) => s.view)
   const settingsLeaving = useShellStore((s) => s.settingsLeaving)
   const workspaceReady = startupStatus === 'ready' && workspacePrepared && splashDone
-  const startupSplashVisible = !quick && startupStatus !== 'error' && hydrated && !splashDone
+  // 本地入口有独立的显示条件，失效的原生首页仍须重新握手、确认路由后再呈现。
+  const shellAvailable = workspaceReady || Boolean(homeFailure)
+  const skipSplash = splashFailed || shouldSkipSplash()
+  const startupSplashVisible = !quick && !skipSplash && startupStatus !== 'error' && hydrated && !splashDone
   useDuplicatePluginNotice(!quick && workspaceReady)
+
+  const failStartup = useCallback((message: string, reloadShell = false) => {
+    setWorkspacePrepared(false)
+    useShellStore.setState({ homeFailure: { message, reloadShell }, settingsLeaving: false })
+    setStartupStatus('error')
+  }, [])
+
+  useEffect(() => {
+    if (quick) return
+    if (homeFailure) shellApi.reportStartupState?.('recovery')
+    else if (workspaceReady) shellApi.reportStartupState?.('ready')
+  }, [quick, workspaceReady, homeFailure])
 
   useLayoutEffect(() => {
     if (quick || !hydrated) return
@@ -65,7 +80,7 @@ export default function App() {
   }, [quick, hydrated, startupSplashVisible])
 
   const firstPaintReported = useRef(false)
-  const awaitingFirstPaint = startupSplashVisible || workspaceReady || startupStatus === 'error'
+  const awaitingFirstPaint = startupSplashVisible || shellAvailable
   const firstPaintScenery = startupSplashVisible ? scenery : undefined
   useEffect(() => {
     if (quick || firstPaintReported.current || !awaitingFirstPaint) return
@@ -94,12 +109,16 @@ export default function App() {
 
   useEffect(() => {
     if (quick) return
-    useShellStore.getState().setNativeChromeSyncEnabled(workspaceReady && !previewSplash)
+    useShellStore.getState().setNativeChromeSyncEnabled(shellAvailable && !previewSplash)
     return () => useShellStore.getState().setNativeChromeSyncEnabled(false)
-  }, [quick, workspaceReady, previewSplash])
+  }, [quick, shellAvailable, previewSplash])
 
   useEffect(() => {
     if (quick) return
+    if (homeFailure) {
+      void shellApi.setHomeVisible?.(false).catch(() => undefined)
+      return
+    }
     if (!workspaceReady) {
       if (!workspacePrepared) {
         void shellApi.setHomeVisible?.(false).catch(() => undefined)
@@ -118,9 +137,13 @@ export default function App() {
     void (async () => {
       if (!presented) await shellApi.setHomeVisible?.(true)
       if (!controller.signal.aborted) scheduleSettingsPreload(controller.signal)
-    })().catch(() => undefined)
+    })().catch(() => {
+      if (!controller.signal.aborted && useShellStore.getState().view === 'home') {
+        failStartup('首页暂时无法显示，请重试。')
+      }
+    })
     return () => controller.abort()
-  }, [quick, workspacePrepared, workspaceReady, previewSplash, view, builtinHome, settingsLeaving])
+  }, [quick, workspacePrepared, workspaceReady, previewSplash, view, builtinHome, settingsLeaving, homeFailure, failStartup])
 
   const prepareSplashExit = useCallback(async (signal: AbortSignal): Promise<false | (() => boolean)> => {
     if (!builtinHome || signal.aborted) return false
@@ -154,10 +177,32 @@ export default function App() {
     if (!signal.aborted) homePresented.current = true
   }, [])
 
+  const finishRecovery = useCallback(() => {
+    // 同步提交壳状态与开屏状态，防止本地入口先卸载、旧的启动分支再把刚恢复的首页隐藏。
+    flushSync(() => {
+      homePresented.current = true
+      setWorkspacePrepared(true)
+      setSplashDone(true)
+      setStartupStatus('ready')
+      useShellStore.setState({ homeFailure: undefined })
+    })
+  }, [])
+
+  // 最小化或动画帧停滞时，只跳过剩余开屏。首页仍需通过就绪、路由和原生显示检查。
+  useEffect(() => {
+    if (!startupSplashVisible || !workspacePrepared || splashPlayed) return
+    const timer = window.setTimeout(() => setSplashPlayed(true), 6000)
+    return () => window.clearTimeout(timer)
+  }, [startupSplashVisible, workspacePrepared, splashPlayed])
+
   useLayoutEffect(() => {
-    if (!startupSplashVisible || !splashPlayed || !workspacePrepared) return
+    if (quick || splashDone || !workspacePrepared || (!skipSplash && !splashPlayed)) return
     const controller = new AbortController()
     const { signal } = controller
+    const timer = window.setTimeout(() => {
+      controller.abort()
+      failStartup('首页已就绪，但主窗口长时间未确认显示。')
+    }, 10_000)
     void (async () => {
       await presentHome(signal)
       if (signal.aborted) return
@@ -165,12 +210,10 @@ export default function App() {
       setSplashDone(true)
     })().catch(() => {
       if (signal.aborted) return
-      setWorkspacePrepared(false)
-      setStartupError('首页暂时无法显示，请重试。')
-      setStartupStatus('error')
-    })
-    return () => controller.abort()
-  }, [startupSplashVisible, splashPlayed, workspacePrepared, presentHome])
+      failStartup('首页已就绪，但主窗口未能显示该页面。')
+    }).finally(() => window.clearTimeout(timer))
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [quick, skipSplash, splashDone, splashPlayed, workspacePrepared, presentHome, failStartup])
 
   const revealSettings = useCallback(async () => {
     if (useShellStore.getState().view === 'settings') await shellApi.setHomeVisible?.(false).catch(() => undefined)
@@ -183,18 +226,21 @@ export default function App() {
     } catch {
       const state = useShellStore.getState()
       if (!signal.aborted && state.settingsLeaving && state.view === 'home') {
-        state.applyView('settings')
-        notify.error('首页暂时无法显示，已保留设置页。请再次点击「首页」重试。')
+        failStartup('从设置返回时无法显示首页，可以先使用本地插件。')
       }
       return
     }
     if (!signal.aborted && useShellStore.getState().settingsLeaving) useShellStore.getState().finishSettingsExit()
-  }, [presentHome])
+  }, [presentHome, failStartup])
 
   useEffect(() => {
     let cancelled = false
     initMotion()
-    if (!quick) { setStartupStatus('loading'); setStartupError(undefined); setWorkspacePrepared(false); setSplashPlayed(false) }
+    if (!quick) { setStartupStatus('loading'); setWorkspacePrepared(false); setSplashPlayed(false) }
+    const timer = quick ? undefined : window.setTimeout(() => {
+      cancelled = true
+      failStartup('读取外观或启动设置超时，请重新加载。', true)
+    }, 10_000)
     void (async () => {
       try {
         if (!quick && !settingsReadRef.current) {
@@ -203,28 +249,28 @@ export default function App() {
         const [, settings] = await Promise.all([hydrateAppearance(), settingsReadRef.current])
         if (cancelled) return
         void hydrateI18n(settings ? { locale: settings.general?.locale } : undefined).catch(() => undefined)
-        if (quick || !settings) return
-        sessionPluginIdsRef.current = (settings.general?.sessionTabs ?? []).map(tab => tab.pluginId).filter(Boolean)
+        if (quick) return
+        if (!settings) throw new Error('Missing startup settings')
+        const savedTabs = settings.general?.sessionTabs
+        sessionPluginIdsRef.current = Array.isArray(savedTabs)
+          ? savedTabs.flatMap(tab => typeof tab?.pluginId === 'string' && tab.pluginId ? [tab.pluginId] : []) : []
         setStartupStatus('ready')
       } catch {
-        if (!cancelled && !quick) {
-          setStartupError('无法读取外观或启动设置，请重试。')
-          setStartupStatus('error')
-        }
-      }
+        if (!cancelled && !quick) failStartup('无法读取外观或启动设置，请重新加载。', true)
+      } finally { window.clearTimeout(timer) }
     })()
-    return () => { cancelled = true }
-  }, [quick, bootAttempt, hydrateAppearance, hydrateI18n])
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [quick, hydrateAppearance, hydrateI18n, failStartup])
 
   useEffect(() => {
     const preview = () => {
-      if (!workspaceReady) return
+      if (!workspaceReady || homeFailure) return
       previewOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       setPreviewSplash(true)
     }
     window.addEventListener('enest:preview-splash', preview)
     return () => window.removeEventListener('enest:preview-splash', preview)
-  }, [workspaceReady])
+  }, [workspaceReady, homeFailure])
 
   useEffect(() => {
     if (bootRef.current) bootRef.current.inert = previewSplash
@@ -236,8 +282,12 @@ export default function App() {
 
   // 开屏期间并行准备原生首页；宿主收到新代次的路由 ACK 后才允许交接。
   useEffect(() => {
-    if (quick || startupStatus !== 'ready') return
+    if (quick || splashDone || startupStatus !== 'ready') return
     let cancelled = false
+    const timer = window.setTimeout(() => {
+      cancelled = true
+      failStartup('主窗口未收到首页加载结果，请重试。')
+    }, import.meta.env.DEV ? 75_000 : 26_000)
     void (async () => {
       try {
         void hydrateSessionTabs(sessionPluginIdsRef.current).catch(() => undefined)
@@ -247,31 +297,26 @@ export default function App() {
         useShellStore.getState().applyView('home')
         setWorkspacePrepared(true)
       } catch {
-        if (!cancelled) {
-          setStartupError('首页暂时无法打开，请重试。')
-          setStartupStatus('error')
-        }
-      }
+        if (!cancelled) failStartup('主窗口未能打开首页目录，请重试。')
+      } finally { window.clearTimeout(timer) }
     })()
-    return () => { cancelled = true }
-  }, [quick, startupStatus, hydrateSessionTabs])
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [quick, splashDone, startupStatus, hydrateSessionTabs, failStartup])
 
   if (quick) return <Suspense fallback={<div role="status">{t('common.loading')}</div>}><QuickLauncherApp /></Suspense>
 
   return (
     <>
-      {startupSplashVisible
-        ? <Splash ready={workspacePrepared} prepareExit={prepareSplashExit} onDone={() => setSplashPlayed(true)} />
-        : !workspaceReady && <AppBackground />}
-      {startupStatus === 'error' && <section className="home-recovery" aria-label="启动恢复" role="alert">
-        <span className="home-recovery-mark" aria-hidden="true">eNest</span>
-        <h1>暂时无法启动首页</h1>
-        <p>{startupError}</p>
-        <div className="home-recovery-actions"><Button onClick={() => setBootAttempt(attempt => attempt + 1)}>重新加载</Button></div>
-      </section>}
-      {workspaceReady && previewSplash && <Splash preview onDone={() => setPreviewSplash(false)} />}
-      <div ref={bootRef} className={`app-boot${workspaceReady ? ' ready' : ''}`} aria-hidden={!workspaceReady || previewSplash}>
-        {workspaceReady && <ShellLayout onSettingsPainted={revealSettings} onSettingsExited={revealHome} />}
+      {!shellAvailable && !splashFailed && <SurfaceErrorBoundary onFailure={() => setSplashFailed(true)}>
+        {startupSplashVisible
+          ? <Splash ready={workspacePrepared} prepareExit={prepareSplashExit} onDone={() => setSplashPlayed(true)} />
+          : <AppBackground />}
+      </SurfaceErrorBoundary>}
+      {workspaceReady && previewSplash && <SurfaceErrorBoundary onFailure={() => setPreviewSplash(false)}>
+        <Splash preview onDone={() => setPreviewSplash(false)} />
+      </SurfaceErrorBoundary>}
+      <div ref={bootRef} className={`app-boot${shellAvailable ? ' ready' : ''}`} aria-hidden={!shellAvailable || previewSplash}>
+        {shellAvailable && <ShellLayout onSettingsPainted={revealSettings} onSettingsExited={revealHome} onHomeRecovered={finishRecovery} />}
       </div>
       <NotificationHost />
     </>

@@ -42,14 +42,16 @@ function useShellScale(): void {
   }, [])
 }
 
-export function ShellLayout({ onSettingsPainted, onSettingsExited }: {
+export function ShellLayout({ onSettingsPainted, onSettingsExited, onHomeRecovered }: {
   onSettingsPainted: () => Promise<void>
   onSettingsExited: (signal: AbortSignal) => Promise<void>
+  onHomeRecovered: () => void
 }) {
   useShellEvents()
   useShellScale()
   const { t } = useI18n()
   const requestedView = useShellStore((s) => s.view)
+  const homeFailure = useShellStore(s => s.homeFailure)
   const settingsLeaving = useShellStore((s) => s.settingsLeaving && s.view === 'home')
   const view = settingsLeaving ? 'settings' : requestedView
   const stageRef = useRef<HTMLDivElement>(null)
@@ -137,9 +139,9 @@ export function ShellLayout({ onSettingsPainted, onSettingsExited }: {
   }, [])
 
   return (
-    <div className={`app${tabStyle === 'orb' ? ' tab-orb' : ''}`} data-shell-view={view} data-titlebar-state={collapsed ? 'collapsed' : 'expanded'}
+    <div className={`app${tabStyle === 'orb' ? ' tab-orb' : ''}`} data-shell-view={view} data-local-home={homeFailure ? '' : undefined} data-titlebar-state={collapsed ? 'collapsed' : 'expanded'}
       style={{ '--shell-titlebar-height': `${titlebarHeight}px`, '--titlebar-reveal-height': `${TITLEBAR_REVEAL_HEIGHT}px` } as CSSProperties}>
-      <AppBackground paused={view === 'home'} />
+      {!homeFailure && <AppBackground paused={view === 'home'} />}
       <div className="app-chrome">
         <TitleBar
           autoHide={autoHide}
@@ -151,7 +153,7 @@ export function ShellLayout({ onSettingsPainted, onSettingsExited }: {
         />
         <div className="stage" ref={stageRef}>
           <Suspense fallback={<div className="page" role="status" aria-busy="true"><div className="empty">{t('common.loading')}</div></div>}>
-            {view === 'home' && <HomeRecovery />}
+            {view === 'home' && homeFailure && <HomeRecovery failure={homeFailure} onRecovered={onHomeRecovered} />}
             {view === 'settings' && <SettingsSurfaceController onPainted={onSettingsPainted} />}
           </Suspense>
           {view === 'plugin' && <PluginHostChrome />}

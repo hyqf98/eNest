@@ -497,6 +497,24 @@
   .product-carousel .product-nav { opacity: 1; pointer-events: auto; transform: none; }
 }
 
+/* 主窗最低 600px 时，精选下方仍要留出快捷入口与已安装插件的完整高度。 */
+@media (max-height: 760px) {
+  .product-carousel { margin-bottom: 0; }
+  .product-carousel .product-viewport { padding: 10px 0 12px; }
+  .product-slide { min-height: clamp(200px, 35vh, 266px); }
+  .product-copy { gap: 12px; padding: 18px 12px 18px 22px; }
+  .product-heading { gap: 12px; }
+  .product-heading .product-icon { width: 42px; height: 42px; border-radius: 12px; }
+  .product-title { font-size: 23px; }
+  .product-author { margin-top: 3px; }
+  .product-description { line-height: 1.5; -webkit-line-clamp: 2; }
+  .product-actions { gap: 8px 12px; }
+  .product-labels { display: none; }
+  .product-controls { min-height: 22px; margin-top: -6px; }
+  .product-slide .product-screenshot { margin-block: 18px; }
+  .product-slide[data-side] .product-side strong { max-width: max(60px, calc(var(--product-side-w) - 22px)); font-size: 13px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .product-viewport { scroll-behavior: auto; }
   .product-carousel *, .product-carousel *::before { transition: none !important; }

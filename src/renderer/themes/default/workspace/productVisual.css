@@ -15,6 +15,10 @@
 }
 
 .product-screenshot {
+  align-self: center;
+  justify-self: center;
+  width: min(calc(100% - 42px), 510px);
+  aspect-ratio: 3 / 2;
   margin: 26px 36px 26px 6px;
   border-radius: 10px;
   background: transparent;
@@ -70,8 +74,7 @@
   cursor: zoom-in;
 }
 
-/* 截图填满整个容器：素材按官方标准比例出图时，cover 与容器比例无关地铺满，
-   不合规比例的旧素材也不会再露出底色。 */
+/* 精选首图和放大预览保留完整界面，工具栏或边缘操作不被裁切。 */
 .product-screenshot > .product-image-button { border-radius: inherit; }
 
 .product-gallery-image {
@@ -80,7 +83,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   opacity: 0;
   transform: scale(var(--gallery-scale));
   transition: opacity var(--gallery-duration) ease, transform var(--gallery-duration) ease;
@@ -174,7 +177,6 @@
 .product-preview-pagination > span > span { color: var(--text-2); }
 
 /* 大图预览用于看清完整界面：等比完整显示，不裁切。 */
-.product-preview .product-gallery-image { object-fit: contain; }
 
 .product-image-loading {
   position: absolute;
@@ -268,7 +270,7 @@
 :root[data-anim='high'] .product-preview { --gallery-duration: 420ms; --gallery-scale: 1.025; }
 
 @media (max-width: 760px) {
-  .product-screenshot { aspect-ratio: 16 / 10; margin: 0 16px 16px; }
+  .product-screenshot { width: calc(100% - 32px); margin: 0 16px 16px; }
   .product-identity { display: none; }
   .product-preview { width: calc(100vw - 24px); max-height: calc(100dvh - 32px); }
   .product-preview-image { height: min(60dvh, 520px); }

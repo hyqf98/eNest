@@ -30,7 +30,6 @@ textarea {
   .page-home .home-card,
   .page-home .home-search-result,
   .page-home .product-slide,
-  .detail-modal,
   .detail-gallery-preview,
   .page-settings :is(.s-card, .account-card, .settings-tabs) {
     backdrop-filter: blur(22px) saturate(1.16);
@@ -157,7 +156,7 @@ textarea {
 }
 
 .switch::after {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .22), 0 0 0 .5px rgba(0, 0, 0, .08);
+  box-shadow: 0 0 3px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .08);
 }
 
 .ui-select-trigger,
@@ -237,10 +236,6 @@ textarea {
 .page-home .home-toolbar {
   margin: 14px 0 22px;
   gap: 14px 28px;
-}
-
-.page-home .home-toolbar .segmented {
-  gap: 18px;
 }
 
 .page-home .home-toolbar .chip.active {
@@ -325,18 +320,12 @@ textarea {
 }
 
 /* Plugin detail */
-.detail-backdrop {
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
 .detail-modal {
   width: min(900px, 94vw);
   max-height: 88vh;
   border-color: var(--apple-edge);
   border-radius: 24px;
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  background: var(--surface);
   box-shadow: var(--shadow-float);
 }
 
@@ -454,21 +443,6 @@ textarea {
   min-height: 36px;
   height: 36px;
   font-weight: 600;
-}
-
-.page-settings .switch {
-  width: 44px;
-  height: 26px;
-  min-width: 44px;
-}
-
-.page-settings .switch::after {
-  width: 20px;
-  height: 20px;
-}
-
-.page-settings .switch.on::after {
-  transform: translateX(17px);
 }
 
 .page-settings .segmented {

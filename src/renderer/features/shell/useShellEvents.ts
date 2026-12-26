@@ -20,6 +20,15 @@ function handleEvent(payload: ShellEventPayload): void {
     else if (useAppearanceStore.getState().appearance.settingsPage) store.setSettingsTab(THEME_SETTINGS_TAB)
   }
   switch (payload.type) {
+    case 'home-status':
+      // 运行中的主题崩溃时保留当前插件或设置，返回首页时使用本地目录。
+      if (payload.state.status === 'error' && !store.homeFailure?.reloadShell) {
+        useShellStore.setState({
+          homeFailure: { message: payload.state.message ?? '首页暂时无法显示，请重试。', reloadShell: false },
+          settingsLeaving: false
+        })
+      }
+      break
     case 'preview-splash':
       window.dispatchEvent(new Event('enest:preview-splash'))
       break
@@ -99,7 +108,17 @@ function handleEvent(payload: ShellEventPayload): void {
 /** 在 ShellLayout 挂载时注册 IPC 事件监听，卸载时取消订阅 */
 export function useShellEvents(): void {
   useEffect(() => {
-    const off = shellApi.onEvent(handleEvent)
-    return off
+    // 首页接管窗口到壳完成挂载之间也可能崩溃。先订阅再补读一次，新事件优先于旧快照。
+    let awaitingSnapshot = !useShellStore.getState().homeFailure
+    const off = shellApi.onEvent(payload => {
+      if (payload.type === 'home-status') awaitingSnapshot = false
+      handleEvent(payload)
+    })
+    if (awaitingSnapshot) void shellApi.getHomeState?.().then(state => {
+      if (awaitingSnapshot && state.status === 'error' && !useShellStore.getState().homeFailure) {
+        handleEvent({ type: 'home-status', state })
+      }
+    }).catch(() => undefined)
+    return () => { awaitingSnapshot = false; off() }
   }, [])
 }

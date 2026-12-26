@@ -102,6 +102,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   let inputEpoch = 0, inputReadRevision = 0, pendingInputs = 0, openedSequence = 0
   let directoryRevision = '', directoryDirty = true, directorySequence = 0
   let directoryFlight: Promise<void> | undefined
+  const opening = new Set<string>()
   let marketResolved = false
   let directoryItems: HomeSearchEntry[] = [], nativeItems: WorkspaceCommand[] = [], nameEntries: HomeSearchEntry[] = []
   let nativeByHandle = new Map<string, WorkspaceCommand>()
@@ -133,6 +134,14 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
       ? items.map(item => item.kind === 'app' && !item.icon && appIcons.has(item.handle) ? { ...item, icon: appIcons.get(item.handle)! } : item)
       : items
   const message = (zh: string, en: string) => state.config?.locale === 'en-US' ? en : zh
+  function actionMessage(error: unknown): string {
+    const detail = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : ''
+    if (/Home surface is not (?:active|current)|Home surface is retired|home surface retired/i.test(detail)) {
+      return message('首页正在切换，请稍后重试。', 'The home page is switching. Please try again.')
+    }
+    if (detail.includes('Plugin activation is busy')) return message('插件正在启动，请稍候。', 'The plugin is starting. Please wait.')
+    return detail || message('操作失败，请重试。', 'Action failed. Please retry.')
+  }
   const usageSession = createDefaultQuickUsageSession({
     read: async () => {
       const result = await bridge.action({ type: 'searchState', operation: 'read' })
@@ -435,8 +444,17 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   }
 
   async function action(request: HomeAction): Promise<void> {
-    const result = await bridge.action(request)
-    if (!result.ok) throw new Error(result.error || message('操作失败或已取消。', 'The action failed or was cancelled.'))
+    const plugin = request.type === 'openPlugin' ? request.pluginId : undefined
+    if (plugin && opening.has(plugin)) return
+    if (plugin) opening.add(plugin)
+    try {
+      const result = await bridge.action(request)
+      if (!result.ok) throw new Error(result.error || message('操作失败或已取消。', 'The action failed or was cancelled.'))
+    } catch (error) {
+      throw new Error(actionMessage(error))
+    } finally {
+      if (plugin) opening.delete(plugin)
+    }
   }
 
   /**
@@ -494,13 +512,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     try {
       result = await bridge.action({ type: 'installSource', kind, ...(source ? { source } : {}) })
     } catch (error) {
-      // 桥接层的拒绝以异常形式到达，且带着 Electron 的方法名包装（"Error invoking remote method '…': Error: …"）。
-      // 首页未激活或已换代是已知情形：剥掉包装换成可操作的提示；其余原因（安装校验等）去掉包装后原样保留。
-      const detail = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : ''
-      if (/Home surface is not (?:active|current)|Home surface is retired/i.test(detail)) {
-        return message('首页尚未就绪，请稍后重试。', 'The home page is not ready yet. Please try again.')
-      }
-      return detail || message('操作失败，请重试。', 'Action failed. Please retry.')
+      return actionMessage(error)
     }
     if (!result.ok) return result.error || message('操作失败或已取消。', 'The action failed or was cancelled.')
     // 已入队：目录稍后会随宿主的 plugins-changed 刷新，这里先清掉上一条提示避免与浮层结果并排。
@@ -599,31 +611,24 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     offAppearance = bridge.onAppearance(acceptAppearance)
     offCommand = bridge.onCommand(handleCommand)
     offTabs = bridge.onTabs(tabs => patch({ tabs }))
-    const [appearance, config, catalog, tabs] = await Promise.allSettled([
-      bridge.getAppearance(), bridge.getConfig(), bridge.getCatalog(), bridge.getTabs()
+    // 主进程在 ready 时推送最新标签，随后再主动核对一次。启动无需等待首次空投影。
+    const [appearance, config, catalog] = await Promise.allSettled([
+      bridge.getAppearance(), bridge.getConfig(), bridge.getCatalog()
     ])
     if (disposed) return
     if (appearance.status === 'fulfilled') acceptAppearance(appearance.value)
     if (config.status === 'fulfilled') { patch({ config: config.value }); callbacks.applyConfig?.(config.value) }
     if (catalog.status === 'fulfilled') acceptCatalog(catalog.value)
     else { marketResolved = true; patch({ marketLoading: false, marketError: true }) }
-    if (tabs.status === 'fulfilled') patch({ tabs: tabs.value })
     void usageSession.initialize().catch(() => undefined)
     patch({ loading: false })
-    if (!state.appearance) { patch({ message: message('外观服务暂时不可用，请从宿主重试。', 'Appearance is unavailable. Retry from the host.') }); return }
+    if (!state.appearance) throw new Error(message('外观服务暂时不可用，请从宿主重试。', 'Appearance is unavailable. Retry from the host.'))
     if (config.status === 'rejected') patch({ message: message('部分数据读取失败，可刷新重试。', 'Some data failed to load. Refresh to retry.') })
     bootstrapping = false
     pendingCommands.splice(0).forEach(handleCommand)
     await afterPaint()
     if (!disposed) await bridge.ready({ revision: state.appearance.appearance.revision, workspaceVersion: 1, routes: ['catalog', 'detail'] })
-    /*
-     * ready 之后补拉一次 Tab 投影。
-     *
-     * 首页通常比主壳先就绪：上面那次 getTabs() 拉到的是空投影，而此时主壳还没
-     * hydrate 完、也不会向一个尚未 ready 的首页推送。等主壳把 tabs 推上来时，
-     * 这条链路才通；但用户看到的是"首屏没有 Tab 条，切去设置再回来才有"。
-     * ready 是宿主认可的确定时点，这里再拉一次即可补上首屏缺的那份数据。
-     */
+    // 如启动期间的标签事件尚未送达，以主进程的当前快照补齐。
     if (!disposed) {
       void bridge.getTabs().then(tabs => { if (!disposed) patch({ tabs }) }).catch(() => undefined)
     }
@@ -637,8 +642,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     searchController?.abort()
     inputEpoch++; directorySequence++
     nameClient?.dispose(); usageSession.dispose()
-    void bridge.action({ type: 'cancelSearch', queryRevision: searchSequence }).catch(() => undefined)
-    void bridge.action({ type: 'searchInput', operation: 'clear' }).catch(() => undefined)
+    // 页面销毁及重载时由主进程收回搜索句柄，旧页面不再往已撤销的通道发消息。
     cancelReadme()
     pendingCommands.length = 0
     offAppearance?.(); offCommand?.(); offTabs?.(); listeners.clear()
@@ -662,7 +666,10 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     pasteInput: () => changeInput('read-clipboard'), clearInput: (id?: string) => changeInput('clear', id),
     setCategory: (category: string) => patch({ category }),
     dismissMessage: () => patch({ message: undefined }),
-    reportError: (error: unknown) => patch({ message: error instanceof Error ? error.message : message('操作失败，请重试。', 'Action failed. Please retry.') }),
+    reportError: (error: unknown) => {
+      // 切到插件后，上一页未完成的点击回执不应在下次返回首页时变成错误横幅。
+      if (state.visible) patch({ message: actionMessage(error) })
+    },
   }
 }
 

@@ -8,13 +8,8 @@
   margin-bottom: 16px;
 }
 .quick-section-head h2 { margin: 0; }
-/* 标题行的开关收到与右侧重置图标按钮同一视觉尺度：这一行是标题区，
-   标准 40×24 的开关放在 16px 标题旁边显得过大，也和 28px 的图标按钮不齐。
-   选择器要带 .page-settings：设置页有一条 `.page-settings .switch` 固定 40×24，
-   单类选择器压不过它。滑块位置按新宽度重算：34 - 左 2 - 右 2 - 滑块 14 = 16px。 */
-.page-settings .quick-section-head .quick-section-switch { flex: 0 0 auto; width: 34px; min-width: 34px; height: 20px; }
-.page-settings .quick-section-head .quick-section-switch::after { width: 14px; height: 14px; }
-.page-settings .quick-section-head .quick-section-switch.on::after { transform: translateX(16px); }
+/* 标题行使用紧凑轨道，滑块大小和行程与常规开关共用计算规则。 */
+.quick-section-head .quick-section-switch { --switch-width: 34px; --switch-height: 20px; }
 .quick-section-spacer { flex: 1 1 auto; }
 .quick-reset-btn { flex-shrink: 0; }
 /* 预设区与标题之间不再画分隔线：设置页其它卡片都是标题下直接接内容，

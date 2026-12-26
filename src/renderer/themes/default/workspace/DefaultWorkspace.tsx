@@ -14,7 +14,8 @@ import { MarketCategoryView } from '@renderer/themes/default/workspace/MarketCat
 import { PluginCardView } from '@renderer/themes/default/workspace/PluginCardView'
 import { PluginDetailView } from '@renderer/themes/default/workspace/PluginDetailView'
 import { usePluginDetailMotion } from '@renderer/themes/default/workspace/usePluginDetailMotion'
-import { RotateCwIcon, PackagePlusIcon, DownloadIcon } from '@renderer/components/icons'
+import { RotateCwIcon, PackagePlusIcon, DownloadIcon, DownloadCloudIcon, SettingsIcon } from '@renderer/components/icons'
+import { Button } from '@renderer/components/ui/Button'
 import { playSearchResultsIn, playWorkspaceEntrance, prepareWorkspaceEntrance, whenVisibleFrame } from '@renderer/themes/default/motion/workspaceMotion'
 import { DefaultThemeBackground } from '@renderer/themes/default/DefaultThemeBackground'
 import { InstallSourceDialog } from '@renderer/themes/default/workspace/InstallSourceDialog'
@@ -44,15 +45,6 @@ function readCategoryFrames(list: HTMLElement) {
     return [section, { left: left - origin.left, top: top - origin.top, width, height }]
   }))
 }
-/** 精选标题旁的手写小注：按星期轮换，给页面留一处"人味"。 */
-const FEATURED_NOTES_ZH = ['周一，从清空剪贴板开始', '周二，把重复的事交给插件', '周三，换个顺手的工具', '周四，离周末还有两天', '周五，看看有什么好玩的', '周六，慢慢折腾', '周日，备好下周的工具']
-const FEATURED_NOTES_EN = ['Monday. Clear the clipboard first.', 'Tuesday. Let a plugin do the repeat work.', 'Wednesday. Try a tool that fits your hand.', 'Thursday. Two days to go.', 'Friday. See what is fun out there.', 'Saturday. Tinker slowly.', 'Sunday. Set up next week.']
-
-function featuredNote(english: boolean): string {
-  const notes = english ? FEATURED_NOTES_EN : FEATURED_NOTES_ZH
-  return notes[new Date().getDay()] ?? notes[1]
-}
-
 /** 从目录契约挑选允许展示的字段，不展开宿主插件记录。 */
 export function workspacePluginPresentation(item: HomeCatalogItem | HomeDetail): PluginPresentation {
   return {
@@ -255,7 +247,8 @@ export function DefaultWorkspace({ controller, onCommit }: {
     presentationsRef.current = { entries, items: stableItems }
     return stableItems
   }, [state.catalog])
-  const marketLoading = state.loading || state.marketLoading
+  // 远程目录仍在连接时，磁盘快照和已安装插件已经可用。仅在完全没有条目时显示加载提示。
+  const marketLoading = state.loading || (state.marketLoading && !plugins.length)
   // 首次市场加载失败时只保留本机已经安装的插件，隐藏缓存中的远程条目。
   const visiblePlugins = useMemo(() => state.marketError ? plugins.filter(plugin => plugin.installed) : plugins, [plugins, state.marketError])
   const seg = state.basePage === 'installed' ? 'installed' : 'browse'
@@ -264,12 +257,14 @@ export function DefaultWorkspace({ controller, onCommit }: {
     const keys = new Set(visiblePlugins.map(plugin => plugin.category))
     return ['全部', ...Object.keys(CATEGORY_I18N).filter(key => keys.has(key)), ...Array.from(keys).filter(key => !CATEGORY_I18N[key])]
   }, [visiblePlugins])
-  const installedCount = visiblePlugins.filter(plugin => plugin.installed).length
-  const catalogSummary = marketLoading
-    ? undefined
-    : state.marketError
-      ? t('market.installedCount', { n: installedCount })
-      : english ? `${visiblePlugins.length} plugins · ${installedCount} installed` : `${visiblePlugins.length} 个插件 · 已安装 ${installedCount} 个`
+  const installedPlugins = useMemo(() => visiblePlugins.filter(plugin => plugin.installed), [visiblePlugins])
+  const installedCount = installedPlugins.length
+  const offlineEmpty = state.marketError && !installedCount
+  const countLabel = state.marketError
+    ? t('market.installedCount', { n: installedCount })
+    : english ? `${visiblePlugins.length} plugins · ${installedCount} installed` : `${visiblePlugins.length} 个插件 · 已安装 ${installedCount} 个`
+  const catalogSummary = marketLoading || offlineEmpty ? undefined : state.marketLoading ? t('market.loading') : countLabel
+  const openSettings = () => void controller.action({ type: 'openSettings' }).catch(controller.reportError)
   /*
    * 插件扩展卡片：目录项里的 `homeCards` 是插件的声明式入口。
    * 只在「浏览 + 全部分类」时出现，与精选区同一层语义；搜索态下列表被结果替代，这里不再插入。
@@ -281,7 +276,7 @@ export function DefaultWorkspace({ controller, onCommit }: {
   const detailOpen = state.route.page === 'detail'
   const detail = detailOpen ? state.detail : undefined
   const carouselItems = useMemo(() => visiblePlugins.filter(plugin => plugin.featured).slice(0, 5), [visiblePlugins])
-  const installedPlugins = useMemo(() => visiblePlugins.filter(plugin => plugin.installed), [visiblePlugins])
+  const showInstalled = useCallback(() => controller.setBasePage('installed'), [controller])
   const onUpdate = useCallback((pluginId: string) => controller.manage({ type: 'updatePlugin', pluginId }, pluginId), [controller])
   const handleOpen = useCallback((pluginId: string) => { void controller.action({ type: 'openPlugin', pluginId }).catch(controller.reportError) }, [controller])
   const handleDetailOrigin = useCallback((pluginId: string | undefined, element?: HTMLElement | null) => {
@@ -376,7 +371,14 @@ export function DefaultWorkspace({ controller, onCommit }: {
         orb 模式没有 Tab 条（左侧圆轨就是导航），不渲染。 */}
     {state.tabs && state.tabs.tabStyle === 'classic' && (
       <HomeTabStrip tabs={state.tabs} english={english}
-        onHome={() => void controller.action({ type: 'navigate', route: { page: 'catalog' } }).catch(controller.reportError)}
+        onHome={() => {
+          if (state.route.page !== 'catalog') void controller.navigate({ page: 'catalog' })
+          else if (!searching) {
+            if (seg === 'installed') controller.setBasePage('catalog')
+            if (state.category !== '全部') controller.setCategory('全部')
+            scrollRef.current?.parentElement?.scrollTo({ top: 0 })
+          }
+        }}
         onActivate={tabId => void controller.action({ type: 'tabActivate', tabId }).catch(controller.reportError)}
         onClose={tabId => void controller.action({ type: 'tabClose', tabId }).catch(controller.reportError)} />
     )}
@@ -389,10 +391,27 @@ export function DefaultWorkspace({ controller, onCommit }: {
           </InstallSourceDialog>
           <button type="button" className="market-icon-btn market-manage" onClick={controller.openInstallPanel}
             title={t('market.installManager')} aria-label={t('market.installManager')}><DownloadIcon size={17} /></button>
-          <button type="button" className="market-icon-btn market-refresh" onClick={() => void controller.refreshCatalog()} disabled={state.refreshing} aria-busy={state.refreshing} title={state.refreshing ? english ? 'Refreshing…' : '正在刷新…' : english ? 'Refresh marketplace' : '刷新市场'} aria-label={english ? 'Refresh marketplace' : '刷新插件市场'}><RotateCwIcon size={16} /></button>
+          <button type="button" className="market-icon-btn market-refresh" onClick={() => void controller.refreshCatalog()}
+            disabled={state.refreshing} aria-busy={state.refreshing || state.marketLoading}
+            title={state.refreshing ? english ? 'Refreshing…' : '正在刷新…' : english ? 'Refresh marketplace' : '刷新市场'}
+            aria-label={english ? 'Refresh marketplace' : '刷新插件市场'}><RotateCwIcon size={16} /></button>
         </DefaultWorkspaceSearch>
         {state.message && <div className="market-source-notice default-workspace-notice" role="status"><span>{state.message}</span><button type="button" className="btn btn-ghost btn-sm" onClick={controller.dismissMessage}>{english ? 'Dismiss' : '关闭提示'}</button></div>}
-        {state.marketError && <div className="market-source-notice default-workspace-notice" role="alert">
+        {offlineEmpty && !searching && <section className="market-offline" aria-label={t('market.offlineTitle')}>
+          <div className="market-offline-icon"><DownloadCloudIcon size={36} /></div>
+          <h2 aria-live="polite">{t('market.offlineTitle')}</h2>
+          <p>{t('market.offlineHint')}</p>
+          <div className="market-offline-actions">
+            <Button variant="primary" disabled={state.refreshing} onClick={() => void controller.refreshCatalog()}>
+              <RotateCwIcon size={16} />{state.refreshing ? t('market.retrying') : t('market.retry')}
+            </Button>
+            <InstallSourceDialog initialTab="package" onSubmit={controller.installSource}>
+              <Button variant="ghost"><PackagePlusIcon size={16} />{t('market.installLocal')}</Button>
+            </InstallSourceDialog>
+            <Button onClick={openSettings}><SettingsIcon size={16} />{t('nav.settings')}</Button>
+          </div>
+        </section>}
+        {state.marketError && !offlineEmpty && <div className="market-source-notice default-workspace-notice" role="alert">
           <span>{t('market.loadFailed')}</span>
           <button type="button" className="btn btn-ghost btn-sm" disabled={state.refreshing} onClick={() => void controller.refreshCatalog()}>
             {state.refreshing ? t('market.retrying') : t('market.retry')}
@@ -400,20 +419,20 @@ export function DefaultWorkspace({ controller, onCommit }: {
         </div>}
         {!searching && !marketLoading && !state.marketError && seg === 'browse' && state.category === '全部' && carouselItems.length > 0 && (
           <section className="market-featured" aria-label={english ? 'Recommended by the plugin repository' : '插件仓库推荐'}>
-            <div className="market-featured-heading"><h2>{english ? 'Featured' : '精选'}</h2><span className="market-featured-note" aria-hidden="true">{featuredNote(english)}</span></div>
+            <div className="market-featured-heading"><h2>{english ? 'Featured' : '精选'}</h2></div>
             <FeaturedCarousel items={carouselItems} onOpen={handleOpen} onDetail={handleDetail} onUpdate={onUpdate}
               paused={detailOpen || !state.visible} continuous={state.appearance.appearance.animation.continuous} mediaVisible={state.visible} prepaint={prepaint} />
           </section>
         )}
-        {!searching && !marketLoading && seg === 'browse' && <HomeQuickEntries english={english} categories={categoryKeys} activeCategory={state.category}
+        {!searching && !state.loading && !offlineEmpty && seg === 'browse' && <HomeQuickEntries english={english} categories={categoryKeys} activeCategory={state.category}
           cards={state.category === '全部' ? homeCardEntries : []}
           onCategory={key => controller.setCategory(key)}
           onCard={(pluginId, cardId) => void controller.action({ type: 'openHomeCard', pluginId, cardId }).catch(controller.reportError)}
-          onOpenSettings={() => void controller.action({ type: 'openSettings' }).catch(controller.reportError)} />}
+          onOpenSettings={openSettings} />}
         {!searching && !marketLoading && seg === 'browse' && state.category === '全部' && installedPlugins.length > 0 && (
-          <InstalledRail plugins={installedPlugins} english={english} onOpen={handleOpen} />
+          <InstalledRail plugins={installedPlugins} english={english} onOpen={handleOpen} onShowAll={showInstalled} />
         )}
-        {!searching && <DefaultWorkspaceCatalog plugins={visiblePlugins} categoryKeys={categoryKeys} category={state.category} seg={seg}
+        {!searching && !offlineEmpty && <DefaultWorkspaceCatalog plugins={visiblePlugins} categoryKeys={categoryKeys} category={state.category} seg={seg}
           animationLevel={state.appearance.appearance.animation.effective}
           loading={marketLoading} marketError={state.marketError} gridRef={gridRef} controller={controller} onOpen={handleOpen}
           onDetail={handleDetail} onUpdate={onUpdate} />}

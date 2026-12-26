@@ -241,10 +241,9 @@
 .page-settings textarea:not(.settings-combo *, .expand-search *, .runtime-log-lines *) {
   background: var(--settings-inset-surface) !important;
 }
-/* 抬高一层的那几个（选中态、开关、卡片本身）用更实的变量。
+/* 选中态和卡片本身使用更实的背景色。
    标签栏的选中态不在其中：它压在同色的玻璃底板上，靠 !important 的嵌套表面色分不出来，见上面的晕染规则。 */
 .page-settings .segmented button.active,
-.page-settings .switch,
 .page-settings input[type='checkbox'],
 .page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn).active,
 .page-settings .hotkey-card.active,
@@ -339,7 +338,11 @@
 .page-settings :is(.chip, .ui-select-trigger, .color-swatch-btn, .switch, .font-slot-chip):not(.settings-combo *):focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings .btn:focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings :is(button, input):disabled { cursor: not-allowed; opacity: .5; }
-.page-settings .switch { width: 40px; height: 24px; min-width: 40px; padding: 0; background: var(--settings-inset-raised); border-color: var(--settings-inset-edge); }
+/* 关闭时让轨道和滑块保持明暗差，半透明卡片上也能看清两端的间距。 */
+.page-settings .switch {
+  background: color-mix(in srgb, var(--text) 17%, var(--settings-inset-raised));
+  border-color: var(--settings-inset-edge);
+}
 .page-settings .switch.on { background: var(--accent); border-color: transparent; }
 .page-settings .segmented { box-sizing: border-box; height: var(--settings-control-h); padding: 3px; margin: 0; gap: 3px; background: var(--settings-inset-surface); border-color: var(--settings-inset-edge); }
 .page-settings .segmented button { box-sizing: border-box; height: 28px; min-height: 28px; padding: 0 12px; font-size: calc(13px * var(--appearance-font-scale, 1)); display: inline-flex; align-items: center; justify-content: center; }

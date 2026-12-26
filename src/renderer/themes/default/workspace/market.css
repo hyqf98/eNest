@@ -59,16 +59,6 @@
 .market-featured { margin-bottom: 18px; }
 .market-featured-heading { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
 .market-featured-heading h2 { margin: 0; font-size: calc(16px * var(--appearance-font-scale, 1)); font-weight: 700; }
-.market-featured-heading > span { color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
-/* 手写小注：整页唯一一处"人在说话"，颜色压到六成，稍微歪一度。 */
-.market-featured-heading .market-featured-note {
-  color: color-mix(in srgb, var(--text) 60%, transparent);
-  font-family: "Kaiti SC", "STKaiti", "Kaiti", "Xingkai SC", var(--font);
-  font-size: calc(14px * var(--appearance-font-scale, 1));
-  letter-spacing: .04em;
-  transform: rotate(-1deg);
-  text-shadow: none;
-}
 
 .market-search-header {
   display: flex;
@@ -93,47 +83,23 @@
   gap: 8px 24px;
 }
 .page-home .home-toolbar .segmented {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  border-radius: 0;
-  gap: 18px;
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-.page-home .home-toolbar .segmented,
-.page-home .home-toolbar .segmented button,
-.page-home .home-toolbar .segmented button.active {
-  background: transparent !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--catalog-edge);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-2) 62%, transparent);
 }
 .page-home .home-toolbar .segmented button {
-  position: relative;
-  padding: 8px 0;
-  height: 36px;
-  border-radius: 0;
+  min-height: 30px;
+  padding-inline: 14px;
+  border-radius: 9px;
   font-weight: 550;
-  color: var(--text-3);
-  box-shadow: none;
-  background: transparent;
+  color: var(--text-2);
 }
 .page-home .home-toolbar .segmented button.active {
-  color: var(--text);
-  box-shadow: none;
-  background: transparent;
-}
-.page-home .home-toolbar .segmented button.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--accent);
-  border-radius: 2px;
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent), var(--shadow-soft);
 }
 .page-home .home-toolbar .chip { height: 30px; padding: 0 13px; font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .page-home .home-toolbar .chip:not(.active) {
@@ -482,6 +448,36 @@
   animation: market-loading-icon-pulse 1.8s ease-in-out infinite;
 }
 .market-loading-icon svg { width: 34px; height: 34px; }
+/* 离线首次使用时把重连、本地安装与设置放在同一处，空目录不渲染分类占位。 */
+.market-offline {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: clamp(280px, 100dvh - 220px, 660px);
+  padding: 24px 12px;
+  text-align: center;
+}
+.market-offline-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--catalog-edge, var(--border)), var(--shadow-soft);
+}
+.market-offline h2 { margin: 20px 0 8px; font-size: calc(22px * var(--appearance-font-scale, 1)); }
+.market-offline p {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--text-2);
+  font-size: calc(14px * var(--appearance-font-scale, 1));
+  line-height: 1.65;
+  text-wrap: balance;
+}
+.market-offline-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; }
+.market-offline-actions .btn { min-height: 38px; border-radius: 12px; padding: 0 16px; }
 .market-loading strong { color: var(--text); font-size: calc(14px * var(--appearance-font-scale, 1)); font-weight: 620; letter-spacing: -.015em; }
 .market-loading > span:last-child { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 :root[data-anim='low'] .market-loading,
