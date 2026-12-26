@@ -38,4 +38,4 @@ export function pluginChromeBarHeight(
 }
 
 /** 壳子 chrome 线性图标描边（Lucide 风格，区间 1.5–1.75） */
-export const UI_ICON_STROKE_WIDTH = 1.6
+export const UI_ICON_STROKE_WIDTH = 1.75

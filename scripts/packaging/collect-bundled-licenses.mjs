@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -72,6 +73,14 @@ export async function collectBundledLicenses({ projectDir = process.cwd(), sourc
     for (const dependency of Object.keys(info.dependencies || {}).sort()) await visitPackage(dependency, dir)
   }
   for (const name of seeds) await visitPackage(name, projectDir)
+  // 线性图标按需内联，无法从 npm 的运行时导入中自动发现。
+  if (existsSync(join(sourceDir, 'icons.paths.ts'))) {
+    packages.push({
+      name: 'lucide-static', version: '1.96.0', license: 'ISC AND MIT',
+      repository: 'https://github.com/lucide-icons/lucide', destination: 'lucide-static@1.96.0',
+      files: ['LUCIDE-LICENSE.txt'], dir: join(projectDir, 'assets/icons')
+    })
+  }
   packages.sort((a, b) => a.destination.localeCompare(b.destination))
   await rm(outputDir, { recursive: true, force: true })
   await mkdir(outputDir, { recursive: true })
