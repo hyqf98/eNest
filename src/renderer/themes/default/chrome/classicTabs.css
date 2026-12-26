@@ -1,9 +1,11 @@
+@import './tabButtons.css';
+
 /* Safari 风格经典标签条支持横向滚动；留白可拖窗口，标签和关闭按钮为 no-drag，保留独立命中区。 */
 .tab-strip {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   height: 100%;
   min-width: 0;
   /* 撑满标题栏剩余宽度，让右侧的插件标识贴住窗口右缘。 */
@@ -16,7 +18,7 @@
 .tab-strip-scroll {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   /* 参与父级 flex 分配。缺这条时滚动容器只占内容宽度，右侧 .titlebar-drag-fill
      的位置随 tab 数量伸缩，看起来像整条 Tab 的宽度被固定住了。 */
@@ -37,64 +39,6 @@
   -webkit-app-region: drag;
 }
 
-.home-tab,
-.tab {
-  -webkit-app-region: no-drag;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  /*
-   * 宽度跟随内容：flex: 0 0 auto + 无 width，由文字长度决定。
-   * 上限只用来兜住异常长名（防止单个 Tab 吃掉整条），取 220px —— 常见中文/英文
-   * 插件名基本都在这个范围里，不必截断；真正超长的仍然省略，鼠标悬停有 title 全名。
-   */
-  max-width: 220px;
-  padding: 0 10px;
-  border-radius: 7px;
-  color: var(--text-2);
-  font-size: calc(12px * var(--appearance-font-scale, 1));
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  /* Keep the outline inside the tab so the horizontal scroller cannot crop it. */
-  box-shadow: inset 0 0 0 1px var(--border);
-  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
-  flex: 0 0 auto;
-}
-
-.home-tab span,
-.tab > span:nth-child(2) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.home-tab:hover,
-.tab:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-
-/*
- * 激活项：靠底色深浅与描边区分，不用 accent 底线。
- *
- * 底色跟随标题栏透明度（--appearance-tab-opacity）：标题栏全透明时标签页只留一圈细线，
- * 透出窗口背景，与标题栏材质保持一致；不透明时才回到实底。固定实底会在透明档下
- * 留一块白底，和标题栏脱节。
- * 不用 `inset 0 -2px 0 accent` 底线：那 2px 橙色会贴着 tab 下沿形成一条突兀横线（用户两次反馈）。
- * 投影同样淡出，透明档下不该有"浮起"的实心块。
- */
-.home-tab.active,
-.tab.active {
-  background: color-mix(in srgb, var(--surface) calc(var(--appearance-tab-opacity, 0) * 100%), transparent);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow:
-    inset 0 0 0 1px var(--border-strong),
-    0 1px 3px rgba(15, 23, 42, calc(var(--appearance-tab-opacity, 0) * 0.1));
-}
-
 .tab .ico,
 .tab .plugin-icon-tab {
   /* 对齐 PLUGIN_ICON_DISPLAY_TAB=20（区间 20–24） */
@@ -108,83 +52,6 @@
   color: white;
   flex-shrink: 0;
   overflow: hidden;
-}
-
-.tab .close {
-  width: 16px;
-  height: 16px;
-  margin-right: -3px;
-  border-radius: 4px;
-  display: grid;
-  place-items: center;
-  opacity: 0;
-  color: var(--text-3);
-  transition: opacity 0.12s, background 0.12s, color 0.12s;
-  flex-shrink: 0;
-}
-
-.tab-badge {
-  flex: 0 0 auto;
-  max-width: 4.5em;
-  padding: 0.08em 0.4em;
-  border-radius: 0.65em;
-  background: var(--danger);
-  color: white;
-  font-size: 0.7em;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tab:hover .close,
-.tab.active .close { opacity: 1; }
-.tab .close:hover {
-  background: var(--surface-3);
-  color: var(--text);
-}
-
-/* 休眠占位与普通 Tab 视觉一致，只保留 title 提示；避免出现额外标签样式。 */
-.tab.lazy {
-  opacity: 1;
-}
-
-/* 崩溃 Tab：红色小点 + 重试图标 */
-.tab.crashed {
-  color: var(--danger);
-}
-
-/* 崩溃底色同样跟随标题栏透明度：透明档下只留红字与红描边，不留一块实色底。 */
-.tab.crashed:hover,
-.tab.crashed.active {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger-soft) calc(var(--appearance-tab-opacity, 0) * 100%), transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent);
-}
-
-.tab .crash-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-soft);
-  flex-shrink: 0;
-}
-
-.tab .retry {
-  display: grid;
-  place-items: center;
-  color: var(--danger);
-  flex-shrink: 0;
-}
-
-.tab:hover .retry { opacity: 1; }
-
-@media (max-width: 520px) {
-  .tab {
-    padding: 0 8px;
-    font-size: calc(12px * var(--appearance-font-scale, 1));
-  }
 }
 
 :root[data-anim="high"] .tab,

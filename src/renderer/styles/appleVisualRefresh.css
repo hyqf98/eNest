@@ -45,7 +45,6 @@ textarea {
 .market-icon-btn,
 .chip,
 .segmented,
-.switch,
 .settings-combo,
 .color-swatch-btn {
   border-radius: var(--appearance-control-radius, var(--radius-sm));
@@ -53,37 +52,12 @@ textarea {
 
 /* Host chrome surfaces share one material language. Plugin documents keep their own stylesheets. */
 .titlebar,
-.home-tab,
-.tab,
-.home-strip-tab,
 .window-controls,
 .notify-card,
 .quick-shell,
 .quick-access-actions,
 .quick-categories-slot {
   border-color: var(--apple-edge);
-}
-
-.home-tab,
-.tab,
-.home-strip-tab {
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface) 34%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-strong) 72%, transparent);
-}
-
-.home-tab:hover,
-.tab:hover,
-.home-strip-tab:hover {
-  background: color-mix(in srgb, var(--surface) 64%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, var(--border-strong));
-}
-
-.home-tab.active,
-.tab.active,
-.home-strip-tab.active {
-  background: color-mix(in srgb, var(--surface) 74%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--border-strong)), 0 2px 8px color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 .window-controls > button {

@@ -12,6 +12,7 @@
 import type { HomeTabsSnapshot } from '@shared/types/home'
 import { HouseIcon, RotateCwIcon, XIcon } from '@renderer/components/icons'
 import { PluginIcon } from '@renderer/components/PluginIcon'
+import { useTabStripNavigation } from '@renderer/themes/default/chrome/useTabStripNavigation'
 
 const PLUGIN_ICON_DISPLAY_TAB = 20
 
@@ -23,10 +24,11 @@ export function HomeTabStrip({ tabs, english, onActivate, onClose, onHome }: {
   onHome: () => void
 }) {
   const homeActive = tabs.view === 'home'
+  const navigation = useTabStripNavigation(homeActive ? null : tabs.activeTabId, tabs.tabs.length, onClose)
   return (
-    <div className="home-tab-strip" role="tablist" aria-label={english ? 'Workspace tabs' : '工作区标签'}>
+    <div className="home-tab-strip" role="tablist" aria-label={english ? 'Workspace tabs' : '工作区标签'} {...navigation}>
       <button type="button" className={`home-strip-tab${homeActive ? ' active' : ''}`}
-        title={english ? 'Home' : '首页'} onClick={onHome}>
+        role="tab" aria-selected={homeActive} title={english ? 'Home' : '首页'} onClick={onHome}>
         <HouseIcon size={13} strokeWidth={1.7} />
         <span>{english ? 'Home' : '首页'}</span>
       </button>
@@ -39,6 +41,8 @@ export function HomeTabStrip({ tabs, english, onActivate, onClose, onHome }: {
             : tab.title
         return (
           <button key={tab.id} type="button" title={hint}
+            role="tab" aria-selected={active} data-tab={tab.id}
+            onAuxClick={event => { if (event.button === 1) onClose(tab.id) }}
             className={`home-strip-tab${active ? ' active' : ''}${tab.crashed ? ' crashed' : ''}`}
             onClick={() => onActivate(tab.id)}>
             {tab.crashed
@@ -49,8 +53,9 @@ export function HomeTabStrip({ tabs, english, onActivate, onClose, onHome }: {
             {tab.badge && <span className="tab-badge" aria-label={`${english ? 'Badge' : '角标'} ${tab.badge}`}>{tab.badge}</span>}
             {tab.crashed && <span className="retry" aria-hidden="true"><RotateCwIcon size={10} strokeWidth={2.2} /></span>}
             <span className="close" role="button" tabIndex={-1} aria-label={english ? 'Close' : '关闭'}
+              title={english ? `Close ${tab.title}` : `关闭 ${tab.title}`}
               onClick={event => { event.stopPropagation(); onClose(tab.id) }}>
-              <XIcon size={9} strokeWidth={1.7} />
+              <XIcon size={12} />
             </span>
           </button>
         )

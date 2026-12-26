@@ -11,6 +11,7 @@ import { PluginIcon } from '@renderer/components/PluginIcon'
 import { PLUGIN_ICON_DISPLAY_TAB } from '@shared/plugin/marketPresentation'
 import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/features/plugin-window/pluginWindowDrag'
 import { createDefaultChromeApi } from './api'
+import { useTabStripNavigation } from './useTabStripNavigation'
 import '@renderer/features/plugin-window/plugin-window-drag.css'
 import './classicTabs.css'
 
@@ -27,6 +28,8 @@ export function TabStrip() {
 
   // 首页高亮：仅 market；设置/开发者打开时不高亮首页
   const homeActive = view === 'home'
+  const navigation = useTabStripNavigation(homeActive ? null : activeTabId, tabs.length,
+    tabId => void chrome.dispatch({ type: 'close', tabId }))
 
   useEffect(() => {
     const root = stripRef.current
@@ -59,8 +62,8 @@ export function TabStrip() {
 
   return (
     <div className="tab-strip" ref={stripRef}>
-      <div className="tab-strip-scroll">
-        <button className={`home-tab${homeActive ? ' active' : ''}`} type="button" title="首页" onClick={() => void chrome.dispatch({ type: 'home' })}>
+      <div className="tab-strip-scroll" role="tablist" aria-label="工作区标签" {...navigation}>
+        <button className={`home-tab${homeActive ? ' active' : ''}`} type="button" title="首页" role="tab" aria-selected={homeActive} onClick={() => void chrome.dispatch({ type: 'home' })}>
           <HouseIcon size={13} strokeWidth={1.7} />
           首页
         </button>
@@ -78,7 +81,10 @@ export function TabStrip() {
               key={tab.id}
               type="button"
               data-tab={tab.id}
+              role="tab"
+              aria-selected={active}
               data-plugin-id={tab.pluginId}
+              onAuxClick={event => { if (event.button === 1) void chrome.dispatch({ type: 'close', tabId: tab.id }) }}
               title={hint}
               className={`tab${active ? ' active' : ''}${stateClass}`}
               onClick={() => void chrome.dispatch({ type: 'activate', tabId: tab.id })}
@@ -104,12 +110,13 @@ export function TabStrip() {
               )}
               <span
                 className="close"
+                title={`关闭 ${tab.title}`}
                 onClick={(e) => {
                   e.stopPropagation()
                   void chrome.dispatch({ type: 'close', tabId: tab.id })
                 }}
               >
-                <XIcon size={9} strokeWidth={1.7} />
+                <XIcon size={12} />
               </span>
             </button>
           )

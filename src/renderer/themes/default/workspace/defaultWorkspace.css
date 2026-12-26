@@ -1,5 +1,6 @@
 /* 首页独立文档统一处理窗口顶部留白、目录和详情的层级；背景层与内容区不抢占焦点。 */
 @import '@renderer/components/windowControls.css';
+@import '@renderer/themes/default/chrome/tabButtons.css';
 
 #home-root { width: 100%; height: 100%; }
 .default-workspace { position: relative; width: 100%; height: 100%; overflow: hidden; isolation: isolate; background: var(--bg); }
@@ -46,12 +47,12 @@
   position: absolute;
   /* 垂直方向按标题栏高度居中，不能写 top:50%——那是相对整个工作区居中，
      Tab 条会掉到页面中部。这里用标题栏高度的一半再回退自身一半。 */
-  top: calc((var(--titlebar-h, 36px) - 26px) / 2);
+  top: calc((var(--titlebar-h, 36px) - 28px) / 2);
   left: var(--window-controls-width);
   z-index: 195;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   max-width: calc(100% - 200px);
   min-width: 0;
   overflow-x: auto;
@@ -60,102 +61,6 @@
   -webkit-app-region: no-drag;
 }
 .home-tab-strip::-webkit-scrollbar { display: none; }
-
-.home-strip-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  max-width: 220px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: calc(12px * var(--appearance-font-scale, 1));
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  flex: 0 0 auto;
-  cursor: pointer;
-  box-shadow: inset 0 0 0 1px var(--border);
-  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
-  -webkit-app-region: no-drag;
-}
-.home-strip-tab > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
-.home-strip-tab:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-/*
- * 激活项：底色深浅 + 描边区分，不用 accent 底线。
- *
- * 底色跟随标题栏透明度（--appearance-tab-opacity）：标题栏全透明时只留一圈细线，
- * 透出窗口背景；不透明时才回到实底。固定实底在透明档下会留一块白底，与标题栏脱节。
- * 不用 `inset 0 -2px 0` 橙线：那 2px 会贴着 tab 下沿形成突兀横线。
- * 投影同样淡出，透明档下不该有"浮起"的实心块。主壳 classicTabs.css 用同一套。
- */
-.home-strip-tab.active {
-  background: color-mix(in srgb, var(--surface) calc(var(--appearance-tab-opacity, 0) * 100%), transparent);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow:
-    inset 0 0 0 1px var(--border-strong),
-    0 1px 3px rgba(15, 23, 42, calc(var(--appearance-tab-opacity, 0) * 0.1));
-}
-/*
- * 焦点样式：去掉全局 :focus-visible 的橙色 outline（base.css 用
- * `outline: 2px solid var(--link)`，--link 就是 accent 橙），键盘可达性改用
- * 与 active 同色的中性内环表达，整条 Tab 条上不再出现任何橙色。
- */
-.home-strip-tab:focus { outline: none; }
-.home-strip-tab:focus-visible {
-  outline: none;
-  box-shadow:
-    inset 0 0 0 1px var(--text),
-    inset 0 0 0 2px color-mix(in srgb, var(--surface) 60%, transparent);
-}
-.home-strip-tab.crashed { color: var(--danger); }
-/* 崩溃底色同样跟随标题栏透明度：透明档下只留红字与红描边，不留一块实色底。 */
-.home-strip-tab.crashed:hover,
-.home-strip-tab.crashed.active {
-  background: color-mix(in srgb, var(--danger-soft) calc(var(--appearance-tab-opacity, 0) * 100%), transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent);
-}
-.home-strip-tab .ico { flex-shrink: 0; }
-.home-strip-tab .crash-dot {
-  width: 8px; height: 8px; border-radius: 50%;
-  background: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft);
-  flex-shrink: 0;
-}
-.home-strip-tab .tab-badge {
-  flex: 0 0 auto;
-  max-width: 4.5em;
-  padding: 0.08em 0.4em;
-  border-radius: 0.65em;
-  background: var(--danger);
-  color: white;
-  font-size: 0.7em;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.home-strip-tab .retry { display: grid; place-items: center; color: var(--danger); flex-shrink: 0; }
-/* 关闭键：默认隐藏，hover / active 时显出（与主壳一致）。 */
-.home-strip-tab .close {
-  width: 16px; height: 16px;
-  margin-right: -3px;
-  border-radius: 4px;
-  display: grid; place-items: center;
-  opacity: 0;
-  color: var(--text-3);
-  flex-shrink: 0;
-  transition: opacity 0.12s, background 0.12s, color 0.12s;
-}
-.home-strip-tab:hover .close,
-.home-strip-tab.active .close { opacity: 1; }
-.home-strip-tab .close:hover { background: var(--surface-3); color: var(--text); }
 
 .default-workspace > .page-home {
   top: var(--titlebar-h, 36px);

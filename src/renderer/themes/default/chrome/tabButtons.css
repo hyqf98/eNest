@@ -1,0 +1,93 @@
+/* 标题栏和首页各自持有窗口拖动区，两份文档共用标签的尺寸、状态与点击区域。 */
+:is(.tab-strip-scroll, .home-tab-strip) {
+  --tab-ink: color-mix(in srgb, var(--accent) 52%, var(--text));
+  --tab-tint: color-mix(in srgb, var(--surface) calc(var(--appearance-tab-opacity, 0) * 100%), transparent);
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 4px;
+}
+
+:is(.tab-strip-scroll, .home-tab-strip) > [role='tab'] {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 28px;
+  max-inline-size: min(220px, 46vw);
+  padding: 0 9px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: clamp(11px, calc(12.5px * var(--appearance-font-scale, 1)), 17px);
+  font-weight: 520;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: background-color .14s, color .14s, box-shadow .14s;
+}
+
+:is(.tab, .home-strip-tab) > span:nth-child(2) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is(.tab-strip-scroll, .home-tab-strip) > [role='tab']:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, var(--tab-tint));
+}
+
+:is(.tab-strip-scroll, .home-tab-strip) > [role='tab'].active {
+  color: var(--tab-ink);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--accent) 16%, var(--tab-tint));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 20%, transparent);
+}
+
+:is(.tab-strip-scroll, .home-tab-strip) > [role='tab']:focus-visible {
+  outline: 2px solid var(--tab-ink);
+  outline-offset: -2px;
+}
+
+:is(.tab, .home-strip-tab) :is(.ico, .retry, .close, .crash-dot, .tab-badge) { flex: none; }
+:is(.tab, .home-strip-tab) .close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-inline: -2px -5px;
+  border-radius: 6px;
+  color: inherit;
+  opacity: 0;
+  transition: opacity .12s, background-color .12s;
+}
+:is(.tab, .home-strip-tab):is(.active, :hover, :focus-visible) .close { opacity: .78; }
+:is(.tab, .home-strip-tab) .close:hover { background: color-mix(in srgb, currentColor 14%, transparent); opacity: 1; }
+:is(.tab, .home-strip-tab) .tab-badge {
+  max-width: 4.5em;
+  padding: .1em .4em;
+  border-radius: .65em;
+  background: var(--danger);
+  color: white;
+  font-size: .76em;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:is(.tab-strip-scroll, .home-tab-strip) > [role='tab'].crashed {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--tab-tint));
+}
+:is(.tab, .home-strip-tab) .crash-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+:is(.tab, .home-strip-tab) .retry { display: grid; place-items: center; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.tab-strip-scroll, .home-tab-strip) > [role='tab'], :is(.tab, .home-strip-tab) .close { transition: none; }
+}
