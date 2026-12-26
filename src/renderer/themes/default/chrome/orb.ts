@@ -6,17 +6,19 @@
  * 同步到 root[data-anim] / root[data-theme] + token 变量；CSS 动效与配色按档位、主题缩放。
  */
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
-import { DEFAULT_ANIMATION_LEVEL, isAnimationLevel, resolveAnimationLevel } from '@shared/theme/animationLevel'
+import { DEFAULT_ANIMATION_LEVEL, isAnimationLevel } from '@shared/theme/animationLevel'
 import type { ThemeChromeSnapshot as OrbState } from '@shared/types/themeChrome'
 import { applyLevelToDefaults } from '@renderer/gsap/marketMotion'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import '@renderer/styles/appearance.css'
 import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/features/plugin-window/pluginWindowDrag'
 import { createDefaultChromeApi } from './api'
-import { projectOrbDepth } from './orbDepth'
+import { projectOrbDepth, projectOrbLayout } from './orbDepth'
 import { createOrbCaption } from './orbCaption'
+import { createOrbEffects } from './orbEffects'
 import { ACCOUNT_ICON, createOrbItem, orbMarkup, type OrbItemSpec } from './orbMarkup'
 import './orb.css'
+import './orbEffects.css'
 import '@renderer/features/plugin-window/plugin-window-drag.css'
 
 type Part = 'rail' | 'dock'
@@ -32,7 +34,7 @@ const COLLAPSE_DELAY_MS = 260
  * 时长从元素实际 computed style 读取，避免按档位硬编码落后于 CSS 改动。
  */
 function narrowDelayMs(): number {
-  if (currentAnimLevel() === 'low' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0
   const nodes = [document.getElementById('orb-panel'), document.querySelector('.orb-item')]
   let longest = 0
   for (const node of nodes) {
@@ -48,13 +50,6 @@ function narrowDelayMs(): number {
   }
   // 40ms 缓冲覆盖一帧合成与 setBounds 的往返。
   return longest ? Math.round(longest * 1000) + 40 : 320
-}
-/** 展开错落 delay 基准：40 + i * 38（medium） */
-const STAGGER_BASE_MS = 40
-const STAGGER_STEP_MS = 38
-
-function currentAnimLevel(): AnimationLevel {
-  return resolveAnimationLevel(document.documentElement.dataset.anim)
 }
 
 function applyAnimLevel(level: AnimationLevel): void {
@@ -120,14 +115,6 @@ function readUrlTheme(): 'light' | 'dark' | null {
   }
 }
 
-/** 展开 item 错落 delay：low 归零，high 略拉长 */
-function itemStaggerMs(index: number): number {
-  const lv = currentAnimLevel()
-  if (lv === 'low') return 0
-  const base = STAGGER_BASE_MS + Math.min(index, 5) * STAGGER_STEP_MS
-  return lv === 'high' ? Math.round(base * 1.2) : base
-}
-
 // captionClose：宿主看门狗在光标离开轨道后主动收回拓宽并通知这里，
 // 避免视图变大导致 pointerout 未触发时浮层残留。
 const chrome = createDefaultChromeApi(PART, {
@@ -135,6 +122,7 @@ const chrome = createDefaultChromeApi(PART, {
   captionClose: () => { caption.hide() }
 })
 const caption = createOrbCaption(open => chrome.dispatch({ type: 'caption', open }))
+let effects: ReturnType<typeof createOrbEffects>
 const rootEl = document.getElementById('orb-root')
 if (!rootEl) throw new Error('#orb-root missing')
 const root: HTMLElement = rootEl
@@ -228,10 +216,6 @@ function applyExpanded(reveal = false): void {
   panel?.toggleAttribute('inert', !expanded)
   panel?.setAttribute('aria-hidden', String(!expanded))
   root.classList.toggle('expanded', expanded)
-  // 入列错落；收起不加 delay，整列一起退更跟手
-  root.querySelectorAll<HTMLElement>('.orb-item').forEach((el, i) => {
-    el.style.transitionDelay = expanded && !dragActive ? `${itemStaggerMs(i)}ms` : '0ms'
-  })
   // 展开后条目尺寸才可测量，景深按真实位置重算一次；
   // 同时把当前激活插件滚进视野——条目多时面板只显示一屏，
   // 不定位就会出现「展开后看不到自己正在用哪个插件」。
@@ -321,35 +305,59 @@ let previousDots = ''
 const RAIL_VISIBLE_TABS = 4
 let railTabsExpanded = false
 
-/** 展开/滚动/激活变化后重算景深的 rAF 句柄（同一帧内多次触发合并为一次） */
+/** 只在列表、滚动位置或视口变化时测量。指针沿轨道滑动时，直接使用未缩放的圆心。 */
+function measureRail(panel: HTMLElement) {
+  const items = Array.from(panel.querySelectorAll<HTMLElement>('.orb-item'))
+  const scrollTop = panel.scrollTop
+  const pitch = items[0]?.offsetHeight || 1
+  const middle = panel.getBoundingClientRect().top + panel.clientHeight / 2
+  const centers = items.map(item => item.offsetTop + item.offsetHeight / 2 - scrollTop)
+  const layout = projectOrbLayout(centers, panel.clientHeight, pitch, state.tabs.length)
+  const active = items.findIndex(item => item.classList.contains('active'))
+  items.forEach((item, index) => {
+    const { offset, position } = layout[index]
+    item.style.setProperty('--orb-arc', offset.toFixed(2) + 'px')
+    setOrbFactor(item, '--orb-position', position)
+  })
+  return { items, layout, pitch, middle, active }
+}
+
 let depthFrame = 0
-/** 鼠标当前悬停的条目序号；-1 表示未悬停（回落中线焦点） */
-let depthPointerIndex = -1
+let railLayout: ReturnType<typeof measureRail> | undefined
 
 function syncDepth(): void {
   if (PART !== 'rail' || disposed) return
   const panel = document.getElementById('orb-panel')
   if (!panel) return
-  const items = Array.from(panel.querySelectorAll<HTMLElement>('.orb-item'))
-  if (!items.length) return
-  // 一次批量读取所有条目的几何：连续 getBoundingClientRect 会各自触发同步布局，
-  // 条目多时（聚合展开可达数十个）是 hover 卡顿的主要来源。
-  // 统一先读进数组，后续计算只用内存里的数字。
-  const panelRect = panel.getBoundingClientRect()
-  const rects = items.map(item => item.getBoundingClientRect())
-  const activeIndex = items.findIndex(item => item.classList.contains('active'))
-  projectOrbDepth(panelRect, rects, depthPointerIndex, activeIndex).forEach(({ depth, inBand }, index) => {
-    const item = items[index]
-    const value = String(depth)
-    if (item.style.getPropertyValue('--orb-depth') !== value) item.style.setProperty('--orb-depth', value)
-    if (inBand) {
-      if (item.dataset.orbFocus !== '1') item.dataset.orbFocus = '1'
-    } else if (item.dataset.orbFocus) delete item.dataset.orbFocus
+  railLayout ??= measureRail(panel)
+  const { items, layout, pitch, middle, active } = railLayout
+  const keyboardItem = document.activeElement?.matches(':focus-visible')
+    ? document.activeElement.closest<HTMLElement>('.orb-item') : null
+  const target = dragActive ? null : pointerOverItem ?? keyboardItem
+  const index = target ? items.indexOf(target) : active
+  let focus = layout[index]?.position ?? 0
+  // 叠放顺序以当前行的圆心为准，指针在这一行内滑动时只改变放大幅度。
+  setOrbFactor(panel, '--orb-focus', focus)
+  if (target && target === pointerOverItem && lastPointer) {
+    // 关闭钮伸出原行时仍归属当前球面，避免焦点越过相邻行的中线。
+    const pointer = (lastPointer.y - middle) / pitch
+    focus += Math.max(-0.5, Math.min(0.5, pointer - focus))
+  }
+  items.forEach((item, index) => {
+    const { depth, lift } = projectOrbDepth(layout[index].position, focus)
+    setOrbFactor(item, '--orb-depth', depth)
+    setOrbFactor(item, '--orb-lift', target ? lift : 0)
   })
 }
 
+function setOrbFactor(item: HTMLElement, name: string, factor: number): void {
+  const value = factor.toFixed(3)
+  if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value)
+}
+
 /** 合并同一帧内的多次景深重算（滚动/resize 会高频触发） */
-function scheduleDepthSync(): void {
+function scheduleDepthSync(layoutChanged = true): void {
+  if (layoutChanged) railLayout = undefined
   if (depthFrame) return
   depthFrame = requestAnimationFrame(() => {
     depthFrame = 0
@@ -441,8 +449,10 @@ function syncPanel(): void {
     }))
   }
   const items: OrbItemSpec[] = [{ key: 'home', kind: 'home', title: '首页', active: homeActive }]
-  /** tab 多到撑满轨道时折叠：只列前 RAIL_VISIBLE_TABS 个，其余收进「+N」；点开后全量显示。 */
-  const collapse = state.tabs.length > RAIL_VISIBLE_TABS + 1 && !railTabsExpanded
+  // 只剩一个额外标签时直接显示，清掉此前的展开状态，避免遗留无用的收起按钮。
+  const canCollapse = state.tabs.length > RAIL_VISIBLE_TABS + 1
+  if (!canCollapse) railTabsExpanded = false
+  const collapse = canCollapse && !railTabsExpanded
   const shownTabs = collapse ? state.tabs.slice(0, RAIL_VISIBLE_TABS) : state.tabs
   for (const tab of shownTabs) {
     items.push({ key: `tab:${tab.id}`, kind: 'tab', tabId: tab.id, title: tab.title,
@@ -453,10 +463,9 @@ function syncPanel(): void {
   if (collapse) {
     const hidden = state.tabs.length - RAIL_VISIBLE_TABS
     items.push({ key: 'overflow', kind: 'overflow', count: hidden,
-      title: `还有 ${hidden} 个标签，点击展开全部`, color: 'var(--orb-face-bg)' })
-  } else if (railTabsExpanded && state.tabs.length > RAIL_VISIBLE_TABS) {
-    items.push({ key: 'overflow', kind: 'overflow', count: 0, title: '收起为前 4 个标签',
-      color: 'var(--orb-face-bg)' })
+      title: `还有 ${hidden} 个标签，点击展开全部` })
+  } else if (railTabsExpanded) {
+    items.push({ key: 'overflow', kind: 'overflow', count: 0, title: `收起为前 ${RAIL_VISIBLE_TABS} 个标签` })
   }
   const contribs = state.contribEntries ?? []
   if (contribs.length) items.push({ key: 'separator', kind: 'separator' })
@@ -484,7 +493,8 @@ function syncPanel(): void {
       face.setAttribute('aria-label', item.title ?? '')
       if (item.active) face.setAttribute('aria-current', 'page')
       else face.removeAttribute('aria-current')
-      if (item.color) face.style.background = item.color
+      if (item.color) face.style.setProperty('--orb-item-color', item.color)
+      else face.style.removeProperty('--orb-item-color')
       if (item.kind === 'overflow') {
         const count = face.querySelector('.orb-overflow-count')
         if (count) count.textContent = item.count ? `+${item.count}` : '−'
@@ -521,8 +531,8 @@ function syncPanel(): void {
     requestAnimationFrame(() => { if (expanded && !disposed && !pointerWithinChrome && !panelHasFocus()) revealActiveItem() })
   }
   lastActiveKey = activeKey
-  schedulePointerSync(true)
   scheduleDepthSync()
+  schedulePointerSync(true)
   dropTarget?.refresh()
 }
 
@@ -552,46 +562,31 @@ function revealActiveItem(): void {
     active = panel.querySelector<HTMLElement>('.orb-item.active')
   }
   if (!active) return
-  const panelRect = panel.getBoundingClientRect()
-  const rect = active.getBoundingClientRect()
-  // 已经在可视区内（含少量余量）就不动，避免展开时发生无意义的滚动。
-  const margin = 8
-  const visible = rect.top >= panelRect.top + margin && rect.bottom <= panelRect.bottom - margin
-  if (visible) { scheduleDepthSync(); return }
-  // 目标：激活项中心对齐面板可视中线。
-  const target = panel.scrollTop + (rect.top + rect.height / 2) - (panelRect.top + panelRect.height / 2)
-  panel.scrollTop = Math.max(0, target)
-  // 滚动后条目位置变了，景深清晰带要跟着重算。
+  // 展开时条目正从中线向外滑动，使用布局坐标定位，避开动画中的临时位置。
+  const margin = parseFloat(getComputedStyle(panel).scrollPaddingTop) || 0
+  const top = active.offsetTop - panel.scrollTop
+  if (top < margin || top + active.offsetHeight > panel.clientHeight - margin) {
+    panel.scrollTop = active.offsetTop + (active.offsetHeight - panel.clientHeight) / 2
+  }
   scheduleDepthSync()
 }
 
-/**
- * 指针下的条目高亮（补 :hover 的缺口）。
- *
- * 为什么需要：关闭一个插件后列表重排，鼠标没动 → 浏览器不会重算 `:hover`，
- * 新落到指针下的条目收不到 hover，`.orb-item:hover .orb-close` 不生效，
- * 关闭按钮（×）就不显示 —— 用户必须再抖一下鼠标才能看到，无法连续关闭。
- *
- * 这里用真实坐标做一次 `elementFromPoint`，给命中的条目挂 `is-pointer-over`，
- * 并清掉其他条目的残留。CSS 里把 `:hover` 与这个 class 并列，两者等价。
- */
+/** 以同一帧命中的条目驱动放大、亮弧、关闭钮和名称。列表重排后也按原指针位置重新命中。 */
 function syncPointerOverItem(reposition = false): void {
   if (PART !== 'rail' || disposed) return
   const panel = document.getElementById('orb-panel')
   if (!panel) return
   const point = railPointerPosition()
   const under = point ? document.elementFromPoint(point.x, point.y) : null
-  const hovered = under?.closest<HTMLElement>('.orb-item') ?? null
+  const hovered = dragActive ? null : under?.closest<HTMLElement>('.orb-item') ?? null
+  effects?.track(hovered, point)
   if (hovered !== pointerOverItem) {
     pointerOverItem?.classList.remove('is-pointer-over')
     hovered?.classList.add('is-pointer-over')
     pointerOverItem = hovered
     reposition = true
   }
-  if (reposition || !hovered) {
-    const index = hovered ? Array.from(panel.children).indexOf(hovered) : -1
-    if (depthPointerIndex !== index) { depthPointerIndex = index; scheduleDepthSync() }
-  }
+  if ((hovered || reposition) && !depthFrame) syncDepth()
   const face = hovered?.querySelector<HTMLElement>('.orb-face'), title = face?.getAttribute('aria-label')
   caption.update(face, title, reposition)
 }
@@ -629,7 +624,7 @@ function bindDrag(): void {
       root.classList.toggle('plugin-drag-session', dragActive)
       if (dragActive) { cancelClose(); cancelNarrow(); setExpanded(true) }
       else if (changed) scheduleClose()
-      if (changed) { applyExpanded(); dropTarget?.refresh() }
+      if (changed) { applyExpanded(); schedulePointerSync(true); dropTarget?.refresh() }
     }
   })
   dragDisposers.push(() => { dropTarget?.dispose(); dropTarget = null })
@@ -638,6 +633,7 @@ function bindDrag(): void {
 function disposeDrag(): void {
   if (disposed) return
   disposed = true
+  effects?.clear()
   cancelClose(); cancelNarrow(); cancelDepthSync()
   if (pointerFrame) { cancelAnimationFrame(pointerFrame); pointerFrame = 0 }
   if (expandFrame) { cancelAnimationFrame(expandFrame); expandFrame = 0 }
@@ -749,13 +745,18 @@ function bindEvents(): void {
         if (dockDragSuppressClick) return
         setExpanded(true)
         // Native keyboard/AX button activation emits click with detail 0, not mousemove.
-        if (e.detail === 0) document.getElementById('orb-panel')?.querySelector<HTMLElement>('.orb-face')?.focus({ preventScroll: true })
+        if (e.detail === 0) {
+          const panel = document.getElementById('orb-panel')
+          const current = panel?.querySelector<HTMLElement>('.active .orb-face') ?? panel?.querySelector<HTMLElement>('.orb-face')
+          current?.focus({ preventScroll: true })
+        }
         return
       }
       if (!expanded || t.closest('#orb-panel')?.hasAttribute('inert')) return
+      if (!dragActive) effects?.pulse(t)
     }
     if (t.closest('[data-overflow]')) {
-      // 折叠 ↔ 全量切换：面板保持展开，位置由 applyExpanded 重新错落。
+      // 折叠与全量切换时保持面板展开，按新位置重排弧线。
       railTabsExpanded = !railTabsExpanded
       syncPanel()
       return
@@ -847,9 +848,10 @@ function bindEvents(): void {
   }
   const focusIn = (): void => {
     if (focusExitTimer != null) { window.clearTimeout(focusExitTimer); focusExitTimer = null }
-    if (panelHasFocus()) cancelClose()
+    if (panelHasFocus()) { cancelClose(); scheduleDepthSync(false) }
   }
   const focusOut = (): void => {
+    scheduleDepthSync(false)
     if (focusExitTimer != null) window.clearTimeout(focusExitTimer)
     focusExitTimer = window.setTimeout(() => {
       focusExitTimer = null
@@ -868,13 +870,33 @@ function bindEvents(): void {
   root.addEventListener('focusout', focusOut)
   window.addEventListener('blur', blur)
 
-  // 滚动时清晰带跟随面板可视中线；窗口 resize 后条目位置也会变，一并重算。
+  // 滚动或调整窗口后，先更新弧线，再按新位置确定悬停项和名称浮层。
   const panel = document.getElementById('orb-panel')
-  const onScroll = (): void => { schedulePointerSync(true); scheduleDepthSync() }
+  const navigate = (event: KeyboardEvent): void => {
+    if (!panel || !expanded || panel.inert || event.altKey || event.metaKey || event.ctrlKey) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setExpanded(false)
+      return
+    }
+    const buttons = Array.from(panel.querySelectorAll<HTMLButtonElement>('.orb-face'))
+    const index = buttons.findIndex(button => button === document.activeElement)
+    if (index < 0) return
+    const positions = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: buttons.length - 1 }
+    const next = positions[event.key as keyof typeof positions]
+    if (next === undefined) return
+    event.preventDefault()
+    const button = buttons[(next + buttons.length) % buttons.length]
+    button.focus({ preventScroll: true })
+    button.scrollIntoView({ block: 'nearest' })
+  }
+  panel?.addEventListener('keydown', navigate)
+  const onScroll = (): void => { scheduleDepthSync(); schedulePointerSync(true) }
   panel?.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onScroll, { passive: true })
   eventDisposers.push(() => {
     panel?.removeEventListener('scroll', onScroll)
+    panel?.removeEventListener('keydown', navigate)
     window.removeEventListener('resize', onScroll)
     cancelDepthSync()
   })
@@ -928,6 +950,7 @@ async function boot(): Promise<void> {
 
   root.className = 'orb-rail'
   root.innerHTML = orbMarkup(PART)
+  if (PART === 'rail') effects = createOrbEffects(root)
   caption.attach(document.getElementById('orb-caption'))
   bindEvents()
   bindDockDrag()

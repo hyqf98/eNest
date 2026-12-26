@@ -30,7 +30,9 @@ export function orbMarkup(part: 'rail' | 'dock'): string {
         <span class="orb-handle-grip"></span>
         <span class="orb-handle-dots" id="orb-dots"></span>
       </button>
+      <span class="orb-comet" aria-hidden="true"></span>
       <div class="orb-panel" id="orb-panel" inert aria-hidden="true"></div>
+      <span class="orb-ripple" aria-hidden="true"></span>
     </div>
     <span class="orb-caption" id="orb-caption" role="tooltip" aria-hidden="true"></span>
   `
@@ -57,21 +59,25 @@ export function createOrbItem(item: OrbItemSpec): HTMLElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'orb-face'
+  // 按钮保留原位，只有球面随指针移动，放大时仍可从原位置点击或拖出插件。
+  const glass = document.createElement('span')
+  glass.className = 'orb-glass'
+  button.appendChild(glass)
   if (item.kind === 'home') {
     button.dataset.home = '1'
-    button.innerHTML = lucideSvgMarkup(LUCIDE_PATHS.house)
+    glass.innerHTML = lucideSvgMarkup(LUCIDE_PATHS.house)
   } else if (item.kind === 'settings') {
     button.dataset.settings = '1'
-    button.innerHTML = ACCOUNT_PORTRAIT
+    glass.innerHTML = ACCOUNT_PORTRAIT
   } else if (item.kind === 'overflow') {
     button.dataset.overflow = '1'
     const count = document.createElement('span')
     count.className = 'orb-overflow-count'
-    button.appendChild(count)
+    glass.appendChild(count)
   } else {
     const glyph = document.createElement('span')
     glyph.className = 'orb-glyph'
-    button.appendChild(glyph)
+    glass.appendChild(glyph)
     if (item.kind === 'tab') {
       const image = document.createElement('img')
       image.className = 'orb-icon'
@@ -80,21 +86,25 @@ export function createOrbItem(item: OrbItemSpec): HTMLElement {
       image.hidden = true
       image.onload = () => { const loaded = Boolean(image.getAttribute('src') && image.naturalWidth); image.hidden = !loaded; glyph.hidden = loaded }
       image.onerror = () => { image.hidden = true; glyph.hidden = false }
-      button.appendChild(image)
+      glass.appendChild(image)
       const badge = document.createElement('span')
       badge.className = 'orb-badge'
       badge.hidden = true
-      button.appendChild(badge)
+      glass.appendChild(badge)
       button.dataset.activate = item.tabId
     } else button.dataset.contrib = item.contributionId
   }
+  const reflection = document.createElement('span')
+  reflection.className = 'orb-reflection'
+  reflection.setAttribute('aria-hidden', 'true')
+  glass.appendChild(reflection)
   node.appendChild(button)
   if (item.kind === 'tab') {
     const close = document.createElement('button')
     close.type = 'button'
     close.className = 'orb-close'
     close.dataset.close = item.tabId
-    close.innerHTML = lucideSvgMarkup(LUCIDE_PATHS.x, 8, 1.7)
+    close.innerHTML = lucideSvgMarkup(LUCIDE_PATHS.x, 11)
     node.appendChild(close)
   }
   return node

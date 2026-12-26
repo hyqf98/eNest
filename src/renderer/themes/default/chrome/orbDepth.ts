@@ -1,27 +1,28 @@
-// 将指针或激活项作为视觉焦点，按条目中心距离量化景深；焦点带保持可读。
-const ORB_DEPTH_MAX = 4
-const ORB_FOCUS_BAND_UNITS = 1.05
+// 84px 的原生轨道内，圆心距窗边 29–44px，内侧还要容下放大的球面、光圈和角标。
+const MAX_BEND = 15
 
-interface OrbDepthRect {
-  top: number
-  height: number
+/** 圆心位置按实际布局测量，弓高只看打开的插件数，折叠成 +N 时也保留这些插件的权重。 */
+export function projectOrbLayout(centers: readonly number[], panelHeight: number, pitch: number, tabCount: number) {
+  if (!centers.length) return []
+  const span = centers[centers.length - 1] - centers[0]
+  const halfChord = Math.max(0, Math.min(span, panelHeight - pitch) / 2)
+  // 单插件也要能看到弧线。短轨的弓高不超过半弦的一半，避免相邻图标分离。
+  const bend = Math.min(halfChord / 2, MAX_BEND * tabCount / (tabCount + 0.6))
+  const radius = bend > 0 ? (halfChord ** 2 + bend ** 2) / (2 * bend) : 0
+  const step = Math.max(1, pitch)
+  return centers.map(center => {
+    const y = center - panelHeight / 2
+    const offset = bend > 0 && Math.abs(y) < halfChord
+      ? Math.sqrt(radius ** 2 - y ** 2) - (radius - bend)
+      : 0
+    return { position: y / step, offset }
+  })
 }
 
-export function projectOrbDepth(panel: OrbDepthRect, items: readonly OrbDepthRect[], pointerIndex: number, activeIndex: number) {
-  if (!items.length) return []
-  const center = (item: OrbDepthRect) => item.top + item.height / 2
-  const averageHeight = Math.max(1, items.reduce((total, item) => total + item.height, 0) / items.length)
-  const centerDistance = items.length > 1 ? Math.abs(center(items[1]) - center(items[0])) : 0
-  const pitch = centerDistance > 1 ? centerDistance : averageHeight
-  const pointerOnRail = pointerIndex >= 0 && pointerIndex < items.length
-  const focusCenter = pointerOnRail ? center(items[pointerIndex]) : activeIndex >= 0 ? center(items[activeIndex]) : center(panel)
-  return items.map((item, index) => {
-    const distanceUnits = Math.abs(center(item) - focusCenter) / pitch
-    const inBand = distanceUnits <= ORB_FOCUS_BAND_UNITS
-    const isActive = !pointerOnRail && index === activeIndex
-    const depth = inBand || isActive
-      ? 0
-      : Math.min(ORB_DEPTH_MAX, Math.max(1, Math.round(distanceUnits - ORB_FOCUS_BAND_UNITS + 1)))
-    return { depth, inBand }
-  })
+/** 用未缩放的行距作单位，指针经过两球之间时平滑交接放大比例。 */
+export function projectOrbDepth(position: number, focus: number) {
+  const distance = Math.abs(position - focus)
+  const depth = Math.min(1, Math.max(0, (distance - 1) / 3))
+  const lift = distance < 1.5 ? (1 + Math.cos(distance * Math.PI / 1.5)) / 2 : 0
+  return { depth, lift }
 }

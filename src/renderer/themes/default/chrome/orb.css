@@ -15,15 +15,27 @@ body {
      阴影同样按 data-theme 分档，与壳子 --shadow-soft/--shadow-float 同强度量级 */
   --orb-face-bg: color-mix(in srgb, var(--surface, #ffffff) 94%, transparent);
   --orb-face-border: var(--border-strong, rgba(15, 23, 42, 0.16));
-  --orb-face-ring: color-mix(in srgb, var(--surface, #ffffff) 92%, transparent);
-  --orb-face-ring-2: color-mix(in srgb, var(--text-2, #666c70) 46%, transparent);
-  --orb-selected-scale: 1.06;
-  --orb-hover-scale: 1.12;
-  --orb-hover-x: 3px;
+  --orb-size: 38px;
+  --orb-direction: 1;
+  --orb-accent: var(--accent, #005dcb);
+  --orb-rim: rgb(255 255 255 / 84%);
+  --orb-glass: color-mix(in srgb, var(--surface, white) 94%, var(--orb-accent));
+  --orb-close-bg: var(--surface, #fff);
+  --orb-alert: color-mix(in srgb, var(--danger, #d6373f) 35%, #ab1321);
+  --orb-close-inset: -5px;
+  --orb-zoom: 0.25;
+  --orb-reach: 5px;
+  /* 算上悬停亮边，放大后的上沿落在相邻图标圆心下方约 5px。各档按放大幅度让位。 */
+  --orb-spacing: 7px;
+  --orb-feedback-duration: 180ms;
   --orb-press-scale: 1.02;
-  --orb-feedback-duration: 200ms;
-  --orb-close-bg: rgba(255, 255, 255, 0.95);
-  --orb-close-border: rgba(15, 23, 42, 0.1);
+  --orb-fold: 10px;
+  --orb-stagger: 26ms;
+  --orb-enter: 360ms;
+  --orb-exit: 220ms;
+  --orb-spring: cubic-bezier(0.2, 1.18, 0.34, 1);
+  --orb-rest: cubic-bezier(0.22, 1, 0.36, 1);
+  --orb-bead-shadow: 0 2px 4px rgb(24 39 67 / 14%), 0 6px 12px rgb(24 39 67 / 10%);
   --orb-shadow:
     0 1px 2px rgba(15, 23, 42, 0.04),
     0 6px 16px rgba(15, 23, 42, 0.08);
@@ -37,16 +49,17 @@ body {
   box-sizing: border-box;
   background: transparent !important;
   overflow: visible;
-  font-family: system-ui, -apple-system, 'PingFang SC', sans-serif;
+  font-family: var(--font, system-ui, -apple-system, 'PingFang SC', sans-serif);
   pointer-events: none;
 }
 
 :root[data-theme='dark'] .orb-rail {
   --orb-face-bg: color-mix(in srgb, var(--surface, #161b24) 96%, transparent);
-  /* token 的深色 border-strong(0.16) 在深底上过淡，圆球描边用更亮的固定值 */
-  --orb-face-border: rgba(255, 255, 255, 0.22);
-  --orb-close-bg: rgba(30, 36, 48, 0.96);
-  --orb-close-border: rgba(255, 255, 255, 0.2);
+  --orb-face-border: rgb(255 255 255 / 22%);
+  --orb-rim: rgb(255 255 255 / 48%);
+  --orb-glass: color-mix(in srgb, var(--surface, #2c2c2e) 90%, var(--orb-accent));
+  --orb-close-bg: var(--surface, #2c2c2e);
+  --orb-bead-shadow: 0 2px 4px rgb(0 0 0 / 32%), 0 6px 12px rgb(0 0 0 / 24%);
   --orb-shadow:
     0 1px 2px rgba(0, 0, 0, 0.3),
     0 6px 18px rgba(0, 0, 0, 0.42);
@@ -56,77 +69,58 @@ body {
   --orb-handle-shadow: 1px 0 6px rgba(0, 0, 0, 0.45);
 }
 
-/*
- * Tab 区：撑满视图并垂直居中内容。
- * 收起时整区不抢点击（仅 handle 命中），避免 84px 宽挡插件。
- * 展开后 zone 可命中，保证把手↔圆球滑动不丢 hover。
- *
- * 高度约束：zone 直接取 100% 视图高度（而不是 `top:50% + translateY(-50%)`），
- * 由 flex 居中内容。居中定位在内容高于视口时会把超出部分**对称**溢出到上下之外，
- * 而 #orb-root / 原生视图是 overflow:hidden，首尾圆球就会被切成一半；
- * 撑满 + 居中配合 .orb-panel 的内部滚动，首尾始终完整可见。
- */
+
+/* 名称出现时主进程将原生视图从 84px 加宽至 320px。轨道留在原位，只有把手和展开区接收指针。 */
 .orb-tabs-zone {
   position: absolute;
-  left: 0;
   top: 0;
+  left: 0;
   width: min(100%, 84px);
   height: 100%;
-  pointer-events: none;
+  box-sizing: border-box;
+  padding-block: 8px;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  box-sizing: border-box;
-  /* 用上下的 padding 留出渐隐带与安全边距：条目不会顶到窗口边缘被原生视图裁掉。 */
-  padding: var(--orb-edge-gap, 8px) 0;
-  --orb-edge-gap: 8px;
+  pointer-events: none;
 }
+.orb-rail.expanded .orb-tabs-zone { pointer-events: auto; }
 
-.orb-rail.expanded .orb-tabs-zone {
-  pointer-events: auto;
-}
+/* 右停靠只翻转轨道方向，图标、文字和光源仍然朝上。 */
+:root[data-orb-dock='right'] .orb-rail { --orb-direction: -1; }
+:root[data-orb-dock='right'] .orb-tabs-zone { left: auto; right: 0; }
+:root[data-orb-dock='right'] .orb-panel { align-items: flex-end; }
+:root[data-orb-dock='right'] .orb-item { left: auto; right: var(--orb-bend); }
+:root[data-orb-dock='right'] .orb-close { left: auto; right: calc(var(--orb-close-inset) - var(--orb-bend)); }
+:root[data-orb-dock='right'] .orb-badge { right: auto; left: -3px; }
 
-/* ========== 悬停名称浮层 ==========
- * 原生 title 的弹出延迟由系统控制（约 0.5s，不可配置），悬停找插件时太迟滞。
- * 这个共享浮层由 orb.ts 在 pointerover 时立即显示。
- *
- * 关键：WebContentsView 里的 DOM 画不出视图边界。悬停期间主进程会把轨道视图
- * 从 84px 临时拓宽（+ORB_RAIL_CAPTION_EXTRA_W = 236px，总宽 320px），
- * 浮层画在拓宽出来的那块视图内部；否则会被原生边界裁掉（表现为名称铺满轨道、
- * 右侧出现硬切边，并压住插件内容）。
- *
- * max-width 必须小于拓宽后的可用宽度（320 - 圆球占位 72 - 间隙 8 ≈ 240），
- * 这里取 200 留出省略号与边框余量；box-sizing 用 border-box，让 200 含 padding。
- */
+/* 文字在放大后的球面旁边停稳，视图无法加宽时在图标上下换行。 */
 .orb-caption {
   position: fixed;
-  left: 0;
   top: 0;
+  left: 0;
   z-index: 60;
   box-sizing: border-box;
   max-width: 200px;
-  padding: 3px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--orb-face-border);
+  width: max-content;
+  padding: 5px 11px;
+  border-radius: 14px;
   background: var(--orb-face-bg);
-  color: var(--text, #2f3437);
-  font-size: 11.5px;
-  line-height: 15px;
-  /* 默认单行省略：侧向展开展示完整名称时不允许换行，避免气泡变高。
-     退化态（data-side 被移除，视图没拓宽）改由下面的规则换行。 */
+  color: var(--text, #222630);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 17px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: var(--orb-shadow);
+  box-shadow: inset 0 0 0 1px var(--border, rgb(25 36 54 / 10%)), var(--orb-shadow);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  /* 立即出现、极短淡入：悬停响应速度优先于动效仪式感。 */
-  transition: opacity 90ms linear, visibility 0s linear 90ms;
+  transform: translateX(calc(var(--orb-direction) * -4px));
+  transition: opacity 90ms ease, transform 130ms var(--orb-rest), visibility 0s linear 90ms;
 }
-/* 退化态：侧向空间不足（视图未拓宽）时贴在圆球上下的小字行。
-   允许换行，把长名称折成 2-3 行窄块，而不是横向压到 icon 上。 */
 .orb-caption:not([data-side='1']) {
+  border-radius: 8px;
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 14px;
@@ -136,361 +130,283 @@ body {
 .orb-caption.is-visible {
   opacity: 1;
   visibility: visible;
-  transition: opacity 90ms linear, visibility 0s;
+  transform: none;
+  transition-delay: 0s;
 }
-/* 低动效/减少动态：直接显示，不做淡入。 */
-:root[data-anim='low'] .orb-caption,
-:root[data-anim='low'] .orb-caption.is-visible {
-  transition: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .orb-caption,
-  .orb-caption.is-visible { transition: none; }
+.orb-caption.is-following[data-side='1'] {
+  transition: top 130ms var(--orb-rest), opacity 90ms ease, transform 130ms var(--orb-rest);
 }
 
-/* ========== 右侧停靠（root[data-orb-dock="right"]） ==========
- * 原生视图已由主进程移到窗口右缘，宽度不变；这里把轨道内部的横向方向整体镜像：
- * 把手贴右缘、panel 向右对齐、展开从右侧滑入、悬停向右移动改为向左。
- * 不改任何纵向规则，所以上下渐隐与景深衰减在两侧完全一致。 */
-:root[data-orb-dock='right'] .orb-tabs-zone {
-  left: auto;
-  right: 0;
-  justify-content: flex-end;
-}
-
-:root[data-orb-dock='right'] .orb-panel {
-  margin-left: 0;
-  margin-right: -6px;
-  align-items: flex-end;
-  padding: 20px 10px 20px 0;
-  /* 收起时从右侧滑出（与左侧的 translateX(-10px) 镜像） */
-  transform: translateX(10px);
-}
-
-:root[data-orb-dock='right'] .orb-rail.expanded .orb-panel { transform: translateX(0); }
-
-:root[data-orb-dock='right'] .orb-handle {
-  order: 2;
-  margin-left: 0;
-  margin-right: 2px;
-  border-left: 1px solid var(--orb-face-border);
-  border-right: 0;
-  border-radius: 10px 0 0 10px;
-  box-shadow: -1px 0 5px rgba(15, 23, 42, 0.08);
-}
-:root[data-orb-dock='right'][data-theme='dark'] .orb-handle {
-  box-shadow: -1px 0 6px rgba(0, 0, 0, 0.45);
-}
-:root[data-orb-dock='right'] .orb-rail.expanded .orb-handle { transform: translateX(4px); }
-
-/* 条目入场/悬停方向镜像 */
-:root[data-orb-dock='right'] .orb-item { transform: translateX(10px) scale(0.68); }
-:root[data-orb-dock='right'] .orb-rail.expanded .orb-item { transform: translateX(0) scale(1); }
-:root[data-orb-dock='right'] .orb-face { margin-left: 0; margin-right: 4px; }
-:root[data-orb-dock='right'] .orb-item > .orb-face:hover,
-:root[data-orb-dock='right'] .orb-item.is-pointer-over > .orb-face,
-:root[data-orb-dock='right'] .orb-item > .orb-face:focus-visible {
-  transform: scale(var(--orb-hover-scale)) translateX(calc(-1 * var(--orb-hover-x)));
-}
-
-/* 关闭按钮与角标移到镜像侧 */
-:root[data-orb-dock='right'] .orb-close { left: auto; right: 0; }
-:root[data-orb-dock='right'] .orb-badge { right: auto; left: -0.45em; }
-
-/* 聚合圈与贡献分隔线跟随右边对齐 */
-:root[data-orb-dock='right'] .orb-contrib-sep { margin: 4px 14px 6px 0; }
-
+/* 把手是收拢后的圆轨。彩点沿用各插件颜色，当前项的亮边与展开后呼应。 */
 .orb-handle {
-  flex-shrink: 0;
+  position: absolute;
+  left: 1px;
   width: 12px;
-  height: 48px;
+  height: 52px;
   box-sizing: border-box;
-  border: 1px solid var(--orb-face-border);
-  border-left: 0;
-  border-radius: 0 10px 10px 0;
-  /* 与圆球/classic 同源的主题 token 配色；不用 backdrop-filter（透明视图内取不到下层） */
-  background: var(--orb-face-bg);
+  border: 1px solid var(--border, rgb(22 36 50 / 12%));
+  border-radius: 9px;
+  background: linear-gradient(155deg, rgb(255 255 255 / 22%), transparent 55%), var(--orb-face-bg);
   color: var(--text-2, #5c6578);
-  box-shadow: var(--orb-handle-shadow);
+  box-shadow: inset 0 1px 1px var(--orb-rim), var(--orb-handle-shadow);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 5px;
   cursor: pointer;
   padding: 0;
-  margin-left: 2px;
   z-index: 4;
   pointer-events: auto;
-  transition:
-    opacity 0.22s ease,
-    transform 0.28s cubic-bezier(0.22, 1.2, 0.36, 1);
+  transition: opacity 150ms ease, transform 180ms var(--orb-rest);
 }
-
-/* 展开后把手淡出但保留占位，避免 zone 内 hit 区塌陷触发 leave */
+:root[data-orb-dock='right'] .orb-handle { left: auto; right: 1px; }
 .orb-rail.expanded .orb-handle {
   opacity: 0;
-  transform: translateX(-4px);
+  transform: translateX(calc(-5px * var(--orb-direction))) scaleY(0.68);
 }
-
 .orb-handle-grip {
   width: 2px;
-  height: 12px;
+  height: 10px;
   border-radius: 2px;
   background: currentColor;
-  opacity: 0.8;
+  opacity: 0.5;
 }
-
 .orb-handle-dots {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   align-items: center;
 }
-
 .orb-handle-dots i {
-  width: 3px;
-  height: 3px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  display: block;
-  opacity: 0.9;
-  transition: width 0.16s ease, height 0.16s ease, box-shadow 0.16s ease;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 25%);
 }
-
-/* 活动定位点：放大成短棒 + 双层光环，收起态一眼锁定当前插件/首页。 */
 .orb-handle-dots i.on {
-  width: 5px;
-  height: 5px;
-  box-shadow:
-    0 0 0 1.5px color-mix(in srgb, var(--surface, #ffffff) 90%, transparent),
-    0 0 0 2.5px color-mix(in srgb, currentColor 38%, transparent);
+  width: 6px;
+  height: 6px;
+  color: var(--orb-accent);
+  box-shadow: 0 0 0 1px var(--orb-face-bg), 0 0 0 2px color-mix(in srgb, currentColor 48%, transparent);
 }
 
+/* 滚动容器给首尾留出放大和投影的空间。渐隐只落在留白内，避免切掉外圈。 */
 .orb-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0;
-  margin-left: -6px;
-  /* 占满 zone 宽度：面板宽度按内容收缩时，overflow-x:hidden 的裁切边界会落在
-     圆球悬停放大 + 右移 + 外圈之外，把悬停外圈切掉。撑满后裁切边界让到视图右缘。 */
   width: 100%;
-  /* 不被 flex 压缩：zone 内还有把手占位，压缩会让右缘提前，重新切到悬停外圈。 */
-  flex: 0 0 auto;
-  /*
-   * overflow 同时裁纵向。圆球投影 0 6px 16px 向上扩散约 10px，首项阴影会被切出硬边。
-   * 上下 padding 加到 20px 让出阴影空间。右内边距归零：padding 会把横向裁切边界往里推，
-   * 更早切掉 high 档悬停外圈（放大 1.18 + 右移 6px + 外圈 5px）。
-   * 高度由 zone 的 flex 约束给出（zone 本身夹在视口内），这里**不能**再写 vh 上限：
-   * 两套上限会互相打架，且 vh 算不进 zone 的 padding 与渐隐带。
-   */
-  padding: 20px 0 20px 10px;
+  max-height: 100%;
+  padding: 48px 10px;
+  scroll-padding-block: 48px;
   box-sizing: border-box;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
   overscroll-behavior: contain;
-  /* 上下边缘渐隐：内容进入/离开可视区时自然淡出，避免被硬边切断。
-     用 mask 而不是叠一层渐变底色——rail 视图是透明的，叠底色会露出方块。 */
-  --orb-fade-top: 26px;
-  --orb-fade-bottom: 26px;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--orb-fade-top),
-    #000 calc(100% - var(--orb-fade-bottom)),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--orb-fade-top),
-    #000 calc(100% - var(--orb-fade-bottom)),
-    transparent 100%
-  );
+  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 18px), transparent);
   opacity: 0;
-  transform: translateX(-10px);
-  transition:
-    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.34s cubic-bezier(0.22, 1.2, 0.36, 1);
+  transform: translateX(calc(var(--orb-direction) * -14px));
+  transition: opacity var(--orb-exit) ease-out, transform var(--orb-exit) var(--orb-rest);
   pointer-events: none;
-  background: transparent !important;
 }
-
 .orb-panel::-webkit-scrollbar { display: none; }
-
-.orb-tab { touch-action: none; }
-.orb-tab .orb-face { cursor: grab; }
-.orb-rail.plugin-drag-session .orb-panel { transform: none; opacity: 1; transition: none; }
-.orb-rail.plugin-drag-session .orb-item { opacity: 1; transform: none; transition-delay: 0s !important; }
-.orb-rail.plugin-drag-session .orb-face { transform: none; }
-
 .orb-rail.expanded .orb-panel {
   opacity: 1;
   transform: translateX(0);
   pointer-events: auto;
+  transition: opacity 160ms ease, transform var(--orb-enter) var(--orb-spring);
 }
 
+/* 以把手所在的中线为原点，沿弧线向两端依次舒展。收起时整列同时折回。 */
 .orb-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  margin-top: -10px;
-  opacity: 0;
-  transform: translateX(-10px) scale(0.68);
-  transition:
-    opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.4s cubic-bezier(0.22, 1.35, 0.36, 1),
-    filter 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-  background: transparent;
-  /* 衰减式景深：--orb-depth 由 orb.ts 按「离焦点几个条目」写入（0 = 焦点）。
-     越远越糊、越小、越淡，把注意力收拢在当前激活的插件上。
-     只影响视觉，不改布局尺寸（filter/opacity 不参与排版）。 */
+  --orb-bend: var(--orb-arc, 0px);
   --orb-depth: 0;
-  --orb-depth-max: 4;
+  --orb-lift: 0;
+  --orb-spread: 0;
+  --orb-position: 0;
+  --orb-offset: calc(var(--orb-position) - var(--orb-focus, 0));
+  position: relative;
+  left: var(--orb-bend);
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--orb-size);
+  /* 相邻图标纵向重叠约三分之一，靠近焦点的图标叠在前面。 */
+  height: calc(var(--orb-size) - 13px);
+  z-index: calc(0 - abs(var(--orb-offset)));
+  opacity: 0;
+  transform: translate(calc(var(--orb-direction) * -9px), calc(clamp(-3, var(--orb-position), 3) * var(--orb-fold) * -1)) scale(0.6);
+  transition: opacity var(--orb-exit) ease, transform var(--orb-exit) ease-in;
+  pointer-events: none;
 }
-
-.orb-item:first-child {
-  margin-top: 0;
-}
-
 .orb-rail.expanded .orb-item {
   opacity: 1;
-  transform: translateX(0) scale(1);
-  pointer-events: auto;
+  transform: none;
+  transition: opacity 190ms ease, transform var(--orb-enter) var(--orb-spring);
+  transition-delay: calc(min(4, abs(var(--orb-position))) * var(--orb-stagger));
 }
-
-/* 景深衰减：--orb-depth 由 orb.ts 写入，0 = 清晰带，数值越大越虚。
-   焦点**跟随鼠标**（悬停的条目），未悬停时回落到轨道可视中线；
-   清晰带半宽 0.5 档，所以焦点和它相邻的那一个都是 depth 0——一次能看到两个完整 icon。
-   越往上下两端越虚：每档 blur 0.7px / opacity −0.11 / scale −0.045，
-   最远档 ≈ blur 2.8px、opacity 0.56、scale 0.82。
-   衰减刻意克制：远端仍要能辨认有哪些插件，层次靠清晰带更实更大来体现。
-
-   不再给 :hover 单独豁免——悬停项本身就是景深焦点（depth 0），
-   额外豁免会让相邻项也跟着变清晰，破坏"两个 icon"的节奏。 */
-/* 渲染层只负责 blur/opacity；scale 由文件末尾的「景深缩放收口」统一给。 */
-.orb-rail.expanded .orb-item {
-  filter: blur(calc(var(--orb-depth) * 0.7px));
-  opacity: calc(1 - var(--orb-depth) * 0.11);
+.orb-item:focus-within { z-index: 1; }
+.orb-item.is-pointer-over { z-index: 2; }
+/* 焦点两侧各自整体平移，远处的图标维持原有间距。 */
+.orb-panel:has(.is-pointer-over, :focus-visible) .orb-item {
+  --orb-spread: clamp(-1, var(--orb-offset), 1);
 }
-/* 降级：减少动态/低动画档位时不做模糊，只留透明度与轻微缩放（避免逐帧 filter 开销）。 */
-:root[data-anim='low'] .orb-rail.expanded .orb-item {
-  filter: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .orb-rail.expanded .orb-item { filter: none; }
-}
-
-/* 相邻圆球有重叠；当前交互项的外圈不能被后面的插件盖住。 */
-.orb-item.active { z-index: 1; }
-.orb-item:hover,
-.orb-item.is-pointer-over,
-.orb-item:focus-within { z-index: 2; }
+/* 两端的导航和展开按钮多露出一点，方便辨认。 */
+.orb-home { margin-bottom: 10px; }
+.orb-settings.orb-item, .orb-overflow { margin-top: 10px; }
+.orb-rail.expanded .orb-item > .orb-face { pointer-events: auto; }
+.orb-tab { touch-action: none; }
+.orb-tab .orb-face { cursor: grab; }
 
 .orb-face {
   position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 2px solid var(--orb-face-border);
-  background: var(--orb-face-bg);
+  box-sizing: border-box;
+  border: 0;
+  padding: 0;
+  background: transparent;
   color: var(--text-2, #5c6578);
   display: grid;
   place-items: center;
   cursor: pointer;
-  box-shadow: var(--orb-shadow);
-  transition:
-    transform var(--orb-feedback-duration) cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow var(--orb-feedback-duration) ease;
-  padding: 0;
-  margin-left: 4px;
 }
-
-.orb-face:hover {
-  transform: scale(var(--orb-hover-scale)) translateX(var(--orb-hover-x));
-  box-shadow: var(--orb-shadow-hover);
-}
-
-/* dock 在固定宽视图内：hover 仅中心放大，不做右移（右移会推出视图被裁切） */
-.orb-dock .orb-face:hover {
-  transform: scale(1.12);
-}
-
-.orb-face:active {
-  transform: scale(var(--orb-press-scale));
-}
-
-/* 首页和插件共用选中、悬停、键盘聚焦的双层外圈，与动画档位无关。 */
-.orb-item.active .orb-face,
-.orb-item > .orb-face:hover,
-.orb-item.is-pointer-over > .orb-face,
-.orb-item > .orb-face:focus-visible {
-  box-shadow:
-    0 0 0 3px var(--orb-face-ring),
-    0 0 0 5px var(--orb-face-ring-2),
-    var(--orb-shadow);
-}
-/* 活动项在共圈之上再叠一层 accent 描边 + 更强的一圈光晕：
-   之前 active 与 hover 都用同一套双层外圈，视觉完全一样——
-   用户鼠标停在某个条目上时，会把它误认成"当前插件"（就是"密码本被高亮"的由来）。
-   这里给 active 用实心 accent 粗边 + 外扩光晕，与 hover 的白色细环明确区分。
-   用简写 border 而不是 border-width：基础规则的 `border: 2px solid` 是简写，
-   单独写 border-width 在同一元素上会被更靠后的简写重置，简写对简写才稳妥。 */
-.orb-item.active > .orb-face {
-  border: 2.5px solid var(--accent, #bd542b);
-}
-.orb-item.active:not(:hover):not(.is-pointer-over):not(:focus-within) .orb-face {
-  box-shadow:
-    0 0 0 3px var(--orb-face-ring),
-    0 0 0 5px var(--orb-face-ring-2),
-    0 0 0 6.5px color-mix(in srgb, var(--accent, #bd542b) 46%, transparent),
-    0 0 14px 4px color-mix(in srgb, var(--accent, #bd542b) 22%, transparent),
-    var(--orb-shadow);
-}
-/* hover/focus 保持细白环（上面前两条规则已给），不叠 accent，避免与"当前插件"混淆。 */
-.orb-item:not(.active) > .orb-face:hover {
-  border-color: var(--orb-face-border);
-}
-.orb-item.active .orb-face { transform: scale(var(--orb-selected-scale)); }
-.orb-item > .orb-face:hover,
-.orb-item.is-pointer-over > .orb-face,
-.orb-item > .orb-face:focus-visible {
-  transform: scale(var(--orb-hover-scale)) translateX(var(--orb-hover-x));
-}
-.orb-item > .orb-face:active { transform: scale(var(--orb-press-scale)); }
-
-.orb-glyph {
-  font-size: 13px;
-  font-weight: 800;
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
-  line-height: 1;
-}
-
-.orb-icon {
+.orb-item > .orb-face {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  place-content: center;
+  border-radius: 12px;
+}
+
+/* 只移动球面，按钮和拖放槽保留实测坐标。焦点附近的球面放大、向内浮起，远端逐渐缩小。 */
+.orb-glass {
+  --orb-scale: calc(1 + var(--orb-lift) * var(--orb-zoom));
+  --orb-x: calc(var(--orb-direction) * var(--orb-lift) * var(--orb-reach));
+  --orb-y: calc(var(--orb-spread) * var(--orb-spacing));
+  position: relative;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  border-radius: 50%;
+  color: var(--text, #263244);
+  background: var(--orb-glass);
+  box-shadow: var(--orb-bead-shadow);
+  opacity: calc(1 - var(--orb-depth) * 0.12);
+  transform: translate(var(--orb-x), var(--orb-y)) scale(var(--orb-scale));
+  transition: transform var(--orb-feedback-duration) var(--orb-rest), opacity 160ms ease, box-shadow 160ms ease;
+}
+
+/* 内侧的月牙反光和下半圈折射贯穿图标、头像与文字回退，原生透明视图无需取样背后的插件。 */
+.orb-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(ellipse 45% 19% at 40% 6%, rgb(255 255 255 / 28%), transparent),
+    radial-gradient(ellipse 76% 52% at 40% 2%, rgb(255 255 255 / 30%), transparent 82%),
+    radial-gradient(ellipse 65% 24% at 54% 105%, rgb(255 255 255 / 30%), transparent);
+  box-shadow: inset 0 0 0 1px var(--orb-rim), inset 0 2px 3px rgb(255 255 255 / 32%),
+    inset 0 -2px 4px rgb(17 30 65 / 14%);
+}
+.orb-glass::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(from 35deg, var(--orb-rim), transparent 30%, var(--orb-rim) 64%, white 82%, var(--orb-rim));
+  mask: linear-gradient(black, black) content-box, linear-gradient(black, black);
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0;
+  transform: rotate(-100deg) scale(0.9);
+  transition: transform var(--orb-enter) var(--orb-rest), opacity 140ms ease;
+}
+
+/* 主题色整圈专属当前项。指针滑过的条目只有一道旋入的亮弧。 */
+.orb-item.active .orb-glass {
+  opacity: 1;
+  box-shadow: 0 0 0 1.5px var(--orb-face-bg), 0 0 0 3.5px var(--orb-accent),
+    0 4px 13px color-mix(in srgb, var(--orb-accent) 32%, transparent), var(--orb-bead-shadow);
+}
+.orb-item:is(.is-pointer-over, :focus-within) .orb-glass::before {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+.orb-item:not(.active):is(.is-pointer-over, :focus-within) .orb-glass {
+  box-shadow: 0 0 0 2px var(--orb-face-bg), 0 4px 14px color-mix(in srgb, var(--orb-item-color, var(--orb-accent)) 30%, transparent), var(--orb-bead-shadow);
+}
+/* 选中环上的高光随展开划过一段弧线，停在靠窗的一侧。悬停时顺着圆周转到另一侧。 */
+.orb-item.active .orb-glass::before {
+  inset: -5px;
+  padding: 0;
+  opacity: 1;
+  background: radial-gradient(circle at 50% 2.5px, white 1.4px, var(--orb-accent) 2px, transparent 3px),
+    conic-gradient(transparent 0 70%, var(--orb-rim), transparent 100%);
+  mask: radial-gradient(circle at 50% 2.5px, black 2px, transparent 3px),
+    radial-gradient(closest-side, transparent calc(100% - 3.5px), black calc(100% - 3px) calc(100% - 2px), transparent calc(100% - 1.5px));
+  transform: rotate(calc(var(--orb-direction) * -230deg));
+  transition: transform calc(var(--orb-enter) * 1.6) var(--orb-rest);
+}
+.orb-rail.expanded .orb-item.active .orb-glass::before { transform: rotate(calc(var(--orb-direction) * -54deg)); }
+.orb-rail.expanded .orb-item.active:is(.is-pointer-over, :focus-within) .orb-glass::before {
+  transform: rotate(calc(var(--orb-direction) * 70deg));
+}
+.orb-item .orb-face:active .orb-glass {
+  transform: translate(var(--orb-x), var(--orb-y)) scale(var(--orb-press-scale));
+  transition-duration: 90ms;
+}
+.orb-home .orb-glass svg, .orb-item .orb-account-fallback svg { width: 17px; height: 17px; }
+.orb-item .orb-account-portrait { background: transparent; }
+.orb-item .orb-account-fallback { color: inherit; }
+.orb-item:is(.orb-home, .orb-settings).active .orb-glass {
+  background: var(--orb-accent);
+  color: var(--accent-contrast, white);
+}
+.orb-glyph, .orb-icon {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
   border-radius: inherit;
   pointer-events: none;
 }
+.orb-glyph {
+  background: var(--orb-item-color, var(--orb-accent));
+  font-size: 16px;
+  font-weight: 700;
+  color: white;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 22%);
+  line-height: 1;
+}
+.orb-icon { object-fit: contain; }
 .orb-icon[hidden], .orb-glyph[hidden], .orb-badge[hidden] { display: none; }
 .orb-badge {
+  /* 焦点下方的图标露出下半圆，角标也放到下缘。焦点及上方的角标沿用上缘。 */
+  --badge-side: clamp(0, var(--orb-offset), 1);
   position: absolute;
-  top: -0.45em;
-  right: -0.45em;
-  min-width: 1.5em;
+  z-index: 1;
+  top: calc(var(--badge-side) * 100%);
+  translate: 0 calc(var(--badge-side) * -100%);
+  right: -3px;
+  box-sizing: border-box;
+  min-width: 16px;
   max-width: 3.4em;
-  padding: 0.12em 0.35em;
-  border-radius: 0.85em;
-  background: var(--danger, #bc4e42);
+  padding: 2px 4px;
+  border-radius: 9px;
+  background: var(--orb-alert);
+  box-shadow: 0 0 0 1.5px var(--orb-close-bg), 0 2px 4px rgb(0 0 0 / 18%);
   color: white;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 650;
-  line-height: 1.2;
+  line-height: 12px;
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -498,106 +414,52 @@ body {
   pointer-events: none;
 }
 
+/* 抵消弧线横移，连续关闭时下一个按钮仍在指针下。 */
 .orb-close {
   position: absolute;
-  left: 0;
+  left: calc(var(--orb-close-inset) - var(--orb-bend));
   top: -2px;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  border: 1px solid var(--orb-close-border);
+  border: 1px solid var(--border, rgb(15 23 42 / 12%));
   background: var(--orb-close-bg);
-  color: var(--text-2, #5c6578);
+  color: var(--text, #2c3342);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 18%);
   display: grid;
   place-items: center;
   opacity: 0;
-  transform: scale(0.55);
+  transform: scale(0.6);
   cursor: pointer;
-  transition:
-    opacity 0.14s ease,
-    transform 0.2s cubic-bezier(0.22, 1.4, 0.36, 1),
-    background 0.14s,
-    color 0.14s;
+  transition: opacity 60ms ease, transform var(--orb-feedback-duration) var(--orb-spring), background-color 120ms;
   z-index: 2;
   padding: 0;
   pointer-events: none;
 }
-
-/* 关闭按钮显形。`is-pointer-over` 由 orb.ts 在列表重排后按真实坐标补挂：
-   关闭一个条目后 DOM 变了但鼠标没动，浏览器不会重算 :hover，
-   新落到指针下的条目拿不到 hover，× 就不显示、无法连续关闭。 */
-.orb-item:hover .orb-close,
-.orb-item.is-pointer-over .orb-close {
+.orb-close svg { stroke-width: 2.4; }
+.orb-item:is(.is-pointer-over, :focus-within) .orb-close {
   opacity: 1;
   transform: scale(1);
   pointer-events: auto;
 }
-.orb-item:focus-within .orb-close {
-  opacity: 1;
-  transform: scale(1);
-  pointer-events: auto;
-}
-
-/* A fading, collapsed panel must not expose its hover-only close actions. */
-.orb-panel[inert] :is(.orb-face, .orb-close) {
-  pointer-events: none;
-}
-
 .orb-close:hover {
-  background: var(--danger, #e11d48);
-  border-color: var(--danger, #e11d48);
-  color: #fff;
+  background: var(--orb-alert);
+  color: white;
 }
+.orb-panel[inert] :is(.orb-face, .orb-close) { pointer-events: none; }
 
-/* rail-entries 插槽贡献：Tab 圆点与插件入口之间的细分隔线 */
-.orb-contrib-sep {
-  margin: 4px 0 6px 14px;
-  width: 22px;
-  height: 14px;
-  display: flex;
-  align-items: center;
-  pointer-events: none;
-}
-
+/* 插件贡献入口与标签之间只画一条分隔线。 */
+.orb-contrib-sep { height: 18px; }
 .orb-contrib-sep span {
-  display: block;
-  width: 100%;
+  width: 22px;
   height: 1px;
   background: var(--orb-face-border);
-  opacity: 0.8;
+  transform: translateY(calc(var(--orb-spread) * var(--orb-spacing)));
+  transition: transform var(--orb-feedback-duration) var(--orb-rest);
 }
-
-/* 贡献入口圆点：比 Tab 圆球略小一档（36px），同 hover/过渡体系 */
-.orb-contrib .orb-face {
-  width: 36px;
-  height: 36px;
-  border-width: 1.5px;
-}
-
-.orb-contrib .orb-glyph {
-  font-size: 12px;
-}
-
-/*
- * 聚合圈：标签超量时收起的剩余数量。
- * 用虚线圈 + 计数，不抢插件圆球的实色，明确表达「这里还藏着东西」。
- */
-.orb-overflow .orb-face {
-  width: 44px;
-  height: 44px;
-  border: 1.5px dashed var(--orb-face-border);
-  background: transparent;
-  color: var(--text-2, #5c6578);
-  font-variant-numeric: tabular-nums;
-  box-shadow: none;
-}
-
-.orb-overflow .orb-face:hover,
-.orb-overflow .orb-face:focus-visible {
-  border-color: var(--accent, #3579dd);
-  color: var(--accent, #3579dd);
-}
-
+.orb-contrib .orb-glass { --orb-size: 36px; }
+.orb-contrib .orb-glyph { font-size: 14px; }
+.orb-overflow .orb-glass { font-variant-numeric: tabular-nums; }
 .orb-overflow-count {
   font-size: 13px;
   font-weight: 650;
@@ -605,18 +467,16 @@ body {
   line-height: 1;
 }
 
-/* 展开后同一位置变成收起按钮：实线小圈，弱于聚合态。 */
-.orb-overflow .orb-face.is-collapse {
-  width: 36px;
-  height: 36px;
-  border-style: solid;
-}
-
 .orb-overflow .orb-face.is-collapse .orb-overflow-count {
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 500;
 }
 
+/* 经典顶栏模式的独立设置入口使用自己的尺寸与展开方式。 */
+.orb-dock .orb-face {
+  transition: transform var(--orb-feedback-duration) var(--orb-rest), box-shadow var(--orb-feedback-duration) ease;
+}
+.orb-dock .orb-face:hover { transform: scale(1.12); box-shadow: var(--orb-shadow-hover); }
 .orb-dock {
   --orb-dock-duration: 220ms;
   position: absolute;
@@ -650,10 +510,12 @@ body {
 }
 
 .orb-dock .orb-face {
-  box-sizing: border-box;
-  margin-left: 0;
   width: 40px;
   height: 40px;
+  border: 2px solid var(--orb-face-border);
+  border-radius: 50%;
+  background: var(--orb-face-bg);
+  box-shadow: var(--orb-shadow);
   overflow: hidden;
 }
 .orb-account-portrait {
@@ -698,156 +560,67 @@ body {
   box-shadow: var(--orb-shadow);
 }
 
-/* 用统一的外圈替代 UA focus 框；非圆轨入口仍保留键盘焦点提示。 */
-.orb-face:focus,
-.orb-face:focus-visible,
-.orb-handle:focus,
-.orb-handle:focus-visible,
-.orb-dock .orb-face:focus,
-.orb-dock .orb-face:focus-visible {
-  outline: none;
-}
+/* 键盘焦点跟着放大的球面走。 */
 .orb-handle:focus-visible,
 .orb-close:focus-visible,
-.orb-dock .orb-face:focus-visible {
-  outline: 2px solid var(--accent, #bd542b);
+.orb-dock .orb-face:focus-visible,
+.orb-item .orb-face:focus-visible .orb-glass {
+  outline: 2px solid var(--orb-accent);
   outline-offset: 2px;
 }
+.orb-handle:focus-visible { outline-offset: -2px; }
+.orb-item .orb-face:focus-visible { outline: none; }
+.orb-item.active .orb-face:focus-visible .orb-glass { outline-offset: 5px; }
 
-/* ========== Animation intensity (data-anim) ========== */
-:root[data-anim="low"] :is(.orb-rail, .orb-dock) {
-  --orb-selected-scale: 1;
-  --orb-hover-scale: 1;
-  --orb-hover-x: 0px;
+/* 默认低档保留短促的跟手放大，高档增加舒展幅度和回弹。 */
+:root[data-anim='low'] .orb-rail {
   --orb-press-scale: 1;
-  --orb-feedback-duration: 0ms;
+  --orb-zoom: 0.17;
+  --orb-reach: 3px;
+  --orb-spacing: 5px;
+  --orb-stagger: 0ms;
+  --orb-feedback-duration: 150ms;
+  --orb-enter: 190ms;
+  --orb-exit: 150ms;
+  --orb-spring: var(--orb-rest);
 }
-:root[data-anim="low"] .orb-dock .orb-face:hover {
-  transform: none;
+:root[data-anim='low'] .orb-rail:not(.expanded) .orb-panel { transform: translateX(calc(var(--orb-direction) * -6px)); }
+:root[data-anim='low'] .orb-rail:not(.expanded) .orb-item { transform: scale(0.9); }
+:root[data-anim='low'] .orb-glass::before { transition: opacity 130ms ease, transform 150ms var(--orb-rest); }
+:root[data-anim='low'] .orb-dock .orb-face { transition: none; }
+:root[data-anim='low'] .orb-dock .orb-face:hover { transform: none; }
+:root[data-anim='high'] .orb-rail {
+  --orb-zoom: 0.30;
+  --orb-reach: 6px;
+  --orb-spacing: 8px;
+  --orb-fold: 14px;
+  --orb-stagger: 32ms;
+  --orb-enter: 460ms;
+  --orb-exit: 260ms;
+  --orb-spring: cubic-bezier(0.2, 1.32, 0.33, 1);
 }
-
-/* high 增强展开和悬停；状态外圈仍与其它档一致。 */
-:root[data-anim="high"] .orb-rail {
-  --orb-hover-scale: 1.18;
-  --orb-hover-x: 6px;
-  --orb-feedback-duration: 260ms;
-}
-:root[data-anim="high"] .orb-panel {
-  transition:
-    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.48s cubic-bezier(0.22, 1.25, 0.36, 1);
-}
-
-:root[data-anim="high"] .orb-item {
-  transition:
-    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.52s cubic-bezier(0.22, 1.4, 0.36, 1);
-}
-
-:root[data-anim="high"] .orb-dock .orb-face:hover {
-  transform: scale(1.16);
-}
+:root[data-anim='high'] .orb-dock .orb-face:hover { transform: scale(1.16); }
 :root[data-anim] .orb-dock .orb-face:active { transform: scale(var(--orb-press-scale)); }
 
-/*
- * 收起（退场）统一用无过冲的 ease-out，覆盖各档位的入场曲线。
- * 入场那条 cubic-bezier(0.22, 1.25~1.4, …) 带弹性回弹，用在退场上会让圆球先被"弹"
- * 一下再缩没，观感突兀；退场需要单调收敛，且时长随档位递进以保持"丝滑"。
- * 放在档位规则之后 + 提高特异性，确保不被上面的 :root[data-anim] 覆盖。
- */
-:root[data-anim] .orb-rail:not(.expanded) .orb-panel {
-  transition:
-    opacity 0.22s cubic-bezier(0.33, 0, 0.2, 1),
-    transform 0.32s cubic-bezier(0.33, 0, 0.2, 1);
-}
-
-:root[data-anim] .orb-rail:not(.expanded) .orb-item {
-  transition:
-    opacity 0.2s cubic-bezier(0.33, 0, 0.2, 1),
-    transform 0.3s cubic-bezier(0.33, 0, 0.2, 1);
-}
-
-:root[data-anim="high"] .orb-rail:not(.expanded) .orb-panel {
-  transition:
-    opacity 0.26s cubic-bezier(0.33, 0, 0.2, 1),
-    transform 0.4s cubic-bezier(0.33, 0, 0.2, 1);
-}
-
-:root[data-anim="high"] .orb-rail:not(.expanded) .orb-item {
-  transition:
-    opacity 0.24s cubic-bezier(0.33, 0, 0.2, 1),
-    transform 0.38s cubic-bezier(0.33, 0, 0.2, 1);
-}
-
-/* 把手淡入/淡出同样是退场语义，跟着走 ease-out，避免回弹。 */
-:root[data-anim] .orb-rail:not(.expanded) .orb-handle {
-  transition:
-    opacity 0.22s cubic-bezier(0.33, 0, 0.2, 1),
-    transform 0.3s cubic-bezier(0.33, 0, 0.2, 1);
-}
-
-/* Drag owns transforms through GSAP. This outranks every intensity tier so CSS
- * cannot add a second transform interpolation behind pointer-driven movement. */
-:root[data-anim] .orb-rail.plugin-drag-session .orb-panel { transition: none; }
-:root[data-anim] .orb-rail.plugin-drag-session .orb-item {
-  transition: opacity var(--orb-feedback-duration, 180ms) ease;
-  transition-delay: 0s;
-}
-:root[data-anim] .orb-rail.plugin-drag-session .orb-face {
+/* 拖放期间由宿主独占条目位移，球面回到每个落点中间。 */
+.orb-rail.plugin-drag-session .orb-panel,
+.orb-rail.plugin-drag-session .orb-item {
+  --orb-bend: 8px;
+  opacity: 1;
   transform: none;
-  transition: background var(--orb-feedback-duration, 180ms) ease;
-}
-
-:root[data-anim="low"] .orb-rail :is(.orb-handle, .orb-panel, .orb-item, .orb-close),
-:root[data-anim="low"] .orb-rail:not(.expanded) :is(.orb-handle, .orb-panel, .orb-item) {
   transition: none;
 }
+.orb-rail.plugin-drag-session .orb-item .orb-glass {
+  transform: none;
+  opacity: 1;
+  transition: none;
+}
+.orb-rail.plugin-drag-session .orb-close { display: none; }
 
-/* 系统减少动态只取消运动，选中/悬停的外圈始终保留。 */
+/* 系统减少动态时保留圆弧、选中环与悬停亮边，关闭位移、缩放和延时。 */
 @media (prefers-reduced-motion: reduce) {
-  .orb-rail *, .orb-rail *::before, .orb-rail *::after {
-    transition: none !important;
-  }
+  .orb-rail *, .orb-rail *::before, .orb-rail *::after { transition: none !important; }
   .orb-panel, .orb-rail:not(.plugin-drag-session) .orb-item,
-  .orb-rail .orb-face:hover,
-  .orb-rail .orb-item.is-pointer-over > .orb-face,
-  .orb-rail .orb-face:active,
-  .orb-rail .orb-face:focus-visible,
-  .orb-rail .orb-item.active .orb-face {
-    transform: none !important;
-  }
-}
-
-/* ========== 景深缩放收口（必须在所有 hover/active 规则之后） ==========
- * 前面的 .orb-item > .orb-face:hover（0,3,0）和 .orb-item.active .orb-face
- * 都在文件更靠后或权重相当，会把景深的 scale 覆盖掉，导致"远端模糊却依然放大"。
- * 这里用 0,4,0 权重统一收口：景深 scale 由 --orb-depth 唯一决定，
- * 只有清晰带成员（depth 0）保留 hover 放大作为点击反馈。 */
-.orb-rail.expanded .orb-item > .orb-face {
-  transform: scale(calc(1 - var(--orb-depth) * 0.045));
-}
-/* 激活项：depth 恒为 0（orb.ts 强制），这里的 1.06 是「当前插件」的选中放大。
-   必须在这一层重复声明——上面那条 0,4,0 会压掉靠前的 .orb-item.active(0,3,0)，
-   否则激活项和其他清晰项一样大，用户分不清"当前"是哪个。 */
-.orb-rail.expanded .orb-item.active > .orb-face {
-  transform: scale(var(--orb-selected-scale));
-}
-.orb-rail.expanded .orb-item[data-orb-focus='1'] > .orb-face:hover,
-.orb-rail.expanded .orb-item[data-orb-focus='1'].is-pointer-over > .orb-face,
-.orb-rail.expanded .orb-item[data-orb-focus='1'] > .orb-face:focus-visible {
-  transform: scale(var(--orb-hover-scale)) translateX(var(--orb-hover-x));
-}
-:root[data-orb-dock='right'] .orb-rail.expanded .orb-item[data-orb-focus='1'] > .orb-face:hover,
-:root[data-orb-dock='right'] .orb-rail.expanded .orb-item[data-orb-focus='1'].is-pointer-over > .orb-face,
-:root[data-orb-dock='right'] .orb-rail.expanded .orb-item[data-orb-focus='1'] > .orb-face:focus-visible {
-  transform: scale(var(--orb-hover-scale)) translateX(calc(-1 * var(--orb-hover-x)));
-}
-.orb-rail.expanded .orb-item[data-orb-focus='1'] > .orb-face:active {
-  transform: scale(var(--orb-press-scale));
-}
-/* 光晕只给**鼠标正悬停**的那一个（清晰带内，但不铺满整条带）：
-   三个 depth 0 都加光晕会让它们互相抢焦点，看起来像"只有一个清晰"的错觉反而更重。
-   这让"清晰带"（三个都可读）与"当前指向"（带光晕的那个）层次分明。 */
-.orb-rail.expanded .orb-item:is(:hover, .is-pointer-over, :focus-within) > .orb-face {
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent, #bd542b) 34%, transparent));
+  .orb-handle, .orb-glass, .orb-glass::before, .orb-contrib-sep span,
+  .orb-caption, .orb-close, .orb-dock .orb-face { transform: none !important; }
 }

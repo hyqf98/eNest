@@ -1,0 +1,142 @@
+/* 圆轨的反光贴在球面上，光迹和点击涟漪留在原生视图内，不参与按钮命中和拖放定位。 */
+.orb-tabs-zone {
+  --orb-spark-size: 10px;
+  --orb-tail-length: 54px;
+  --orb-glow: color-mix(in srgb, var(--orb-accent) 68%, #67dfff);
+  --orb-star: color-mix(in srgb, var(--orb-accent) 28%, white);
+  --orb-reflection-strength: 0.8;
+}
+:root[data-theme='dark'] .orb-tabs-zone { --orb-star: white; }
+
+.orb-reflection,
+.orb-comet,
+.orb-ripple {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* 保留原有的玻璃边缘。白色焦点朝指针移动，底部的彩色反射沿另一侧浮起。 */
+.orb-reflection {
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.orb-reflection::before,
+.orb-reflection::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.orb-reflection::before {
+  background:
+    radial-gradient(ellipse 18% 7% at 44% 12%, white, transparent),
+    radial-gradient(ellipse 52% 32% at 43% 9%, rgb(225 250 255 / 62%), transparent),
+    radial-gradient(ellipse 45% 16% at 58% 91%, rgb(115 236 255 / 60%), transparent);
+  transition: transform 130ms var(--orb-rest), opacity 160ms ease;
+}
+.orb-item:is(.is-pointer-over, :focus-within) .orb-reflection::before {
+  opacity: var(--orb-reflection-strength);
+}
+.orb-item.is-pointer-over .orb-reflection::before {
+  transform: rotate(calc(var(--orb-light-x, 0) * 44deg)) translateY(calc(var(--orb-light-y, 0) * 4px));
+}
+
+/* 展开时只扫过一次，依次掠过各颗图标。 */
+:root:is([data-anim='medium'], [data-anim='high']) .orb-rail.expanded .orb-reflection::after {
+  background: linear-gradient(112deg, transparent 26%, rgb(128 237 255 / 18%) 41%,
+    rgb(255 255 255 / 64%) 50%, rgb(229 192 255 / 28%) 57%, transparent 74%);
+  animation: orb-sheen var(--orb-enter) ease-in-out;
+  animation-delay: calc(120ms + min(8, abs(var(--orb-position))) * 46ms);
+}
+@keyframes orb-sheen {
+  from { opacity: 0; transform: translateX(calc(-100% * var(--orb-direction))); }
+  45% { opacity: var(--orb-reflection-strength); }
+  to { opacity: 0; transform: translateX(calc(100% * var(--orb-direction))); }
+}
+
+/* 星芒在靠窗的一侧跟随弧线，转向只翻转彗尾。停下后收短并淡出。 */
+.orb-comet {
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 0;
+  translate: calc(var(--orb-direction) * var(--orb-trace-x, 0px)) var(--orb-trace-y, 0px);
+  transform: scale(var(--orb-direction), var(--orb-travel, 1));
+  opacity: 0;
+  filter: drop-shadow(0 0 1px var(--orb-accent)) drop-shadow(0 0 3px var(--orb-glow));
+  transition: opacity 230ms ease-out;
+}
+:root[data-orb-dock='right'] .orb-comet { left: auto; right: 0; }
+.orb-comet.is-rising { --orb-travel: -1; }
+.orb-comet.is-moving { opacity: 1; transition-duration: 60ms; }
+.orb-comet.is-following { transition-property: opacity, translate; transition-duration: 140ms, 90ms; }
+.orb-comet::before {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: 0;
+  width: 8px;
+  height: var(--orb-tail-length);
+  border-right: 2px solid var(--orb-star);
+  border-top-right-radius: 100% 95%;
+  mask-image: linear-gradient(transparent, rgb(0 0 0 / 42%) 45%, black);
+  transform-origin: bottom right;
+  transform: scaleY(0.15);
+  transition: transform 240ms var(--orb-rest);
+}
+.orb-comet.is-moving::before { transform: scaleY(1); }
+.orb-comet::after {
+  content: '';
+  position: absolute;
+  width: var(--orb-spark-size);
+  height: var(--orb-spark-size);
+  translate: -50% -50%;
+  background: radial-gradient(white 15%, var(--orb-star) 60%);
+  clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 37%);
+}
+
+/* 使用收起时长，选中即响应。动画停在透明首帧，只有点击时才从头播放。 */
+.orb-ripple {
+  width: var(--orb-wave-size, 0px);
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid white;
+  box-shadow: 0 0 4px var(--orb-glow), inset 0 0 6px var(--orb-glow);
+  translate: -50% -50%;
+  opacity: 0;
+  z-index: 3;
+  animation: orb-wave var(--orb-exit) ease-out both paused;
+}
+@keyframes orb-wave {
+  from { opacity: 0; transform: scale(0.4); }
+  15% { opacity: 1; }
+  60% { opacity: 0.85; }
+  to { opacity: 0; transform: scale(1); }
+}
+
+:root[data-anim='low'] .orb-tabs-zone {
+  --orb-spark-size: 8px;
+  --orb-tail-length: 24px;
+  --orb-reflection-strength: 0.55;
+}
+:root[data-anim='high'] .orb-tabs-zone {
+  --orb-spark-size: 12px;
+  --orb-tail-length: 76px;
+  --orb-reflection-strength: 1;
+}
+:root[data-anim='high'] .orb-ripple::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: inherit;
+  border: 1px solid var(--orb-rim);
+}
+.orb-rail:is(.plugin-drag-session, .dock-dragging) :is(.orb-reflection, .orb-comet, .orb-ripple) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-reflection, .orb-comet, .orb-ripple { display: none; }
+}

@@ -46,7 +46,7 @@ export function createOrbCaption(dispatch: (open: boolean) => Promise<void>) {
   function hideCaption(): void {
     if (captionFrame) { cancelAnimationFrame(captionFrame); captionFrame = 0 }
     if (captionEl) {
-      captionEl.classList.remove('is-visible')
+      captionEl.classList.remove('is-visible', 'is-following')
       captionEl.setAttribute('aria-hidden', 'true')
     }
     if (captionTarget?.isConnected) captionTarget.title = captionTarget.getAttribute('aria-label') ?? ''
@@ -65,6 +65,13 @@ export function createOrbCaption(dispatch: (open: boolean) => Promise<void>) {
     // 否则浮层会按旧视口（84px）定位，被 clamp 压回轨道内——名称压在 icon 正中间。
     requestCaptionWidth(true)
     if (captionFrame) cancelAnimationFrame(captionFrame)
+    // 已经获得侧向空间时，在同一帧换名和移动。首次出现、上下换行时直接定位。
+    if (captionEl.classList.contains('is-visible') && captionEl.dataset.side === '1' && captionViewWidened()) {
+      captionFrame = 0
+      captionEl.classList.add('is-following')
+      positionCaption(target)
+      return
+    }
     let attempts = 0
     const paint = (): void => {
       captionFrame = 0
@@ -83,58 +90,47 @@ export function createOrbCaption(dispatch: (open: boolean) => Promise<void>) {
     captionFrame = requestAnimationFrame(paint)
   }
 
-  /**
-   * 浮层定位：左停靠落在圆球右侧，右停靠落在左侧，纵向对齐圆球中线。
-   *
-   * 视图拓宽后（悬浮期间主进程把轨道加宽到 320px），`rect.right + gap` 右侧
-   * 有足够空间，浮层完整落在视图内部。
-   *
-   * 关键兜底：**如果可用空间不够（视图没拓宽成功，或名称极长），就把浮层收到
-   * 圆球下方的窄行里，而不是横向压到 icon 上**。
-   * 之前 clamp 只做 min/max，空间不足时会把浮层压回轨道内、盖住 icon 正中间——
-   * 那正是用户多次反馈的问题。这里改成「宁可小字换行在不挡 icon 的位置」。
-   */
+  /** 用未缩放的按钮定位，留出球面向内浮起、放大与光圈的空间，滑过时名称不会跟着缩放抖动。 */
   function positionCaption(target: HTMLElement): void {
     if (!captionEl) return
-    const face = target.querySelector<HTMLElement>('.orb-face') ?? target
-    const rect = face.getBoundingClientRect()
-    const dock = document.documentElement.dataset.orbDock === 'right' ? 'right' : 'left'
+    // 展开动画会移动整行。取面板内的布局坐标，提示直接对准球面停稳的位置。
+    const item = target.closest<HTMLElement>('.orb-item')
+    const panel = item?.offsetParent
+    if (!item || !(panel instanceof HTMLElement)) return
+    const rightDock = document.documentElement.dataset.orbDock === 'right'
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const gap = 8
+    const leftEdge = (rightDock ? vw - panel.offsetWidth : 0) + item.offsetLeft
+    const rightEdge = leftEdge + item.offsetWidth
+    const center = panel.getBoundingClientRect().top + item.offsetTop + item.offsetHeight / 2 - panel.scrollTop
     const margin = 4
-    // 侧向可用空间（浮层要落的那一侧）。
-    const sideRoom = dock === 'right' ? rect.left - gap - margin : vw - rect.right - gap - margin
-    // 名称自然宽度（先测量一次，max-width 已在 CSS 限到 200）。
+    const gap = 22
+    const sideRoom = (rightDock ? leftEdge : vw - rightEdge) - gap - margin
+    // 首次测量也要用侧向单行样式，避免按窄版的字号和内边距截掉末字。
+    captionEl.dataset.side = '1'
     captionEl.style.maxWidth = ''
     const natural = captionEl.offsetWidth
-    const height = captionEl.offsetHeight
-
     if (sideRoom >= Math.min(natural, 90)) {
-      // 侧向空间够：正常右侧/左侧显示，宽度取「可用空间」与自然宽度较小者。
-      captionEl.style.maxWidth = `${Math.max(60, Math.min(natural, sideRoom))}px`
-      const width = captionEl.offsetWidth
-      const left = dock === 'right' ? rect.left - width - gap : rect.right + gap
-      const top = rect.top + rect.height / 2 - height / 2
-      captionEl.style.left = `${Math.round(Math.max(margin, left))}px`
-      captionEl.style.top = `${Math.round(Math.min(Math.max(margin, top), Math.max(margin, vh - height - margin)))}px`
-      captionEl.dataset.side = '1'
+      if (sideRoom < natural) captionEl.style.maxWidth = Math.floor(sideRoom) + 'px'
+      const left = rightDock ? leftEdge - captionEl.offsetWidth - gap : rightEdge + gap
+      const height = captionEl.offsetHeight
+      const top = center - height / 2
+      captionEl.style.left = Math.round(left) + 'px'
+      captionEl.style.top = Math.round(Math.max(margin, Math.min(top, vh - height - margin))) + 'px'
       return
     }
 
-    // 侧向空间不足（视图没拓宽）：退化为圆球下方的小字行，宽度限制在轨道内，
-    // 纵向放到圆球下方，**绝不覆盖圆球**。
-    // 下方放不下就放上方；上下都放不下就贴视口下缘。
-    captionEl.style.maxWidth = `${Math.max(48, Math.min(natural, vw - margin * 2))}px`
-    const width = captionEl.offsetWidth
-    const h = captionEl.offsetHeight
-    const below = rect.bottom + 2
-    const above = rect.top - h - 2
-    const top = below + h <= vh - margin ? below : Math.max(margin, above)
-    const left = dock === 'right' ? rect.right - width : rect.left
-    captionEl.style.left = `${Math.round(Math.min(Math.max(margin, left), Math.max(margin, vw - width - margin)))}px`
-    captionEl.style.top = `${Math.round(Math.max(margin, top))}px`
+    // 原生视图未能拓宽时，提示放到球面下方或上方，避开悬停时的最大半径。
     delete captionEl.dataset.side
+    captionEl.style.maxWidth = Math.max(48, vw - margin * 2) + 'px'
+    const width = captionEl.offsetWidth
+    const height = captionEl.offsetHeight
+    const clearance = item.offsetWidth / 2 + 14
+    const below = center + clearance
+    const top = below + height <= vh - margin ? below : center - clearance - height
+    const left = rightDock ? rightEdge - width : leftEdge
+    captionEl.style.left = Math.round(Math.max(margin, Math.min(left, vw - width - margin))) + 'px'
+    captionEl.style.top = Math.round(Math.max(margin, top)) + 'px'
   }
 
   return {
