@@ -1,11 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <!-- 画板：纸面 + 手绘笔迹 + 钢笔 -->
-  <rect x="3.5" y="5" width="25" height="22" rx="3" fill="#f6efe3" stroke="#3d2f1e" stroke-width="1.6" stroke-linejoin="round"/>
-  <path d="M8 20.5c3-1.2 4-2 6.5-2.2 2-.2 3.5.8 5.5-.3" fill="none" stroke="#1d5c8a" stroke-width="2" stroke-linecap="round"/>
-  <path d="M8.5 12.5c2.5-.8 4.2 1.2 6.5.4" fill="none" stroke="#a61e1e" stroke-width="1.9" stroke-linecap="round"/>
-  <g transform="rotate(40 22 10)">
-    <path d="M21.5 3.5 L24.5 3.5 L25 9 L21 9 Z" fill="#3d2f1e"/>
-    <path d="M21 9 h4 l-1 5.5 h-2 Z" fill="#8a8f98"/>
-    <path d="M22 14.5 h2 l-.4 3 h-1.2 Z" fill="#3d2f1e"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="drawboard-color" x1="0.18" y1="0" x2="0.72" y2="1">
+      <stop stop-color="#ffb743"/><stop offset="1" stop-color="#d45716"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15.5" fill="url(#drawboard-color)"/>
+  <rect x="2" y="2" width="60" height="60" rx="14.5" fill="none" stroke="white" stroke-opacity=".23"/>
+  <g transform="translate(11 11) scale(1.75)" fill="none" stroke="white" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m18 13-.654-4.736a4 4 0 0 0-2.756-3.266l-9.163-2.9a2 2 0 0 0-2.017.493l-.82.819a2 2 0 0 0-.492 2.017l2.9 9.163a4 4 0 0 0 3.266 2.756L13 18"/>
+    <path d="M18.648 12.352a1.205 1.205 0 0 1 1.704 0l1.296 1.296a1.205 1.205 0 0 1 0 1.704l-6.296 6.296a1.205 1.205 0 0 1-1.704 0l-1.296-1.296a1.205 1.205 0 0 1 0-1.704z"/>
+    <path d="m3 3 6.586 6.586"/>
+    <circle cx="11" cy="11" r="2"/>
   </g>
+  <!-- Lucide 1.96.0 · pen-tool
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Feather icons, MIT License
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+  -->
 </svg>

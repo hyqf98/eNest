@@ -1,9 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#9c678b"/>
-  <g transform="translate(3.2 3.2) scale(.8)">
-    <path d="M7 21.5v5" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
-    <circle cx="11.5" cy="11" r="4.6" stroke="#ffffff" stroke-width="2.4"/>
-    <circle cx="24.5" cy="24.5" r="1.7" fill="#ffffff"/>
-    <path d="M18.5 6.5l1.6 3.2 3.5.5-2.5 2.5.6 3.5-3.2-1.7-3.1 1.7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="regex-color" x1="0.18" y1="0" x2="0.72" y2="1">
+      <stop stop-color="#a285fa"/><stop offset="1" stop-color="#7132b9"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15.5" fill="url(#regex-color)"/>
+  <rect x="2" y="2" width="60" height="60" rx="14.5" fill="none" stroke="white" stroke-opacity=".23"/>
+  <g transform="translate(11 11) scale(1.75)" fill="none" stroke="white" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17 3v10"/>
+    <path d="m12.67 5.5 8.66 5"/>
+    <path d="m12.67 10.5 8.66-5"/>
+    <rect width="6" height="6" x="3" y="15" rx="2"/>
   </g>
+  <!-- Lucide 1.96.0 · regex
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Feather icons, MIT License
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+  -->
 </svg>

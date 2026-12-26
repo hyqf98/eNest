@@ -1,9 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect x="6" y="4" width="44" height="56" rx="5" fill="var(--pk-icon-bg, #2b6cb0)" opacity="0.92"/>
-  <rect x="14" y="4" width="44" height="56" rx="5" fill="var(--pk-icon-bg2, #4299e1)" opacity="0.95"/>
-  <rect x="20" y="12" width="32" height="4" rx="2" fill="#fff" opacity="0.9"/>
-  <rect x="20" y="22" width="24" height="3" rx="1.5" fill="#fff" opacity="0.75"/>
-  <rect x="20" y="29" width="30" height="3" rx="1.5" fill="#fff" opacity="0.75"/>
-  <rect x="20" y="36" width="20" height="3" rx="1.5" fill="#fff" opacity="0.75"/>
-  <rect x="20" y="44" width="26" height="3" rx="1.5" fill="#fff" opacity="0.55"/>
+  <defs>
+    <linearGradient id="comic-house-color" x1="0.18" y1="0" x2="0.72" y2="1">
+      <stop stop-color="#ff8266"/><stop offset="1" stop-color="#c32f3d"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15.5" fill="url(#comic-house-color)"/>
+  <rect x="2" y="2" width="60" height="60" rx="14.5" fill="none" stroke="white" stroke-opacity=".23"/>
+  <g transform="translate(11 11) scale(1.75)" fill="none" stroke="white" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 5v16"/>
+    <path d="M16 13h2"/>
+    <path d="M16 9h2"/>
+    <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/>
+    <path d="M6 13h2"/>
+    <path d="M6 9h2"/>
+  </g>
+  <!-- Lucide 1.96.0 · book-open-text
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Feather icons, MIT License
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+  -->
 </svg>

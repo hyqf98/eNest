@@ -158,8 +158,9 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `localFiles` | `fromDrop(files)` | 需亲手操作。将本机拖入文件交由用户确认后签发句柄，不将路径字符串当作授权 |
 | `localFiles` | `read(input)` / `list(input)` / `reveal(handleId)` | `reveal` 需亲手操作。读取已选文件、列出授权目录或在文件管理器定位；不支持任意路径访问 |
 | `localFiles` | `open(handleId)` / `trash(handleId)` | 均需亲手操作。用系统默认应用打开或移入回收站；只接受当前实例的普通文件/目录句柄，打开拒绝执行文件与快捷方式，移入回收站不再额外弹确认框 |
+| `localFiles` | `trashChildren(entries)` | 需亲手操作。按可写目录句柄和文件身份把子项移入系统回收站，返回成功下标 |
 | `localFiles` | `watch({ handleId, relativePath?, recursive? })` / `unwatch(watchId)` / `onWatch(cb)` | 非交互。监听已授权目录，加 `recursive` 连子目录一起；每实例最多 8 个（递归 4 个），事件带相对路径 |
-| `localFiles` | `grantDirectory({ path?, access?, purpose? })` / `directoryGrant()` / `revokeDirectory()` | 授权和撤销需亲手点击，查询非交互。用户在原生选择框里确认一个目录，授权跨实例、跨重启长期有效 |
+| `localFiles` | `grantDirectory({ key?, path?, access?, purpose? })` / `directoryGrant()` / `directoryGrants()` / `revokeDirectory(key?)` | 授权和撤销需亲手点击，查询非交互。用户在原生选择框里确认一个目录，授权跨实例、跨重启长期有效 |
 | `localFiles` | `prepareDrag(input)` / `startDrag(exportId)` / `endDrag()` | `startDrag` 需亲手操作。为已授权句柄准备并启动系统拖出，结束后回收拖出状态 |
 | `sys` | `processes()` / `ports()` / `cpuUsage()` / `kill(pid, opts)` | 本机进程 / 端口 / CPU 占用；`kill` 需亲手操作，执行前弹一次原生确认框，插件的 `confirmed` 参数不能代替 |
 | `shell` | `openExternal(url)` | 需亲手操作。系统浏览器打开 |
@@ -1341,7 +1342,7 @@ kind 取 `screen`（屏幕录制）、`accessibility`（辅助功能，剪贴板
 | 方法 | 说明 |
 |------|------|
 | `permission.status(kind)` | 纯查询：只读状态，不弹任何系统窗口、不打开设置。返回 `Promise<{ kind, status, reason? }>`；`status` 为 `granted` / `not-determined` / `denied` / `restricted` / `unknown` / `not-applicable`。`reason` 只在受阻时给出，可直接展示。后台与 MCP 调用可用 |
-| `permission.request(kind)` | 先查状态，缺权限时弹宿主说明框（写明插件、用途、缺哪项、去系统设置的哪一页）。返回结构同上。麦克风与摄像头在尚未询问时会在本次调用里触发系统授权窗；辅助功能与屏幕录制每个进程最多触发一次系统询问，之后进入系统设置引导；通知在 macOS/Windows 直接打开通知设置页并仍返回 `unknown`。需亲手操作 |
+| `permission.request(kind)` | 需要亲手操作。先查状态，返回结构同上。首次请求麦克风或摄像头时调用系统授权窗。辅助功能与屏幕录制由宿主引导。通知在 macOS 和 Windows 提供打开系统设置的入口，状态返回 `unknown`。 |
 
 ```js
 const { status, reason } = await enest.permission.status('screen')
@@ -1353,7 +1354,7 @@ if (status !== 'granted' && status !== 'not-applicable') {
 await enest.permission.request('screen')
 ```
 
-说明框按场景使用「打开系统设置」「继续」「知道了」等按钮，默认焦点在继续授权或打开设置上，用户点「暂不」只取消本次操作。宿主自己触发的提醒同一项权限一分钟内只弹一次；插件主动调 `request` 不受这个限制，每次都弹，因为那是用户点了按钮才发起的。后台运行与 MCP 调用不会弹任何窗口，状态为 `denied` 或 `restricted` 时返回 `permission-denied`，尚未询问过时返回 `interaction-required`。
+同一项权限只显示一份说明框。点「暂不」取消当前操作。权限仍缺失时，宿主会在询问结束后一分钟内通过 `reason` 返回授权路径，插件可直接在界面展示。操作前的检查和主动请求共用这段时间。已授权时下次检查立即生效。后台运行与 MCP 调用遇到 `denied` 或 `restricted` 时返回 `permission-denied`，尚未询问过时返回 `interaction-required`。
 
 ---
 
@@ -1971,7 +1972,11 @@ if (!api) {
 
 `localFiles.watch({ handleId, relativePath?, recursive? })` 监听已授权目录（可用 `relativePath` 缩进其子目录，必须仍位于句柄授权根内）的变化，非交互、后台同样可用。目录不能是符号链接。不加 `recursive` 时只看**直接子项**，每实例最多 8 个监听，单目录初始项与事件去重上限 16,384，待处理路径最多 256，事件按 300ms 去抖；`recursive: true` 时连同所有子目录一起监听（最多 16 层），递归监听每实例最多 4 个、目录树初始项上限 50,000、待处理路径最多 1,024、事件按 500ms 去抖。成功返回 `{ watchId }`；`localFiles.onWatch(cb)` 收到 `changed` / `created` / `removed`（带相对被监听目录的 `relativePath`：非递归是单个路径段，递归是以 `/` 分隔的多段路径）或 `overflow`（短时间内变化过多，1 秒内合并一次）；`closed` 带 `reason: 'released' | 'changed' | 'closed'`，表示句柄释放、目录身份/监听失效或实例/插件关闭，之后监听自动移除。符号链接与文件内容级 diff 不报告；达到事件预算、原生监听报错或目录被替换时以 `closed` 收尾，不保证不丢事件。`unwatch(watchId)` 立即释放并返回是否命中；监听随句柄释放和实例生命周期回收，不能跨重载复用，引用句柄或目录路径也不能替代授权。
 
-`localFiles.grantDirectory({ path?, access?, purpose? })` 让用户在原生目录选择框里确认一个目录，授权跨实例、跨重启长期有效。需亲手点击，后台调用返回 `interaction-required`。`path`（绝对路径，最长 32 KiB）只用来让选择框预定位，不构成授权，最终以用户选中的为准；`access` 默认 `read`，`write` 会在选择框标题里明示；`purpose`（最长 200 字）用来说明用途，显示在警告框里。用户选中文件系统根目录、Windows 任一磁盘的根目录、系统盘或用户主目录时，宿主先弹警告说明范围过大，用户再点「仍然授权」才生效。成功返回 `{ path, writable, active }`；用户取消抛 `operation cancelled`。每个插件只有一个持续授权目录，再次调用会替换。授权记录存在宿主的插件私有目录，清空插件数据或卸载时一起删除；目录被删除或换成别的目录后授权自动失效。
+`localFiles.grantDirectory({ path?, access?, purpose? })` 让用户在原生目录选择框里确认一个目录，授权跨实例、跨重启长期有效。需亲手点击，后台调用返回 `interaction-required`。`path`（绝对路径，最长 32 KiB）只用来让选择框预定位，不构成授权，最终以用户选中的为准；`access` 默认 `read`，`write` 会在选择框标题里明示；`purpose`（最长 200 字）用来说明用途，显示在警告框里。用户选中文件系统根目录、Windows 任一磁盘的根目录、系统盘或用户主目录时，宿主先弹警告说明范围过大，用户再点「仍然授权」才生效。成功返回 `{ path, writable, active }`；用户取消抛 `operation cancelled`。省略 `key` 时使用默认目录，再次授权替换默认目录。授权记录存在宿主的插件私有目录，清空插件数据或卸载时一起删除；目录被删除或换成别的目录后授权自动失效。
+
+`localFiles.trashChildren(entries)` 供有本机后端的插件从可写目录整理子项。仅可见页面亲手触发，后台返回 `interaction-required`。一次 1～500 项，每项 `{ handleId, relativePath, identity }`，相对路径最多 32768 个字符，拒绝空段、父目录段、链接和授权目录本身。`identity` 由本机后端用 `lstat(path, { bigint: true })` 取得的 `dev、ino、birthtimeNs、size、mtimeNs` 依次用英文冒号连接。系统回收站不可用、身份改变、权限失效的项保留，成功项返回从 0 开始的输入下标并吊销对应句柄。无额外确认，插件应在批量操作前让用户确认。
+
+`localFiles.grantDirectory({ key, ...options })` 可在默认目录之外持续授权最多 32 个命名目录，`key` 为 1～48 位英文字母、数字、短横线或下划线。相同名称替换该项，重复路径会拒绝。`localFiles.directoryGrants()` 可在后台查询命名目录，返回 `{ key, path, writable, active }[]`，对重新接入的目录复核身份。活动目录用 `directory-grant:<key>` 作为句柄引用。`localFiles.revokeDirectory(key)` 仅撤销该项，省略名称只撤销默认目录。授权与撤销均需要亲手操作，实例重启时重新签发，清空数据或卸载时一起清理。
 
 `localFiles.directoryGrant()` 返回当前状态 `{ path, writable, active }`，非交互、后台同样可用。`active` 为 `true` 时，在 `list` / `read` / `watch` 里用固定标记 `'directory-grant'` 代替 `handleId` 就能访问这个目录，真实句柄 `id` 不出宿主。`localFiles.revokeDirectory()` 撤销授权并删除记录，需亲手点击。
 

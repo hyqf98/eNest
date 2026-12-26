@@ -512,6 +512,12 @@ export interface EnestPluginApi {
         open(handleId: string): Promise<boolean>;
         /** 将授权目标移入系统回收站/废纸篓并吊销相关句柄；需亲手操作，不再额外弹确认框。 */
         trash(handleId: string): Promise<boolean>;
+        /** 凭可写目录句柄逐个移入系统回收站，最多 500 项。返回成功项在输入中的下标。 */
+        trashChildren(entries: {
+            handleId: string;
+            relativePath: string;
+            identity: string;
+        }[]): Promise<number[]>;
         /**
          * 监听已授权目录的变化，最多 8 个/实例。默认只监听直接子项；
          * `recursive: true` 时连同所有子目录一起监听，`relativePath` 变成 `/` 分隔的相对路径。
@@ -534,7 +540,9 @@ export interface EnestPluginApi {
         /** 查询当前实例的持续目录授权状态。后台也可调用。 */
         directoryGrant(): Promise<LocalDirectoryGrantState>;
         /** 撤销持续目录授权并清掉记录；需亲手操作。 */
-        revokeDirectory(): Promise<void>;
+        revokeDirectory(key?: string): Promise<void>;
+        /** 查询本插件全部命名目录授权，含离线目录。 */
+        directoryGrants(): Promise<LocalDirectoryGrantState[]>;
         prepareDrag(input: {
             handleIds: string[];
         }): Promise<{
@@ -1002,6 +1010,8 @@ export type LocalImageInboxEvent = {
  * 最终授权的是用户在原生目录选择框里确认的目录。`access` 默认只读。
  */
 export interface LocalDirectoryGrantOptions {
+    /** 独立授权槽，1～48 位英文字母、数字、短横线或下划线。省略时使用原来的单目录授权。 */
+    key?: string;
     /** 建议授权的绝对路径，选择框会预定位到这里 */
     path?: string;
     /** 默认只读；`write` 由用户在选择框标题里单独看到并确认 */
@@ -1012,6 +1022,8 @@ export interface LocalDirectoryGrantOptions {
 
 /** 持续目录授权的当前状态。`path` 只用于显示，不构成授权。 */
 export interface LocalDirectoryGrantState {
+    /** 命名授权通过 directory-grant:<key> 引用，真实句柄只存在于当前运行实例。 */
+    key?: string;
     /** 已授权目录的绝对路径；未授权时为 null */
     path: string | null;
     writable: boolean;

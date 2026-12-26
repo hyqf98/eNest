@@ -13,9 +13,9 @@
 | 文件选择框、保存框 | 可用 | 拒绝，返回 `interaction-required` |
 | 拖入文件确认（1–20 个路径） | 可用 | 拒绝 |
 | 用系统默认应用打开授权文件/目录（`localFiles.open`） | 可用 | 拒绝，返回 `interaction-required` |
-| 把授权文件/目录移入回收站（`localFiles.trash`） | 可用（只认可写句柄，不再弹二次确认框） | 拒绝，返回 `interaction-required` |
+| 把授权文件/目录移入回收站（`localFiles.trash`、`localFiles.trashChildren`） | 可用（只认可写句柄，不再弹二次确认框） | 拒绝，返回 `interaction-required` |
 | 图片目录持续授权（选择、撤销） | 可用 | 拒绝 |
-| 目录持续授权（`localFiles.grantDirectory`、`revokeDirectory`） | 可用；授权根目录或系统盘时先弹警告再确认 | 拒绝；查询状态（`directoryGrant`）同样可用 |
+| 目录持续授权（`localFiles.grantDirectory`、`revokeDirectory`） | 可用；授权根目录或系统盘时先弹警告再确认 | 拒绝；查询状态（`directoryGrant`、`directoryGrants`）同样可用 |
 | 打开外部浏览器（`shell.openExternal`） | 可用 | 拒绝 |
 | 应用内网页登录窗口 | 可用 | 拒绝 |
 | 回贴到其他程序（`clipboard.paste`） | 可用 | 拒绝 |
@@ -92,7 +92,7 @@ const result = await enest.permission.request('screen')
 
 `status(kind)` 返回 `{ kind, status, reason? }`。`reason` 只在受阻时给出，是一句可以直接展示的中文说明；放行时省略。
 
-`request(kind)` 先查状态，已满足直接返回同样的结构；缺权限时弹宿主说明框。尚未询问过时，会在这次调用里触发系统自己的授权窗：麦克风与摄像头用系统媒体授权 API 请求并等待结果；辅助功能用系统辅助功能授权 API 触发一次询问；屏幕录制在用户确认宿主说明后触发一次采集询问。系统询问窗口仍在屏幕上时不会叠加宿主说明框，等用户完成或关闭系统询问后再调用一次即可进入系统设置引导。通知没有查询接口，`request('notification')` 在 macOS 与 Windows 上直接弹出说明框并打开通知设置页，返回值仍是 `unknown`；Linux 没有统一的设置页地址，直接返回 `unknown`。说明框里的「暂不」不会写成永久拒绝，用户之后可以再点。
+`request(kind)` 每次都查询系统状态。已授权时可以立即继续操作。首次请求麦克风、摄像头或辅助功能时，宿主调用系统授权窗口。屏幕录制需要用户在宿主说明框中点「继续」。用户拒绝系统询问后，插件可以直接显示返回的 `reason`。macOS 和 Windows 的通知设置由用户点击「打开系统设置」后进入。Linux 缺少统一的通知面板地址。通知状态均返回 `unknown`。
 
 多数插件不需要主动调用这两个接口。截图、录屏、回贴等宿主接口已接入系统权限流程。
 
@@ -102,7 +102,7 @@ const result = await enest.permission.request('screen')
 
 截图、录屏和屏幕取色一旦跳到系统设置，当前采集就会结束。请在授权后回到目标画面重新操作，避免误拍设置页。其他需要等待授权的操作会在短时间内查询授权状态，授权完成后继续，超时则提示重试。
 
-宿主自己在执行操作前发现缺权限时，同一项权限一分钟内只提醒一次，避免连续操作时反复抢焦点。插件主动调用 `permission.request` 不受这个限制——那是用户点了按钮才发起的，每次都应当有反馈。被管理策略锁定时不弹说明框，直接返回错误说明需要管理员解除限制。
+正在询问某项权限时，其他请求会收到当前状态和授权路径。如果权限仍然缺失，宿主在本次询问结束后的一分钟内只返回提示。这条规则同时适用于插件主动调用 `permission.request` 和宿主操作前的检查。用户可以直接去设置中授权，再次操作时会重新检查。受设备策略限制时，提示用户联系管理员。
 
 后台运行与 MCP 调用不会弹任何说明框或系统窗口。状态为 `denied` 或 `restricted` 时返回 `permission-denied`，消息里带上同样的说明文字；首次使用且尚未询问过时返回 `interaction-required`，提示用户回到插件里亲手操作。
 
@@ -125,7 +125,7 @@ if (file) {
 const destination = await enest.localFiles.pickSave({ defaultName: 'export.csv' })
 ```
 
-`localFiles.pick/pickSave/read/list/reveal/prepareDrag/open/trash/watch/grantDirectory/revokeDirectory`、`shell.saveFile/saveTextFile` 直接调用。文件选择器仍需用户选定目标；关闭或取消选择不会授予文件能力。`open`、`trash` 和 `grantDirectory` 需要可见页面上的真实点击，`trash` 只接受可写句柄、不再追加原生确认框，也不会把回收站里仍可恢复的文件当作已删除。
+`localFiles.pick/pickSave/read/list/reveal/prepareDrag/open/trash/trashChildren/watch/grantDirectory/directoryGrants/revokeDirectory`、`shell.saveFile/saveTextFile` 直接调用。文件选择器仍需用户选定目标；关闭或取消选择不会授予文件能力。`open`、`trash` 和 `grantDirectory` 需要可见页面上的真实点击，`trash` 只接受可写句柄、不再追加原生确认框，也不会把回收站里仍可恢复的文件当作已删除。
 
 句柄绑定插件、真实路径、用途和当前运行代次。另一个插件、重载后的旧页面、关闭后的句柄均无效。不要持久化 `id`，恢复时让用户重新选择；通过 `grantDirectory` 做过持续授权的目录例外，重载后用固定标记 `directory-grant` 代替 `handleId` 即可继续访问。`displayPath`、字符串绝对路径或 DOM 文件输入的 `path` 不能替代能力。浏览器下载和静默直接文件系统访问不获放行；`fromDrop` 最多接收 20 个路径，宿主展示全部候选并由用户确认后才签发句柄，插件自报路径本身不授予任何能力。
 
@@ -141,7 +141,7 @@ const destination = await enest.localFiles.pickSave({ defaultName: 'export.csv' 
 
 `localFiles.open/trash` 只接受当前实例句柄：`open` 拒绝符号链接、快捷方式、脚本与可执行文件，交给系统默认应用；`trash` 拒绝根目录、主目录及其祖先，成功后吊销路径及子树上的句柄并停止相关监听。`localFiles.watch` 默认监听目录的直接子项（最多 8 个/实例），加 `recursive: true` 连同所有子目录一起监听（递归最多 4 个/实例、目录树不超过 5 万项）；非递归只返回单个相对路径段，递归返回以 `/` 分隔的多段相对路径，都不跟随链接；目录被替换、监听报错或事件过多时以 `overflow` / `closed` 事件收尾。普通句柄和监听都随实例关闭、重载或释放而失效，不能跨重启持久化。
 
-长期目录授权有两个入口：`imageInbox` 的单目录图片授权（只推事件，不给句柄），和 `grantDirectory` 的目录持续授权（给句柄，可用 `list` / `read` / `watch` 访问）。`grantDirectory` 弹原生目录选择框，插件传的 `path` 只用来让选择框预定位，最终以用户选中的为准；选中文件系统根目录、Windows 任一磁盘的根目录、系统盘或用户主目录时，宿主先弹警告说明范围过大，用户再点一次「仍然授权」才落盘。授权记录存在宿主的插件私有目录，清空插件数据或卸载时一起删除。
+长期目录授权有两个入口：`imageInbox` 的单目录图片授权（只推事件，不给句柄），和 `grantDirectory` 的目录持续授权（1 个默认目录和最多 32 个命名目录，独立撤销）（给句柄，可用 `list` / `read` / `watch` 访问）。`grantDirectory` 弹原生目录选择框，插件传的 `path` 只用来让选择框预定位，最终以用户选中的为准；选中文件系统根目录、Windows 任一磁盘的根目录、系统盘或用户主目录时，宿主先弹警告说明范围过大，用户再点一次「仍然授权」才落盘。授权记录存在宿主的插件私有目录，清空插件数据或卸载时一起删除。
 
 ## 页面隔离与网络
 
