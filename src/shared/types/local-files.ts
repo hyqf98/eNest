@@ -24,6 +24,8 @@ export type LocalImageInboxEvent = { token: string; name: string } | { error: st
  * 最终授权的是用户在原生目录选择框里确认的目录。`access` 默认只读。
  */
 export interface LocalDirectoryGrantOptions {
+  /** 独立授权槽，1～48 位英文字母、数字、短横线或下划线。省略时使用原来的单目录授权。 */
+  key?: string
   /** 建议授权的绝对路径，选择框会预定位到这里 */
   path?: string
   /** 默认只读；`write` 由用户在选择框标题里单独看到并确认 */
@@ -33,6 +35,8 @@ export interface LocalDirectoryGrantOptions {
 }
 /** 持续目录授权的当前状态。`path` 只用于显示，不构成授权。 */
 export interface LocalDirectoryGrantState {
+  /** 命名授权通过 directory-grant:<key> 引用，真实句柄只存在于当前运行实例。 */
+  key?: string
   /** 已授权目录的绝对路径；未授权时为 null */
   path: string | null
   writable: boolean

@@ -20,7 +20,7 @@ import { resolveAppearanceResource } from '@main/theme/appearanceResources'
 import { QUICK_THEME_PROTOCOL, registerQuickThemeProtocolForSession } from '@main/theme/quickThemeProtocol'
 import { TRAY_CARD_PROTOCOL } from '@main/tray/trayCardBridge'
 import { pluginAssetCache, pluginFileResponse } from './pluginFileResponse'
-import { resolvePluginFile } from './pluginPaths'
+import { createPluginFileResolver, resolvePluginFile } from './pluginPaths'
 import { getPluginContentSecurityPolicy } from './pluginSessionPolicy'
 
 /** 壳子生成的主题 CSS 虚拟文件名；插件可 <link href="enest://plugin/{id}/__enest_theme.css"> */
@@ -313,6 +313,8 @@ export function registerPluginProtocolForSession(
 ): void {
   const summary = pluginRegistry.get(pluginId)
   const isDev = summary?.dev === true
+  // 同一实例的脚本、字体和图标共用本次挂载根的解析，仍逐个校验路径段和最终文件。
+  const resolveAsset = createPluginFileResolver(rootPath, summary?.devSource === true)
   // 同一 persist 分区的 session 对象跨「关闭→再打开」复用；protocol.handle
   // 对已注册 scheme 二次调用会抛 "Failed to register protocol"（Electron 36
   // 实测），必须先 unhandle 再注册（幂等，未注册时忽略）
@@ -334,7 +336,7 @@ export function registerPluginProtocolForSession(
         headers: { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' }
       })
     }
-    const abs = await resolvePluginFile(rootPath, parsed.filePath, summary?.devSource === true)
+    const abs = await resolveAsset(parsed.filePath)
     if (!abs) return new Response('forbidden', { status: 403 })
     try {
       return await fileResponse(request, abs, isDev, rootPath, pluginRegistry.getBuildRevision(pluginId), pluginId)

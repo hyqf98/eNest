@@ -141,8 +141,11 @@ export interface ShellApi {
   getHomeTransitionFrame?(direction?: 'incoming'): Promise<ArrayBuffer | null>
   /** 主壳画完第一帧后调用一次；主进程据此显示窗口，避免先显示后绘制的空白。 */
   reportFirstPaint?(): void
+  reportStartupState?(state: import('@shared/types/homeSurface').ShellStartupState): void
+  waitForStartup?(): Promise<boolean>
+  quitApp?(): void
   navigateWorkspace?(route: WorkspaceRoute): Promise<void>
-  retryHome?(): Promise<void>
+  retryHome?(target?: import('@shared/types/homeSurface').HomeRetryTarget): Promise<void>
   getHomeState?(): Promise<import('@shared/types/homeSurface').HomeSurfaceState>
   pickAppearanceMedia?(options?: { imageOnly?: boolean }): Promise<import('@shared/types/appearanceRegistration').BackgroundConfig | null>
   importAppearanceFont?(): Promise<import('@shared/types/appearanceRegistration').CustomFontMeta | null>

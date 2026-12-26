@@ -18,6 +18,7 @@ import type {
 } from '@shared/types/home'
 import type { WorkspaceNavigationAck } from '@shared/types/workspace'
 import type { SearchFiles } from '@shared/types/fileSearch'
+import type { HomeFailureStage } from '@shared/types/homeSurface'
 
 const api: EnestHomeApi = {
   openFileSearch: () => ipcRenderer.invoke(IpcChannels.HomeFiles, { operation: 'present' }),
@@ -86,6 +87,9 @@ export function exposeWorkspaceBridge(): void {
   contextBridge.exposeInMainWorld('enestHome', api)
   contextBridge.exposeInMainWorld('enestWorkspace', api)
   if (process.argv.includes('--enest-builtin-workspace')) {
+    contextBridge.exposeInMainWorld('enestWorkspaceHealth', {
+      reportFailure: (stage: HomeFailureStage) => ipcRenderer.send(IpcChannels.HomeReportFailure, stage),
+    })
     const searchFiles: SearchFiles = request => ipcRenderer.invoke(IpcChannels.HomeFiles, request)
     contextBridge.exposeInMainWorld('enestWorkspaceFiles', { searchFiles })
   }

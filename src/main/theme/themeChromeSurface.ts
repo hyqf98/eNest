@@ -218,7 +218,7 @@ export class ThemeChromeSurface {
     if (action.type === 'home' || action.type === 'settings') {
       const { navigateWorkspace, openShellSettings } = await import('@main/ipc/shellHandlers')
       if (!this.interactive()) throw new Error('Chrome retired during navigation')
-      if (action.type === 'home') await navigateWorkspace({ page: 'catalog' })
+      if (action.type === 'home') await navigateWorkspace({ page: 'catalog' }, true)
       else openShellSettings()
       return
     }

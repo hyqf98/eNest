@@ -34,6 +34,9 @@ export const TRAY_CARD_BRIDGE_SOURCE = String.raw`(() => {
   const dataListeners = new Set();
   const themeListeners = new Set();
   const send = message => port.postMessage({ ...message, generation });
+  const connect = () => {
+    if (!closed && !port) parentWindow.postMessage({ type: 'enest-tray-card:connect', key, generation }, '*');
+  };
   const copy = value => structuredClone(value);
   const flush = () => {
     if (!port || closed) return;
@@ -110,7 +113,13 @@ export const TRAY_CARD_BRIDGE_SOURCE = String.raw`(() => {
   });
   const theme = () => lastTheme ? copy(lastTheme) : null;
   const api = Object.freeze({
-    ready() { if (!closed) { readyRequested = true; flush(); } },
+    ready() {
+      if (closed || readyRequested) return;
+      readyRequested = true;
+      // 子框极快时首次连接可能早于父页面监听。端口还没到时补发一次，父页面只接受首个连接。
+      if (!port) connect();
+      flush();
+    },
     setHeight(height) {
       if (closed || typeof height !== 'number' || !Number.isFinite(height) || height <= 0 || height > 100000) return;
       pendingHeight = Math.ceil(height);
@@ -132,6 +141,6 @@ export const TRAY_CARD_BRIDGE_SOURCE = String.raw`(() => {
   window.addEventListener('message', attach);
   window.addEventListener('pagehide', close, { once: true });
   // 先挂监听再发起握手；父页面校验键与代次后回传端口。
-  parentWindow.postMessage({ type: 'enest-tray-card:connect', key, generation }, '*');
+  connect();
 })();
 `

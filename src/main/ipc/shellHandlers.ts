@@ -34,11 +34,16 @@ import { registerShellAccountHandlers } from '@main/ipc/shellAccountHandlers'
 
 let workspaceNavigationIntent = 0
 
-export async function navigateWorkspace(input: WorkspaceRoute): Promise<void> {
+export async function navigateWorkspace(input: WorkspaceRoute, fromChrome = false): Promise<void> {
   const route = normalizeWorkspaceRoute(input)
   const intent = ++workspaceNavigationIntent
   const recoveryEpoch = homeSurfaceManager.recoveryEpoch
   pluginHost.hideAllViews()
+  // 圆轨或主题标题栏的首页按钮也要能从插件返回本地入口。启动调用仍须等待真实路由确认。
+  if (fromChrome && route.page === 'catalog' && homeSurfaceManager.getState().status === 'error') {
+    sendShellEvent({ type: 'set-view', view: 'home' })
+    return
+  }
   // Startup handoff includes a paired fallback, not just the first provider's ACK.
   await prewarmHomeSurface()
   if (homeSurfaceManager.recoveryEpoch !== recoveryEpoch) throw new Error('Workspace navigation was cancelled by recovery')
@@ -111,8 +116,8 @@ export function registerShellHandlers(): void {
       try {
         showNotification(getMainWindow(), {
           title: en ? 'Plugin cleanup incomplete' : '插件资源回收未完成', level: 'error', duration: 12000,
-          body: en ? 'Some plugin resources could not be confirmed as released. Check Settings > General for remaining processes.'
-            : '部分资源尚未确认释放，请在“设置 → 通用”查看剩余进程。'
+          body: en ? 'Some plugin resources are still in use. Check Settings > Performance for remaining processes.'
+            : '部分资源尚未确认释放，请在“设置 → 性能”查看剩余进程。'
         }, { owner: pluginHost, source: 'eNest' })
       } catch { /* The closing window may no longer have a notification surface. */ }
       return { ok: false, error: en ? 'Plugin cleanup incomplete' : '插件资源回收未完成' }
@@ -161,7 +166,10 @@ export function registerShellHandlers(): void {
   })
 
   handleShellIpc(IpcChannels.ShellSyncOrbState, (event, state: OrbRailSyncRequest) => {
-    if (event.sender !== getShellWebContents()) throw new Error('Main shell required')
+    // 退出时主窗口可能已释放，丢弃排队中的最后一帧，不再创建浮动导航。
+    const owner = getShellWebContents()
+    if (!owner || owner.isDestroyed()) return { ok: false }
+    if (event.sender !== owner) throw new Error('Main shell required')
     const tabStyle = appearanceService.getAppearance().layout.tabStyle === 'orb' ? 'orb' : 'classic'
     const { chromeVisible, ...projection } = state
     setOrbRailState({ ...projection, tabStyle })
@@ -187,7 +195,7 @@ export function registerShellHandlers(): void {
   })
 
   handleShellIpc(IpcChannels.ShellGoHome, async () => {
-    await navigateWorkspace({ page: 'catalog' })
+    await navigateWorkspace({ page: 'catalog' }, true)
     return { ok: true }
   })
 
@@ -196,7 +204,7 @@ export function registerShellHandlers(): void {
     if (view === 'settings') {
       openShellSettings()
     } else if (view === 'plugin') sendShellEvent({ type: 'set-view', view })
-    else await navigateWorkspace({ page: 'catalog' })
+    else await navigateWorkspace({ page: 'catalog' }, true)
     return { ok: true }
   })
 

@@ -22,8 +22,7 @@ import { ensureShellSessionProtocol } from '@main/plugin/pluginProtocol'
 import { registerQuickThemeWebContentsPolicy } from '@main/theme/quickThemeProtocol'
 import { logError, logInfo } from '@main/logs/logService'
 import { trackWindowShape } from './windowShape'
-import { getMainWindow, resolvePreload, setQuickEventSink } from './createShellWindow'
-import { ensureTray } from './trayService'
+import { resolvePreload, setQuickEventSink } from './createShellWindow'
 import { resolveWindowIcon } from './applicationIcon'
 
 /** Explicit shell view lets one native surface clip shell and plugin together. */
@@ -328,7 +327,8 @@ export function ensureQuickWindow(): QuickWindow {
   logInfo('quick', 'ensureQuickWindow: BaseWindow ok (renderer lazy)')
 
   if (process.platform === 'darwin') {
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    // 跨空间只配置小窗。切换应用进程类型会让主窗和 Dock 在首次呼出时短暂消失。
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
   }
   try {
     win.setAlwaysOnTop(true, 'floating')
@@ -410,17 +410,7 @@ export function ensureQuickWindow(): QuickWindow {
   return win
 }
 
-/** 呼出小窗时收起主窗：挂了托盘直接 hide，否则缩到任务栏。
- *  必须在聚焦 Quick 之前调用，hide 会重置子窗口的 DOM 焦点。 */
-function minimizeMainForQuick(): void {
-  const main = getMainWindow()
-  if (!main || main.isDestroyed() || !main.isVisible()) return
-  // 不用 minimize：缩小会让用户看到窗口变小的过程，也会在 Dock 里留一个缩略图。
-  if (ensureTray()) main.hide()
-  else if (!main.isMinimized()) main.minimize()
-}
-
-/** 前置并聚焦 Quick；完整呈现时才定位和 show，复焦保留当前位置和尺寸。
+/** 只前置并聚焦 Quick，主窗保留用户选择的显示状态。复焦时沿用小窗的位置和尺寸。
  * 注意：不要在 show 前 app.focus——会先把主窗设成 key window，quick 立刻 blur 被收起。 */
 function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; commit?: () => void } = {}): boolean {
   const revision = showRevision
@@ -443,7 +433,6 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
   const maskFirstFrame = process.platform === 'win32' && !options.refocusOnly
   if (!options.refocusOnly) {
     step('resume', () => win.resumeRendering())
-    // Quick 是临时浮层：不改变 Dock 状态（关闭到托盘后 Dock 保持隐藏，Quick 仍能前置）。
     step('position', () => positionOnCursorScreen(win))
     // Windows：透明窗口复用时的首帧合成可能露出旧帧/空白帧——先以 opacity=0
     // 无激活显示，等渲染层完成布局（实测 6~10ms）后再亮起并聚焦。
@@ -456,10 +445,6 @@ function presentAndFocus(win: QuickWindow, options: { refocusOnly?: boolean; com
     return false
   }
   step('moveTop', () => win.moveTop())
-  // 主窗必须在聚焦之前藏起来：hide 会让 Chromium 重置子窗口的 DOM 焦点，
-  // 输入框会掉回 body，窗口级焦点还在、看起来正常但打不了字。
-  // 放在 show 之后，屏幕上先看到 Quick 再收主窗，不会出现空档。
-  if (!options.refocusOnly) step('minimizeMain', minimizeMainForQuick)
   // 注：不要在 show 后立刻 setAlwaysOnTop(level)——macOS 26/27 对刚显示的透明窗重设
   // level 会触发原生崩溃（SIGTRAP 无 JS 日志）；创建时已设 alwaysOnTop，无需重申。
   const revealAndFocus = (): void => {

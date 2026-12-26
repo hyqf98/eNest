@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 
 export const BUILD_METADATA_FILE = '.enest-build.json'
-type InstallTask = { action: 'extract'; source: string; dest: string } | { action: 'hash'; root: string }
+export type InstallTask = { action: 'extract'; source: string; dest: string } | { action: 'hash'; root: string }
 type InstallTaskResult = { ok: true; result: unknown } | { ok: false; error: Error }
 interface PendingInstallTask {
   task: InstallTask
@@ -16,6 +16,7 @@ interface PendingInstallTask {
 interface ActiveInstallTask {
   cancel: () => void
   exited: Promise<void>
+  reuse?: (next: PendingInstallTask) => void
 }
 const MAX_ACTIVE_WORKERS = 2
 const MAX_PENDING_TASKS = 128
@@ -52,15 +53,27 @@ function runTask<T>(task: InstallTask): Promise<T> {
 }
 
 function drainTasks(): void {
-  while (!stopping && activeTasks.size < MAX_ACTIVE_WORKERS && pendingTasks.length > 0) {
-    startTask(pendingTasks.shift()!)
+  while (!stopping && pendingTasks.length > 0) {
+    const idle = [...activeTasks].find(worker => worker.reuse)
+    if (idle?.reuse && pendingTasks[0].task.action === 'hash') {
+      idle.reuse(pendingTasks.shift()!)
+    } else if (activeTasks.size < MAX_ACTIVE_WORKERS) {
+      startTask(pendingTasks.shift()!)
+    } else {
+      // 解包会写磁盘，独享一次性线程，等它彻底退出才允许发布或清理。
+      idle?.cancel()
+      return
+    }
   }
 }
 
-function startTask(pending: PendingInstallTask): void {
+function startTask(first: PendingInstallTask): void {
+  let pending: PendingInstallTask | undefined = first
   let worker: Worker
   try {
-    worker = new Worker(join(app.getAppPath(), 'out/main/pluginInstallWorker.js'), { workerData: pending.task })
+    worker = new Worker(join(app.getAppPath(), 'out/main/pluginInstallWorker.js'), {
+      workerData: { ...first.task, reuse: first.task.action === 'hash' }
+    })
   } catch (error) {
     pending.reject(error instanceof Error ? error : new Error(String(error)))
     return // A constructor failure must not block later queued work.
@@ -76,7 +89,8 @@ function startTask(pending: PendingInstallTask): void {
   }
   activeTasks.add(active)
   // Queue residence is not execution time; arm the timeout only after construction succeeds.
-  const timeout = setTimeout(() => terminate({ ok: false, error: new Error('插件安装处理超时') }), TASK_TIMEOUT_MS)
+  const deadline = () => setTimeout(() => terminate({ ok: false, error: new Error('插件安装处理超时') }), TASK_TIMEOUT_MS)
+  let timeout = deadline()
 
   function terminationFailed(error: unknown): void {
     if (exited) return
@@ -87,6 +101,7 @@ function startTask(pending: PendingInstallTask): void {
 
   function terminate(nextResult: InstallTaskResult): void {
     if (exited) return
+    active.reuse = undefined
     if (!result || result.ok) result = nextResult
     clearTimeout(timeout)
     if (terminating) return
@@ -99,7 +114,25 @@ function startTask(pending: PendingInstallTask): void {
   }
 
   worker.once('error', (error) => terminate({ ok: false, error }))
-  worker.once('message', (message: { ok: boolean; result?: unknown; error?: string }) => {
+  worker.on('message', (message: { ok: boolean; result?: unknown; error?: string }) => {
+    if (!pending || terminating || result) return
+    if (pending.task.action === 'hash' && message.ok && !stopping) {
+      // 旧插件首次补指纹时连续复用最多两个只读线程，扫描结束后短暂空闲即释放。
+      clearTimeout(timeout)
+      pending.resolve(message.result)
+      pending = undefined
+      timeout = setTimeout(active.cancel, 500)
+      active.reuse = next => {
+        active.reuse = undefined
+        pending = next
+        clearTimeout(timeout)
+        timeout = deadline()
+        try { worker.postMessage(next.task) }
+        catch (error) { terminate({ ok: false, error: error instanceof Error ? error : new Error(String(error)) }) }
+      }
+      drainTasks()
+      return
+    }
     terminate(message.ok
       ? { ok: true, result: message.result }
       : { ok: false, error: new Error(message.error || '插件安装处理失败') })
@@ -108,10 +141,12 @@ function startTask(pending: PendingInstallTask): void {
     exited = true
     clearTimeout(timeout)
     activeTasks.delete(active)
-    if (stopping) pending.reject(cancelledError())
-    else if (!result) pending.reject(new Error(`插件安装工作线程提前退出 (${code})`))
-    else if (result.ok) pending.resolve(result.result)
-    else pending.reject(result.error)
+    if (pending) {
+      if (stopping) pending.reject(cancelledError())
+      else if (!result) pending.reject(new Error(`插件安装工作线程提前退出 (${code})`))
+      else if (result.ok) pending.resolve(result.result)
+      else pending.reject(result.error)
+    }
     resolveExit()
     drainTasks()
   })

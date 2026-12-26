@@ -18,7 +18,7 @@ import { getRuntimeScope, type PluginRuntimeScope } from './PluginRuntimeScope'
 import { pluginHost } from './PluginHost'
 import { assertInteractionEpoch, assertInteractive, getInteractionEpoch, trackNativeInteraction } from './pluginInteractionPolicy'
 import { DIRECTORY_GRANTS_DIR, pluginPrivateNamespace } from './pluginPrivatePaths'
-import { grantLocalFile, hasDirectoryGrantHandle, releaseLocalFileHandles, setDirectoryGrantHandle, takeDirectoryGrantHandle } from './localFiles'
+import { grantLocalFile, hasDirectoryGrantHandle, releaseDirectoryGrants, releaseLocalFileHandles, setDirectoryGrantHandle, takeDirectoryGrantHandle } from './localFiles'
 import { syncDirectory } from './pluginStorageIO'
 
 interface PersistentGrant { path: string; writable: boolean; dev: string; ino: string; birth: string }
@@ -42,26 +42,51 @@ async function identity(path: string): Promise<PersistentGrant> {
   return { path, writable: false, dev: String(info.dev), ino: String(info.ino), birth: String(info.birthtimeNs) }
 }
 
-async function readRecord(pluginId: string): Promise<PersistentGrant | null> {
-  const file = await recordFile(pluginId)
+async function readRecords(pluginId: string, named: boolean): Promise<unknown> {
+  const path = await recordFile(pluginId)
+  const file = path && named ? path + '.named' : path
   if (!file) return null
   const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)).catch(error => { if (error.code === 'ENOENT') return null; throw error })
   if (!handle) return null
   try {
     const info = await handle.stat()
-    if (!info.isFile() || info.size > MAX_RECORD_BYTES) throw new Error('目录授权记录损坏，请重新授权')
-    const record = JSON.parse(await handle.readFile('utf8')) as Partial<PersistentGrant>
-    if (!record || !isAbsolute(record.path ?? '') || typeof record.writable !== 'boolean' || !record.dev || !record.ino || !record.birth) throw new Error('目录授权记录损坏，请重新授权')
-    return record as PersistentGrant
+    if (!info.isFile() || info.size > MAX_RECORD_BYTES * (named ? 32 : 1)) throw new Error('目录授权记录损坏，请重新授权')
+    return JSON.parse(await handle.readFile('utf8'))
   } finally { await handle.close() }
 }
 
-async function writeRecord(pluginId: string, grant: PersistentGrant): Promise<void> {
-  const path = (await recordFile(pluginId, true))!
+function parseGrant(value: unknown): PersistentGrant {
+  const record = value as Partial<PersistentGrant>
+  if (!record || typeof record.path !== 'string' || !isAbsolute(record.path) || typeof record.writable !== 'boolean' || !record.dev || !record.ino || !record.birth) throw new Error('目录授权记录损坏，请重新授权')
+  return record as PersistentGrant
+}
+
+async function readRecord(pluginId: string): Promise<PersistentGrant | null> {
+  const record = await readRecords(pluginId, false)
+  return record === null ? null : parseGrant(record)
+}
+
+function checkedKey(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,48}$/.test(value)) throw new Error('目录授权名称应为 1～48 位字母、数字、短横线或下划线')
+  return value
+}
+
+async function readNamed(pluginId: string): Promise<Map<string, PersistentGrant>> {
+  const records = await readRecords(pluginId, true)
+  if (records === null) return new Map()
+  if (!Array.isArray(records) || records.length > 32) throw new Error('目录授权记录损坏，请重新授权')
+  return new Map(records.map(({ key, grant }) => [checkedKey(key), parseGrant(grant)]))
+}
+
+async function writeRecord(pluginId: string, grant: PersistentGrant | Map<string, PersistentGrant>): Promise<void> {
+  const named = grant instanceof Map
+  const payload = JSON.stringify(named ? Array.from(grant, ([key, item]) => ({ key, grant: item })) : grant)
+  if (Buffer.byteLength(payload) > MAX_RECORD_BYTES * (named ? 32 : 1)) throw new Error('授权目录记录过大，请选择较短的路径')
+  const path = (await recordFile(pluginId, true))! + (named ? '.named' : '')
   const temp = `${path}.${randomUUID()}.tmp`
   const file = await open(temp, 'wx', 0o600)
   try {
-    try { await file.writeFile(JSON.stringify(grant)); await file.sync() } finally { await file.close() }
+    try { await file.writeFile(payload); await file.sync() } finally { await file.close() }
     await rename(temp, path)
     await syncDirectory(join(path, '..'))
   } finally { await rm(temp, { force: true }) }
@@ -101,6 +126,7 @@ export function directoryRisk(path: string): { level: 'normal' | 'broad'; reason
 /** 实例启动时调用：读持久授权，目录还在且身份没变，就签发一个当前代次的句柄交给 localFiles 保管。 */
 export async function restoreDirectoryGrant(pluginId: string, scope: PluginRuntimeScope): Promise<void> {
   const grant = await readRecord(pluginId).catch(() => null)
+  if (!scope.isCurrent() || scope.isClosing) return
   if (!grant) { readCache.delete(pluginId); return }
   readCache.set(pluginId, { path: grant.path, writable: grant.writable })
   try {
@@ -108,10 +134,10 @@ export async function restoreDirectoryGrant(pluginId: string, scope: PluginRunti
     if (!scope.isCurrent() || scope.isClosing) return
     const handle = await grantLocalFile(pluginId, grant.path, { writable: grant.writable })
     if (!scope.isCurrent() || scope.isClosing) return
-    setDirectoryGrantHandle(pluginId, handle.id)
+    setDirectoryGrantHandle(pluginId, handle.id, '', [grant.dev, grant.ino, grant.birth].join(':'))
   } catch {
     // 目录被删或被替换：不签发，插件调 directoryGrant() 会看到 active=false
-    setDirectoryGrantHandle(pluginId, null)
+    if (scope.isCurrent() && !scope.isClosing) releaseSlot(pluginId, '')
   }
 }
 
@@ -126,24 +152,24 @@ export function directoryGrantState(pluginId: string): LocalDirectoryGrantState 
 export async function refreshDirectoryGrantState(pluginId: string): Promise<LocalDirectoryGrantState> {
   const grant = await readRecord(pluginId).catch(() => null)
   if (grant) readCache.set(pluginId, { path: grant.path, writable: grant.writable })
-  else { readCache.delete(pluginId); setDirectoryGrantHandle(pluginId, null) }
+  else { readCache.delete(pluginId); releaseSlot(pluginId, '') }
   let active = hasDirectoryGrantHandle(pluginId)
   if (active && grant) {
-    try { await requireIntact(grant) } catch { active = false; setDirectoryGrantHandle(pluginId, null) }
+    try { await requireIntact(grant) } catch { active = false; releaseSlot(pluginId, '') }
   }
   return { path: grant?.path ?? null, writable: grant?.writable ?? false, active }
 }
 
 /** 实例退役时调用：只清本代次的句柄记录，持久授权记录留着。 */
 export function forgetDirectoryGrant(pluginId: string): void {
-  setDirectoryGrantHandle(pluginId, null)
+  releaseDirectoryGrants(pluginId)
 }
 
 export async function clearDirectoryGrant(pluginId: string): Promise<void> {
-  setDirectoryGrantHandle(pluginId, null)
+  releaseDirectoryGrants(pluginId)
   readCache.delete(pluginId)
   const path = await recordFile(pluginId).catch(() => null)
-  if (path) await rm(path, { force: true })
+  if (path) await Promise.all([rm(path, { force: true }), rm(path + '.named', { force: true })])
 }
 
 async function showOpenDialog(scope: PluginRuntimeScope, pluginId: string, options: LocalDirectoryGrantOptions, suggested: string | null): Promise<string | null> {
@@ -170,6 +196,7 @@ export async function grantDirectory(pluginId: string, rawOptions: unknown): Pro
   if (rawOptions !== undefined && (rawOptions === null || typeof rawOptions !== 'object' || Array.isArray(rawOptions))) throw new Error('invalid directory grant options')
   const raw = (rawOptions ?? {}) as Record<string, unknown>
   const options: LocalDirectoryGrantOptions = {}
+  const key = raw.key === undefined ? '' : checkedKey(raw.key)
   if (raw.access !== undefined) { if (raw.access !== 'read' && raw.access !== 'write') throw new Error('invalid directory grant access'); options.access = raw.access }
   if (raw.path !== undefined) {
     if (typeof raw.path !== 'string' || !isAbsolute(raw.path) || raw.path.length > 32768 || /[\x00-\x1f]/.test(raw.path)) throw new Error('invalid directory grant path')
@@ -200,7 +227,19 @@ export async function grantDirectory(pluginId: string, rawOptions: unknown): Pro
     }
     const grant: PersistentGrant = { ...await identity(canonical), writable: options.access === 'write' }
     if (!scope.isCurrent() || scope.isClosing) throw new Error('plugin runtime unavailable')
+    if (key) {
+      const records = await readNamed(pluginId)
+      if (!records.has(key) && records.size >= 32) throw new Error('每个插件最多持续授权 32 个命名目录')
+      if ([...records].some(([id, item]) => id !== key && item.path === canonical)) throw new Error('这个目录已持续授权')
+      assertInteractionEpoch(scope, epoch)
+      records.set(key, grant)
+      await writeRecord(pluginId, records)
+      if (!scope.isCurrent() || scope.isClosing) throw new Error('plugin runtime unavailable')
+      releaseSlot(pluginId, key)
+      return await activateSlot(pluginId, scope, key, grant)
+    }
     await writeRecord(pluginId, grant)
+    if (!scope.isCurrent() || scope.isClosing) throw new Error('plugin runtime unavailable')
     readCache.set(pluginId, { path: grant.path, writable: grant.writable })
     // 换了目录：先吊销旧句柄（连带它上面的监听一起停），再按新记录重新签发
     const previous = takeDirectoryGrantHandle(pluginId)
@@ -211,11 +250,60 @@ export async function grantDirectory(pluginId: string, rawOptions: unknown): Pro
   } finally { changing.delete(pluginId) }
 }
 
-export async function revokeDirectory(pluginId: string): Promise<void> {
+function releaseSlot(pluginId: string, key: string): void {
+  const previous = takeDirectoryGrantHandle(pluginId, key)
+  if (previous) releaseLocalFileHandles(pluginId, [{ id: previous }])
+}
+
+/** 离线磁盘保留记录，重新接入时复核身份再给当前实例签发。 */
+async function activateSlot(pluginId: string, scope: PluginRuntimeScope, key: string, grant: PersistentGrant): Promise<LocalDirectoryGrantState> {
+  const check = () => {
+    if (!scope.isCurrent() || scope.isClosing) throw new Error('plugin runtime unavailable')
+  }
+  try {
+    await requireIntact(grant)
+    check()
+    if (!hasDirectoryGrantHandle(pluginId, key)) {
+      const handle = await grantLocalFile(pluginId, grant.path, { writable: grant.writable }, check)
+      check()
+      setDirectoryGrantHandle(pluginId, handle.id, key, [grant.dev, grant.ino, grant.birth].join(':'))
+    }
+  } catch {
+    check()
+    releaseSlot(pluginId, key)
+  }
+  return { key, path: grant.path, writable: grant.writable, active: hasDirectoryGrantHandle(pluginId, key) }
+}
+
+export async function listDirectoryGrants(pluginId: string): Promise<LocalDirectoryGrantState[]> {
+  const scope = getRuntimeScope(pluginId)
+  if (!scope?.isCurrent() || scope.isClosing) throw new Error('plugin runtime unavailable')
+  if (changing.has(pluginId)) throw new Error('目录授权正在变更')
+  changing.add(pluginId)
+  try {
+    const records = await readNamed(pluginId)
+    return await Promise.all(Array.from(records, ([key, grant]) => activateSlot(pluginId, scope, key, grant)))
+  } finally { changing.delete(pluginId) }
+}
+
+export async function revokeDirectory(pluginId: string, slot?: unknown): Promise<void> {
   const scope = getRuntimeScope(pluginId)
   if (!scope?.isCurrent() || scope.isClosing) throw new Error('plugin runtime unavailable')
   assertInteractive(scope)
-  const previous = takeDirectoryGrantHandle(pluginId)
-  if (previous) releaseLocalFileHandles(pluginId, [{ id: previous }])
-  await clearDirectoryGrant(pluginId)
+  const key = slot === undefined ? '' : checkedKey(slot)
+  if (changing.has(pluginId)) throw new Error('目录授权正在变更')
+  changing.add(pluginId)
+  try {
+    if (key) {
+      const records = await readNamed(pluginId)
+      records.delete(key)
+      assertInteractive(scope)
+      await writeRecord(pluginId, records)
+    } else {
+      const path = await recordFile(pluginId)
+      if (path) await rm(path, { force: true })
+      readCache.delete(pluginId)
+    }
+    if (scope.isCurrent()) releaseSlot(pluginId, key)
+  } finally { changing.delete(pluginId) }
 }

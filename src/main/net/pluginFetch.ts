@@ -168,6 +168,7 @@ export async function fetchForPlugin(pluginId: string, input: unknown, manifest:
     const buf = Buffer.concat(chunks)
     return { status: res.status, headers, body: buf.toString('utf-8'), streamed: false, reqId }
   } catch (err) {
+    if (scope.signal.aborted) throw new Error('plugin runtime closed')
     const msg = (err as Error).name === 'AbortError' ? 'net.fetch timeout' : (err as Error).message
     throw new Error(msg)
   } finally {

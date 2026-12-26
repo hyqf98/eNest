@@ -83,10 +83,13 @@ function stop(backend: Backend, reason: string, unexpected = false): void {
     }
     await backend.control.stopChildren('SIGTERM')
     if (!backend.exited) { try { backend.child.kill() } catch { /* escalate after spawn */ } }
-    await new Promise<void>(resolve => setTimeout(resolve, 250))
-    await backend.control.stopChildren('SIGKILL')
-    if (!backend.exited && backend.child.pid) { try { process.kill(backend.child.pid, 'SIGKILL') } catch { /* exit listener owns cleanup */ } }
-    await new Promise<void>(resolve => setTimeout(resolve, 50))
+    // 进程树已捕获。父进程自然退出且没有存活子进程时无需等待两轮信号宽限期。
+    if (!backend.exited || backend.control.hasTrackedChildren) {
+      await new Promise<void>(resolve => setTimeout(resolve, 250))
+      await backend.control.stopChildren('SIGKILL')
+      if (!backend.exited && backend.child.pid) { try { process.kill(backend.child.pid, 'SIGKILL') } catch { /* exit listener owns cleanup */ } }
+      if (!backend.exited || backend.control.hasTrackedChildren) await new Promise<void>(resolve => setTimeout(resolve, 50))
+    }
     await backend.control.confirmChildrenExited()
     if (!backend.exited) throw new Error('plugin backend exit not confirmed')
     await backend.control.dispose()

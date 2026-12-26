@@ -12,7 +12,7 @@ import { dirname, extname, sep } from 'node:path'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { isPluginAssetPath } from '@shared/plugin/contract'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
-import { resolvePluginFile } from '@main/plugin/pluginPaths'
+import { createPluginFileResolver } from '@main/plugin/pluginPaths'
 import { logWarn } from '@main/logs/logService'
 import { TRAY_CARD_BRIDGE_FILE, TRAY_CARD_BRIDGE_SOURCE, TRAY_CARD_PROTOCOL } from './trayCardBridge'
 
@@ -52,8 +52,8 @@ export interface CardGrant {
   entry: string
   /** 插件根目录（源码模式下是源码目录，不是产物目录）。 */
   rootInput: string
-  /** 源码模式：包内 assets/ 在磁盘上位于 public/ 下，由 resolvePluginFile 负责换算。 */
-  source: boolean
+  /** 同一授权范围内只解析一次包根。每个资源仍逐段拒绝符号链接并检查目录边界。 */
+  resolveFile: ReturnType<typeof createPluginFileResolver>
   /** 卡片入口文件在磁盘上的物理路径；可读范围以它所在目录为准。 */
   entryFile: string
   /** 入口所在目录；卡片只能读这一层及以下的文件。 */
@@ -84,14 +84,15 @@ function entryScope(entry: string): string {
 /** 重新核对声明与构建；返回值变了说明插件被停用、升级或改了清单，旧授权作废。 */
 function currentDeclaration(pluginId: string, cardId: string): { entry: string; rootInput: string; source: boolean; signature: string } | null {
   try {
-    const plugin = pluginRegistry.get(pluginId)
     const declared = pluginRegistry.getManifest(pluginId)?.contributes?.trayCards?.filter(card => card.id === cardId).at(-1)
     const rootInput = pluginRegistry.getRootPath(pluginId)
-    if (!plugin?.installed || !pluginRegistry.isEnabled(pluginId) || !declared || !rootInput) return null
+    // 本地清单和包根只来自安装或开发注册表，远程市场条目不提供两者。
+    if (!pluginRegistry.isEnabled(pluginId) || !declared || !rootInput) return null
     // 以当前清单为准重新校验入口，清单被改坏时不开授权。
     if (!safePath(declared.file) || !declared.file.startsWith('assets/') || extname(declared.file).toLowerCase() !== '.html') return null
-    const signature = JSON.stringify([pluginId, cardId, declared.file, rootInput, pluginRegistry.getBuildRevision(pluginId)])
-    return { entry: declared.file, rootInput, source: plugin.devSource === true, signature }
+    const source = pluginRegistry.isDevSource(pluginId)
+    const signature = JSON.stringify([pluginId, cardId, declared.file, rootInput, source, pluginRegistry.getBuildRevision(pluginId)])
+    return { entry: declared.file, rootInput, source, signature }
   } catch { return null }
 }
 
@@ -137,7 +138,7 @@ function withinScope(grant: CardGrant, path: string): boolean {
  */
 async function locateFile(grant: CardGrant, path: string): Promise<string | null> {
   if (!withinScope(grant, path)) return null
-  const file = await resolvePluginFile(grant.rootInput, path, grant.source)
+  const file = await grant.resolveFile(path)
   if (!file) return null
   // 前缀必须带分隔符，避免 /a/b 匹配到 /a/bc。
   const allowed = `${dirname(grant.entryFile)}${sep}`
@@ -157,7 +158,7 @@ async function inspectFile(grant: CardGrant, path: string): Promise<{ path: stri
 
 /**
  * 为一张卡片发放授权并返回隔离地址；入口不存在、插件不可用或已停用时返回 null。
- * 同一构建重复调用复用已有的键，面板重开不会无谓地重载卡片。
+ * 可见时刷新复用当前授权，收起后重新签发。
  */
 export async function issueCardGrant(pluginId: string, cardId: string, current: () => boolean): Promise<{ key: string; url: string } | null> {
   const declared = currentDeclaration(pluginId, cardId)
@@ -166,7 +167,8 @@ export async function issueCardGrant(pluginId: string, cardId: string, current: 
   if (existing) return { key: existing.key, url: entryUrl(existing.key, existing.entry) }
   try {
     // 入口文件的位置由宿主的换算函数给出；找不到就发不出授权，这张卡片不显示。
-    const entryFile = await resolvePluginFile(declared.rootInput, declared.entry, declared.source)
+    const resolveFile = createPluginFileResolver(declared.rootInput, declared.source)
+    const entryFile = await resolveFile(declared.entry)
     if (!current()) return null
     if (!entryFile) {
       logWarn('tray', `card entry not found: ${pluginId}/${cardId} ${declared.entry} (source=${declared.source})`)
@@ -175,7 +177,7 @@ export async function issueCardGrant(pluginId: string, cardId: string, current: 
     const latest = currentDeclaration(pluginId, cardId)
     if (!latest || latest.signature !== declared.signature) return null
     const key = randomBytes(16).toString('hex')
-    const grant: CardGrant = { key, pluginId, cardId, signature: declared.signature, entry: declared.entry, rootInput: declared.rootInput, source: declared.source, entryFile, scope: entryScope(declared.entry) }
+    const grant: CardGrant = { key, pluginId, cardId, signature: declared.signature, entry: declared.entry, rootInput: declared.rootInput, resolveFile, entryFile, scope: entryScope(declared.entry) }
     grants.set(key, grant)
     return { key, url: entryUrl(key, declared.entry) }
   } catch (error) {

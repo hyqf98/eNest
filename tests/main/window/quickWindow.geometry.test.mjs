@@ -126,11 +126,14 @@ async function showLoaded(api) {
 
 function trackDesktop(api) {
   const main = {
-    visible: true, minimized: false, destroyed: false, minimizeCalls: 0,
+    visible: true, minimized: false, destroyed: false, changes: [],
     isDestroyed() { return this.destroyed },
     isVisible() { return this.visible },
     isMinimized() { return this.minimized },
-    minimize() { this.minimized = true; this.minimizeCalls++ }
+    hide() { this.visible = false; this.changes.push('hide') },
+    minimize() { this.minimized = true; this.changes.push('minimize') },
+    show() { this.visible = true; this.changes.push('show') },
+    restore() { this.minimized = false; this.changes.push('restore') }
   }
   api.state.mainWindow = main
   return main
@@ -250,30 +253,32 @@ test('Quick snapshots forward while hidden and lazy load/reopen never write a le
   assert.deepEqual(win.webContents.scripts, [], 'plugin docking also preserves snapshot-owned animation')
 })
 
-test('Quick minimizes the visible desktop on presentation and explicit refocus, not on load or dismissal', async t => {
+test('Quick preserves desktop visibility on first show, dismissal, reopen and refocus', async t => {
   const api = await fixture(t), main = trackDesktop(api)
   assert.equal(await api.showQuickWindow(), true)
   const quick = api.getQuickWindow(), url = quick.webContents.url
   quick.webContents.url = 'about:blank'
   quick.webContents.finishLoad()
   assert.equal(quick.isVisible(), false)
-  assert.equal(main.minimizeCalls, 0)
+  assert.deepEqual(main.changes, [])
   quick.webContents.url = url
   quick.webContents.finishLoad()
   assert.equal(quick.isFocused(), true)
-  assert.equal(main.minimizeCalls, 1)
+  assert.deepEqual(main.changes, [])
 
-  for (const state of [{ minimized: true }, { minimized: false, visible: false }, { visible: true, destroyed: true }]) {
+  for (const state of [
+    { minimized: true }, { minimized: false, visible: false },
+    { visible: true, destroyed: true }, { destroyed: false }
+  ]) {
     Object.assign(main, state)
     api.hideQuickWindow('escape')
     await showLoaded(api)
-    assert.equal(main.minimizeCalls, 1)
+    assert.deepEqual(main.changes, [])
   }
-  main.destroyed = false
   quick.focused = false
   api.toggleQuickWindow()
   assert.equal(quick.isFocused(), true)
-  assert.equal(main.minimizeCalls, 2)
+  assert.deepEqual(main.changes, [])
 })
 
 test('Quick show, Escape hide and delayed activation never open main; a later Dock activation still works', async t => {
@@ -433,7 +438,7 @@ test('late renderer load callbacks cannot show a hidden or destroyed Quick windo
   assert.equal(replacement.showAttempts, 0)
   assert.equal(api.getQuickWindow(), replacement)
   assert.equal(api.isQuickVisible(), false)
-  assert.equal(main.minimizeCalls, 0)
+  assert.deepEqual(main.changes, [])
   assert.deepEqual(api.state.logs, [])
   await showLoaded(api)
   assertGeometry(api)
@@ -527,9 +532,9 @@ test('a failed native show cannot commit and failed attachment restores hidden p
   win.show = show
   assert.throws(() => api.presentQuickWindowForPlugin(() => { throw new Error('attach failed') }), /attach failed/)
   assert.equal(win.isVisible(), false)
-  assert.equal(main.minimizeCalls, 0)
-  assert.equal(api.presentQuickWindowForPlugin(() => assert.equal(main.minimizeCalls, 0)), true)
-  assert.equal(main.minimizeCalls, 1)
+  assert.deepEqual(main.changes, [])
+  assert.equal(api.presentQuickWindowForPlugin(() => assert.deepEqual(main.changes, [])), true)
+  assert.deepEqual(main.changes, [])
 })
 
 test('direct plugin presentation resets the renderer before its mode event and preserves committed focus', async t => {

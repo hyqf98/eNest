@@ -744,6 +744,14 @@ export class PluginHost {
     const release = acquirePluginActivity(pluginId, `activation-start:${randomUUID()}`, 'Plugin activation startup')
     try {
       if (!current()) throw new Error('Plugin activation retired')
+      // 托盘等命令会反复查询同一个已就绪实例。沿用当前代次，避免每次都发布整份窗口标签。
+      const entry = this.entries.get(pluginId)
+      if (context === 'command' && entry && ['ready', 'active', 'background'].includes(this.getState(pluginId))
+        && !entry.pendingLoadUrl && !this.isClosing(pluginId)
+        && !this.opening.has(pluginId) && !this.reloading.has(pluginId) && !this.restoringDetached.has(pluginId)) {
+        const running = this.getMcpRuntime(pluginId)
+        if (running) return running
+      }
       await this.openPlugin(pluginId, undefined, { activationContext: context, guard: current })
       const runtime = this.getMcpRuntime(pluginId)
       if (!current() || !runtime) throw new Error('Plugin activation retired during startup')

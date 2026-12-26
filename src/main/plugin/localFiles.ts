@@ -14,7 +14,16 @@ import { acquirePluginActivity } from '@main/plugin/activityRegistry'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, trackNativeInteraction } from '@main/plugin/pluginInteractionPolicy'
 
-interface Grant { path: string; root: string; writable: boolean; temporary: boolean; pendingCreate?: boolean }
+interface Grant {
+  path: string
+  root: string
+  writable: boolean
+  temporary: boolean
+  pendingCreate?: boolean
+  /** 目录授权及派生的子句柄共用来源编号，撤销授权时一起失效。 */
+  directoryOwner?: string
+  directoryIdentity?: string
+}
 /** Internal native-backend lifetime guard; never accepted from renderer options. */
 export interface LocalFileOperationControl { signal?: AbortSignal; assertCurrent?: () => void }
 export type LocalFilePickerControl = LocalFileOperationControl
@@ -82,36 +91,54 @@ export async function grantLocalFile(
 export function releaseLocalFileHandles(pluginId: string, handles: Pick<LocalFileHandle, 'id'>[]): void {
   const bag = grants.get(pluginId)
   const ids = new Set(handles.map(handle => handle.id))
+  if (bag) for (const [id, grant] of bag) {
+    if (grant.directoryOwner && ids.has(grant.directoryOwner)) ids.add(id)
+  }
   const active = watches.get(pluginId)
   if (active) for (const watch of [...active.values()]) if (ids.has(watch.handleId)) stopLocalWatch(watch, 'released', true)
-  for (const handle of handles) bag?.delete(handle.id)
+  for (const id of ids) bag?.delete(id)
 }
 
 /** 页面用这个固定标记引用自己的持续目录授权，真实句柄 id 不出宿主。 */
 export const DIRECTORY_GRANT_HANDLE = 'directory-grant'
 /** 每个插件当前实例的持续目录授权句柄 id；实例退役时 releaseLocalFiles 清掉。 */
-const directoryGrantHandles = new Map<string, string>()
+const directoryGrantHandles = new Map<string, Map<string, string>>()
 
-export function setDirectoryGrantHandle(pluginId: string, handleId: string | null): void {
-  if (handleId) directoryGrantHandles.set(pluginId, handleId)
+export function setDirectoryGrantHandle(pluginId: string, handleId: string | null, key = '', identity?: string): void {
+  const handles = directoryGrantHandles.get(pluginId) ?? new Map<string, string>()
+  if (handleId) {
+    const grant = grants.get(pluginId)?.get(handleId)
+    if (!grant) throw new Error('目录句柄已失效，请重新关联')
+    grant.directoryOwner = handleId
+    grant.directoryIdentity = identity
+    handles.set(key, handleId)
+  } else handles.delete(key)
+  if (handles.size) directoryGrantHandles.set(pluginId, handles)
   else directoryGrantHandles.delete(pluginId)
 }
 
-export function hasDirectoryGrantHandle(pluginId: string): boolean {
-  return directoryGrantHandles.has(pluginId)
+export function hasDirectoryGrantHandle(pluginId: string, key = ''): boolean {
+  const id = directoryGrantHandles.get(pluginId)?.get(key)
+  return Boolean(id && grants.get(pluginId)?.has(id))
 }
 
-/** 取出当前实例的持续授权句柄 id 并清掉记录；调用方负责吊销这个句柄。 */
-export function takeDirectoryGrantHandle(pluginId: string): string | null {
-  const id = directoryGrantHandles.get(pluginId) ?? null
-  directoryGrantHandles.delete(pluginId)
+export function takeDirectoryGrantHandle(pluginId: string, key = ''): string | null {
+  const id = directoryGrantHandles.get(pluginId)?.get(key) ?? null
+  setDirectoryGrantHandle(pluginId, null, key)
   return id
 }
 
-/** 把持续目录授权的标记换成当前实例的真实句柄 id；不是标记或没有授权时原样返回。 */
+export function releaseDirectoryGrants(pluginId: string): void {
+  const handles = directoryGrantHandles.get(pluginId)
+  if (handles) releaseLocalFileHandles(pluginId, Array.from(handles.values(), id => ({ id })))
+  directoryGrantHandles.delete(pluginId)
+}
+
 function expandGrantHandle(pluginId: string, id: string): string {
-  if (id !== DIRECTORY_GRANT_HANDLE) return id
-  const real = directoryGrantHandles.get(pluginId)
+  if (id !== DIRECTORY_GRANT_HANDLE && !id.startsWith(DIRECTORY_GRANT_HANDLE + ':')) return id
+  const key = id === DIRECTORY_GRANT_HANDLE ? '' : id.slice(DIRECTORY_GRANT_HANDLE.length + 1)
+  if (id !== DIRECTORY_GRANT_HANDLE && !key) throw new Error('目录授权名称不能为空')
+  const real = directoryGrantHandles.get(pluginId)?.get(key)
   if (!real) throw new Error('directory grant unavailable; call localFiles.directoryGrant() to check')
   return real
 }
@@ -121,6 +148,12 @@ export async function resolveLocalFileHandle(pluginId: string, id: string, acces
   id = expandGrantHandle(pluginId, id)
   const grant = grants.get(pluginId)?.get(id)
   if (!grant || (access === 'write' && !grant.writable)) throw new Error('invalid or expired local file handle')
+  if (grant.directoryIdentity) {
+    const root = await lstat(grant.root, { bigint: true })
+    if (!root.isDirectory() || [root.dev, root.ino, root.birthtimeNs].join(':') !== grant.directoryIdentity) {
+      throw new Error('授权目录已更换，请重新授权')
+    }
+  }
   const canonical = grant.pendingCreate
     ? resolve(await realpath(dirname(grant.path)), basename(grant.path))
     : await realpath(grant.path)
@@ -129,6 +162,7 @@ export async function resolveLocalFileHandle(pluginId: string, id: string, acces
     if (info?.isSymbolicLink() || (info && !info.isFile())) throw new Error('selected target changed type')
   }
   assertOwner()
+  if (grants.get(pluginId)?.get(id) !== grant) throw new Error('invalid or expired local file handle')
   // A selected path replaced by a symlink must not escape its original grant.
   if (!inside(grant.root, canonical)) throw new Error('selected path changed outside its granted scope')
   return canonical
@@ -328,7 +362,19 @@ export async function listLocalFiles(pluginId: string, input: { handleId: string
   const assertOwner = guardOwner(pluginId)
   const base = await resolveLocalFileHandle(pluginId, input.handleId)
   assertOwner()
-  const parentGrant = grants.get(pluginId)!.get(expandGrantHandle(pluginId, input.handleId))!
+  const parentId = expandGrantHandle(pluginId, input.handleId)
+  const parentGrant = grants.get(pluginId)!.get(parentId)!
+  const issue = async (target: string) => {
+    const handle = await grantLocalFile(pluginId, target, parentGrant, () => {
+      assertOwner()
+      if (grants.get(pluginId)?.get(parentId) !== parentGrant) throw new Error('目录授权已失效')
+    })
+    const child = grants.get(pluginId)!.get(handle.id)!
+    child.root = parentGrant.root
+    child.directoryOwner = parentGrant.directoryOwner
+    child.directoryIdentity = parentGrant.directoryIdentity
+    return handle
+  }
   const path = await realpath(resolve(base, input.relativePath ?? '.'))
   if (!inside(parentGrant.root, path)) throw new Error('directory is outside selected scope')
   const dirInfo = await stat(path)
@@ -343,14 +389,11 @@ export async function listLocalFiles(pluginId: string, input: { handleId: string
       assertOwner()
       // Do not silently traverse links out of the user's selected directory.
       if (info.isSymbolicLink()) continue
-      const handle = await grantLocalFile(pluginId, child, parentGrant)
-      grants.get(pluginId)!.get(handle.id)!.root = parentGrant.root
-      entries.push(handle)
+      entries.push(await issue(child))
     } catch { /* disappeared or unreadable: another entry remains usable */ }
   }
   assertOwner()
-  const directory = await grantLocalFile(pluginId, path, parentGrant)
-  grants.get(pluginId)!.get(directory.id)!.root = parentGrant.root
+  const directory = await issue(path)
   return { directory, entries }
 }
 
@@ -680,10 +723,42 @@ export async function trashLocalFile(pluginId: string, handleId: string): Promis
   assertInteractive(pluginId)
   if (typeof handleId !== 'string' || !handleId || handleId.length > 512) throw new Error('invalid or expired local file handle')
   const assertOwner = guardOwner(pluginId)
-  const scope = getRuntimeScope(pluginId)
   const path = await resolveLocalFileHandle(pluginId, handleId, 'write')
   assertOwner()
-  const info = await lstat(path).catch(() => null)
+  return moveToTrash(pluginId, path)
+}
+
+/** 每次移入废纸篓前复核目录边界和文件身份，外部替换或已移动的项目单独跳过。 */
+export async function trashLocalChildren(pluginId: string, entries: unknown): Promise<number[]> {
+  assertInteractive(pluginId)
+  const scope = getRuntimeScope(pluginId)
+  if (!scope || !Array.isArray(entries) || !entries.length || entries.length > 500) throw new Error('每次可移入 1 至 500 项')
+  const epoch = getInteractionEpoch(scope)
+  const completed: number[] = []
+  for (const [index, entry] of entries.entries()) {
+    const { handleId, relativePath, identity } = entry ?? {}
+    if (typeof handleId !== 'string' || typeof relativePath !== 'string' || typeof identity !== 'string'
+      || !relativePath || relativePath.length > 32768 || isAbsolute(relativePath) || relativePath.includes('\0')
+      || relativePath.split(/[\\/]/).some(segment => !segment || segment === '.' || segment === '..')) continue
+    if (!scope.isCurrent() || scope.isClosing) break
+    try {
+      const root = await resolveLocalFileHandle(pluginId, handleId, 'write')
+      const path = resolve(root, relativePath)
+      if (path === root || !inside(root, path) || await realpath(path) !== path) continue
+      assertInteractionEpoch(scope, epoch)
+      if (await moveToTrash(pluginId, path, identity)) completed.push(index)
+    } catch { /* 保留失败项，调用方按返回的下标刷新，禁止转永久删除。 */ }
+  }
+  return completed
+}
+
+async function moveToTrash(pluginId: string, path: string, identity?: string): Promise<boolean> {
+  const scope = getRuntimeScope(pluginId)
+  const assertOwner = guardOwner(pluginId)
+  const info = await lstat(path, { bigint: true }).catch(() => null)
+  assertOwner()
+  assertInteractive(pluginId)
+  if (info && identity !== undefined && [info.dev, info.ino, info.birthtimeNs, info.size, info.mtimeNs].join(':') !== identity) return false
   if (!info || info.isSymbolicLink() || (!info.isFile() && !info.isDirectory())) throw new Error('invalid or expired local file handle')
   const home = resolve(homedir())
   if (dirname(path) === path || inside(path, home)) throw new Error('refusing to move a protected directory to trash')
@@ -729,7 +804,7 @@ export async function startLocalWatch(pluginId: string, input: { handleId?: unkn
   if (bag.size >= WATCH_MAX_WATCHERS || (recursive && recursiveCount >= maxWatchers)) throw new Error(recursive ? 'recursive file watch limit (4) reached' : 'local file watch limit (8) reached')
   const watchId = randomUUID()
   const entry: LocalWatch = {
-    id: watchId, pluginId, handleId, scope, dir, identity,
+    id: watchId, pluginId, handleId: expandGrantHandle(pluginId, handleId), scope, dir, identity,
     watcher: null as unknown as FSWatcher, seen: new Set(names), pending: new Map(),
     overflowed: false, active: true, recursive
   }

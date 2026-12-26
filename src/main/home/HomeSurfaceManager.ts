@@ -4,7 +4,7 @@ import { IpcChannels } from '@shared/types/ipc'
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import { DEFAULT_THEME_IDENTITY } from '@shared/theme/defaultTheme/package'
 import { compositeThemeColor, parseThemeColor } from '@shared/theme/colors'
-import type { HomeSurfaceState } from '@shared/types/homeSurface'
+import type { HomeFailureStage, HomeRetryTarget, HomeSurfaceState } from '@shared/types/homeSurface'
 import type { HomeReadyPayload } from '@shared/types/home'
 import type { WorkspaceNavigationAck, WorkspacePage, WorkspaceRoute } from '@shared/types/workspace'
 import { appearanceService, getAppearance } from '@main/theme/appearanceService'
@@ -24,6 +24,7 @@ import { BUILT_IN_HOME_SOURCE } from './homeContract'
 import { createHomeSession, disposeHomeSession, homeEntryUrl } from './homeSessionPolicy'
 import { normalizeWorkspaceRoute } from './workspaceRoute'
 import { HomeTransition, type FrameRequest } from './homeTransition'
+import { homeFailureMessage, homeFailureStages, loadHomeDocument } from './homeLoading'
 
 export { normalizeWorkspaceRoute } from './workspaceRoute'
 
@@ -43,6 +44,9 @@ interface Runtime {
   view: WebContentsView
   readonly webContentsId: number
   ready: boolean
+  failure?: Error
+  reloadTimer?: ReturnType<typeof setTimeout>
+  unresponsiveTimer?: ReturnType<typeof setTimeout>
   visible: boolean
   activityRevision: number
   readyWaiters: Array<() => void>
@@ -60,6 +64,7 @@ interface Navigation {
   resolve(): void
   reject(error: Error): void
   timer: ReturnType<typeof setTimeout>
+  resend?: ReturnType<typeof setTimeout>
 }
 
 class NavigationSupersededError extends Error {}
@@ -109,7 +114,11 @@ function homeInstallCommand(payload: ShellEventPayload): import('@shared/types/h
   }
   // General directory changes reach each current/preparing view via bindHomeContents.
   if (payload.type === 'plugin-launch-changed') return { type: 'searchDirectoryChanged' }
-  if (payload.type === 'settings-changed' || payload.type === 'settings-sections') return { type: 'settingsChanged' }
+  // 窗口位置和会话标签由宿主独立保存。退出时这些写入也会广播，不能让即将撤销的首页再读配置。
+  if (payload.type === 'settings-sections' || payload.type === 'settings-changed'
+    && payload.generalKeys.some(key => key !== 'mainWindowState' && key !== 'sessionTabs' && key !== 'sessionActivePluginId')) {
+    return { type: 'settingsChanged' }
+  }
   return null
 }
 
@@ -125,6 +134,7 @@ export class HomeSurfaceManager {
   private recoverySuspended = false
   private recoveryRevision = 0
   private retryFlight: Promise<void> | null = null
+  private startupRegistration?: Promise<boolean>
   private readonly transition = new HomeTransition()
   private windowVisible = true
   private readonly contentsListeners = new Set<ContentsListener>()
@@ -133,6 +143,12 @@ export class HomeSurfaceManager {
   private state: HomeSurfaceState = { status: 'idle', generation: 0 }
 
   constructor(private readonly loadTimeout = LOAD_TIMEOUT) {}
+
+  /** 内置首页可以提前加载本地模块。目录尚未完成登记时，握手超时不计入这段等待。 */
+  deferStartup(registered: Promise<boolean>): void {
+    this.startupRegistration = registered
+    void registered.then(() => { if (this.startupRegistration === registered) this.startupRegistration = undefined })
+  }
 
   /**
    * 首页视图的内存归属。内置默认主题和第三方主题首页都要算进来：
@@ -182,7 +198,8 @@ export class HomeSurfaceManager {
 
     this.closePreparing()
     const generation = this.nextGeneration++
-    if (!this.hasCurrent) this.publishState({ status: 'loading', generation, route: { ...this.desiredRoute } })
+    // 自动预热后备主题期间，恢复页仍须保留原故障原因与退出入口。
+    if (!this.hasCurrent && !this.recoverySuspended) this.publishState({ status: 'loading', generation, route: { ...this.desiredRoute } })
     const view = new WebContentsView({
       webPreferences: {
         preload: resolvePreload('homePreload.js'),
@@ -231,42 +248,33 @@ export class HomeSurfaceManager {
     // 文档重载（Ctrl+R、开发热更新整页刷新）换了新文档，旧文档的 ready 与路由确认随之作废。
     // 不复位的话新文档的 ready 会被旧的 true 挡掉，主进程也不再补发可见性，页面停在「不可见」：
     // 首页因此停掉背景动效，屏幕上只剩窗口底色（表现为刷新后白屏，进一次设置才恢复）。
-    view.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-      if (isInPlace || !isMainFrame || runtime.retired) return
+    view.webContents.on('did-start-navigation', details => {
+      if (details.isSameDocument || !details.isMainFrame || runtime.retired) return
       this.resetHandshake(runtime)
     })
-    view.webContents.once('render-process-gone', () => {
-      if (this.current === runtime) {
-        this.current = null
-        this.recoverySuspended = true
-        this.recoveryRevision++
-        logWarn('home', 'active renderer crashed; retry surface remains available')
-        this.publishState({ status: 'error', generation, message: '工作区进程意外退出', recovery: true, route: { ...this.desiredRoute } })
-        for (const listener of this.faultListeners) listener('首页进程意外退出')
-      }
-      if (this.preparing === runtime) this.preparing = null
-      this.retireRuntime(runtime)
+    view.webContents.once('render-process-gone', () => this.failRuntime(runtime, new Error('Home renderer exited')))
+    view.webContents.once('preload-error', () => this.failRuntime(runtime, new Error('Home preload failed')))
+    view.webContents.on('unresponsive', () => {
+      if (runtime.retired || runtime.unresponsiveTimer) return
+      runtime.unresponsiveTimer = setTimeout(() => this.failRuntime(runtime, new Error('Home renderer unresponsive')), 3000)
+      runtime.unresponsiveTimer.unref?.()
+    })
+    view.webContents.on('responsive', () => {
+      clearTimeout(runtime.unresponsiveTimer)
+      runtime.unresponsiveTimer = undefined
     })
     view.webContents.once('destroyed', () => {
-      const wasCurrent = this.current === runtime
-      const unexpected = !runtime.retired
-      if (wasCurrent) this.current = null
-      if (this.preparing === runtime) this.preparing = null
-      if (unexpected) this.retireRuntime(runtime)
-      if (wasCurrent && unexpected) {
-        this.recoverySuspended = true
-        this.recoveryRevision++
-        this.publishState({ status: 'error', generation, message: '工作区已关闭，请重试或进入设置', recovery: true, route: { ...this.desiredRoute } })
-        for (const listener of this.faultListeners) listener('首页视图意外关闭')
-      }
+      this.failRuntime(runtime, new Error('Home view destroyed'))
       void disposeHomeSession(homeSession)
     })
     try {
       this.attachHidden(runtime)
       this.applyRuntimePolicy(runtime, trustedUrl)
-      markStartupPhase('home-load-start', `generation=${generation} source=${reference.source}`)
-      await this.load(runtime, trustedUrl)
-      markStartupPhase('home-did-finish-load', `generation=${generation} source=${reference.source}`)
+      const context = `generation=${generation} source=${reference.source}`
+      markStartupPhase('home-load-start', context)
+      const builtinEntry = reference.source === BUILT_IN_HOME_SOURCE && !process.env.ELECTRON_RENDERER_URL ? page.entryPath : undefined
+      await loadHomeDocument(view.webContents, trustedUrl, this.loadTimeout, context, builtinEntry)
+      if (this.startupRegistration && !await this.startupRegistration) throw new Error('Home preparation was retired')
       await this.waitForReady(runtime)
       await this.ensureDesiredRoute(runtime)
       if (!isHomeBuildCurrent(reference.source, runtime.buildRevision) || !isHomeBuildCurrent(themeSource, themeBuild)) throw new Error('Workspace provider changed during preparation')
@@ -278,17 +286,18 @@ export class HomeSurfaceManager {
           this.retireRuntime(this.current)
           this.current = runtime
           this.setRuntimeVisible(this.desiredVisible)
-          this.sendAppearance(runtime, candidate)
+          this.sendAppearance(runtime, runtime.appearance)
           this.publishRuntimeState(runtime)
           if (routeKey(runtime.route) !== routeKey(this.desiredRoute)) void this.restoreDesiredRoute(runtime)
         },
         rollback: () => { this.retireRuntime(runtime); if (this.preparing === runtime) this.preparing = null }
       }
     } catch (error) {
-      if (this.preparing === runtime) this.preparing = null
+      const active = this.preparing === runtime
+      if (active) this.preparing = null
       this.retireRuntime(runtime)
-      if (!this.hasCurrent) this.publishState({ status: 'error', generation, message: '工作区未能完成加载，请重试或进入设置', recovery: true, route: { ...this.desiredRoute } })
-      throw error
+      if (active && !this.hasCurrent) this.publishState({ status: 'error', generation, message: homeFailureMessage(error), recovery: true, route: { ...this.desiredRoute } })
+      throw runtime.failure ?? error
     }
   }
 
@@ -307,31 +316,26 @@ export class HomeSurfaceManager {
     wc.on('will-attach-webview', event => event.preventDefault())
   }
 
-  private load(runtime: Runtime, url: string): Promise<void> {
-    return new Promise((resolveLoad, rejectLoad) => {
-      const wc = runtime.view.webContents
-      let settled = false
-      const finish = (ok: boolean, error?: Error): void => {
-        if (settled) return
-        settled = true
-        clearTimeout(timer)
-        wc.removeListener('did-finish-load', onLoad)
-        wc.removeListener('did-fail-load', onFail)
-        wc.removeListener('destroyed', onDestroyed)
-        if (ok) resolveLoad()
-        else rejectLoad(error ?? new Error('Home load failed'))
-      }
-      const onLoad = (): void => finish(true)
-      const onFail = (_event: unknown, code: number, description: string): void =>
-        finish(false, new Error(`Home load failed: ${code} ${description}`))
-      const onDestroyed = (): void => finish(false, new Error('Home preparation was retired'))
-      const timer = setTimeout(() => finish(false, new Error('Home load timed out')), this.loadTimeout)
-      timer.unref?.()
-      wc.once('did-finish-load', onLoad)
-      wc.once('did-fail-load', onFail)
-      wc.once('destroyed', onDestroyed)
-      void wc.loadURL(url).catch(error => finish(false, error as Error))
-    })
+  private failRuntime(runtime: Runtime, error: Error): void {
+    if (runtime.retired) return
+    const active = runtime === this.current
+    if (active) this.current = null
+    if (runtime === this.preparing) this.preparing = null
+    runtime.failure = error
+    this.retireRuntime(runtime)
+    const message = homeFailureMessage(error)
+    logWarn('home', `generation=${runtime.generation} ${message}`)
+    if (active) {
+      this.recoverySuspended = true
+      this.recoveryRevision++
+    }
+    if (!this.hasCurrent) this.publishState({ status: 'error', generation: runtime.generation, message, recovery: true, route: { ...this.desiredRoute } })
+    if (active) for (const listener of this.faultListeners) listener(message)
+  }
+
+  reportBuiltinFailure(wcId: number, stage: HomeFailureStage): void {
+    const runtime = [this.current, this.preparing].find(item => item?.webContentsId === wcId)
+    if (runtime?.reference.source === BUILT_IN_HOME_SOURCE) this.failRuntime(runtime, new Error(homeFailureStages[stage]))
   }
 
   private runtimeKey(page: ResolvedHomePage): string {
@@ -419,45 +423,30 @@ export class HomeSurfaceManager {
     return operation
   }
 
-  /**
-   * 已提交的首页文档重新加载：作废旧文档的握手结论，等新文档重新 ready 并确认路由。
-   * 视图保持当前可见性不主动隐藏：首页底色由视图背景兜着，新文档画好即接上，
-   * 不会停在「不可见」而丢掉背景（那正是刷新后一直白屏的原因）。
-   *
-   * 不拒绝正在等 ready 的调用方：文档重载是正常事件而不是故障，正在进行的导航应当继续等新文档。
-   * 曾经在这里抛错，导航的 catch 会把它当成首页故障并进入恢复态，之后没有任何路径解除，
-   * 首页就一直停在「已暂停」而不显示（小窗口首次打开触发依赖预构建、整页重载时出现）。
-   */
+  /** 文档重载时保留等待方，作废旧文档的确认。预热中的视图由 prepare 继续驱动。 */
   private resetHandshake(runtime: Runtime): void {
-    if (this.current !== runtime) return
+    if (this.current !== runtime && (this.preparing !== runtime || !runtime.ready)) return
     // 路由结论随旧文档作废；未确认的导航按「被取代」收尾，等待方会在 ready 后重新发起。
     this.cancelNavigation(runtime, new NavigationSupersededError('Workspace document was reloaded'))
+    invalidateHomeSearchHandles(runtime.webContentsId)
     runtime.ready = false
     runtime.route = null
     runtime.workspaceRoutes = null
     runtime.sentAppearanceKey = ''
-    // 路由结论已作废，交互门禁随之关闭；等新文档 ready 后重新确认路由。
+    if (this.current !== runtime) return
     this.setRuntimeVisible(this.desiredVisible)
-    const onReady = () => {
-      clearTimeout(timer)
-      if (this.current === runtime && !runtime.retired) void this.restoreDesiredRoute(runtime)
-    }
-    const timer = setTimeout(() => {
-      const index = runtime.readyWaiters.indexOf(onReady)
-      if (index < 0) return
-      runtime.readyWaiters.splice(index, 1)
-        if (this.current !== runtime || runtime.retired) return
-        this.suspendForRecovery(`home did not report ready within ${this.loadTimeout}ms`)
+    clearTimeout(runtime.reloadTimer)
+    runtime.reloadTimer = setTimeout(() => {
+      if (this.current === runtime && !runtime.ready) this.failRuntime(runtime, new Error('Home ready handshake timed out'))
     }, this.loadTimeout)
-    timer.unref?.()
-    runtime.readyWaiters.push(onReady)
+    runtime.reloadTimer.unref?.()
   }
 
   handleReady(wcId: number, payload: HomeReadyPayload): void {
     const runtime = this.current?.view.webContents.id === wcId ? this.current : this.preparing?.view.webContents.id === wcId ? this.preparing : null
     if (!runtime || runtime.view.webContents.id !== wcId) return
     if (runtime.retired || payload?.revision !== runtime.appearance.revision) {
-      logWarn('home', `ready revision mismatch: ${payload.revision} != ${runtime.appearance.revision}`)
+      logWarn('home', `ready revision mismatch for generation=${runtime.generation}`)
       return
     }
     if (runtime.ready) return
@@ -475,7 +464,11 @@ export class HomeSurfaceManager {
     this.sendTabs(runtime)
     for (const resolve of runtime.readyWaiters.splice(0)) resolve()
     runtime.readyRejecters.splice(0)
-    if (runtime === this.current) this.setRuntimeVisible(this.desiredVisible)
+    if (runtime === this.current) {
+      clearTimeout(runtime.reloadTimer)
+      this.setRuntimeVisible(this.desiredVisible)
+      void this.restoreDesiredRoute(runtime)
+    }
   }
 
   isContentsActive(wcId: number): boolean {
@@ -520,6 +513,7 @@ export class HomeSurfaceManager {
       status: this.recoverySuspended ? 'error' : routeKey(runtime.route) === routeKey(this.desiredRoute) ? 'ready' : 'loading',
       generation: runtime.generation,
       recovery: this.recoverySuspended,
+      message: this.recoverySuspended ? this.state.message : undefined,
       route: { ...this.desiredRoute }
     })
   }
@@ -533,7 +527,7 @@ export class HomeSurfaceManager {
     const runtime = this.current ?? this.preparing
     if (!runtime) {
       try { await this.retry() }
-        catch (error) { this.suspendForRecovery(`navigation before the workspace was available: ${(error as Error).message}`); throw error }
+      catch (error) { this.suspendForRecovery(error); throw error }
       return
     }
     const preparingFlight = runtime === this.preparing ? this.retryFlight : null
@@ -556,8 +550,8 @@ export class HomeSurfaceManager {
         if (routeKey(this.desiredRoute) === routeKey(route)) this.desiredRoute = { ...runtime.route }
         this.setRuntimeVisible(this.desiredVisible)
         this.publishRuntimeState(runtime)
-        } else if (runtime === this.current && !runtime.retired) this.suspendForRecovery(`navigation failed: ${(error as Error).message}`)
-        throw error
+      } else if (runtime === this.current && !runtime.retired) this.suspendForRecovery(error)
+      throw error
     }
   }
 
@@ -567,6 +561,7 @@ export class HomeSurfaceManager {
     if (!runtime || runtime.retired || !pending || !payload || payload.generation !== runtime.generation || payload.requestId !== pending.requestId || typeof payload.ok !== 'boolean') return
     runtime.navigation = null
     clearTimeout(pending.timer)
+    clearTimeout(pending.resend)
     if (payload.ok) {
       runtime.route = { ...pending.route }
       markStartupPhase('home-route-ack', `generation=${runtime.generation} route=${pending.route.page}`)
@@ -602,8 +597,7 @@ export class HomeSurfaceManager {
       requestId, route: { ...route }, promise, resolve, reject,
       timer: setTimeout(() => {
         if (runtime.navigation !== navigation) return
-        runtime.navigation = null
-        reject(new Error('Workspace navigation timed out'))
+        this.cancelNavigation(runtime, new Error('Workspace navigation timed out'))
       }, this.loadTimeout)
     }
     runtime.navigation = navigation
@@ -611,7 +605,20 @@ export class HomeSurfaceManager {
       runtime.activityRevision++
       this.setRuntimeVisible(this.desiredVisible)
     }
-    this.sendCommand(runtime, { type: 'navigate', route: { ...route }, requestId, generation: runtime.generation, revision: runtime.appearance.revision })
+    const send = () => {
+      if (runtime.navigation !== navigation || runtime.retired) return
+      try {
+        this.sendCommand(runtime, { type: 'navigate', route: { ...route }, requestId, generation: runtime.generation, revision: runtime.appearance.revision })
+      } catch {
+        this.cancelNavigation(runtime, new Error('Home command failed'))
+      }
+    }
+    // 首次目录命令可能在文档转换期间丢失。只对内置首页补发一次相同请求，不延长确认期限。
+    if (!runtime.route && route.page === 'catalog' && runtime.reference.source === BUILT_IN_HOME_SOURCE) {
+      navigation.resend = setTimeout(send, 1200)
+      navigation.resend.unref?.()
+    }
+    send()
     return promise
   }
 
@@ -620,6 +627,7 @@ export class HomeSurfaceManager {
     if (!navigation) return
     runtime.navigation = null
     clearTimeout(navigation.timer)
+    clearTimeout(navigation.resend)
     navigation.reject(error)
   }
 
@@ -640,21 +648,21 @@ export class HomeSurfaceManager {
           this.setRuntimeVisible(this.desiredVisible)
           this.publishRuntimeState(runtime)
           return
-          } catch { /* 回到目录页仍被拒绝，按下面的工作区故障处理 */ }
-        }
-        if (runtime === this.current && !runtime.retired) this.suspendForRecovery(`workspace failed to load: ${(error as Error).message}`)
+        } catch { /* 回到目录页仍被拒绝，按下面的工作区故障处理 */ }
+      }
+      if (runtime === this.current && !runtime.retired) this.suspendForRecovery(error)
     }
   }
 
-  suspendForRecovery(reason?: string): void {
+  suspendForRecovery(reason?: unknown): void {
     this.recoverySuspended = true
     this.recoveryRevision++
-    // 这个状态只在内存里，页面看到的是固定文案；真正的原因必须落盘，否则持久化日志里一条错误都没有。
-    logWarn('home', `workspace suspended for recovery${reason ? `: ${reason}` : ''}`)
+    const message = homeFailureMessage(reason)
+    logWarn('home', `workspace suspended for recovery: ${message}`)
     this.closePreparing()
     if (this.current) this.cancelNavigation(this.current, new Error('Workspace is suspended for recovery'))
     this.setRuntimeVisible(false)
-    this.publishState({ status: 'error', generation: this.current?.generation ?? this.preparing?.generation ?? this.state.generation, recovery: true, route: { ...this.desiredRoute }, message: '工作区已暂停，可在设置中恢复' })
+    this.publishState({ status: 'error', generation: this.current?.generation ?? this.state.generation, recovery: true, route: { ...this.desiredRoute }, message })
   }
 
   get hasCurrent(): boolean {
@@ -679,9 +687,9 @@ export class HomeSurfaceManager {
     }
     if (!this.windowVisible) return
     if (!runtime.visible) this.setRuntimeVisible(true)
-      if (!this.isPresented) {
-        if (!this.recoverySuspended) this.suspendForRecovery('home view could not be shown above the shell')
-        throw new Error('Workspace presentation failed')
+    if (!this.isPresented) {
+      if (!this.recoverySuspended) this.suspendForRecovery(new Error('Home presentation failed'))
+      throw new Error('Workspace presentation failed')
     }
   }
 
@@ -694,9 +702,13 @@ export class HomeSurfaceManager {
     }
     const request = this.frameRequest(true, requested)
     if (!request?.prepaint || !this.windowVisible) return
-    if (!await this.transition.ensurePainted(request) && requested() && this.windowVisible) {
+    // 部分系统无法对隐藏的视图截图。只降级过渡效果，显示时仍须通过原生层级和当前路由确认。
+    if (!await this.transition.ensurePainted(request).catch(() => false) && requested()) {
       this.transition.release(request.view)
-      throw new Error('Workspace has not painted')
+      if (this.windowVisible) logWarn('home', 'prepaint unavailable, using direct presentation')
+    }
+    if (!requested() || this.current !== runtime || runtime.retired || this.recoverySuspended) {
+      throw new Error('Workspace presentation was replaced')
     }
   }
 
@@ -795,7 +807,7 @@ export class HomeSurfaceManager {
     }
     if (nextVisible !== current.visible) {
       if (nextVisible && !this.transition.present(current.view)) {
-        this.suspendForRecovery('home view could not be presented above the shell')
+        this.suspendForRecovery(new Error('Home presentation failed'))
         return
       }
       current.activityRevision++
@@ -823,6 +835,8 @@ export class HomeSurfaceManager {
     if (!runtime) return
     if (runtime.retired) return
     runtime.retired = true
+    clearTimeout(runtime.reloadTimer)
+    clearTimeout(runtime.unresponsiveTimer)
     this.transition.release(runtime.view)
     invalidateHomeSearchHandles(runtime.webContentsId)
     this.cancelNavigation(runtime, new Error('Workspace surface is retired'))
@@ -900,9 +914,33 @@ export class HomeSurfaceManager {
     return this.startRetry(recover)
   }
 
+  /** 只有可信恢复页的显式操作才重建页面。失效文档的 ready 和路由不能用于本次重试。 */
+  async restart(target: HomeRetryTarget): Promise<void> {
+    const epoch = ++this.recoveryRevision
+    this.recoverySuspended = false
+    this.desiredRoute = { page: 'catalog' }
+    this.closePreparing()
+    this.retireRuntime(this.current)
+    this.current = null
+    this.retryFlight = null
+    try {
+      if (target === 'builtin') {
+        await appearanceService.activateTheme(DEFAULT_THEME_IDENTITY, undefined, () => epoch === this.recoveryRevision)
+      } else {
+        await this.startRetry()
+      }
+      if (epoch !== this.recoveryRevision || !this.hasCurrent) throw new Error('Home preparation was replaced')
+    } catch (error) {
+      if (epoch === this.recoveryRevision && this.state.status !== 'error') this.suspendForRecovery(error)
+      throw error
+    }
+  }
+
   private startRetry(recover = false): Promise<void> {
-    if (!this.retryFlight) this.retryFlight = this.retryRuntime(recover).finally(() => { this.retryFlight = null })
-    return this.retryFlight
+    if (this.retryFlight) return this.retryFlight
+    const flight = this.retryRuntime(recover).finally(() => { if (flight === this.retryFlight) this.retryFlight = null })
+    this.retryFlight = flight
+    return flight
   }
 
   private async retryRuntime(recover = false): Promise<void> {
@@ -915,7 +953,12 @@ export class HomeSurfaceManager {
       return
     }
     const appearance = getAppearance()
-    const transaction = await this.prepare(appearance)
+    const epoch = this.recoveryRevision
+    const transaction = await this.prepare(appearance, () => epoch === this.recoveryRevision)
+    if (epoch !== this.recoveryRevision) {
+      transaction.rollback()
+      throw new Error('Home preparation was replaced')
+    }
     transaction.commit()
     this.setVisible(this.desiredVisible)
   }
@@ -932,6 +975,19 @@ export class HomeSurfaceManager {
     if (appearance.home.source !== this.current.reference.source || appearance.home.id !== this.current.reference.id) return
     this.current.appearance = appearance
     this.sendAppearance(this.current, appearance)
+  }
+
+  /** 扫描结束后再确定首屏外观版本，旧的预热候选只用于设置窗口底色。 */
+  refreshStartupAppearance(): void {
+    const runtime = this.preparing
+    if (!runtime || runtime.retired || !this.startupRegistration || runtime.reference.source !== BUILT_IN_HOME_SOURCE) return
+    const appearance = getAppearance()
+    if (appearance.home.source !== runtime.reference.source || appearance.home.id !== runtime.reference.id) {
+      this.closePreparing()
+      return
+    }
+    runtime.appearance = appearance
+    this.setViewBackground(runtime.view, appearance)
   }
 
   private sendCommand(runtime: Runtime | null, command: NonNullable<import('@shared/types/home').HomeEventData['command']>): void {
@@ -967,6 +1023,8 @@ export class HomeSurfaceManager {
   }
 
   handleShellEvent(payload: ShellEventPayload): void {
+    // 预热中的首次读取会拿到登记完成后的快照。扫描期间的变化不提前转发，也不排队重复读取。
+    if (this.startupRegistration) return
     const command = homeInstallCommand(payload)
     if (command) this.sendCommand(this.current, command)
     if (command?.type === 'refresh' && this.preparing !== this.current) this.sendCommand(this.preparing, command)
@@ -996,6 +1054,7 @@ export class HomeSurfaceManager {
   destroy(): void {
     this.presentationWaiters.clear()
     this.recoveryRevision++
+    this.retryFlight = null
     this.closePreparing()
     this.retireRuntime(this.current)
     this.current = null
@@ -1023,7 +1082,11 @@ homeSurfaceManager.onFault(message => {
   void appearanceService.recoverToBuiltin(message)
     .catch(error => logWarn('home', `paired fallback failed: ${String(error)}`))
 })
+// 退出时关闭活动标签，渲染层仍可能发来一次返回首页的请求。此时禁止再次创建视图。
+let shuttingDown = false
+export function isHomeSurfaceShuttingDown(): boolean { return shuttingDown }
 export function setHomeSurfaceVisible(visible: boolean): Promise<void> | undefined {
+  if (shuttingDown) return
   homeSurfaceManager.setVisible(visible)
   if (!visible || homeSurfaceManager.hasCurrent) return undefined
   const preparation = requestHomeSurface(true)
@@ -1032,21 +1095,34 @@ export function setHomeSurfaceVisible(visible: boolean): Promise<void> | undefin
 }
 let homeRetry: Promise<void> | null = null
 function requestHomeSurface(automatic: boolean, recover = false): Promise<void> {
+  if (shuttingDown) return Promise.resolve()
   if (automatic && homeSurfaceManager.isRecoverySuspended) return Promise.resolve()
   if (!homeRetry) {
-    homeRetry = (automatic ? homeSurfaceManager.ensure() : homeSurfaceManager.retry(recover))
+    const epoch = homeSurfaceManager.recoveryEpoch
+    const flight = (automatic ? homeSurfaceManager.ensure() : homeSurfaceManager.retry(recover))
       .catch(async error => {
         // A safety panel opened during preparation also cancels automatic fallback.
-        if (homeSurfaceManager.isRecoverySuspended || (automatic && usingBuiltinTheme())) throw error
+        if (epoch !== homeSurfaceManager.recoveryEpoch || homeSurfaceManager.isRecoverySuspended || (automatic && usingBuiltinTheme())) throw error
         logWarn('home', `home failed; trying paired default fallback: ${(error as Error).message}`)
         await appearanceService.recoverToBuiltin('配套首页未能完成加载')
       })
-      .finally(() => { homeRetry = null })
+      .finally(() => { if (homeRetry === flight) homeRetry = null })
+    homeRetry = flight
   }
   return homeRetry
 }
 /** Prepare the selected Workspace without changing visibility or recovery state. */
 export function prewarmHomeSurface(): Promise<void> { return requestHomeSurface(true) }
 export function retryHomeSurface(recover = false): Promise<void> { return requestHomeSurface(false, recover) }
+export function restartHomeSurface(target: HomeRetryTarget): Promise<void> {
+  if (shuttingDown) return Promise.reject(new Error('Home preparation was retired'))
+  const flight = homeSurfaceManager.restart(target).finally(() => { if (homeRetry === flight) homeRetry = null })
+  homeRetry = flight
+  return flight
+}
 export function layoutHomeSurface(): void { homeSurfaceManager.layout() }
-export function destroyHomeSurface(): void { homeSurfaceManager.destroy() }
+export function destroyHomeSurface(): void {
+  shuttingDown = true
+  homeRetry = null
+  homeSurfaceManager.destroy()
+}

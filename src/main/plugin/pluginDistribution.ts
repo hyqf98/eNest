@@ -22,8 +22,10 @@ async function metadata(root: string, path: string): Promise<Record<string, unkn
 
 /** Legacy packages remain universal; a targeted native artifact can never install on another CPU/OS. */
 export async function validatePluginDistribution(root: string, platform: string = process.platform, arch: string = process.arch): Promise<void> {
-  const marker = await metadata(root, 'assets/enest-distribution.json')
-  const inventory = await metadata(root, 'backend/dependency-inventory.json')
+  const [marker, inventory] = await Promise.all([
+    metadata(root, 'assets/enest-distribution.json'),
+    metadata(root, 'backend/dependency-inventory.json')
+  ])
   if (marker && marker.schemaVersion !== 1) throw new Error('Unsupported plugin distribution schema')
   if (marker && typeof marker.target !== 'string') throw new Error('Missing plugin distribution target')
   const target = marker?.target ?? inventory?.target ?? 'universal'

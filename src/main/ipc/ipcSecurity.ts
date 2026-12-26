@@ -44,6 +44,7 @@ const quickChannels = new Set<string>([
 ])
 const homeChannels = new Set<string>([
   IpcChannels.HomeReady,
+  IpcChannels.HomeReportFailure,
   IpcChannels.HomeAck,
   IpcChannels.HomeGetCatalog,
   IpcChannels.HomeGetDetail,
@@ -115,6 +116,9 @@ export function assertSurfaceSender(event: SenderEvent, channel: string): void {
   if (surface.role === 'notification' && !notificationChannels.has(channel)) throw new Error('IPC denied: notification surface capability')
   if (surface.role === 'permission' && !permissionChannels.has(channel)) throw new Error('IPC denied: permission surface capability')
   if (appearanceWrites.has(channel as never) && surface.role !== 'shell') throw new Error('IPC denied: appearance write capability')
+  if ((channel === IpcChannels.ShellQuit || channel === IpcChannels.ShellStartupState || channel === IpcChannels.ShellWaitForStartup)
+    && surface.role !== 'shell') throw new Error('IPC denied: main shell required')
+  if (channel === IpcChannels.HomeReportFailure && surface.role !== 'home') throw new Error('IPC denied: workspace required')
   if (accountChannels.has(channel) && surface.role !== 'shell') throw new Error('IPC denied: account capability')
   if (
     surface.role === 'quick' && !quickChannels.has(channel) ||

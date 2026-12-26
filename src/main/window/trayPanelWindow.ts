@@ -20,9 +20,9 @@ import { TRAY_CARD_MIN_HEIGHT, TRAY_PANEL_WIDTH, TRAY_CORNER_RADIUS } from '@sha
 import { PROTOCOL } from '@shared/shell/application'
 import { registerEnestProtocolForSession } from '@main/plugin/pluginProtocol'
 import { registerTrayPanelWebContentsPolicy } from '@main/tray/trayCardProtocol'
-import { canSortTrayCards, prepareTrayPanel, readTrayPanelState, releaseTrayPanel, trayPanelContentHeight } from '@main/tray/trayPanelService'
+import { canSortTrayCards, hasTrayCards, prepareTrayPanel, readTrayPanelState, releaseTrayPanel, startTrayPanelQueries, trayPanelContentHeight } from '@main/tray/trayPanelService'
 import { trayDrag } from '@main/tray/trayDrag'
-import { logError, logInfo } from '@main/logs/logService'
+import { logError, logInfo, writeLog } from '@main/logs/logService'
 import { resolveWindowIcon } from './applicationIcon'
 import { resolvePreload } from './createShellWindow'
 import { trayClickAnchor, trayPanelBounds, trayPanelWidth, type TrayAnchor } from './trayPanelPlacement'
@@ -97,6 +97,7 @@ class TrayPanelWindow extends BaseWindow {
     logError('tray', `panel renderer load failed: ${String(error)}`)
     this.loadFailed = true
     this.layout?.finish(false)
+    if (panel === this && this.rendering === 'hidden') destroyTrayPanel()
   }
 
   /** 主文档完成导航仍可能是透明空窗。只等本次卡片占位排好版，不等插件查询或图片解码。 */
@@ -135,7 +136,7 @@ class TrayPanelWindow extends BaseWindow {
     this.clearTimers()
     if (this.webContents.isDestroyed()) return
     this.defer(() => {
-      if (!this.isVisible() && !this.webContents.isDestroyed()) this.webContents.setBackgroundThrottling(true)
+      if (this.rendering === 'hidden' && !this.isVisible() && !this.webContents.isDestroyed()) this.webContents.setBackgroundThrottling(true)
     }, HIDDEN_FRAME_SETTLE_MS)
   }
 
@@ -160,6 +161,7 @@ class TrayPanelWindow extends BaseWindow {
 }
 
 let panel: TrayPanelWindow | null = null
+let preloadTimer: ReturnType<typeof setTimeout> | undefined
 let currentAnchor: TrayAnchor | undefined
 let blurGuardUntil = 0
 let pendingBlurTimer: ReturnType<typeof setTimeout> | null = null
@@ -239,6 +241,22 @@ function hidePanel(reason: 'blur' | 'escape' | 'explicit'): void {
     postTrayPanelEvent({ type: 'hidden' })
     logInfo('tray', `panel hidden reason=${reason}`)
   }
+}
+
+/** 在首页可用后加载受信任的空面板。此时没有卡片授权，也不会启动插件或采样。 */
+export function scheduleTrayPanelPreload(): void {
+  if (panel || preloadTimer) return
+  preloadTimer = setTimeout(() => {
+    preloadTimer = undefined
+    if (panel) return
+    try {
+      if (hasTrayCards()) ensurePanel()
+    } catch (error) {
+      logError('tray', '面板预加载失败，点击时重试：' + String(error))
+      destroyTrayPanel()
+    }
+  }, 2500)
+  preloadTimer.unref()
 }
 
 function ensurePanel(): TrayPanelWindow {
@@ -361,12 +379,17 @@ function presentPanel(win: TrayPanelWindow, revision: number): void {
   logInfo('tray', `panel shown display=${currentAnchor?.displayId} edge=${currentAnchor?.edge} bounds=${JSON.stringify(win.getBounds())}`)
 }
 
-/** 同屏同入口再次点击才收起。换屏时移动现有窗口，首次打开还在读卡片时只更新目标位置。 */
+/** 同屏再次单击时收起，换屏时更新当前面板的目标位置。 */
 export async function toggleTrayPanel(anchor: TrayAnchor): Promise<void> {
+  const openedAt = performance.now()
+  const created = !panel || panel.isDestroyed()
   const win = ensurePanel()
   const visible = win.isVisible()
-  if (visible && win.isFocused() && currentAnchor?.displayId === anchor.displayId && currentAnchor.edge === anchor.edge
-    && screen.getDisplayMatching(win.getBounds()).id === anchor.displayId) {
+  // macOS 点菜单栏可能先使面板失焦。连点时还要撤销正在准备的面板，避免松手后又弹出。
+  const sameEntry = currentAnchor?.displayId === anchor.displayId && currentAnchor.edge === anchor.edge
+  const mac = process.platform === 'darwin'
+  const onScreen = visible && (mac || win.isFocused()) && screen.getDisplayMatching(win.getBounds()).id === anchor.displayId
+  if (sameEntry && (onScreen || (mac && win.preparing))) {
     hidePanel('explicit')
     return
   }
@@ -378,7 +401,7 @@ export async function toggleTrayPanel(anchor: TrayAnchor): Promise<void> {
   try {
     if (!visible) {
       win.resumeRendering()
-      const available = await prepareTrayPanel()
+      const available = await prepareTrayPanel(openedAt)
       if (!current()) return
       if (!available) throw new Error('No available tray card entries')
       relayoutTrayPanel()
@@ -390,6 +413,11 @@ export async function toggleTrayPanel(anchor: TrayAnchor): Promise<void> {
       if (!ready) throw new Error('Tray panel layout unavailable')
     }
     presentPanel(win, revision)
+    if (!visible) {
+      writeLog({ kind: 'performance', level: 'info', source: 'tray-panel',
+        message: `面板${created ? '新建' : '复用'}，请求至原生显示 ${Math.round(performance.now() - openedAt)} 毫秒` })
+      startTrayPanelQueries()
+    }
   } catch (error) {
     if (!current()) return
     hidePanel('explicit')
@@ -413,6 +441,8 @@ export function postTrayPanelEvent(event: TrayPanelEvent): void {
 /** 窗口销毁时取消当前等待，下一次点击会重建页面和卡片会话。 */
 export function destroyTrayPanel(): void {
   showRevision++
+  clearTimeout(preloadTimer)
+  preloadTimer = undefined
   releaseTrayPanel()
   if (pendingBlurTimer) { clearTimeout(pendingBlurTimer); pendingBlurTimer = null }
   if (panel && !panel.isDestroyed()) panel.destroy()

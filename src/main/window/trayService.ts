@@ -14,7 +14,7 @@ import { app, Menu, Tray, nativeImage, type MenuItemConstructorOptions } from 'e
 import { logInfo, logWarn } from '@main/logs/logService'
 import type { TrayMenuContribution } from '@shared/types/plugin/contributions'
 import { resolveTrayIcon } from './applicationIcon'
-import { dockClickAnchor, trayClickAnchor, type TrayAnchor } from './trayPanelPlacement'
+import { trayClickAnchor, type TrayAnchor } from './trayPanelPlacement'
 import { hasTrayCards, readTrayMenuGroups, trayText } from '@main/tray/trayPanelService'
 
 let tray: Tray | null = null
@@ -106,13 +106,6 @@ function handlePanelClick(anchor: TrayAnchor): boolean {
   return true
 }
 
-/** Dock 和顶部状态栏使用同一张面板，普通的应用激活仍由主窗处理。 */
-export function handleDockClick(): boolean {
-  if (!app.dock?.isVisible()) return false
-  const anchor = dockClickAnchor()
-  return !!anchor && handlePanelClick(anchor)
-}
-
 /**
  * 挂上托盘图标；返回是否真的挂上了。
  *
@@ -139,8 +132,9 @@ export function ensureTray(): boolean {
     tray = new Tray(image)
     tray.setToolTip(trayToolTip())
     if (trayMenuIsAttached) tray.setContextMenu(buildMenu())
-    // Windows：双击托盘图标回到窗口；Linux 很多桌面只响应菜单，所以菜单里也放一份。
-    tray.on('double-click', () => restoreWindow?.())
+    // macOS 每次点击只切换一次面板，快速连点也不会额外把主窗带到前台。
+    if (process.platform === 'darwin') tray.setIgnoreDoubleClickEvents(true)
+    else tray.on('double-click', () => restoreWindow?.())
     // 三个平台都响应系统派发的左键。右键是否由系统管理不影响卡片入口。
     tray.on('click', (_event, bounds, position) => {
       if (!handlePanelClick(trayClickAnchor(bounds, position))) restoreWindow?.()

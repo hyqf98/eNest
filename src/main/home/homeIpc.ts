@@ -1,7 +1,7 @@
 /** 注册 Workspace 的受限通道，把握手、路由确认与数据操作绑定到当前可用的首页表面。 */
 import { ipcMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
-import { assertSurfaceSender, getTrustedSurfaceRole } from '@main/ipc/ipcSecurity'
+import { assertSurfaceSender, getTrustedSurfaceRole, onShellIpc } from '@main/ipc/ipcSecurity'
 import { logWarn } from '@main/logs/logService'
 import type { HomeAction } from '@shared/types/home'
 import type { WorkspaceNavigationAck } from '@shared/types/workspace'
@@ -26,7 +26,13 @@ import { pluginHost } from '@main/plugin/PluginHost'
 
 class HomeStateError extends Error {}
 
-export function registerHomeIpc(manager: HomeSurfaceManager): void {
+export function registerHomeIpc(manager: HomeSurfaceManager, registration?: Promise<boolean>): void {
+  // 预热只加载视图。注册完成前不读取目录、外观或设置，等待结束后复核发送页面及代次。
+  let pending = registration
+  if (registration) {
+    manager.deferStartup(registration)
+    void registration.then(ready => { if (ready) pending = undefined })
+  }
   manager.onContents(contents => {
     const id = contents.id
     const window = getMainWindow(), hide = () => cancelFileSearch(id)
@@ -43,6 +49,11 @@ export function registerHomeIpc(manager: HomeSurfaceManager): void {
   const handle = (channel: string, listener: Parameters<typeof ipcMain.handle>[1]): void => {
     ipcMain.handle(channel, async (event, ...args) => {
       assertSurfaceSender(event, channel)
+      if (pending) {
+        const generation = manager.getContentsGeneration(event.sender.id)
+        if (generation === null || !await pending || generation !== manager.getContentsGeneration(event.sender.id)) throw new HomeStateError('Home surface is retired')
+        assertSurfaceSender(event, channel)
+      }
       try { return await listener(event, ...args) }
       catch (error) {
         if (error instanceof HomeStateError) throw error
@@ -84,6 +95,10 @@ export function registerHomeIpc(manager: HomeSurfaceManager): void {
   handle(IpcChannels.HomeReady, (event, payload) => {
     assertCurrent(contextFor(event))
     manager.handleReady(event.sender.id, payload)
+  })
+  onShellIpc(IpcChannels.HomeReportFailure, (event, stage: unknown) => {
+    if (stage !== 'appearance' && stage !== 'startup' && stage !== 'render') return
+    if (contextFor(event).isCurrent()) manager.reportBuiltinFailure(event.sender.id, stage)
   })
   handle(IpcChannels.HomeAck, (event, payload: WorkspaceNavigationAck) => {
     assertCurrent(contextFor(event))

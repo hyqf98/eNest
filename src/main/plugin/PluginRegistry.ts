@@ -668,6 +668,9 @@ private removeThemePackContributions(pluginId: string): void {
     return this.dev.get(id)?.rootPath ?? this.installed.get(id)?.rootPath ?? null
   }
 
+  /** 静态资源校验只需知道是否走源码目录，避免为每个请求拼装市场详情。 */
+  isDevSource(id: string): boolean { return this.dev.get(id)?.devSource === true }
+
   /** 插件是否启用（同步缓存；未加载视为 true） */
   isEnabled(id: string): boolean {
     return isEnabledSync(id)

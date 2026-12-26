@@ -7,6 +7,7 @@
 import { pathToFileURL } from 'node:url'
 import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import {
   app,
   type BaseWindow,
@@ -23,9 +24,11 @@ import { devShortcutAction, toggleDevTools } from '@main/dev/devShortcuts'
 import { registerThemeSettingsPolicy } from '@main/theme/themeSettingsSurface'
 import { resolveThemeTokens } from '@main/theme/resolveThemeCss'
 import { markStartupPhase } from '@main/logs/startupTiming'
+import { redactText } from '@main/logs/logRedact'
 import { logWarn, writeLog } from '@main/logs/logService'
 import { resolveWindowIcon } from './applicationIcon'
 import { createDesktopWindow, setDesktopWindowBackground } from './desktopWindowFrame'
+import { monitorShellStartup } from './shellRecovery'
 
 let mainWindow: BaseWindow | null = null
 let shellView: WebContentsView | null = null
@@ -68,14 +71,14 @@ function loadRenderer(view: WebContentsView, options: { hidden?: boolean } = {})
   if (devUrl) {
     const url = options.hidden ? withQuery(devUrl, 'splash', 'none') : devUrl
     registerTrustedSurface(view.webContents, 'shell', devUrl)
-    void view.webContents.loadURL(url)
+    void view.webContents.loadURL(url).catch(() => { /* 主文档失败由 monitorShellStartup 处理。 */ })
   } else {
     const file = join(app.getAppPath(), 'out', 'renderer', 'index.html')
     registerTrustedSurface(view.webContents, 'shell', pathToFileURL(file).href)
     // loadFile 的 query 以查询对象传入，不去手拼 file:// 地址。
     void (options.hidden
       ? view.webContents.loadFile(file, { query: { splash: 'none' } })
-      : view.webContents.loadFile(file))
+      : view.webContents.loadFile(file)).catch(() => { /* 主文档失败由 monitorShellStartup 处理。 */ })
   }
 }
 
@@ -100,8 +103,9 @@ function applyShellBounds(win: BaseWindow, view: WebContentsView): void {
 let launchHidden = false
 
 /** 创建无边框圆角壳子主窗口并挂载 shell WebContentsView，窗口就绪后显示 */
-export function createShellWindow(options: { hidden?: boolean } = {}): BaseWindow {
+export function createShellWindow(options: { hidden?: boolean; onReady?: (ready: boolean) => void; registration?: Promise<boolean> } = {}): BaseWindow {
   launchHidden = options.hidden === true
+  let prepared = false
   const restored = readMainWindowState()
   const win = createDesktopWindow({
     width: 1200,
@@ -120,7 +124,9 @@ export function createShellWindow(options: { hidden?: boolean } = {}): BaseWindo
   // 创建时置的透明度还在——这里一并恢复，十几处直接 win.show() 的入口都不必各自记得。
   win.once('show', () => {
     launchHidden = false
-    try { win.setOpacity(1) } catch { /* 不支持透明度的平台本来就不可透明 */ }
+    if (pendingShellShow !== win || !prepared) {
+      try { win.setOpacity(1) } catch { /* 不支持透明度的平台本来就不可透明 */ }
+    }
   })
 
   const view = new WebContentsView({
@@ -140,6 +146,7 @@ export function createShellWindow(options: { hidden?: boolean } = {}): BaseWindo
   // 渲染层的首帧回报与兜底定时器都不会把一个本该藏着的主窗带出来。
   if (launchHidden) pendingShellShow = null
   else pendingShellShow = win
+  monitorShellStartup(win, contents, launchHidden, () => loadRenderer(view, { hidden: true }), options.onReady)
   loadRenderer(view, { hidden: launchHidden })
   registerThemeSettingsPolicy(contents)
   // 主壳界面进程崩溃后窗口仍在但内容已死，此前没有任何记录；先落盘原因与退出码，供事后定位。
@@ -152,8 +159,9 @@ export function createShellWindow(options: { hidden?: boolean } = {}): BaseWindo
   // 归运行日志而非崩溃：进程没有退出，只是这棵界面树挂了。
   contents.on('console-message', details => {
     if (details.level !== 'error') return
+    const source = details.sourceId.split(/[?#]/, 1)[0].slice(-120)
     writeLog({ kind: 'runtime', level: 'error', source: 'shell-renderer',
-      message: `${details.message.slice(0, 2000)} (${details.sourceId.slice(0, 120)}:${details.lineNumber})` })
+      message: redactText(`${details.message.slice(0, 2000)} (${source}:${details.lineNumber})`, homedir()).text })
   })
 
   // 壳 UI 持焦时的调试快捷键（与 dev 插件 view 内一致）：F12/⌘⌥I/Ctrl+Shift+I toggle 壳 DevTools；
@@ -180,35 +188,47 @@ export function createShellWindow(options: { hidden?: boolean } = {}): BaseWindo
     applyShellBounds(mainWindow, shellView)
   })
 
-  let prepared = false
+  let registered = !options.registration
+  let documentReady = false
   const prepareWindow = () => {
-    if (prepared || win.isDestroyed()) return
+    if (prepared || !registered || !documentReady || win.isDestroyed()) return
     prepared = true
-    if (restored?.maximized) win.maximize()
+    if (restored?.maximized) {
+      if (launchHidden) win.once('show', () => { if (!win.isDestroyed()) win.maximize() })
+      else win.maximize()
+    }
     trackMainWindowState(win)
     // 登录自启：窗口保持不显示，只挂托盘。渲染层带 splash=none，没有开屏要等。
     // dom-ready 与 did-finish-load 两条显示路径都汇到这里，隐藏启动在此一并拦下；
     // 用户从托盘叫出时走各自的 show，透明度由 show 事件统一恢复。
     if (launchHidden) return
+    if (pendingShellShow === win) {
+      shellShowTimer = setTimeout(() => showShellAfterPaint('timeout'), FIRST_PAINT_FALLBACK_MS)
+      shellShowTimer.unref?.()
+    }
     // 以完全透明显示窗口（创建时已置 0），等渲染层开屏画好再亮出来。
     // 只 show 不透明会露出 React 挂载前的底色（浅色主题下就是白屏）；
     // 完全不 show 又会让隐藏页面被 Chromium 节流，开屏动画迟迟不动。
     win.show()
   }
+  void options.registration?.then(ready => {
+    if (!ready || win.isDestroyed()) return
+    registered = true
+    syncShellWindowBackground()
+    prepareWindow()
+  })
   contents.once('dom-ready', () => {
     if (win.isDestroyed()) return
     markStartupPhase('shell-dom-ready')
-    if (app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32')) prepareWindow()
+    if (app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32')) {
+      documentReady = true
+      prepareWindow()
+    }
   })
   contents.once('did-finish-load', () => {
     if (win.isDestroyed()) return
     markStartupPhase('shell-did-finish-load')
-    // 恢复最大化本身就会显示窗口。创建时已透明，首帧也可能早于加载完成回报。
-    // 隐藏启动没有挂起显示（创建时已清），不会进这个分支。
-    if (pendingShellShow === win) {
-      shellShowTimer = setTimeout(() => showShellAfterPaint('timeout'), FIRST_PAINT_FALLBACK_MS)
-      shellShowTimer.unref?.()
-    }
+    documentReady = true
     prepareWindow()
   })
 

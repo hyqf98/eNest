@@ -104,6 +104,9 @@ export const ShellSetHomeVisible = 'shell:set-home-visible'
 export const ShellGetHomeTransitionFrame = 'shell:get-home-transition-frame'
 /** 壳渲染层画完第一帧后回报，主进程据此显示窗口，避免露出空白底色。 */
 export const ShellFirstPaint = 'shell:first-paint'
+export const ShellStartupState = 'shell:startup-state'
+export const ShellWaitForStartup = 'shell:wait-for-startup'
+export const ShellQuit = 'shell:quit'
 export const ShellNavigateWorkspace = 'shell:navigate-workspace'
 export const ShellRetryHome = 'shell:retry-home'
 export const ShellGetHomeState = 'shell:get-home-state'
@@ -296,6 +299,7 @@ export const QuickInputContext = 'quick:input-context'
 
 /** Restricted full-page home runtime. The host owns entry, generation and lifecycle. */
 export const HomeReady = 'home:ready'
+export const HomeReportFailure = 'home:report-failure'
 export const HomeAck = 'home:ack'
 export const HomeGetCatalog = 'home:get-catalog'
 export const HomeGetDetail = 'home:get-detail'
@@ -423,6 +427,9 @@ export const IpcChannels = {
   ShellSetHomeVisible,
   ShellGetHomeTransitionFrame,
   ShellFirstPaint,
+  ShellStartupState,
+  ShellWaitForStartup,
+  ShellQuit,
   ShellNavigateWorkspace,
   ShellRetryHome,
   ShellGetHomeState,
@@ -557,6 +564,7 @@ export const IpcChannels = {
   QuickInput,
   QuickInputContext,
   HomeReady,
+  HomeReportFailure,
   HomeAck,
   HomeGetCatalog,
   HomeGetDetail,

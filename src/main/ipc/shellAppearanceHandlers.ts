@@ -1,5 +1,6 @@
 /** 处理壳外观、Workspace 恢复、字体及媒体选择；异步取帧完成后复核原调用表面。 */
 import { assertSurfaceSender, handleShellIpc, onShellIpc } from '@main/ipc/ipcSecurity'
+import { app } from 'electron'
 import { copyFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
@@ -14,7 +15,7 @@ import { settingsStore } from '@main/settings/SettingsStore'
 import { themePackRegistry } from '@main/theme/themePacks'
 import { appearanceService } from '@main/theme/appearanceService'
 import { importAppearanceFont, pickAppearanceMedia, removeAppearanceFont, resolveAppearanceResource } from '@main/theme/appearanceResources'
-import { homeSurfaceManager, retryHomeSurface, setHomeSurfaceVisible } from '@main/home/HomeSurfaceManager'
+import { homeSurfaceManager, isHomeSurfaceShuttingDown, restartHomeSurface, retryHomeSurface, setHomeSurfaceVisible } from '@main/home/HomeSurfaceManager'
 import { getShellWebContents, sendShellEvent, showShellAfterPaint } from '@main/window/createShellWindow'
 import { setOrbTheme } from '@main/window/orbRailViews'
 
@@ -98,9 +99,11 @@ export function registerShellAppearanceHandlers(): void {
   handleShellIpc(IpcChannels.ShellSetHomeVisible, async (event, visible: unknown, mode: unknown) => {
     if (typeof visible !== 'boolean' || mode !== undefined && (mode !== 'handoff' || !visible)) throw new Error('Invalid home visibility')
     if (event.sender !== getShellWebContents()) throw new Error('Main shell required')
+    // 关闭最后一个插件时壳会要求回首页。应用已销毁首页后不再确认它的显示状态。
+    if (isHomeSurfaceShuttingDown()) return
     const request = ++presentation
     const current = () => {
-      if (request !== presentation || event.sender !== getShellWebContents()) return false
+      if (isHomeSurfaceShuttingDown() || request !== presentation || event.sender !== getShellWebContents()) return false
       assertSurfaceSender(event, IpcChannels.ShellSetHomeVisible)
       return true
     }
@@ -108,18 +111,23 @@ export function registerShellAppearanceHandlers(): void {
       await flushShellPaint()
       if (!current()) return
     }
-    if (mode === 'handoff') {
-      await homeSurfaceManager.prepareHandoff(current)
+    try {
+      if (mode === 'handoff') {
+        await homeSurfaceManager.prepareHandoff(current)
+        if (!current()) throw new Error('Home presentation was replaced')
+      }
+      const preparation = setHomeSurfaceVisible(visible)
+      if (!visible) return
+      if (preparation) {
+        await preparation
+        if (!current()) throw new Error('Home presentation was replaced')
+      }
+      await homeSurfaceManager.confirmPresentation(current)
       if (!current()) throw new Error('Home presentation was replaced')
+    } catch (error) {
+      // 在途交接也可能被退出流程取消，正常运行时继续向壳报告失败。
+      if (!isHomeSurfaceShuttingDown()) throw error
     }
-    const preparation = setHomeSurfaceVisible(visible)
-    if (!visible) return
-    if (preparation) {
-      await preparation
-      if (!current()) throw new Error('Home presentation was replaced')
-    }
-    await homeSurfaceManager.confirmPresentation(current)
-    if (!current()) throw new Error('Home presentation was replaced')
   })
   handleShellIpc(IpcChannels.ShellGetHomeTransitionFrame, async (event, direction: unknown) => {
     if (direction !== undefined && direction !== 'incoming') throw new Error('Invalid home transition')
@@ -137,7 +145,17 @@ export function registerShellAppearanceHandlers(): void {
     showShellAfterPaint()
   })
 
-  handleShellIpc(IpcChannels.ShellRetryHome, () => retryHomeSurface(true))
+  // 退出走应用正常收尾，绕开「关闭窗口时隐藏到托盘」的偏好。
+  onShellIpc(IpcChannels.ShellQuit, event => {
+    if (event.sender === getShellWebContents()) app.quit()
+  })
+  handleShellIpc(IpcChannels.ShellRetryHome, (event, target: unknown) => {
+    if (event.sender !== getShellWebContents()) throw new Error('Main shell required')
+    if (target === undefined) return retryHomeSurface(true)
+    if (target !== 'current' && target !== 'builtin') throw new Error('Invalid home retry target')
+    presentation++
+    return restartHomeSurface(target)
+  })
   handleShellIpc(IpcChannels.ShellGetHomeState, () => homeSurfaceManager.getState())
   handleShellIpc(IpcChannels.ShellPickAppearanceMedia, (event, options?: { imageOnly?: boolean }) => {
     if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)

@@ -76,6 +76,9 @@ function shortSource(sourceId: string): string {
 }
 
 export function bindPluginViewNavigation(pluginId: string, contents: WebContents, dev: boolean, hooks: PluginViewHooks): void {
+  // 一次主文档导航只写一条性能记录。保留插件标识与分段耗时，避免记录启动参数和页面地址。
+  let navigationStart: number | undefined
+  let documentMs: number | undefined
   contents.on('render-process-gone', (_event, details) => {
     if (!hooks.current()) return
     // 界面收到的 plugin-error 只有一句原因；崩溃原因与退出码落盘，事后才有迹可循。
@@ -84,7 +87,20 @@ export function bindPluginViewNavigation(pluginId: string, contents: WebContents
     hooks.onCrash(details.reason)
   })
   contents.on('did-start-navigation', details => {
-    if (details.isMainFrame && !details.isSameDocument && hooks.current() && hooks.live()) hooks.onDocumentStart()
+    if (!details.isMainFrame || details.isSameDocument || !hooks.current() || !hooks.live()) return
+    navigationStart = performance.now()
+    documentMs = undefined
+    hooks.onDocumentStart()
+  })
+  contents.on('dom-ready', () => {
+    if (navigationStart !== undefined) documentMs = Math.round(performance.now() - navigationStart)
+  })
+  contents.on('did-finish-load', () => {
+    if (navigationStart === undefined || !hooks.current() || !hooks.live()) return
+    const elapsed = Math.round(performance.now() - navigationStart)
+    navigationStart = undefined
+    writeLog({ kind: 'performance', source: 'plugin-view', level: 'info', pluginId,
+      message: `插件页面加载完成，文档就绪 ${documentMs ?? '—'} 毫秒，含资源加载 ${elapsed} 毫秒` })
   })
   contents.on('console-message', details => {
     if (!hooks.current() || !hooks.live()) return

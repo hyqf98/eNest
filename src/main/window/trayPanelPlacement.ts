@@ -49,26 +49,6 @@ export function trayClickAnchor(icon?: Rectangle, position?: Point): TrayAnchor 
   return anchorAt(display, 'top', center, validIcon ? icon.y + icon.height - bounds.y : 0)
 }
 
-/** macOS 的 activate 也会由重新打开应用触发。只在指针落在 Dock 占用的边缘时呼出卡片。 */
-export function dockClickAnchor(): TrayAnchor | null {
-  if (process.platform !== 'darwin') return null
-  const point = screen.getCursorScreenPoint()
-  const display = screen.getDisplayNearestPoint(point)
-  const { bounds, workArea } = display
-  if (!contains(bounds, point) || point.y < workArea.y) return null
-  // Dock 刚从另一块屏唤出时，新屏可能还没扣除占用空间。沿用已知厚度，坐标始终取点击屏。
-  for (const other of screen.getAllDisplays()) {
-    const area = other.workArea
-    const bottom = other.bounds.y + other.bounds.height - area.y - area.height
-    const left = area.x - other.bounds.x
-    const right = other.bounds.x + other.bounds.width - area.x - area.width
-    if (point.y >= bounds.y + bounds.height - bottom) return anchorAt(display, 'bottom', point, bottom)
-    if (point.x < bounds.x + left) return anchorAt(display, 'left', point, left)
-    if (point.x >= bounds.x + bounds.width - right) return anchorAt(display, 'right', point, right)
-  }
-  return null
-}
-
 function screenInset(area: Rectangle): number {
   return Math.min(TRAY_PANEL_SCREEN_INSET, Math.floor((Math.min(area.width, area.height) - 1) / 2))
 }

@@ -205,6 +205,9 @@ export class PluginBackendControl {
     }).catch(error => { this.captureFlight = undefined; throw error })
   }
 
+  /** 仅在 beginClose 完成进程树捕获后，调用方才可以据此跳过信号等待。 */
+  get hasTrackedChildren(): boolean { return this.children.size > 0 }
+
   async stopChildren(signal: NodeJS.Signals): Promise<void> {
     await this.beginClose()
     if (!this.children.size) return

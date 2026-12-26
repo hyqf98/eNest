@@ -421,6 +421,8 @@ export interface EnestPluginApi {
     open(handleId: string): Promise<boolean>
     /** 将授权目标移入系统回收站/废纸篓并吊销相关句柄；需亲手操作，不再额外弹确认框。 */
     trash(handleId: string): Promise<boolean>
+    /** 凭可写目录句柄逐个移入系统回收站，最多 500 项。返回成功项在输入中的下标。 */
+    trashChildren(entries: { handleId: string; relativePath: string; identity: string }[]): Promise<number[]>
     /**
      * 监听已授权目录的变化，最多 8 个/实例。默认只监听直接子项；
      * `recursive: true` 时连同所有子目录一起监听，`relativePath` 变成 `/` 分隔的相对路径。
@@ -437,7 +439,9 @@ export interface EnestPluginApi {
     /** 查询当前实例的持续目录授权状态。后台也可调用。 */
     directoryGrant(): Promise<LocalDirectoryGrantState>
     /** 撤销持续目录授权并清掉记录；需亲手操作。 */
-    revokeDirectory(): Promise<void>
+    revokeDirectory(key?: string): Promise<void>
+    /** 查询本插件全部命名目录授权，含离线目录。 */
+    directoryGrants(): Promise<LocalDirectoryGrantState[]>
     prepareDrag(input: { handleIds: string[] }): Promise<{ exportId: string }>
     startDrag(exportId: string): Promise<boolean>
     endDrag(): Promise<boolean>

@@ -42,6 +42,7 @@ const synchronizedAttempts = new Map<string, { key: string; count: number }>()
 const settingMutations = new Set<string>()
 let registered = false, stopping = false, pumping = false, pumpRequested = false
 let pumpTimer: ReturnType<typeof setTimeout> | undefined
+let indexWaitTimer: ReturnType<typeof setTimeout> | undefined
 const same = (a: McpRuntime, b: McpRuntime | null) => !!b && a.scope === b.scope && a.documentEpoch === b.documentEpoch && a.buildRevision === b.buildRevision
 /**
  * 代次已作废（导航/重载/关闭中）时的迟到 IPC：
@@ -162,12 +163,12 @@ export interface ActivationOptions extends PluginEnterPayload {
   onDispatch?: () => void
 }
 
-function afterIndexSync(job: Job, kind: PluginActivationDispatch['kind'], options: ActivationOptions): Promise<unknown> {
+function afterActivationSettles(job: Job, kind: PluginActivationDispatch['kind'], options: ActivationOptions): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const clean = () => { clearTimeout(timer); job.settledListeners.delete(open); options.signal?.removeEventListener('abort', abort) }
     const abort = () => { clean(); reject(new Error('Plugin activation cancelled')) }
     const open = () => { clean(); resolve(invokePluginActivation(job.pluginId, kind, options)) }
-    const timer = setTimeout(() => { clean(); reject(new Error('Plugin index synchronization is busy')) }, 15_000)
+    const timer = setTimeout(() => { clean(); reject(new Error('Plugin activation is busy')) }, 15_000)
     timer.unref?.()
     if (options.signal?.aborted) { abort(); return }
     job.settledListeners.add(open)
@@ -185,7 +186,11 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
   // 托盘唤起也要等插件读完首屏设置，但执行期间仍持有非交互租约。
   const launcherCommand = kind === 'command' && options.reason === 'launcher'
   const running = jobs.get(pluginId)
-  if (!stopping && running?.kind === 'index-sync' && (foregroundCommand || launcherCommand)) return afterIndexSync(running, kind, options)
+  // 收起后快速重开时，旧卡片的取消回执可能尚未送达。等它真实释放槽位，再重新核对新请求。
+  if (!stopping && running && ((running.kind === 'index-sync' && (foregroundCommand || launcherCommand))
+    || (launcherCommand && running.cancelled && running.nonInteractive))) {
+    return afterActivationSettles(running, kind, options)
+  }
   if (stopping || running || jobs.size >= 4) return Promise.reject(new Error('Plugin activation is busy'))
   const existing = getRuntimeScope(pluginId)
   if (options.shortcut && existing && hasNonInteractiveLease(existing)) return Promise.reject(new Error('插件正在处理后台任务，请稍后重试'))
@@ -436,6 +441,21 @@ function schedulePump(delay = 100): void {
   pumpTimer = setTimeout(() => { pumpTimer = undefined; void pump() }, delay)
   pumpTimer.unref?.()
 }
+
+/** 仅延后自动补索引，保留常驻服务恢复和用户主动打开。直接打开文件或首页故障时也要最终恢复检索。 */
+export function deferStartupIndexSync(): () => void {
+  const resume = () => {
+    if (indexWaitTimer !== timer) return
+    clearTimeout(timer)
+    indexWaitTimer = undefined
+    schedulePump()
+  }
+  const timer = setTimeout(resume, 8000)
+  timer.unref()
+  indexWaitTimer = timer
+  return resume
+}
+
 async function pump(): Promise<void> {
   if (pumping || stopping) return
   pumping = true
@@ -466,6 +486,7 @@ async function pump(): Promise<void> {
           if (residentSettingChanges.get(id) === settingChange) residentSettingChanges.delete(id)
         }
       }
+      if (indexWaitTimer) continue
       const scope = getRuntimeScope(id)
       if (scope && !isIndexSyncActivation(scope)) continue
       if (!descriptor.manifest.activation?.indexSync || !getLaunchIndexState(id).dirty) continue
@@ -560,6 +581,7 @@ export function registerPluginActivationHandlers(): void {
   app.once('before-quit', () => {
     stopping = true
     if (pumpTimer) clearTimeout(pumpTimer)
+    if (indexWaitTimer) clearTimeout(indexWaitTimer)
     for (const job of jobs.values()) cancel(job, 'Application shutdown')
   })
   schedulePump(2000)

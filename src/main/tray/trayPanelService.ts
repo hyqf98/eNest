@@ -22,7 +22,7 @@ import { settingsStore } from '@main/settings/SettingsStore'
 import { getAppearance } from '@main/theme/appearanceService'
 import { publicAppearance } from '@main/theme/quickThemeProtocol'
 import { consumeCardGesture, issueCardGrant, resolveCardGrant, revokeCardGrants } from './trayCardProtocol'
-import { logWarn } from '@main/logs/logService'
+import { logWarn, writeLog } from '@main/logs/logService'
 
 /** 唤起插件与等待回传分别计时；超时只影响这一张卡片。 */
 const ACTIVATION_TIMEOUT_MS = 15_000
@@ -50,6 +50,11 @@ interface LiveCard {
   handle: string
   grantKey: string
   url: string
+  /** 每次打开只计第一份数据，持续采样不重复写性能日志。 */
+  openedAt?: number
+  /** 卡片页面和插件并行准备。每张卡片只保留本次打开中尚未交付的一份结果。 */
+  connectedAt?: number
+  firstReply?: CardReply
   activation?: AbortController
   refreshTimer?: ReturnType<typeof setTimeout>
 }
@@ -96,7 +101,7 @@ function orderedCards(switches = settingsStore.getTraySwitches()) {
 }
 
 /** 当前可显示的卡片；同时发放本次会话的授权。 */
-async function readLiveCards(current: () => boolean): Promise<LiveCard[]> {
+async function readLiveCards(current: () => boolean, openedAt: number): Promise<LiveCard[]> {
   const switches = settingsStore.getTraySwitches()
   const ordered = orderedCards(switches).filter(({ pluginId, data }) => isTrayItemEnabled(switches, pluginId, data.id))
   const previous = new Map(session.map(card => [card.grantKey, card]))
@@ -110,7 +115,7 @@ async function readLiveCards(current: () => boolean): Promise<LiveCard[]> {
       const { pluginId, data } = batch[index]
       const old = previous.get(grant.key)
       if (old && isDeepStrictEqual(old.data, data)) cards.push(old)
-      else cards.push({ pluginId, data, handle: randomBytes(8).toString('hex'), grantKey: grant.key, url: grant.url })
+      else cards.push({ pluginId, data, handle: randomBytes(8).toString('hex'), grantKey: grant.key, url: grant.url, openedAt })
     }
   }
   // 读盘期间可能发生拖拽；保留新取得的授权，提交时再看当前的显示顺序。
@@ -212,6 +217,14 @@ interface PendingQuery {
   scope: NonNullable<ReturnType<typeof getRuntimeScope>>
   finish(data?: unknown): void
 }
+interface CardReply {
+  reqId: string
+  data: unknown
+  scope: ReturnType<typeof getRuntimeScope>
+  startedAt: number
+  activatedAt?: number
+  returnedAt: number
+}
 const pending = new Map<string, PendingQuery>()
 
 /** 只接收当前插件运行代次的回传。跳过或超限用 undefined 标记，null 仍是合法的空数据。 */
@@ -225,10 +238,9 @@ export function resolveTrayCardQuery(pluginId: string, reqId: string, data: unkn
 }
 
 /** 订阅好返回通道再发请求。面板收起、插件退役或计时结束都回收同一份等待记录。 */
-async function readCardData(card: LiveCard, reqId: string, signal: AbortSignal): Promise<unknown> {
+async function readCardData(card: LiveCard, reqId: string, signal: AbortSignal, scope: CardReply['scope']): Promise<unknown> {
   const { pluginHost } = await import('@main/plugin/PluginHost')
-  const scope = getRuntimeScope(card.pluginId)
-  if (signal.aborted || !scope?.isCurrent() || scope.signal.aborted || !pluginHost.getWebContents(card.pluginId)) return
+  if (signal.aborted || !scope?.isCurrent() || scope.isClosing || scope.signal.aborted || !pluginHost.getWebContents(card.pluginId)) return
   const release = acquireNonInteractive(scope, 'tray-card')
   try {
     return await new Promise<unknown>(resolve => {
@@ -260,6 +272,9 @@ async function queryCardContent(card: LiveCard): Promise<void> {
   card.activation = controller
   const timer = setTimeout(() => controller.abort(), ACTIVATION_TIMEOUT_MS)
   timer.unref?.()
+  const startedAt = performance.now()
+  let activatedAt: number | undefined
+  let scope: CardReply['scope']
   let data: unknown
   try {
     // 每次刷新都走同一个命令准备阶段，允许插件在收到短时查询前取得最新的整份数据。
@@ -269,7 +284,9 @@ async function queryCardContent(card: LiveCard): Promise<void> {
     }))
     clearTimeout(timer)
     if (outcome.type !== 'done') throw new Error('Tray card activation must finish without presenting a view')
-    if (current()) data = await readCardData(card, reqId, controller.signal)
+    activatedAt = performance.now()
+    scope = getRuntimeScope(card.pluginId)
+    if (current()) data = await readCardData(card, reqId, controller.signal, scope)
   } catch (error) {
     if (current()) logWarn('tray', `card query ${card.pluginId}/${card.data.id}: ${String(error)}`)
   } finally {
@@ -277,22 +294,58 @@ async function queryCardContent(card: LiveCard): Promise<void> {
     release()
   }
   if (!current()) return
+  if (scope && (!scope.isCurrent() || scope.signal.aborted || scope.isClosing)) data = undefined
+  const reply = { reqId, data, scope, startedAt, activatedAt, returnedAt: performance.now() }
+  if (card.connectedAt !== undefined) return deliverReply(card, reply)
+  // 卡片文件损坏或脚本挂起时也按期释放回传内容，避免等待用户手动收起面板。
+  card.firstReply = reply
+  card.refreshTimer = setTimeout(() => {
+    card.firstReply = undefined
+    card.refreshTimer = undefined
+  }, QUERY_TIMEOUT_MS)
+  card.refreshTimer.unref?.()
+}
+
+/** 子框完成握手才向它交付内容，刷新计时也从此刻开始。 */
+function deliverReply(card: LiveCard, reply: CardReply): void {
+  const { reqId, data, startedAt, activatedAt, returnedAt } = reply
   port?.send({ type: 'card-data', handle: card.handle, reqId, data: data ?? null, failed: data === undefined })
+  if (card.openedAt !== undefined) {
+    const openedAt = card.openedAt
+    const now = performance.now()
+    const timeline = [
+      '等待查询 ' + Math.round(startedAt - openedAt),
+      '激活 ' + Math.round((activatedAt ?? returnedAt) - startedAt),
+      '取数 ' + Math.round(returnedAt - (activatedAt ?? returnedAt)),
+      '页面握手距打开 ' + Math.round((card.connectedAt ?? now) - openedAt)
+    ]
+    writeLog({ kind: 'performance', source: 'tray-card', level: data === undefined ? 'warn' : 'info', pluginId: card.pluginId,
+      message: `卡片 ${card.data.id} ${data === undefined ? '取数失败' : '数据就绪'} ${Math.round(now - openedAt)} 毫秒，${timeline.join(' 毫秒，')} 毫秒` })
+    card.openedAt = undefined
+  }
   // 上次查询完成后再开始计时，慢采样不堆积。失败需由用户重试，收起面板时撤销计时器。
   const interval = card.data.refreshIntervalMs
   if (data === undefined || !interval || interval < 3000 || interval > 60000) return
   card.refreshTimer = setTimeout(() => {
     card.refreshTimer = undefined
-    if (!current()) return
+    if (handles.get(card.handle) !== card || !resolveCardGrant(card.grantKey)) return
     waiting.add(card)
     startReadyQueries()
   }, interval)
   card.refreshTimer.unref?.()
 }
 
-/** 激活器同一插件只接收一个请求，全部插件最多并行四个。多张卡片握手时按就绪顺序排队。 */
+/** 激活器同一插件只接收一个请求，全部插件最多并行四个。 */
 const waiting = new Set<LiveCard>()
 const queryingPlugins = new Set<string>()
+
+/** 只在用户呼出并显示面板后启动。卡片的脚本和样式加载期间，插件可以准备首份数据。 */
+export function startTrayPanelQueries(): void {
+  for (const card of session) {
+    if (card.connectedAt === undefined && !card.activation && !card.firstReply) waiting.add(card)
+  }
+  startReadyQueries()
+}
 
 function startReadyQueries(): void {
   for (const card of waiting) {
@@ -314,7 +367,13 @@ function replaceSession(cards: LiveCard[]): void {
   for (const card of cards) handles.set(card.handle, card)
   for (const previous of session) {
     if (handles.has(previous.handle)) continue
+    if (previous.openedAt !== undefined && performance.now() - previous.openedAt > 500) {
+      const stage = previous.connectedAt === undefined ? '等待卡片页面握手' : '等待插件数据'
+      writeLog({ kind: 'performance', source: 'tray-card-cancel', level: 'info', pluginId: previous.pluginId,
+        message: '收起时仍在' + stage + '，已等待 ' + Math.round(performance.now() - previous.openedAt) + ' 毫秒' })
+    }
     waiting.delete(previous)
+    previous.firstReply = undefined
     clearTimeout(previous.refreshTimer)
     previous.activation?.abort()
   }
@@ -324,9 +383,9 @@ function replaceSession(cards: LiveCard[]): void {
 }
 
 /** 收起或重新准备后，前一次读盘不能复活旧会话。 */
-export async function prepareTrayPanel(): Promise<boolean | null> {
+export async function prepareTrayPanel(openedAt = performance.now()): Promise<boolean | null> {
   const generation = ++preparation
-  const cards = await readLiveCards(() => generation === preparation)
+  const cards = await readLiveCards(() => generation === preparation, openedAt)
   if (generation !== preparation) return null
   replaceSession(cards)
   return cards.length > 0
@@ -357,8 +416,20 @@ export async function handleTrayPanelRequest(raw: unknown): Promise<TrayPanelRes
     }
     return { ok: true }
   }
-  // 握手后再激活所属插件，避免给尚未加载或已经失败的页面发起查询。
+  // 先收到握手时等待在途查询。返回早于握手时，只接收本次会话、同代插件的短时结果。
   if (request.type === 'card-ready') {
+    card.connectedAt = performance.now()
+    const reply = card.firstReply
+    if (reply) {
+      card.firstReply = undefined
+      clearTimeout(card.refreshTimer)
+      card.refreshTimer = undefined
+      if (performance.now() - reply.returnedAt < QUERY_TIMEOUT_MS && reply.scope === getRuntimeScope(card.pluginId)
+        && (!reply.scope || reply.scope.isCurrent() && !reply.scope.isClosing && !reply.scope.signal.aborted)) {
+        deliverReply(card, reply)
+        return { ok: true }
+      }
+    }
     if (!card.activation && !card.refreshTimer) waiting.add(card)
     startReadyQueries()
     return { ok: true }

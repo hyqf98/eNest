@@ -1,14 +1,15 @@
 /**
  * Electron 主进程入口。就绪前固定数据环境并配置原生启动选项；就绪后按顺序导入数据、读取设置、
- * 注册协议、IPC 与插件能力，再创建壳窗口。普通退出等待资源收尾，开发信号退出优先释放全局热键。
+ * 内置首页与目录扫描并行，主壳在处理器全部注册后挂载。普通退出等待资源收尾，开发信号退出优先释放全局热键。
  */
 import '@main/paths/startupProfile'
 import { registerNotificationHandlers, showNotification } from '@main/window/notificationOverlay'
 import { registerInstallSurfaceHandlers } from '@main/window/installSurface'
 import { registerModalSurfaceHandlers } from '@main/window/modalSurface'
 import { disposeNativeClipboard } from '@main/clipboard/nativeClipboard'
-import { app, BaseWindow, globalShortcut, Notification } from 'electron'
+import { app, BaseWindow, dialog, globalShortcut, Notification } from 'electron'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { registerSchemesAsPrivileged, initPluginProtocol } from '@main/plugin/pluginProtocol'
 import { applyHardwareAccelerationBeforeReady } from '@main/settings/hardwareAcceleration'
 import { getFixedDataRoot } from '@main/paths/dataProfile'
@@ -16,10 +17,14 @@ import { ensureAppDirs } from '@main/paths/pathsService'
 import { migrateToDataRoot } from '@main/paths/migrate'
 import { applyLogLineLimit, applyLogRetention, initLogService, logError, logInfo, logWarn, writeLog } from '@main/logs/logService'
 import { markStartupPhase } from '@main/logs/startupTiming'
+import { redactText } from '@main/logs/logRedact'
 import { kvStore } from '@main/db/sqliteService'
 import { flushAll } from '@main/db/pluginStorage'
 import { themePackRegistry } from '@main/theme/themePacks'
-import { createShellWindow, getMainWindow, getShellWebContents, sendShellEvent, syncShellThrottling } from '@main/window/createShellWindow'
+import { createShellWindow, getMainWindow, getShellWebContents, sendShellEvent, setHomeEventSink, syncShellThrottling } from '@main/window/createShellWindow'
+import { handleShellIpc, assertSurfaceSender } from '@main/ipc/ipcSecurity'
+import { IpcChannels } from '@shared/types/ipc'
+import { DEFAULT_THEME_IDENTITY } from '@shared/theme/defaultTheme/package'
 import { isLaunchHidden, upgradeLoginItemToHidden } from '@main/settings/loginItemService'
 import { hideDockForTray, restoreDock } from '@main/window/dockVisibility'
 import { flushMainWindowState } from '@main/window/mainWindowState'
@@ -28,10 +33,10 @@ import {
   layoutOrbRailViews
 } from '@main/window/orbRailViews'
 import { destroyQuickWindow } from '@main/window/createQuickWindow'
-import { destroyTray, ensureTray, handleDockClick, rebuildTrayMenu, setTrayHandlers, updateTrayIcon } from '@main/window/trayService'
+import { destroyTray, ensureTray, rebuildTrayMenu, setTrayHandlers, updateTrayIcon } from '@main/window/trayService'
 import {
   destroyTrayPanel, hideTrayPanel, isTrayPanelVisible, postTrayPanelEvent, relayoutTrayPanel,
-  refreshTrayPanel, shouldSuppressMainWindowActivationForTray, toggleTrayPanel
+  refreshTrayPanel, scheduleTrayPanelPreload, shouldSuppressMainWindowActivationForTray, toggleTrayPanel
 } from '@main/window/trayPanelWindow'
 import { bindTrayPanel, hasTrayContributions, trayPanelAppearance } from '@main/tray/trayPanelService'
 import { registerTrayHandlers } from '@main/ipc/trayHandlers'
@@ -67,6 +72,7 @@ import {
   releaseAllPluginLaunchHotkeys
 } from '@main/hotkey/pluginLaunchHotkeys'
 import { scanApplications } from '@main/launcher/appScanner'
+import { deferStartupIndexSync } from '@main/launcher/pluginActivation'
 import { initUpdateService } from '@main/update/updateService'
 import {
   flushPendingOpenWith, handleOpenFile, handleOpenUrl, handleOpenWithArgv, setOpenWithReadyProbe
@@ -135,6 +141,8 @@ function beginShutdown(reason: string): void {
   mcpService.prepareShutdown()
   if (!shuttingDown) {
     shuttingDown = true
+    // 窗口与标签保存会发设置变更；关闭开始后先停止向旧首页转发。
+    setHomeEventSink(null)
     disposeDevPluginPreparations()
     flushMainWindowState(true)
     logInfo('main', `shutdown begin (${reason})`)
@@ -259,8 +267,10 @@ app.on('open-url', (event, url) => {
   handleOpenUrl(url)
 })
 // Windows/Linux：第二实例把 argv（文件路径/URL）交给已运行实例
+let acceptingWindowRequests = false
 app.on('second-instance', (_event, argv) => {
   handleOpenWithArgv(argv)
+  if (!acceptingWindowRequests || shuttingDown) return
   const win = getMainWindow()
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore()
@@ -273,6 +283,12 @@ let quitPhase: 'idle' | 'draining' | 'complete' = 'idle'
 
 void app.whenReady().then(async () => {
   if (!gotLock) return
+  let startupStep = '打开数据目录'
+  let coreReady = false
+  let settleRegistration!: (ready: boolean) => void
+  const registration = new Promise<boolean>(resolve => { settleRegistration = resolve })
+  const cancelRegistration = () => settleRegistration(false)
+  app.once('before-quit', cancelRegistration)
   try {
     const appReadyAt = performance.now()
     watchDevParentProcess()
@@ -292,6 +308,7 @@ void app.whenReady().then(async () => {
       : app.isPackaged ? 'packaged' : 'development'
     markStartupPhase('app-ready', `version=${app.getVersion()} platform=${process.platform} arch=${process.arch} location=${location} translatedMac=${translatedMac}`, appReadyAt)
     if (migration !== 'skipped') logInfo('main', `legacy root ${migration}`)
+    startupStep = '读取应用设置'
     await settingsStore.load()
     // 设置就绪后才能按用户的保留天数清理过期日志，并应用显示行数上限。
     {
@@ -303,14 +320,62 @@ void app.whenReady().then(async () => {
     ensureAppDirs()
     const backend = kvStore.getBackend()
     logInfo('main', `kv backend=${backend}`)
+    startupStep = '加载代理设置和主题'
     await Promise.all([applyProxyFromSettings(), themePackRegistry.load()])
     logInfo('main', 'proxy ok')
     appearanceService.invalidate()
     logInfo('main', 'theme packs ok')
+
+    // 主壳与内置首页只预加载本地模块。所有数据读取等目录、开发插件和处理器完成注册后再放行。
+    startupStep = '准备主窗口'
+    initPluginProtocol()
+    logInfo('main', 'protocol ok')
+    handleShellIpc(IpcChannels.ShellWaitForStartup, async event => {
+      const owner = event.senderFrame
+      if (event.sender !== getShellWebContents() || !await registration || shuttingDown
+        || event.sender.isDestroyed() || event.sender.mainFrame !== owner) return false
+      assertSurfaceSender(event, IpcChannels.ShellWaitForStartup)
+      return event.sender === getShellWebContents()
+    })
+    registerHomeIpc(homeSurfaceManager, registration)
+    let shellReady = false
+    setOpenWithReadyProbe(() => shellReady && !shuttingDown)
+    const createMainWindow = (hidden: boolean) => {
+      const win = createShellWindow({
+        hidden, registration,
+        onReady: ready => {
+          shellReady = ready
+          if (ready) flushPendingOpenWith()
+        },
+      })
+      markStartupPhase('shell-window-created')
+      return win
+    }
+    const hiddenRequested = isLaunchHidden()
+    const active = settingsStore.getAppearanceSettings().active
+    const warmBuiltin = !hiddenRequested && active.source === DEFAULT_THEME_IDENTITY.source && active.id === DEFAULT_THEME_IDENTITY.id
     markStartupPhase('registry-scan-start')
     // 市场目录先读上次成功的磁盘快照，首屏不等网络；联网只在本次启动的第一次 scan 里做一次。
+    startupStep = '读取插件目录'
     pluginRegistry.loadCachedMarket()
-    await pluginRegistry.scan()
+    const scan = pluginRegistry.scan()
+    const warmHome = () => void prewarmHomeSurface().catch(error => logWarn('home', `startup prepare failed: ${String(error)}`))
+    let earlyWindow: BaseWindow | undefined
+    try {
+      if (warmBuiltin) {
+        startupStep = '预热主窗口'
+        earlyWindow = createMainWindow(false)
+        earlyWindow.once('closed', cancelRegistration)
+        warmHome()
+      }
+    } catch (error) {
+      void scan.catch(() => undefined)
+      throw error
+    }
+    startupStep = '读取插件目录'
+    await scan
+    if (shuttingDown) return
+    if (earlyWindow?.isDestroyed()) { app.quit(); return }
     logInfo('main', 'registry ok')
     markStartupPhase('registry-metadata-ready')
     // 恢复上次加载过的开发态插件（dev.json → 源码目录仍存在则重新挂进 registry）
@@ -331,8 +396,8 @@ void app.whenReady().then(async () => {
         }
       }, id => pluginRegistry.isEnabled(id))
     } catch (error) { logWarn('timer', `initialization failed: ${String(error)}`) }
-    initPluginProtocol()
-    logInfo('main', 'protocol ok')
+    if (shuttingDown) return
+    if (earlyWindow?.isDestroyed()) { app.quit(); return }
 
     watchSystemIcons(updateTrayIcon)
 
@@ -342,7 +407,7 @@ void app.whenReady().then(async () => {
     // 登录自启：不弹主窗，只挂托盘，快捷键与后台插件照常可用。
     // 前提是托盘图标真的挂上了——挂不上还把窗口藏起来，用户就没有任何入口回到应用，
     // 所以那种情况照常显示窗口。托盘菜单的回调要在挂图标之前注入。
-    const hiddenLaunch = isLaunchHidden() && (() => {
+    const hiddenLaunch = hiddenRequested && (() => {
       setTrayHandlers({
         restore: () => { const current = getMainWindow(); if (current) showMainWindowFromTray(current) },
         quit: () => app.quit()
@@ -350,9 +415,9 @@ void app.whenReady().then(async () => {
       return ensureTray()
     })()
 
-    const win: BaseWindow = createShellWindow({ hidden: hiddenLaunch })
+    startupStep = '创建主窗口'
+    const win: BaseWindow = earlyWindow ?? createMainWindow(hiddenLaunch)
     logInfo('main', hiddenLaunch ? 'window ok (hidden to tray)' : 'window ok')
-    markStartupPhase('shell-window-created')
 
     // 托盘菜单的回调由宿主提供：恢复走 showMainWindowFromTray（用户明确要回来，
     // 不受 Quick 激活抑制影响），退出统一交给 before-quit。
@@ -406,14 +471,6 @@ void app.whenReady().then(async () => {
       homeSurfaceManager.setWindowVisible(false)
     }
 
-    // 外部打开：等壳渲染层首屏完成再放行排队请求（避免 open-with-choice 事件丢在挂载前）
-    const armOpenWith = () => {
-      setOpenWithReadyProbe(() => {
-        const wc = getShellWebContents()
-        return !!wc && !wc.isDestroyed() && !wc.isLoading()
-      })
-      flushPendingOpenWith()
-    }
     const shellWc = getShellWebContents()
     if (shellWc) {
       // 重载与崩溃时旧页面没有机会退订，原生窗口仍可能保留相同的 webContents。
@@ -424,8 +481,6 @@ void app.whenReady().then(async () => {
       })
       shellWc.on('render-process-gone', releasePerformance)
       shellWc.once('destroyed', releasePerformance)
-      if (shellWc.isLoading()) shellWc.once('did-finish-load', armOpenWith)
-      else armOpenWith()
     }
     // 冷启动 argv（Windows/Linux 双击文件）：窗口创建后再解析，命中插件走 shell 模式
     handleOpenWithArgv(process.argv)
@@ -509,11 +564,14 @@ void app.whenReady().then(async () => {
     // 圆轨/设置钮视图：不在冷启动/ Splash 阶段显示；
     // 由壳子 splash 结束后 syncOrbState(tabStyle) → applyOrbRailVisibility 懒创建
 
+    startupStep = '连接主窗口与应用服务'
     registerInstallSurfaceHandlers()
     registerNotificationHandlers()
     registerModalSurfaceHandlers()
     registerShellHandlers()
     registerHardwareAccelerationHandlers(gpuEnabledAtStartup)
+    // 首页正在加载时，避免为了补齐搜索索引抢先创建隐藏的插件窗口。
+    if (!hiddenLaunch) homeSurfaceManager.oncePresented(deferStartupIndexSync())
     registerPluginHandlers()
     registerMcpHandlers()
     registerQuickHandlers()
@@ -522,12 +580,20 @@ void app.whenReady().then(async () => {
     registerAuxiliaryHandlers()
     registerThemeSettingsHandlers()
     registerShellLogHandlers()
-    registerHomeIpc(homeSurfaceManager)
+    homeSurfaceManager.refreshStartupAppearance()
+    coreReady = true
+    acceptingWindowRequests = true
+    settleRegistration(true)
+    earlyWindow?.removeListener('closed', cancelRegistration)
+    app.removeListener('before-quit', cancelRegistration)
     logInfo('main', 'ipc ok')
     void mcpService.initialize().catch(error => logWarn('mcp', `initialization failed: ${String(error)}`))
     // 监控开关已持久化：启动即按上次状态生效，关闭时不再空跑采样循环。
     applyPluginMemoryMonitorSetting()
+    // 隐藏登录启动没有首页显示事件，单独安排托盘文档的空闲加载。
+    if (hiddenLaunch) scheduleTrayPanelPreload()
     homeSurfaceManager.oncePresented(() => {
+      if (!hiddenLaunch) scheduleTrayPanelPreload()
       const cancel = () => clearTimeout(timer)
       const timer = setTimeout(() => {
         win.removeListener('closed', cancel)
@@ -548,7 +614,7 @@ void app.whenReady().then(async () => {
       timer.unref()
       win.once('closed', cancel)
     })
-    void prewarmHomeSurface().catch(error => logWarn('home', `startup prepare failed: ${String(error)}`))
+    if (!earlyWindow) warmHome()
 
     // 快捷启动：先注册热键，本机应用在首页显示后或首次检索时扫描。
     // 不要在这里 ensureQuickWindow()：透明小窗按需创建，避免启动阶段并发初始化原生窗口。
@@ -572,12 +638,24 @@ void app.whenReady().then(async () => {
     void refreshProfileOnBoot().catch(() => { /* best effort */ })
 
     app.on('activate', () => {
-      if (shuttingDown || handleDockClick() || shouldSuppressMainWindowActivationForTray()) return
+      // macOS 的应用激活只负责主窗。卡片面板由菜单栏图标的原生单击事件触发。
+      if (shuttingDown || shouldSuppressMainWindowActivationForTray()) return
       showMainWindowOnActivate(win)
     })
   } catch (err) {
-    logError('main', `boot failed: ${(err as Error).stack || String(err)}`)
-    if (getFixedDataRoot() !== undefined) app.exit(1)
+    settleRegistration(false)
+    app.removeListener('before-quit', cancelRegistration)
+    const errorDetails = err instanceof Error ? err.stack ?? err.message : String(err)
+    logError('main', `boot failed (${startupStep}): ${redactText(errorDetails.slice(0, 4096), homedir()).text}`)
+    if (shuttingDown || coreReady) return
+    if (getFixedDataRoot() !== undefined) { app.exit(1); return }
+    const code = (err as NodeJS.ErrnoException | null)?.code
+    const detail = code === 'EACCES' || code === 'EPERM' ? '请检查数据目录的读写权限。'
+      : code === 'ENOSPC' ? '请清理磁盘空间后重试。' : '请重新打开 eNest。'
+    // 早期初始化失败时，主窗口和托盘都可能还不存在，原生提示后结束本次启动。
+    dialog.showErrorBox('eNest 启动失败', `无法${startupStep}。${detail}`)
+    if (getMainWindow()) app.quit()
+    else app.exit(1)
   }
 })
 

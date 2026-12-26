@@ -14,7 +14,7 @@ const ASYNC_METHODS = [
   'probePluginShortcut', 'launchPluginShortcut', 'beginShortcutCapture', 'endShortcutCapture', 'setPluginLaunch',
   'getOpenWithList', 'setOpenWithDefault', 'clearOpenWithDefault', 'routeOpenWith', 'setOpenWithEnabled', 'openOpenWithSystemSettings',
   'installMarketPlugin', 'getTheme', 'getAppearance', 'updateThemeProfile', 'activateTheme', 'setAppearanceMode',
-  'setHomeVisible', 'getHomeTransitionFrame', 'navigateWorkspace', 'retryHome', 'getHomeState', 'pickAppearanceMedia', 'importAppearanceFont',
+  'setHomeVisible', 'getHomeTransitionFrame', 'waitForStartup', 'navigateWorkspace', 'retryHome', 'getHomeState', 'pickAppearanceMedia', 'importAppearanceFont',
   'removeAppearanceFont', 'openNativeModal', 'setAppearancePerformanceLimited', 'setTheme', 'loadDevPlugin',
   'forgetDevPlugin', 'reloadPlugin', 'setDevKillOnHide', 'openDevTools', 'listMissingDevPlugins',
   'getPluginCallTrace', 'getThemeSettingsConfig', 'getThemeSettingsSnapshot', 'setThemeSettingsActive',
@@ -30,7 +30,7 @@ const ASYNC_METHODS = [
   'readLogs', 'clearLogs', 'previewLogExport', 'exportLogs',
 ] as const satisfies ReadonlyArray<keyof ShellApi>
 const SUBSCRIPTION_METHODS = ['onEvent', 'onInstallProgress', 'onOrbEvent', 'onQuickThemeKey', 'onQuickShown', 'onLogRecord', 'onPerformanceFrame'] as const satisfies ReadonlyArray<keyof ShellApi>
-const SYNC_METHODS = ['getPathForFile', 'minimizeWindow', 'maximizeWindow', 'closeWindow', 'quickHide', 'quickResize', 'writeShellLog', 'reportFirstPaint', 'openInstallPanel'] as const satisfies ReadonlyArray<keyof ShellApi>
+const SYNC_METHODS = ['getPathForFile', 'minimizeWindow', 'maximizeWindow', 'closeWindow', 'quitApp', 'quickHide', 'quickResize', 'writeShellLog', 'reportFirstPaint', 'reportStartupState', 'openInstallPanel'] as const satisfies ReadonlyArray<keyof ShellApi>
 export const SHELL_API_METHODS = [...ASYNC_METHODS, ...SUBSCRIPTION_METHODS, ...SYNC_METHODS] as const
 type Method = typeof SHELL_API_METHODS[number]
 type SubscriptionMethod = typeof SUBSCRIPTION_METHODS[number]
@@ -117,7 +117,7 @@ export function createLazyPreviewShellApi(load: () => Promise<ShellApi>, environ
     const method = loaded?.[name]
     if (typeof method === 'function') return Reflect.apply(method, loaded, args)
     if (name === 'getPathForFile') return ''
-    if (name === 'closeWindow') environment.close()
+    if (name === 'closeWindow' || name === 'quitApp') environment.close()
     // Browser preview has no native minimize/maximize/Quick geometry to manage.
     return undefined
   }

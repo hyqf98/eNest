@@ -229,9 +229,23 @@ async function requestNativeConsent(kind: SystemPermissionKind): Promise<NativeC
   return { status: await checkSystemPermission(kind), prompted: false }
 }
 
-/** 同一权限一分钟内只弹一次说明框，避免用户连续点按钮时反复抢焦点。 */
-const promptOpenedAt = new Map<SystemPermissionKind, number>()
+/** 系统授权归应用。不同插件不能复用别人的同意，只共享“正在询问”和取消后的静默时间。 */
+const prompting = new Set<SystemPermissionKind>()
+const promptClosedAt = new Map<SystemPermissionKind, number>()
 const PROMPT_THROTTLE_MS = 60_000
+
+function beginPrompt(kind: SystemPermissionKind): boolean {
+  const last = promptClosedAt.get(kind)
+  if (prompting.has(kind) || (last !== undefined && Date.now() - last < PROMPT_THROTTLE_MS)) return false
+  prompting.add(kind)
+  return true
+}
+
+function endPrompt(kind: SystemPermissionKind, granted: boolean): void {
+  prompting.delete(kind)
+  if (granted) promptClosedAt.delete(kind)
+  else promptClosedAt.set(kind, Date.now())
+}
 
 /** 当前平台在设置地址表里的键；Linux 没有对应面板，返回 undefined 由调用方静默跳过。 */
 function settingsTarget(): 'darwin' | 'win32' | undefined {
@@ -393,7 +407,10 @@ export async function assertSystemPermission(
   const status = await checkSystemPermission(kind)
   signal?.throwIfAborted()
   const blocked = blockingReason(kind, status)
-  if (!blocked) return
+  if (!blocked) {
+    if (status === 'granted') promptClosedAt.delete(kind)
+    return
+  }
   if (isNonInteractive(pluginId)) {
     if (status === 'not-determined') {
       throw interactionError('interaction-required', `「${DESCRIPTORS[kind].name}」权限还需要你在插件里亲手操作一次，系统才会弹出授权框`)
@@ -401,29 +418,30 @@ export async function assertSystemPermission(
     throw interactionError('permission-denied', blocked)
   }
   if (status === 'restricted') throw interactionError('permission-denied', blocked)
-  const last = promptOpenedAt.get(kind) ?? 0
-  if (Date.now() - last < PROMPT_THROTTLE_MS) throw interactionError('permission-denied', blocked)
-  promptOpenedAt.set(kind, Date.now())
+  if (!beginPrompt(kind)) throw interactionError('permission-denied', blocked)
   const upcoming = kind === 'screen' && status === 'not-determined' && !screenPromptAttempted
-  const confirmed = await presentGuide(pluginId, kind, summary, upcoming ? 'upcoming' : 'settings', signal, parent)
-  signal?.throwIfAborted()
-  if (!confirmed) throw interactionError('permission-denied', blocked)
-  if (upcoming) return
-  if (kind !== 'screen') {
-    const granted = await waitForGrant(kind, signal)
-    if (granted === 'granted' || granted === 'not-applicable') {
-      logInfo('permission', `${pluginId}: ${kind} 授权完成，继续原操作`)
-      return
+  let granted = false
+  try {
+    const confirmed = await presentGuide(pluginId, kind, summary, upcoming ? 'upcoming' : 'settings', signal, parent)
+    signal?.throwIfAborted()
+    if (!confirmed) throw interactionError('permission-denied', blocked)
+    if (upcoming) return
+    if (kind !== 'screen') {
+      const current = await waitForGrant(kind, signal)
+      signal?.throwIfAborted()
+      granted = current === 'granted' || current === 'not-applicable'
+      if (granted) {
+        logInfo('permission', `${pluginId}: ${kind} 授权完成，继续原操作`)
+        return
+      }
     }
+  } finally {
+    endPrompt(kind, granted || !!signal?.aborted)
   }
   throw interactionError('permission-denied', `已打开${DESCRIPTORS[kind].settingsLabel}，完成授权后请重试；部分系统需要重启 eNest 才会生效。`)
 }
 
-/**
- * 插件主动请求：先查状态，缺权限时走说明框流程。
- * 这是用户点了插件按钮才发起的，所以不做一分钟节流——节流只用于宿主自己触发的说明框，
- * 否则用户反复点按钮会觉得没反应。
- */
+/** 每次都重查真实授权，重复请求只返回当前状态和操作路径，不叠加询问。 */
 export async function requestSystemPermission(
   pluginId: string,
   kind: SystemPermissionKind,
@@ -434,15 +452,34 @@ export async function requestSystemPermission(
       throw interactionError('interaction-required', `「${DESCRIPTORS.notification.name}」权限需要你在插件里亲手操作，宿主才能打开系统设置`)
     }
     if (!hasSettingsTarget(kind)) return { kind, status: 'unknown' }
-    await presentGuide(pluginId, kind, summary, 'settings')
+    if (!beginPrompt(kind)) return { kind, status: 'unknown', reason: `请在${DESCRIPTORS.notification.settingsLabel}中检查通知权限。` }
+    try { await presentGuide(pluginId, kind, summary, 'settings') }
+    finally { endPrompt(kind, false) }
     return { kind, status: 'unknown' }
   }
-  let status = await checkSystemPermission(kind)
-  let blocked = blockingReason(kind, status)
-  if (!blocked) return { kind, status }
+  const status = await checkSystemPermission(kind)
+  const blocked = blockingReason(kind, status)
+  if (!blocked) {
+    if (status === 'granted') promptClosedAt.delete(kind)
+    return { kind, status }
+  }
   if (isNonInteractive(pluginId)) throw interactionError('permission-denied', blocked)
   // 被设备策略锁定时用户自己改不了，弹说明框只会让人白点一次按钮。
   if (status === 'restricted') throw interactionError('permission-denied', blocked)
+  if (!beginPrompt(kind)) return { kind, status, reason: blocked }
+  let granted = false
+  try {
+    const result = await requestMissingPermission(pluginId, kind, summary, status, blocked)
+    granted = result.status === 'granted' || result.status === 'not-applicable'
+    return result
+  } finally {
+    endPrompt(kind, granted)
+  }
+}
+
+async function requestMissingPermission(
+  pluginId: string, kind: SystemPermissionKind, summary: string, status: SystemPermissionStatus, blocked: string
+): Promise<SystemPermissionSnapshot> {
   if (status === 'not-determined') {
     const canPrompt = PLATFORM === 'darwin' && (
       kind === 'accessibility' ||
@@ -461,8 +498,8 @@ export async function requestSystemPermission(
       blocked = blockingReason(kind, status) ?? blocked
       if (status === 'granted' || status === 'not-applicable') return { kind, status }
       // 系统询问窗口仍在屏幕上时不再叠宿主说明框；等用户操作后再点一次，状态已变为已拒绝并进入设置引导。
-      if (consent.prompted && (kind === 'accessibility' || kind === 'screen')) {
-        return { kind, status, reason: pendingPromptReason(kind) }
+      if (consent.prompted) {
+        return { kind, status, reason: status === 'not-determined' ? pendingPromptReason(kind) : blocked }
       }
     }
   }

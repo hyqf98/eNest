@@ -318,17 +318,20 @@ export async function installFromDirectory(dir: string, options: DirectoryOption
     if (!file) throw new Error(`插件资源缺失或越界: ${path}`)
     return file
   }
-  if (!(source && manifest.development?.main)) await requireFile(PLUGIN_ENTRY)
-  await requireFile(manifest.market.readme)
   // 素材标准（图标结构、截图 1200×800）：发布包不合规直接拒绝安装；
   // 源码态只告警，开发中的素材不该让插件加载不了。
-  const assetIssues = (await validateMarketAssets(manifest, requireFile)).map(issue => `${issue.path}: ${issue.message}`)
+  const [assets] = await Promise.all([
+    validateMarketAssets(manifest, requireFile),
+    source && manifest.development?.main ? undefined : requireFile(PLUGIN_ENTRY),
+    requireFile(manifest.market.readme),
+    source ? undefined : validatePluginDistribution(dir)
+  ])
+  const assetIssues = assets.map(issue => `${issue.path}: ${issue.message}`)
   if (assetIssues.length) {
     if (source) for (const issue of assetIssues) logWarn('install', `${manifest.id} ${issue}`)
     else throw new Error(`invalid market assets:\n  - ${assetIssues.join('\n  - ')}`)
   }
   if (!source && manifest.backend) resolveBackendFile(dir, manifest.backend.entry)
-  if (!source) await validatePluginDistribution(dir)
   if (!source && !options.metadataOnly) await validatePublishedFiles(dir, manifest)
   return manifest
 }
@@ -374,13 +377,15 @@ async function readMarketAssetForValidation(path: string, kind: 'icon' | 'screen
 
 /** 图标与截图的内容校验，读取的是与资源存在性检查相同的文件。 */
 async function validateMarketAssets(manifest: PluginManifest, requireFile: (path: string) => Promise<string>): Promise<MarketAssetIssue[]> {
-  const icon = await readMarketAssetForValidation(await requireFile(manifest.icon), 'icon')
-  const issues: MarketAssetIssue[] = pluginIconIssues(icon.toString('utf8')).map(message => ({ path: manifest.icon, message }))
-  for (const path of manifest.market.screenshots) {
-    const header = await readMarketAssetForValidation(await requireFile(path), 'screenshot')
-    issues.push(...pluginScreenshotIssues(header, path))
-  }
-  return issues
+  // 清单限制为最多八张截图，只读各自的文件头，合并时仍按清单顺序报告问题。
+  const [icon, ...screenshots] = await Promise.all([
+    requireFile(manifest.icon).then(path => readMarketAssetForValidation(path, 'icon')),
+    ...manifest.market.screenshots.map(async path => readMarketAssetForValidation(await requireFile(path), 'screenshot'))
+  ])
+  return [
+    ...pluginIconIssues(icon.toString('utf8')).map(message => ({ path: manifest.icon, message })),
+    ...screenshots.flatMap((header, index) => pluginScreenshotIssues(header, manifest.market.screenshots[index]))
+  ]
 }
 
 /**

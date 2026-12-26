@@ -25,6 +25,8 @@ function hasContent(frame: NativeImage): boolean {
 }
 
 async function within<T>(work: Promise<T>, budget: number): Promise<T | null> {
+  // 前一帧已经用完预算时直接降级。仍消费已发起请求的异常，避免负数计时器和未处理拒绝。
+  if (budget <= 0) { void work.catch(() => undefined); return null }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([

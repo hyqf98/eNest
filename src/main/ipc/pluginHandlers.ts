@@ -37,8 +37,8 @@ import { clearPluginStorage, commitPluginStorage, flushPluginStorage, getPluginS
 import type { PluginStorageOperation } from '@shared/types/storage'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { hideQuickWindow } from '@main/window/createQuickWindow'
-import { pickLocalFiles, readLocalFile, localFilesFromDrop, listLocalFiles, revealLocalFile, openLocalFile, trashLocalFile, startLocalWatch, stopLocalWatchById, prepareLocalDrag, startLocalDrag, endLocalDrag } from '@main/plugin/localFiles'
-import { grantDirectory, refreshDirectoryGrantState, revokeDirectory } from '@main/plugin/localDirectoryGrant'
+import { pickLocalFiles, readLocalFile, localFilesFromDrop, listLocalFiles, revealLocalFile, openLocalFile, trashLocalFile, trashLocalChildren, startLocalWatch, stopLocalWatchById, prepareLocalDrag, startLocalDrag, endLocalDrag } from '@main/plugin/localFiles'
+import { grantDirectory, listDirectoryGrants, refreshDirectoryGrantState, revokeDirectory } from '@main/plugin/localDirectoryGrant'
 import type { LocalFilePickOptions, PluginInputContext } from '@shared/types/local-files'
 import { socketClose, socketConnect, socketList, socketSend, socketServeWs, type SocketConnectInput } from '@main/net/socketBridge'
 import { renameLocalFile, renameLocalFiles, pickLocalSaveFile } from '@main/plugin/localFiles'
@@ -135,6 +135,8 @@ const METHOD_INTERACTIVE: Record<string, boolean> = {
   'localFiles.reveal': true,
   'localFiles.open': true,
   'localFiles.trash': true,
+  'localFiles.trashChildren': true,
+  'localFiles.directoryGrants': false,
   'localFiles.watch': false,
   'localFiles.unwatch': false,
   // 持续目录授权会弹原生选择框和警告框，只认亲手点击；查询状态后台也能用
@@ -243,12 +245,15 @@ export function getPluginCallTrace(): PluginCallTraceEntry[] {
 
 /** 慢调用阈值；超过它的调用写一条性能日志，全部调用都记量太大。 */
 const SLOW_CALL_MS = 2000
+// 系统选择器和权限窗口会等待用户响应。完整耗时保留在调用跟踪中，成功返回时不计作性能告警。
+const USER_WAIT_METHODS = new Set(['localFiles.pick', 'localFiles.pickSave', 'launcher.pickTarget', 'system.permission.request'])
 
 /** 追加一条调用跟踪（热路径：纯对象操作，永不抛错）。失败或慢调用另写一条性能日志。 */
-function recordPluginCall(entry: PluginCallTraceEntry): void {
+function recordPluginCall(entry: PluginCallTraceEntry, cancelled = false): void {
   pluginCallTrace.push(entry)
   if (pluginCallTrace.length > PLUGIN_CALL_TRACE_LIMIT) pluginCallTrace.shift()
-  if (entry.ok && entry.durationMs < SLOW_CALL_MS) return
+  // 实例关闭按约定中断正在执行的调用，开发者仍可在调用跟踪里查看取消记录。
+  if (cancelled || (entry.ok && (entry.durationMs < SLOW_CALL_MS || USER_WAIT_METHODS.has(entry.method)))) return
   // 动态导入：加载本模块的测试按名字白名单替换日志服务，其中没有 writeLog。
   void import('@main/logs/logService').then(({ writeLog }) => writeLog({
     kind: 'performance', level: entry.ok ? 'warn' : 'error', source: 'plugin-call', pluginId: entry.pluginId,
@@ -406,6 +411,8 @@ async function dispatch(
     case 'localFiles.reveal': return revealLocalFile(pluginId, String(args[0] ?? ''))
     case 'localFiles.open': return openLocalFile(pluginId, String(args[0] ?? ''))
     case 'localFiles.trash': return trashLocalFile(pluginId, String(args[0] ?? ''))
+    case 'localFiles.trashChildren': return trashLocalChildren(pluginId, args[0])
+    case 'localFiles.directoryGrants': return listDirectoryGrants(pluginId)
     case 'localFiles.watch': {
       const o = asObj(args)
       return startLocalWatch(pluginId, {
@@ -417,7 +424,7 @@ async function dispatch(
     case 'localFiles.unwatch': return stopLocalWatchById(pluginId, String(args[0] ?? ''))
     case 'localFiles.grantDirectory': return grantDirectory(pluginId, args[0])
     case 'localFiles.directoryGrant': return refreshDirectoryGrantState(pluginId)
-    case 'localFiles.revokeDirectory': return revokeDirectory(pluginId)
+    case 'localFiles.revokeDirectory': return revokeDirectory(pluginId, args[0])
     case 'localFiles.prepareDrag': return prepareLocalDrag(pluginId, asObj(args).handleIds as string[])
     case 'localFiles.startDrag': return startLocalDrag(pluginId, String(args[0] ?? ''))
     case 'localFiles.endDrag': return endLocalDrag(pluginId)
@@ -869,6 +876,7 @@ export function registerPluginHandlers(): void {
           return { ok: true, data }
         } catch (err) {
           const error = (err as Error).message
+          const cancelled = scope?.isClosing && ['plugin runtime closed', 'plugin backend closed', 'plugin runtime is closing or stale'].includes(error)
           recordPluginCall({
             ts: startedAt,
             pluginId: hostPluginId,
@@ -876,7 +884,7 @@ export function registerPluginHandlers(): void {
             ok: false,
             durationMs: Date.now() - startedAt,
             error
-          })
+          }, cancelled)
           return { ok: false, error, errorCode: interactionErrorCode(err) }
         }
         })

@@ -15,7 +15,7 @@ import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { getAppearance } from '@main/theme/appearanceService'
 import { getCatalogPluginIcon } from '@main/launcher/catalogIcons'
-import { logWarn } from '@main/logs/logService'
+import { logWarn, writeLog } from '@main/logs/logService'
 import { dropletDemo, type DemoActivity } from './dropletDemo'
 
 /** 每插件的消息限流窗口与条数，与应用内通知一致。 */
@@ -334,6 +334,12 @@ function removeActivity(activity: Activity): void {
   const index = activities.indexOf(activity)
   if (index >= 0) activities.splice(index, 1)
   handles.delete(activity.handle)
+  // 水滴屏活动的存续时长与业务总耗时不同。仅记录长活动，标题、路径和输出留在插件内。
+  const elapsed = Date.now() - activity.createdAt
+  if (activity.owner && elapsed >= 500) {
+    writeLog({ kind: 'performance', source: 'droplet', level: 'info', pluginId: activity.owner.pluginId,
+      message: `水滴屏活动已结束，持续 ${elapsed} 毫秒` })
+  }
   try { activity.release() } catch { /* 实例已退役时租约已随之失效 */ }
 }
 /** 实例退役：清掉它的活动与未显示的消息。由 pluginRuntimeResources 登记。 */
