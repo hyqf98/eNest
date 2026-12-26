@@ -1,6 +1,6 @@
 /* 性能 tab：四张机器指标卡、插件占用列表。旧内存卡沿用 pluginMemory.css，这里不重复定义。 */
 /* 嵌套表面（卡内列表行、状态点底色）跟随设置页卡片透明度，和 pluginMemory.css 的做法一致。 */
-.perf-section { --perf-surface: var(--settings-inset-surface, var(--surface-2)); --perf-raised: var(--settings-inset-raised, var(--surface)); display: grid; gap: 16px; min-width: 0; }
+.perf-section { --perf-surface: var(--settings-inset-surface, var(--surface-2)); --perf-raised: var(--settings-inset-raised, var(--surface)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; container: performance / inline-size; }
 
 .perf-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .perf-sampled { font-variant-numeric: tabular-nums; }
@@ -20,7 +20,7 @@
 .perf-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .perf-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 16px 16px 96px; border: var(--appearance-border-width, 1px) solid var(--settings-glass-edge, var(--border)); border-radius: var(--radius-md); background: var(--perf-raised); overflow: hidden; text-align: left; color: inherit; font: inherit; }
 /* 可点的卡（最重插件）是个 button：清掉按钮默认外观，hover 时和设置页其他卡一致地抬一下边 */
-.perf-card-button { cursor: pointer; transition: border-color .16ms cubic-bezier(.23, 1, .32, 1), background-color .16ms cubic-bezier(.23, 1, .32, 1); }
+.perf-card-button { cursor: pointer; transition: border-color 160ms cubic-bezier(.23, 1, .32, 1), background-color 160ms cubic-bezier(.23, 1, .32, 1); }
 .perf-card-button:hover { border-color: var(--border-strong); background: var(--settings-inset-raised, var(--surface)); }
 .perf-card-button:focus-visible { outline: 2px solid transparent; outline-offset: 0; border-radius: var(--radius-md); box-shadow: var(--focus-ring-tight, 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent)); }
 .perf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; z-index: 1; }
@@ -59,9 +59,14 @@
   100% { box-shadow: inset 0 0 0 2px transparent; }
 }
 
-.perf-plugins { min-width: 0; }
+.perf-plugins {
+  --perf-columns: 20px minmax(0, 1.4fr) minmax(0, 1.5fr) 7.4em 5.8em 5.2em 30px 30px;
+  min-width: 0;
+}
+.perf-plugins > .s-card-head { flex-wrap: wrap; margin-bottom: 10px; }
 .perf-plugins-actions { display: flex; align-items: center; gap: 6px; }
-.perf-plugins-summary { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 14px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
+.perf-plugins-summary { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 12px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
+.perf-shared-note { margin: 0 0 10px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .perf-paused { color: var(--text-3); }
 .perf-empty { margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .perf-plugin-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -69,23 +74,38 @@
 .perf-plugin-item { min-width: 0; border-radius: var(--radius-sm); background: var(--perf-surface); }
 .perf-plugin-item[data-alert='critical'] { background: var(--danger-soft); }
 .perf-plugin-item[data-alert='warning'] { background: var(--accent-soft); }
-.perf-plugin-row { display: grid; grid-template-columns: 20px minmax(120px, 1.4fr) minmax(80px, 2fr) 76px 64px 64px 28px 28px; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: calc(12.5px * var(--appearance-font-scale, 1)); }
+.perf-plugin-columns, .perf-plugin-row {
+  display: grid;
+  grid-template-columns: var(--perf-columns);
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  font-size: calc(12.5px * var(--appearance-font-scale, 1));
+}
+.perf-plugin-columns { color: var(--text-2); }
+.perf-plugin-columns > span { font-size: .9em; }
+.perf-plugin-columns > span:first-child { grid-column: 1 / 3; }
+.perf-plugin-columns > span:nth-child(n+3) { text-align: right; }
+.perf-plugin-metrics { display: contents; }
+.perf-plugin-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .perf-plugin-icon { flex: none; border-radius: 6px; }
 .perf-plugin-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
-.perf-plugin-bar { display: flex; height: 6px; border-radius: var(--radius-pill); background: var(--settings-glass-edge, var(--border)); opacity: .35; overflow: hidden; }
-.perf-plugin-bar > span { display: block; flex-basis: 0; min-width: 4px; border-radius: inherit; background: var(--accent); transition: flex-grow 220ms cubic-bezier(.23, 1, .32, 1); }
-.perf-plugin-item[data-alert='critical'] .perf-plugin-bar > span { background: var(--danger); }
-.perf-plugin-item[data-alert='warning'] .perf-plugin-bar > span { background: var(--warning); }
+/* 单个填充元素的宽度直接取相对最高项的百分比。零值和缺测都不画填充。 */
+.perf-plugin-bar { height: 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
+.perf-plugin-bar > span { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--accent) 75%, transparent); transition: width 180ms ease-out; }
+.perf-plugin-list[data-sort='memory'] .perf-plugin-item[data-alert='critical'] .perf-plugin-bar > span { background: var(--danger); }
+.perf-plugin-list[data-sort='memory'] .perf-plugin-item[data-alert='warning'] .perf-plugin-bar > span { background: var(--warning); }
 .perf-plugin-metric { color: var(--text); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .perf-plugin-cpu { color: var(--text-2); }
-.perf-plugin-count { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); }
+.perf-plugin-count { color: var(--text-2); }
 /* 展开箭头：收起时朝下，展开后转 180°。图标库里只有朝上的，所以默认先转一次。 */
-.perf-plugin-expand svg { transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
-.perf-plugin-expand[data-expanded] svg { transform: rotate(180deg); }
+.perf-plugin-expand svg { transform: rotate(180deg); transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.perf-plugin-expand[data-expanded] svg { transform: none; }
 /* 展开区分两段：三项数值横向排、按内容宽度；进程明细另起一段跨满 */
 .perf-plugin-detail { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 10px 12px 12px 44px; border-top: 1px solid var(--border); font-size: calc(11.5px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
 .perf-plugin-detail dl { margin: 0; }
-.perf-plugin-figures { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.perf-plugin-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; }
 .perf-plugin-figures > div { display: flex; flex-direction: column; }
 .perf-plugin-detail dt { color: var(--text-3); }
 .perf-plugin-detail dd { margin: 2px 0 0; color: var(--text); }
@@ -100,17 +120,40 @@
 .perf-monitor-settings .field { min-height: 0; padding: 8px 0; }
 .perf-monitor-settings .field + .field { border-top: 1px solid var(--border); }
 
-@media (max-width: 760px) {
-  .perf-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .perf-plugin-row { grid-template-columns: 20px minmax(100px, 1fr) 76px 64px 28px 28px; }
-  /* 窄屏藏掉内存条和进程数，剩 6 个子元素对 6 列 */
-  .perf-plugin-bar,
-  .perf-plugin-count { display: none; }
-  .perf-plugin-detail { padding-left: 12px; }
+/* 设置导航会占用一部分窗宽，按实际内容区宽度切换，窄窗也完整显示数值与比较条。 */
+@container performance (max-width: 790px) {
+  .perf-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .perf-card { padding: 12px 12px 62px; }
+  .perf-wave, .perf-cursor { height: 62px; }
+  .perf-toolbar > .segmented { margin-left: 0; max-width: 100%; overflow-x: auto; }
 }
-@media (max-width: 480px) {
+@container performance (max-width: 720px) {
+  .perf-plugin-columns { display: block; padding: 0 0 8px; }
+  .perf-plugin-columns > span:not(:nth-child(2)) { display: none; }
+  .perf-plugin-row {
+    grid-template-columns: 20px minmax(0, 1fr) 30px 30px;
+    grid-template-areas: 'icon name expand close' 'metrics metrics metrics metrics' 'bar bar bar bar';
+    gap: 6px 8px;
+    padding: 6px 10px 12px;
+  }
+  .perf-plugin-icon { grid-area: icon; }
+  .perf-plugin-name { grid-area: name; }
+  .perf-plugin-expand { grid-area: expand; }
+  .perf-plugin-close { grid-area: close; }
+  .perf-plugin-bar { grid-area: bar; }
+  .perf-plugin-metrics { grid-area: metrics; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+  .perf-plugin-label { position: static; width: auto; height: auto; clip-path: none; margin-right: 5px; font-size: .9em; color: var(--text-2); }
+  .perf-plugin-detail { padding-left: 10px; overflow-wrap: anywhere; }
+  .perf-plugin-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container performance (max-width: 445px) {
   .perf-cards { grid-template-columns: minmax(0, 1fr); }
-  .perf-plugin-row { grid-template-columns: 20px minmax(0, 1fr) 76px 28px 28px; }
-  /* 再窄连 CPU 也藏掉，剩 5 个子元素对 5 列 */
-  .perf-plugin-cpu { display: none; }
+  .perf-plugins-actions { flex-wrap: wrap; }
+  .perf-monitor-settings .field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+:root[data-anim='low'] .perf-plugin-item.is-flash { animation: none; }
+:root[data-anim='low'] :is(.perf-plugin-bar > span, .perf-plugin-expand svg) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .perf-plugin-item.is-flash { animation: none; }
+  .perf-plugin-bar > span, .perf-plugin-expand svg { transition: none; }
 }

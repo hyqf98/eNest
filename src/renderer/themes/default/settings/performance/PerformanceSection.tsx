@@ -23,7 +23,7 @@ function cpuTone(ratio: number | null): 'normal' | 'warning' | 'danger' {
 
 export function PerformanceSection() {
   const { t, locale } = useI18n()
-  const [frame, setFrame] = useState<PerformanceFrame | null>(null)
+  const [{ frame, previous }, setFrames] = useState<{ frame: PerformanceFrame | null; previous: PerformanceFrame | null }>({ frame: null, previous: null })
   const [prefs, setPrefs] = useState<PerformanceSettings>(() => normalizePerformanceSettings())
   const [refresh, setRefresh] = useState<RefreshRateReading>({ current: null, highest: null, displayCount: 0 })
   const mounted = useRef(true)
@@ -31,7 +31,11 @@ export function PerformanceSection() {
   const waveMode = prefs.waveMode
 
   // 订阅在挂载时建立、卸载时退掉：主进程按订阅者有无启停采样。切走 tab 再回来会先收到带完整历史的帧。
-  useEffect(() => shellApi.onPerformanceFrame(next => { if (mounted.current) setFrame(next) }), [])
+  useEffect(() => shellApi.onPerformanceFrame(next => {
+    if (!mounted.current) return
+    // 只留前后两次实际收到的读数，隐藏期间和用户调档后的间隔由采样时间决定。
+    setFrames(last => ({ frame: next, previous: last.frame && next.sampledAt > last.frame.sampledAt ? last.frame : null }))
+  }), [])
   const live = frame !== null
 
   // 两项偏好存在通用设置的同一个对象里，和其他设置一样跨重启保留。别的入口改了它也跟着变。
@@ -69,7 +73,7 @@ export function PerformanceSection() {
 
   const cards = frame?.cards
   const detail = frame?.detail
-  const appCpuRatio = cards?.appCpu.ratio ?? null
+  const appCpuRatio = detail?.logicalCpuCount ? cards?.appCpu.ratio ?? null : null
   const appMemoryRatio = cards?.appMemory.ratio ?? null
   const machineCpuRatio = cards?.machineCpu.ratio ?? null
   // 整机内存的已用比例：主进程只给了字节数，在这里换算
@@ -99,7 +103,7 @@ export function PerformanceSection() {
 
   return (
     <div className="perf-section">
-      <p className="perf-toolbar">
+      <div className="perf-toolbar">
         <span className="perf-live" data-live={live} aria-hidden="true" />
         <span className="perf-sampled">{frame ? t('settings.performanceTab.sampledAt', { time: format.time(frame.sampledAt, locale) }) : t('common.loading')}</span>
         {/* 数据盘剩多少：硬盘、网络卡去掉后，这是唯一还值得留的硬盘信息，收成工具栏里的一句小字 */}
@@ -128,19 +132,19 @@ export function PerformanceSection() {
             { value: 'static', label: t('settings.performanceTab.fpsStatic') },
           ]}
         />
-      </p>
+      </div>
       {frame?.error && <p className="plugin-memory-error" role="alert">{frame.error}</p>}
 
       <div className="perf-cards">
         {/* 处理器：eNest 自己占了整机的多少。单核口径的百分比换成占全部核心的比例，才和「整机 38%」是同一个尺度 */}
         <MetricCard
-          title={t('settings.performanceTab.cpu')}
+          title={t('settings.performanceTab.appCpu')}
           value={format.percent(appCpuRatio)}
-          compare={t('settings.performanceTab.ofMachine', { percent: format.percent(machineCpuRatio) })}
+          compare={detail?.appCpuOneCorePercent != null ? t('settings.performanceTab.usedCores', { count: format.cores(detail.appCpuOneCorePercent, locale) }) : '—'}
           detail={detail?.logicalCpuCount ? t('settings.performanceTab.cores', { count: String(detail.logicalCpuCount) }) : t('settings.performanceTab.coresUnknown')}
           series={cards?.appCpu.series ?? EMPTY_SERIES}
           values={cards?.appCpu.values ?? EMPTY_SERIES}
-          formatValue={(ratio: number) => format.percent(ratio)}
+          formatValue={(ratio: number) => detail?.logicalCpuCount ? format.percent(ratio) : '—'}
           hoverLabel={hoverLabel}
           tone={cpuTone(appCpuRatio)}
           colorName="--accent" fallbackColor="#007aff" hueShift={0} lightness={-0.06}
@@ -148,21 +152,21 @@ export function PerformanceSection() {
         />
         {/* 内存：eNest 自己用了多少。大数字给字节数（和下面列表的合计是同一个数），对比行给占整机的比例 */}
         <MetricCard
-          title={t('settings.performanceTab.memory')}
+          title={t('settings.performanceTab.appMemory')}
           value={format.bytes(detail?.appMemoryBytes, locale)}
           compare={t('settings.performanceTab.ofMachine', { percent: format.percent(appMemoryRatio) })}
           detail={t('settings.performanceTab.ofTotal', { total: format.bytes(detail?.machineMemoryTotalBytes, locale) })}
           series={cards?.appMemory.series ?? EMPTY_SERIES}
           values={cards?.appMemory.values ?? EMPTY_SERIES}
           // 序列里存的是占整机的比例，悬停时按整机总内存换算回字节
-          formatValue={(ratio: number) => format.bytes(ratio * (detail?.machineMemoryTotalBytes ?? 0), locale)}
+          formatValue={(ratio: number) => detail?.machineMemoryTotalBytes ? format.bytes(ratio * detail.machineMemoryTotalBytes, locale) : '—'}
           hoverLabel={hoverLabel}
           colorName="--accent" fallbackColor="#007aff" hueShift={0} lightness={0.08}
           fpsMode={waveMode} live={live}
         />
         {/* 整机负载：机器还扛得住吗。这张卡说的是整台机器，所以标题旁标「整机」 */}
         <MetricCard
-          title={t('settings.performanceTab.machine')}
+          title={t('settings.performanceTab.cpu')}
           badge={t('settings.performanceTab.machineBadge')}
           value={format.percent(machineCpuRatio)}
           compare={t('settings.performanceTab.usedPercent', { percent: format.percent(machineMemoryRatio) })}
@@ -195,11 +199,8 @@ export function PerformanceSection() {
       </div>
 
       <PerformancePluginList
-        rows={frame?.plugins ?? []}
-        appMemoryBytes={frame?.appMemoryBytes ?? null}
-        hostMemoryBytes={frame?.hostMemoryBytes ?? null}
-        appCpuOneCorePercent={frame?.detail.appCpuOneCorePercent ?? null}
-        live={live}
+        frame={frame}
+        previous={previous}
         focusPluginId={focusPluginRef.current}
         focusRequest={focusRequest}
       />

@@ -1,18 +1,18 @@
-// 插件占用卡：合并了原「插件内存监控」卡。每行一个插件，主行放每秒都变的（内存条、内存、CPU、进程数），
-// 展开区放细节（峰值、共享/独占、进程明细）；标题栏上两个图标分别是内存监控设置和性能采集。
+// 插件行使用当前帧比较开销。展开后对比上一次推送，并按需读取进程快照。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Input } from '@renderer/components/ui/Input'
 import { Select } from '@renderer/components/ui/Select'
 import { Switch } from '@renderer/components/ui/Switch'
-import { ChevronUpIcon, MonitorPlayIcon, RotateCwIcon, SettingsIcon, XIcon } from '@renderer/components/icons'
+import { ChevronUpIcon, HouseIcon, MonitorPlayIcon, RotateCwIcon, SettingsIcon, XIcon } from '@renderer/components/icons'
+import { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { notify } from '@renderer/features/notification/notifyService'
 import { shellApi } from '@renderer/services/shellApi'
 import { normalizePluginMemoryMonitor, type PluginMemoryMonitorSettings } from '@shared/types/pluginMemory'
-import type { PerformancePluginProcess, PerformancePluginRow } from '@shared/types/performance'
+import type { PerformanceFrame, PerformancePluginProcess, PerformancePluginRow } from '@shared/types/performance'
 import { format } from './format'
 import { formatMemoryThreshold, parseMemoryThreshold } from './memoryThreshold'
 import { PerformanceCapturePanel } from './PerformanceCapturePanel'
@@ -22,12 +22,18 @@ import '@renderer/themes/default/settings/pluginMemory.css'
 type SortKey = 'memory' | 'cpu'
 type Panel = 'none' | 'settings' | 'capture'
 
-export function PerformancePluginList({ rows, appMemoryBytes, hostMemoryBytes, appCpuOneCorePercent, live, focusPluginId, focusRequest }: {
-  rows: ReadonlyArray<PerformancePluginRow>
-  appMemoryBytes: number | null
-  hostMemoryBytes: number | null
-  appCpuOneCorePercent: number | null
-  live: boolean
+/** 与顶部占用最高的插件卡采用同一口径。缺测时只给出已知下限，完全缺测显示占位符。 */
+function pluginUsage(row: PerformancePluginRow, cores: number | null) {
+  const partial = row.memoryBytes === null || row.sharedMemoryBytes === null || row.unmeasuredProcessCount > 0
+  const measured = (row.memoryBytes ?? 0) + (row.sharedMemoryBytes ?? 0)
+  const memory = partial && !measured ? null : measured
+  const cpu = row.cpuOneCorePercent !== null && cores !== null && cores > 0 ? Math.min(1, row.cpuOneCorePercent / 100 / cores) : null
+  return { row, memory, cpu, partial }
+}
+
+export function PerformancePluginList({ frame, previous, focusPluginId, focusRequest }: {
+  frame: PerformanceFrame | null
+  previous: PerformanceFrame | null
   /** 要跳到的那一行的插件 ID */
   focusPluginId?: string | null
   /** 每次想跳转时加一；为 0 表示还没请求过 */
@@ -43,34 +49,45 @@ export function PerformancePluginList({ rows, appMemoryBytes, hostMemoryBytes, a
   const [panel, setPanel] = useState<Panel>('none')
   const [captureActive, setCaptureActive] = useState(false)
 
-  const running = rows.filter(row => row.status !== 'idle')
-  const sorted = [...running].sort((a, b) => {
-    const key = sort === 'memory' ? (row: PerformancePluginRow) => (row.memoryBytes ?? 0) + (row.sharedMemoryBytes ?? 0) : (row: PerformancePluginRow) => row.cpuOneCorePercent ?? -1
-    return key(b) - key(a) || a.name.localeCompare(b.name)
-  })
-  // 内存条按最大插件等比；一个都读不到时全部留空
-  const maxMemory = Math.max(0, ...running.map(row => (row.memoryBytes ?? 0) + (row.sharedMemoryBytes ?? 0)))
+  const running = (frame?.plugins ?? []).filter(row => row.status !== 'idle')
+  const sorted = running.map(row => pluginUsage(row, frame?.detail.logicalCpuCount ?? null))
+    .sort((a, b) => (b[sort] ?? -1) - (a[sort] ?? -1) || a.row.name.localeCompare(b.row.name))
+  const maximum = sorted[0]?.[sort] ?? 0
+  const scale = t(sort === 'memory' ? 'settings.performanceTab.memoryScale' : 'settings.performanceTab.cpuScale')
+  const appMemoryBytes = frame?.appMemoryBytes ?? null
 
   const closePlugin = async (row: PerformancePluginRow): Promise<void> => {
     if (!row.canClose || closing.has(row.pluginId)) return
     setClosing(previous => new Set(previous).add(row.pluginId))
     try {
-      // 关闭后不必手动拉：下一帧 1 秒内就到，那时这一行已经不在了。
+      // 运行列表由宿主下一次采样推送，关闭时只清理这次展开的详情。
       await shellApi.stopPluginResources(row.pluginId)
+      setExpanded(previous => {
+        const next = new Set(previous)
+        next.delete(row.pluginId)
+        return next
+      })
     } catch (error) {
       notify.error(t('settings.performanceTab.closeFailed', { name: row.name, error: error instanceof Error ? error.message : String(error) }))
     } finally {
       setClosing(previous => { const next = new Set(previous); next.delete(row.pluginId); return next })
     }
   }
-  /** 展开一行并取它的进程明细。取的是那一刻的快照，不跟随每秒刷新：展开是看个大概，没必要每秒重拉 */
+  /** 只在展开时读取进程快照。连续开合时，旧请求的回复不能覆盖最近一次展开。 */
+  const detailRequests = useRef(new Map<string, symbol>())
   const expandRow = (pluginId: string): void => {
+    const request = Symbol()
+    detailRequests.current.set(pluginId, request)
+    setProcesses(previous => ({ ...previous, [pluginId]: [] }))
     setExpanded(previous => { if (previous.has(pluginId)) return previous; const next = new Set(previous); next.add(pluginId); return next })
     void shellApi.getPluginMemorySnapshot(false).then(snapshot => {
+      if (detailRequests.current.get(pluginId) !== request) return
       const entry = snapshot.plugins.find(plugin => plugin.pluginId === pluginId)
       setProcesses(previous => ({ ...previous, [pluginId]: entry ? [...entry.processes].sort((a, b) => (b.memoryBytes ?? 0) - (a.memoryBytes ?? 0)).slice(0, 16)
         .map(item => ({ pid: item.pid, kind: item.kind, shared: item.shared, memoryBytes: item.memoryBytes, metric: item.metric })) : [] }))
-    }).catch(() => { setProcesses(previous => ({ ...previous, [pluginId]: [] })) })
+    }).catch(() => { /* 进程快照暂不可用时仍可查看实时汇总。 */ }).finally(() => {
+      if (detailRequests.current.get(pluginId) === request) detailRequests.current.delete(pluginId)
+    })
   }
   const toggleExpanded = (row: PerformancePluginRow): void => {
     if (expanded.has(row.pluginId)) setExpanded(previous => { const next = new Set(previous); next.delete(row.pluginId); return next })
@@ -119,46 +136,73 @@ export function PerformancePluginList({ rows, appMemoryBytes, hostMemoryBytes, a
         </div>
       </div>
       <p className="perf-plugins-summary">
-        <span>{t('settings.performanceTab.appTotal', { memory: memory(appMemoryBytes), cpu: format.oneCore(appCpuOneCorePercent, locale) })}</span>
-        <span>{t('settings.performanceTab.runningCount', { count: String(running.length) })}</span>
-        <span>{t('settings.performanceTab.hostTotal', { memory: memory(hostMemoryBytes) })}</span>
-        {!live && <span className="perf-paused">{t('settings.performanceTab.paused')}</span>}
+        {frame ? <>
+          <span>{t('settings.performanceTab.appTotal', { memory: memory(appMemoryBytes), cpu: format.percent(frame.detail.logicalCpuCount ? frame.cards.appCpu.ratio : null) })}</span>
+          <span>{t('settings.performanceTab.runningCount', { count: String(running.length) })}</span>
+          <span>{t('settings.performanceTab.hostTotal', { memory: memory(frame.hostMemoryBytes) })}</span>
+        </> : <span className="perf-paused">{t('common.loading')}</span>}
       </p>
+      {running.some(row => row.sharedMemoryBytes) && <p className="perf-shared-note">{t('settings.performanceTab.sharedNote')}</p>}
       {panel === 'settings' && <MemoryMonitorSettings onClose={() => setPanel('none')} />}
       {/* 采集面板只隐藏不卸载：录制中它的轮询要继续，标题栏图标才跟得上；空闲时它不轮询，不花钱。 */}
       <div hidden={panel !== 'capture'}><PerformanceCapturePanel onRecordingChange={setCaptureActive} /></div>
 
-      {running.length === 0
-        ? <p className="perf-empty" role="status">{t('settings.performanceTab.noPlugins')}</p>
-        : (
-          <ul className="perf-plugin-list" ref={listRef}>
-            {sorted.map(row => {
+      {frame && running.length === 0 && <p className="perf-empty" role="status">{t('settings.performanceTab.noPlugins')}</p>}
+      {running.length > 0 && (
+        <>
+          <div className="perf-plugin-columns" aria-hidden="true">
+            <span>{t('settings.performanceTab.plugin')}</span>
+            <span>{scale}</span>
+            <span>{t('settings.performanceTab.memory')}</span>
+            <span>{t('settings.performanceTab.cpu')}</span>
+            <span>{t('settings.performanceTab.count')}</span>
+          </div>
+          <ul className="perf-plugin-list" data-sort={sort} ref={listRef}>
+            {sorted.map(usage => {
+              const { row, cpu, memory: total, partial } = usage
               const plugin = plugins.find(item => item.id === row.pluginId)
-              const total = (row.memoryBytes ?? 0) + (row.sharedMemoryBytes ?? 0)
-              const share = maxMemory > 0 ? total / maxMemory : 0
+              const share = maximum > 0 ? (usage[sort] ?? 0) / maximum : 0
+              const memoryText = (partial && total !== null ? '≥ ' : '') + memory(total)
               const isClosing = closing.has(row.pluginId) || row.status === 'closing'
               const isExpanded = expanded.has(row.pluginId)
+              const last = isExpanded && previous?.plugins.find(item => item.pluginId === row.pluginId && item.status !== 'idle')
+              const before = last && previous ? pluginUsage(last, previous.detail.logicalCpuCount) : null
+              const cpuChange = before?.cpu != null && cpu !== null ? (cpu - before.cpu) * 100 : null
               return (
                 <li key={row.pluginId} className={`perf-plugin-item${flashPluginId === row.pluginId ? ' is-flash' : ''}`} data-plugin-id={row.pluginId} data-alert={row.alert === 'normal' ? undefined : row.alert}>
                   <div className="perf-plugin-row">
-                    <PluginIcon className="perf-plugin-icon" size={20} src={plugin?.icon ?? undefined} glyph={plugin?.glyph ?? row.name.slice(0, 1)} style={{ background: plugin?.color }} />
+                    {row.pluginId === DEFAULT_THEME_IDENTITY.source
+                      ? <HouseIcon className="perf-plugin-icon" size={20} />
+                      : <PluginIcon className="perf-plugin-icon" size={20} src={plugin?.icon ?? undefined} glyph={plugin?.glyph ?? row.name.slice(0, 1)} style={{ background: plugin?.color ?? 'var(--accent)' }} />}
                     <div className="perf-plugin-name">
                       <span title={row.pluginId}>{row.name}</span>
                       {row.alert !== 'normal' && <span className="plugin-memory-badge" data-alert={row.alert}>{t(`settings.pluginMemory.alert${row.alert === 'critical' ? 'Critical' : row.alert === 'warning' ? 'Warning' : 'Unavailable'}`)}</span>}
                     </div>
-                    <div className="perf-plugin-bar" aria-hidden="true"><span style={{ flexGrow: Math.max(share, 0.02) * 1000 }} /></div>
-                    <span className="perf-plugin-metric perf-plugin-memory">{memory(row.memoryBytes)}</span>
-                    <span className="perf-plugin-metric perf-plugin-cpu">{format.oneCore(row.cpuOneCorePercent, locale)}</span>
-                    <span className="perf-plugin-metric perf-plugin-count">{t('settings.performanceTab.processCount', { count: String(row.processCount) })}</span>
+                    <div className="perf-plugin-bar" aria-hidden="true" title={scale}>
+                      <span style={{ width: `${share * 100}%` }} />
+                    </div>
+                    <div className="perf-plugin-metrics">
+                      <span className="perf-plugin-metric perf-plugin-memory">
+                        <span className="perf-plugin-label">{t('settings.performanceTab.memory')}</span>{memoryText}
+                      </span>
+                      <span className="perf-plugin-metric perf-plugin-cpu">
+                        <span className="perf-plugin-label">{t('settings.performanceTab.cpu')}</span>{format.percent(cpu)}
+                      </span>
+                      <span className="perf-plugin-metric perf-plugin-count">
+                        <span className="perf-plugin-label">{t('settings.performanceTab.count')}</span>{row.processCount}
+                      </span>
+                    </div>
                     <IconButton
                       label={t(isExpanded ? 'settings.performanceTab.collapseRow' : 'settings.performanceTab.expandRow')}
                       icon={<ChevronUpIcon />}
                       className="perf-plugin-expand"
+                      aria-expanded={isExpanded}
                       data-expanded={isExpanded || undefined}
                       onClick={() => toggleExpanded(row)}
                     />
                     <IconButton
                       label={t(isClosing ? 'settings.pluginMemory.closing' : 'settings.pluginMemory.closePlugin')}
+                      className="perf-plugin-close"
                       icon={<XIcon />}
                       disabled={isClosing || !row.canClose}
                       aria-busy={isClosing}
@@ -170,7 +214,15 @@ export function PerformancePluginList({ rows, appMemoryBytes, hostMemoryBytes, a
                       <div><dt>{t('settings.pluginMemory.exclusive')}</dt><dd>{memory(row.memoryBytes)}</dd></div>
                       <div><dt>{t('settings.pluginMemory.shared')}</dt><dd>{memory(row.sharedMemoryBytes)}</dd></div>
                       <div><dt>{t('settings.pluginMemory.peak')}</dt><dd>{memory(row.peakMemoryBytes > 0 ? row.peakMemoryBytes : null)}</dd></div>
+                      <div><dt>{t('settings.performanceTab.memoryShare')}</dt><dd>{format.percent(!partial && total !== null && appMemoryBytes ? total / appMemoryBytes : null)}</dd></div>
                     </dl>
+                    {before && previous && <dl className="perf-plugin-figures">
+                      <div><dt>{t('settings.performanceTab.previousSample')}</dt><dd>{format.time(previous.sampledAt, locale)}</dd></div>
+                      <div><dt>{t('settings.performanceTab.memoryChange')}</dt><dd>{partial || before.partial ? '—' : format.byteChange(total, before.memory, locale)}</dd></div>
+                      <div><dt>{t('settings.performanceTab.cpuChange')}</dt><dd>{cpuChange === null ? '—' : t('settings.performanceTab.percentagePoints', {
+                        value: cpuChange.toLocaleString(locale, { signDisplay: 'exceptZero', maximumFractionDigits: 2 }),
+                      })}</dd></div>
+                    </dl>}
                     {(processes[row.pluginId]?.length ?? 0) > 0 && <dl className="perf-plugin-processes">
                       <dt>{t('settings.performanceTab.processes')}</dt>
                       <dd><ul>{processes[row.pluginId].map(process => (
@@ -186,7 +238,8 @@ export function PerformancePluginList({ rows, appMemoryBytes, hostMemoryBytes, a
               )
             })}
           </ul>
-        )}
+        </>
+      )}
     </section>
   )
 }

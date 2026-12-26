@@ -1,4 +1,4 @@
-// 性能页的数字格式化：字节自适应单位、速率带「/s」、百分比取整。纯函数，不依赖 React 和宿主。
+// 性能页统一按整机容量显示处理器占用。保留小占用的有效数字，避免把尚未采到的值当成零。
 const KB = 1024
 const MB = KB * 1024
 const GB = MB * 1024
@@ -19,15 +19,23 @@ export const format = {
     if (bytesPerSecond === null || bytesPerSecond === undefined || !Number.isFinite(bytesPerSecond) || bytesPerSecond < 0) return '—'
     return `${format.bytes(bytesPerSecond, locale)}/s`
   },
-  /** 0 到 1 的比例 → 百分比整数 */
+  /** 0 到 1 的比例，最多保留一位小数。 */
   percent(ratio: number | null | undefined): string {
-    if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return '—'
-    return `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`
+    if (ratio == null || !Number.isFinite(ratio) || ratio < 0) return '—'
+    if (ratio > 0 && ratio < 0.001) return '<0.1%'
+    return `${Math.round(Math.min(1, ratio) * 1000) / 10}%`
   },
-  /** 单核口径的百分比，可以超过 100；小于 0.05 显示 0.0 而不是一堆零 */
-  oneCore(percent: number | null | undefined, locale: string): string {
-    if (percent === null || percent === undefined || !Number.isFinite(percent)) return '—'
-    return `${percent.toLocaleString(locale, { maximumFractionDigits: 1 })}%`
+  /** 单核满载为 100%，换成等效占用的逻辑核心数。 */
+  cores(percent: number | null | undefined, locale: string): string {
+    if (percent == null || !Number.isFinite(percent) || percent < 0) return '—'
+    if (percent > 0 && percent < 1) return '<0.01'
+    return (percent / 100).toLocaleString(locale, { maximumFractionDigits: 2 })
+  },
+  byteChange(current: number | null, previous: number | null, locale: string): string {
+    if (current === null || previous === null) return '—'
+    const delta = current - previous
+    const sign = delta > 0 ? '+' : delta < 0 ? '−' : ''
+    return sign + format.bytes(Math.abs(delta), locale)
   },
   /** 时刻，只到秒 */
   time(at: number | null | undefined, locale: string): string {
