@@ -11,6 +11,7 @@ import { PluginIcon } from '@renderer/components/PluginIcon'
 import { PLUGIN_ICON_DISPLAY_TAB } from '@shared/plugin/marketPresentation'
 import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/features/plugin-window/pluginWindowDrag'
 import { createDefaultChromeApi } from './api'
+import { createTabDropPreview } from './tabDropPreview'
 import { useTabStripNavigation } from './useTabStripNavigation'
 import '@renderer/features/plugin-window/plugin-window-drag.css'
 import './classicTabs.css'
@@ -42,7 +43,7 @@ export function TabStrip() {
     })
     const target = bindPluginDropTarget(root, {
       kind: 'shell', scroller,
-      items: () => Array.from(scroller.querySelectorAll<HTMLElement>('[data-plugin-id]'))
+      createPreview: createTabDropPreview
     })
     return () => { source(); target.dispose() }
   }, [])

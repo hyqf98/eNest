@@ -23,6 +23,7 @@ export function backgroundAtmosphereWashStyle(atmosphere: CSSProperties): CSSPro
 export function syncBackgroundAtmosphereTheme(root: HTMLElement, background: BackgroundConfig | null | undefined): void {
   const atmosphere = backgroundAtmosphereStyle(background)
   root.classList.toggle('has-bg-atmosphere', !!atmosphere && Number(atmosphere.opacity) > 0)
+  root.classList.toggle('has-bg-gradient', !!atmosphere?.backgroundImage && Number(atmosphere.opacity) > 0)
   if (!atmosphere) {
     root.style.removeProperty('--atmosphere-paint')
     root.style.removeProperty('--atmosphere-strength')

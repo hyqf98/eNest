@@ -1,0 +1,26 @@
+/* 机身与键帽各自混入主题表面色，只调整涂层透明度，文字、指示灯和刻度保留对比度。 */
+.desktop-leaf[data-view='toy'] {
+  --toy-resin: color-mix(in srgb, var(--pane) 34%, #d9d4c6);
+  --toy-front: color-mix(in srgb, var(--pane) 60%, var(--toy-resin));
+  --toy-shell: rgb(from var(--toy-resin) r g b / var(--catalog-opacity));
+  --toy-key: rgb(from var(--toy-front) r g b / var(--catalog-opacity));
+  --toy-bevel: color-mix(in srgb, var(--toy-resin) 81%, #221d15);
+  --toy-trim: color-mix(in srgb, var(--toy-resin) 60%, var(--toy-bevel));
+  --toy-skirt: color-mix(in srgb, var(--toy-bevel) 94%, black);
+  --toy-well: color-mix(in srgb, var(--toy-resin) 45%, #131413);
+  --toy-ink: color-mix(in srgb, var(--ink) 85%, #797867);
+  --toy-glint: var(--glow);
+  --toy-jade: color-mix(in oklab, #a6e2ca 91%, var(--highlight));
+  --toy-primary: color-mix(in oklab, #ff773a 85%, var(--highlight));
+  --toy-secondary: color-mix(in srgb, #474f49 91%, var(--pane));
+  --toy-edge: inset 0 0 0 var(--stroke) var(--line);
+  --toy-spacing: calc((var(--appearance-gap, 16px) - 16px) * .2);
+  --toy-density: var(--appearance-density, 1);
+  --toy-tap: cubic-bezier(.24, .84, .24, 1.24);
+}
+.desktop-leaf[data-view='toy'][data-dark='1'] {
+  --toy-resin: color-mix(in srgb, var(--pane) 40%, #5b6262);
+  --toy-front: color-mix(in srgb, var(--toy-resin) 90%, white);
+  --toy-bevel: color-mix(in srgb, var(--toy-resin) 53%, black);
+  --toy-jade: color-mix(in oklab, #80d5b7 87%, var(--highlight));
+}

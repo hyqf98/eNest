@@ -7,6 +7,7 @@ import type { ThemeSettingPresentation } from './settingsPresentation'
 import { themeOptionLabel } from '@shared/theme/themeLabels'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Segmented } from '@renderer/components/ui/Segmented'
+import { Select } from '@renderer/components/ui/Select'
 import { Button } from '@renderer/components/ui/Button'
 
 /** 画景卡只用小图；中高档短暂演示取景或舟的位移，不另建画布或加载整幅照片。 */
@@ -87,6 +88,14 @@ function EffectThumbnail({ effect }: { effect: ResolvedBackgroundEffect }) {
   )
 }
 
+/** 用静态缩略图示意卡片、键盘和图标轨道，切换布局时无需挂载真实插件。 */
+function LayoutThumbnail({ variant }: { variant: string }) {
+  return <span className="bg-effect-thumbnail theme-layout-thumbnail" data-layout={variant} aria-hidden="true">
+    <span className="theme-layout-stage" />
+    <span className="theme-layout-tiles">{Array.from({ length: 9 }, (_, index) => <i key={index} />)}</span>
+  </span>
+}
+
 /** 预览不运行第三方主题代码，也不创建视频或 WebGL 实例。 */
 function OptionThumbnail({ option, palettes, gradientCards }: { option: ThemeSettingOption; palettes?: ReadonlyArray<ThemeBackgroundPaletteDeclaration>; gradientCards: boolean }) {
   const preview = option.preview
@@ -108,21 +117,34 @@ function OptionThumbnail({ option, palettes, gradientCards }: { option: ThemeSet
 
 interface Props {
   label: string
-  presentation: ThemeSettingPresentation
+  presentation: Exclude<ThemeSettingPresentation, 'slider-cluster'>
   options: ThemeSettingOption[]
   value: string | number | boolean | null
   /** Active pack declarations, so custom atmosphere presets can render their swatch. */
   palettes?: ReadonlyArray<ThemeBackgroundPaletteDeclaration>
+  layoutVariants?: boolean
   disabled?: boolean
   onChange: (value: string | number | boolean | null) => void
 }
 
-export function ThemeSettingChoices({ label, presentation, options, value, palettes, disabled, onChange }: Props) {
+export function ThemeSettingChoices({ label, presentation, options, value, palettes, layoutVariants, disabled, onChange }: Props) {
   const { locale } = useI18n()
   const selected = options.findIndex(option => option.value === value)
-  if (presentation === 'segmented') return <Segmented className={`theme-setting-segmented${options.length > 3 ? ' theme-setting-segmented-many' : ''}`} ariaLabel={label} disabled={disabled} value={String(selected)} options={options.map((option, index) => ({ value: String(index), label: themeOptionLabel(option, locale) }))} onChange={index => { const option = options[Number(index)]; if (option) onChange(option.value) }} />
+  if (presentation !== 'cards') {
+    // 控件用索引区分选项，保存时还原原始值，包括空字符串和数字。
+    const choices = {
+      ariaLabel: label, disabled, value: selected < 0 ? '' : String(selected),
+      options: options.map((option, index) => ({ value: String(index), label: themeOptionLabel(option, locale) })),
+      onChange: (index: string) => {
+        const option = options[Number(index)]
+        if (index && option) onChange(option.value)
+      },
+    }
+    if (presentation === 'dropdown') return <Select {...choices} fitOptions={options.length <= 5} />
+    return <Segmented {...choices} className={`theme-setting-segmented${options.length > 3 ? ' theme-setting-segmented-many' : ''}`} />
+  }
   // 整组都是渐变缩略图时沿用配色卡的网格与样式；否则按效果卡呈现。纯粹由数据推导，不读主题 ID。
-  const gradientCards = options.every(option => option.preview?.kind === 'swatch' || (option.preview === undefined && Boolean(paletteById(option.value, palettes))))
+  const gradientCards = !layoutVariants && options.every(option => option.preview?.kind === 'swatch' || (option.preview === undefined && Boolean(paletteById(option.value, palettes))))
   const gridClass = gradientCards ? 'theme-gradient-grid' : 'bg-effect-grid'
   const cardClass = gradientCards ? 'theme-gradient-card' : 'bg-effect-card'
   // 列数取能整除选项数的一行布局，避免末行只剩一两个卡片、右侧留大片空白。
@@ -133,7 +155,9 @@ export function ThemeSettingChoices({ label, presentation, options, value, palet
       const optionLabel = themeOptionLabel(option, locale)
       return (
         <Button key={index} disabled={disabled} className={cardClass + (option.value === value ? ' active' : '')} aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
-          <OptionThumbnail option={option} palettes={palettes} gradientCards={gradientCards} />
+          {layoutVariants && !option.preview
+            ? <LayoutThumbnail variant={String(option.value)} />
+            : <OptionThumbnail option={option} palettes={palettes} gradientCards={gradientCards} />}
           <span className="bg-effect-name"><span className="bg-effect-label" title={optionLabel}>{optionLabel}</span><span className="bg-effect-check" aria-hidden="true">✓</span></span>
         </Button>
       )

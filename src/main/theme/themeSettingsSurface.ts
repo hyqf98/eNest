@@ -4,9 +4,10 @@ import { realpath } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
-import type { ThemePackV2, ThemeSettingsField } from '@shared/types/appearance'
+import type { ThemePackV2 } from '@shared/types/appearance'
 import type { ThemeSettingsAction, ThemeSettingsActionResult, ThemeSettingsConfig, ThemeSettingsFieldDescriptor, ThemeSettingsSnapshot, ThemeSettingsValue } from '@shared/types/themeSettings'
 import { themeProfileKey } from '@shared/theme/appearance'
+import { fieldsFor, themeFieldAccess } from '@shared/theme/profile/model'
 import { themeFieldHelp, themeFieldLabel, themeGroupTitle, themeOptionDescription, themeOptionLabel } from '@shared/theme/themeLabels'
 import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import { parseThemeColor } from '@shared/theme/colors'
@@ -125,23 +126,6 @@ function safeValue(value: unknown): value is ThemeSettingsValue {
   return value === null || typeof value === 'boolean' || typeof value === 'number' && Number.isFinite(value) || typeof value === 'string' && value.length <= 512
 }
 
-/**
- * 复算 `disabledWhen` 是否成立，与原生默认页保持同一判定。
- *
- * 主进程不持有渲染层的 appearance store，所以这里按「字段默认值 + 已存值」自行求值。
- * 只用于给隔离页一个 disabled 提示；真正的写入仍会在 action 阶段按同一规则复核，
- * 主题即使忽略这个提示也改不了被锁定的字段。
- */
-function fieldLocked(field: ThemeSettingsField, allFields: ThemeSettingsField[], values: Record<string, unknown>): boolean {
-  const conditions = !field.disabledWhen ? [] : Array.isArray(field.disabledWhen) ? field.disabledWhen : [field.disabledWhen]
-  return conditions.some(condition => {
-    const source = allFields.find(item => item.key === condition.field)
-    if (!source) return false
-    const current = Object.hasOwn(values, source.key) ? values[source.key] : source.default
-    const holds = current === condition.equals
-    return 'not' in condition && condition.not ? !holds : holds
-  })
-}
 function widget(type: string): ThemeSettingsFieldDescriptor['type'] | null {
   return ['switch', 'boolean', 'bool'].includes(type) ? 'switch' : type === 'select' ? 'select'
     : type === 'slider' || type === 'number' ? 'number' : type === 'color' || type === 'token' ? 'color' : null
@@ -169,14 +153,15 @@ function snapshot(key: string): ThemeSettingsSnapshot {
   if (pack?.schemaVersion === 2) {
     const stored = settingsStore.getAppearanceSettings().profiles[themeProfileKey({ source: pack.source, id: pack.id })]
     const storedValues = stored?.values ?? {}
-    const allFields = pack.settings.groups.flatMap(group => group.fields)
+    const allFields = fieldsFor(pack)
     for (const group of pack.settings.groups) {
       const rows: ThemeSettingsFieldDescriptor[] = []
       for (const field of group.fields) {
         const type = widget(field.type)
         // Media/font import and any raw local path remain in the native picker UI.
         if (!type || field.type === 'media' || field.type === 'font') continue
-        if (field.visibleWhen && (stored?.values[field.visibleWhen.field] ?? pack.settings.groups.flatMap(row => row.fields).find(row => row.key === field.visibleWhen!.field)?.default) !== field.visibleWhen.equals) continue
+        const access = themeFieldAccess(field, allFields, storedValues)
+        if (!access.visible) continue
         const value = field.binding.target === 'token' ? appearance.tokens[field.binding.key] : stored?.values[field.key] ?? field.default
         if (!safeValue(value)) continue
         /*
@@ -193,7 +178,7 @@ function snapshot(key: string): ThemeSettingsSnapshot {
           min: field.min, max: field.max, step: field.step,
           ...(themeFieldHelp(field, locale) ? { help: themeFieldHelp(field, locale) } : {}),
           ...(field.presentation ? { presentation: field.presentation } : {}),
-          ...(fieldLocked(field, allFields, storedValues) ? { disabled: true } : {}),
+          ...(access.disabled ? { disabled: true } : {}),
         }, { type: 'appearance', source: pack.source, themeId: pack.id, key: field.key }))
       }
       if (rows.length) groups.push({ id: `appearance:${group.id}`, title: themeGroupTitle(group, locale), fields: rows })

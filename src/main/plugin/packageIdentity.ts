@@ -1,11 +1,14 @@
 /** 依据 manifest schema 校验包标识和版本，以语义版本优先级选择可替换当前构建的候选。 */
 import manifestSchema from '@shared/plugin/schemas/plugin-manifest.schema.json'
 
-const idPattern = new RegExp(manifestSchema.properties.id.pattern)
-const versionPattern = new RegExp(manifestSchema.properties.version.pattern)
+// 正式包已携带预编译校验器，主进程只需同一份清单的标识与版本规则。
+declare const __ENEST_PACKAGE_IDENTITY__: Pick<typeof manifestSchema.properties, 'id' | 'version'> | undefined
+const properties = typeof __ENEST_PACKAGE_IDENTITY__ === 'undefined' ? manifestSchema.properties : __ENEST_PACKAGE_IDENTITY__
+const idPattern = new RegExp(properties.id.pattern)
+const versionPattern = new RegExp(properties.version.pattern)
 
 export function isPackageId(value: unknown): value is string {
-  return typeof value === 'string' && value !== manifestSchema.properties.id.not.const && idPattern.test(value)
+  return typeof value === 'string' && value !== properties.id.not.const && idPattern.test(value)
 }
 
 export function isPackageVersion(value: unknown): value is string {

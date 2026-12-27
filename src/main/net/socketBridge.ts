@@ -508,7 +508,7 @@ export async function socketServeWs(
         // 一次性消费：并发第二连接即使 token 对也被拒
         if (!isSocketCurrent(entry) || Date.now() > (ws.expiresAt ?? 0)) return fail()
         const origin = headers.get('origin')
-        const dev = pluginRegistry.get(pluginId)?.devUrl
+        const dev = pluginRegistry.getDevUrl(pluginId)
         const expectedOrigin = dev ? new URL(dev).origin : 'enest://plugin'
         if (origin !== expectedOrigin || headers.get('host') !== `127.0.0.1:${ws.port}`) return fail()
         ws.consumed = true

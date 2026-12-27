@@ -79,8 +79,8 @@ export interface ShellApi {
    */
   writeShellLog?(level: LogLevel, message: string): void
   restoreTabs(ids: string[]): Promise<void>
-  /** enter.code 透传给插件 onEnter（首页卡片/轨道入口等贡献点打开场景） */
-  openPlugin(id: string, enter?: { code?: string; payload?: unknown }): Promise<void>
+  /** enter.code 透传给插件。debug 仅供可信开发者页在后台启动已登记的源码插件。 */
+  openPlugin(id: string, enter?: { code?: string; payload?: unknown }, intent?: 'debug'): Promise<void>
   closePlugin(tabId: string): Promise<void>
   stopPluginResources(pluginId: string): Promise<void>
   activatePlugin(tabId: string): Promise<void>

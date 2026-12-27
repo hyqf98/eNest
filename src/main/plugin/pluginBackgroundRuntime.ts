@@ -12,7 +12,7 @@ import { isPluginSettingKey } from '@shared/plugin/settingsKeys'
 import { pluginRegistry } from './PluginRegistry'
 import { getRuntimeScope } from './PluginRuntimeScope'
 import { pluginHost } from './PluginHost'
-import { resolvePluginFile } from './pluginPaths'
+import { createPluginAssetResolver } from './pluginPaths'
 import { pluginFileResponse } from './pluginFileResponse'
 import { getPrivateBlob, putPrivateBlob, readPrivateDocument, removePrivateBlob, writePrivateDocument, grantPrivateMigrationBudget, type PrivateDocumentOwner } from './pluginPrivateDocuments'
 import { resolvePreload } from '@main/window/createShellWindow'
@@ -40,20 +40,20 @@ let unregisterAvailability: (() => void) | undefined
 
 function configuration(pluginId: string, includeStopped = false): Configuration | null {
   if ((!includeStopped && stoppedPlugins.has(pluginId)) || pluginHost.isBlockedForOpen(pluginId)) return null
-  const item = pluginRegistry.getInstalledDescriptors().find(item => item.id === pluginId && item.enabled)
+  const item = pluginRegistry.getInstalledDescriptor(pluginId)
   const background = item?.manifest.background
-  if (!item || !background || !isPluginAssetPath(background.entry) || !background.entry.startsWith('assets/')
+  if (!item?.enabled || !background || !isPluginAssetPath(background.entry) || !background.entry.startsWith('assets/')
     || !background.entry.endsWith('.html') || background.events?.some(event => !NATIVE_EVENTS.has(event))) return null
   if (Object.entries(background.eventSettings ?? {}).some(([event, key]) => !background.events?.includes(event)
     || !isPluginSettingKey(key) || !item.manifest.contributes?.settings?.some(section => section.items.some(field => field.key === key && field.type === 'switch')))) return null
   let root = item.rootPath
-  if (item.dev && pluginRegistry.get(pluginId)?.devSource === true) {
+  if (item.dev && pluginRegistry.isDevSource(pluginId)) {
     const identity = JSON.stringify([item.buildRevision, item.rootPath, item.manifest.id, item.manifest.version, background])
     const cached = builtConfigurations.get(pluginId)
     if (cached?.identity === identity) root = cached.root
     else {
       try {
-        root = pluginRegistry.get(pluginId)?.devOutputPath ?? join(item.rootPath, 'dist')
+        root = pluginRegistry.getDevOutputPath(pluginId) ?? join(item.rootPath, 'dist')
         const directory = lstatSync(root), metadata = lstatSync(join(root, 'plugin.json'))
         if (directory.isSymbolicLink() || !directory.isDirectory() || metadata.isSymbolicLink() || !metadata.isFile() || metadata.size > 1024 * 1024) return null
         const built = JSON.parse(readFileSync(join(root, 'plugin.json'), 'utf8')) as PluginManifest
@@ -141,11 +141,12 @@ class BackgroundRuntime {
           : ['script', 'stylesheet', 'image', 'font'].includes(details.resourceType) && extname(path) !== '.html')
       callback({ cancel: !allowed })
     })
+    const resolveAsset = createPluginAssetResolver(config.root, config.source)
     void isolated.protocol.handle(SCHEME, async request => {
       try {
         const path = assetPath(request.url, this.token)
         if (!path || !this.current() || path.endsWith('.html') && path !== config.background.entry) return new Response('forbidden', { status: 403 })
-        const file = await resolvePluginFile(config.root, path, config.source)
+        const file = await resolveAsset(path)
         if (!file || !this.current()) return new Response('retired', { status: 403 })
         const mime = ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' } as Record<string, string>)[extname(path)]
         if (!mime) return new Response('forbidden', { status: 403 })
@@ -334,14 +335,14 @@ class BackgroundRuntime {
 
 /** Dev background pages run the compiled copy in the resolved output directory. */
 function missingBuiltOutput(pluginId: string): string {
-  const outputPath = pluginRegistry.get(pluginId)?.devOutputPath
+  const outputPath = pluginRegistry.getDevOutputPath(pluginId)
   return `Background requires matching built output${outputPath ? ` in ${outputPath}` : ''}; build the plugin and reload it`
 }
 
 function runtime(pluginId: string): BackgroundRuntime {
   const config = configuration(pluginId)
   if (stopping || !config) {
-    if (!config && pluginRegistry.get(pluginId)?.devSource === true) throw new Error(missingBuiltOutput(pluginId))
+    if (!config && pluginRegistry.isDevSource(pluginId)) throw new Error(missingBuiltOutput(pluginId))
     throw new Error('Background is undeclared, disabled, or stopped')
   }
   let entry = entries.get(pluginId)
@@ -361,7 +362,7 @@ export function callPluginBackground(pluginId: string, method: unknown, args: un
   if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout < 250 || timeout > 86_400_000) throw new Error('Invalid background timeout')
   const config = configuration(pluginId, true)
   if (stopping || !config) {
-    if (!config && pluginRegistry.get(pluginId)?.devSource === true) throw new Error(missingBuiltOutput(pluginId))
+    if (!config && pluginRegistry.isDevSource(pluginId)) throw new Error(missingBuiltOutput(pluginId))
     throw new Error('Background is undeclared, disabled, blocked, or stopped')
   }
   size({ kind: 'call', method, args })
@@ -395,13 +396,14 @@ export async function searchAll(query: string, limit = 20, signal?: AbortSignal)
 export function refreshPluginBackgrounds(): void {
   if (stopping) return
   for (const [id, stopped] of stoppedPlugins) {
-    const item = pluginRegistry.getInstalledDescriptors().find(item => item.id === id)
+    const item = pluginRegistry.getInstalledDescriptor(id)
     if (!item?.enabled) stopped.disabled = true
     else if (stopped.disabled || stopped.buildRevision !== item.buildRevision) stoppedPlugins.delete(id)
   }
   for (const entry of entries.values()) if (!entry.current()) entry.dispose('declaration changed')
   const desired = new Set<string>()
   for (const item of pluginRegistry.getInstalledDescriptors()) {
+    if (!item.enabled || !item.manifest.background?.events?.length) continue
     const config = configuration(item.id)
     if (!config) continue
     for (const event of config.background.events ?? []) {
@@ -456,7 +458,7 @@ export function startPluginBackgrounds(): void {
   refreshPluginBackgrounds()
 }
 export function stopPluginBackground(pluginId: string, reason = 'plugin stopped'): void {
-  const item = pluginRegistry.getInstalledDescriptors().find(item => item.id === pluginId)
+  const item = pluginRegistry.getInstalledDescriptor(pluginId)
   stoppedPlugins.set(pluginId, { buildRevision: item?.buildRevision ?? '', disabled: !item?.enabled })
   releasePluginBackgroundResources(pluginId, reason)
 }

@@ -15,6 +15,7 @@ import type { PluginSummary } from '@shared/types/plugin/market'
 import type { PluginTab, ShellView } from '@shared/types/plugin/tabs'
 import type { TabStyle } from '@shared/types/appearanceRegistration'
 import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/plugin/marketPresentation'
+import { t } from '@renderer/i18n'
 import { shellApi } from '@renderer/services/shellApi'
 import { toastStore } from '@renderer/features/notification/useToast'
 
@@ -35,11 +36,11 @@ function pushOrbState(state: OrbRailProjection, force = false): void {
   }).catch(() => undefined)
 }
 
-/** 开发页后台启动仍会收到宿主的激活事件；该请求不切走当前壳子页面。 */
-const backgroundDebugStarts = new Set<string>()
 const closingTabs = new Set<string>()
 let lastTabRevision = -1
 let sessionRestore: Promise<void> | null = null
+let pluginListRevision = 0
+let pluginListRequest: Promise<void> | undefined
 /** 市场分段：浏览全部 vs 已安装 */
 export type Seg = 'browse' | 'installed'
 
@@ -49,6 +50,28 @@ export type Seg = 'browse' | 'installed'
  * - crashed：插件渲染进程崩溃（且主进程不再自动重启），Tab 显示重试样式，点击重新 openPlugin
  */
 export type ShellTab = PluginTab & { lazy?: boolean; crashed?: boolean; status?: 'loading' | 'ready' | 'error' | 'hibernated' }
+
+/** 历史标签只恢复了位置，休眠和崩溃的插件都可以重新启动。 */
+export function isDebugRunning(id: string, tabs: ShellTab[], otherDevPluginIds: string[]): boolean {
+  return otherDevPluginIds.includes(id) || tabs.some(tab => tab.pluginId === id && tab.status !== 'hibernated' && tab.status !== 'error')
+}
+
+/** 单个启动和全部启动共用名额，限制整段准备流程，避免同时构建大量插件。 */
+const MAX_DEBUG_STARTS = 2
+const debugWaiters: Array<() => void> = []
+let activeDebugStarts = 0
+
+async function withDebugSlot(start: () => Promise<void>): Promise<void> {
+  if (activeDebugStarts < MAX_DEBUG_STARTS) activeDebugStarts++
+  else await new Promise<void>(resolve => debugWaiters.push(resolve))
+  try {
+    await start()
+  } finally {
+    const next = debugWaiters.shift()
+    if (next) next()
+    else activeDebugStarts--
+  }
+}
 
 /** 交接等待含取帧、绘制确认及动画；正常由原生显示回执结束，仅异常时走超时。 */
 export const SETTINGS_EXIT_HOLD_MS = 1800
@@ -76,6 +99,8 @@ interface ShellState {
   /** 仅本次运行的故障信息。首页失效后由可信壳提供已安装插件入口。 */
   homeFailure?: { message: string; reloadShell: boolean }
   tabs: ShellTab[]
+  otherDevPluginIds: string[]
+  debugStarts: ReadonlyMap<string, 'queued' | 'starting'>
   activeTabId: string | null
   plugins: PluginSummary[]
   query: string
@@ -115,7 +140,7 @@ interface ShellState {
   goHome: () => void
   removeTabLocal: (tabId: string) => void
   loadDevPlugin: (dirPath: string, options?: DevPluginLoadOptions) => Promise<void>
-  startDebugPlugin: (pluginId: string) => Promise<void>
+  startDebugPlugins: (pluginIds: string[]) => Promise<void>
   stopDebugPlugin: (pluginId: string) => Promise<void>
   removeDevPlugin: (pluginId: string) => Promise<void>
   reloadActivePlugin: () => Promise<void>
@@ -134,6 +159,8 @@ function pickNextTab(tabs: ShellTab[], closedId: string, activeTabId: string | n
 export const useShellStore = create<ShellState>((set, get) => ({
   view: 'home',
   tabs: [],
+  otherDevPluginIds: [],
+  debugStarts: new Map(),
   activeTabId: null,
   plugins: [],
   query: '',
@@ -214,9 +241,20 @@ export const useShellStore = create<ShellState>((set, get) => ({
     try { shellApi.writeShellLog?.(level === 'dim' ? 'debug' : level, text) } catch { /* 上报失败不影响界面 */ }
   },
 
-  refreshPlugins: async () => {
-    const plugins = await shellApi.getPlugins()
-    set({ plugins })
+  refreshPlugins: () => {
+    // 合并同一批通知。请求期间若登记、端口或目录有变化，丢弃旧回包并读取最新状态。
+    pluginListRevision++
+    pluginListRequest ??= Promise.resolve().then(async () => {
+      try {
+        let revision: number
+        do {
+          revision = pluginListRevision
+          const plugins = await shellApi.getPlugins()
+          if (revision === pluginListRevision) set({ plugins })
+        } while (revision !== pluginListRevision)
+      } finally { pluginListRequest = undefined }
+    })
+    return pluginListRequest
   },
 
   openPlugin: async (id, enter) => {
@@ -300,21 +338,45 @@ export const useShellStore = create<ShellState>((set, get) => ({
     }
   },
 
-  /** 开发调试：启动（在主进程打开插件 View；若当前不在 plugin 视图则保持开发者页，View 后台运行） */
-  startDebugPlugin: async (pluginId) => {
-    if (get().view !== 'plugin') backgroundDebugStarts.add(pluginId)
-    try {
-      await shellApi.openPlugin(pluginId)
-      if (get().view !== 'plugin') await shellApi.hidePlugins()
-      get().appendLog('info', `[dev] debug start ${pluginId}`)
-      toastStore.getState().push('调试已启动', 'success')
-      pushOrbState(get())
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      get().appendLog('warn', `[dev] debug start failed: ${msg}`)
-      toastStore.getState().push(`启动调试失败：${msg}`)
-    } finally {
-      backgroundDebugStarts.delete(pluginId)
+  /** 先登记整批请求，重复点击和切换设置页不会重复启动。实际轮到时再核对源码和运行状态。 */
+  startDebugPlugins: async (pluginIds) => {
+    const requested = new Set(pluginIds)
+    const { plugins, tabs, otherDevPluginIds, debugStarts } = get()
+    const targets = plugins.filter(p => requested.has(p.id) && p.dev && p.enabled !== false
+      && !debugStarts.has(p.id) && !isDebugRunning(p.id, tabs, otherDevPluginIds))
+    if (!targets.length) return
+    const queued = new Map(debugStarts)
+    for (const plugin of targets) queued.set(plugin.id, 'queued')
+    set({ debugStarts: queued })
+
+    let started = 0
+    const failures: string[] = []
+    await Promise.all(targets.map(({ id, name, sourcePath }) => withDebugSlot(async () => {
+      try {
+        const state = get()
+        const current = state.plugins.find(p => p.id === id)
+        if (!current?.dev || current.enabled === false || current.sourcePath !== sourcePath
+          || isDebugRunning(id, state.tabs, state.otherDevPluginIds)) return
+        set({ debugStarts: new Map(state.debugStarts).set(id, 'starting') })
+        await shellApi.openPlugin(id, undefined, 'debug')
+        started++
+        get().appendLog('info', `[dev] debug start ${id}`)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        get().appendLog('warn', `[dev] ${name} (${id}) debug start failed: ${message}`)
+        failures.push(targets.length === 1 ? message : name)
+      } finally {
+        const remaining = new Map(get().debugStarts)
+        remaining.delete(id)
+        set({ debugStarts: remaining })
+      }
+    })))
+    if (failures.length) {
+      const message = targets.length === 1 ? t('devConsole.startFailed', { message: failures[0] })
+        : t('devConsole.batchFailed', { started, failed: failures.length, names: failures.join('、') })
+      toastStore.getState().push(message, 'error')
+    } else if (started) {
+      toastStore.getState().push(t('devConsole.started', { count: started }), 'success')
     }
   },
 
@@ -371,31 +433,43 @@ export const useShellStore = create<ShellState>((set, get) => ({
 
 /** 唯一的 Tab 投影入口：旧 plugin-active 事件不能覆盖更新后的宿主快照。 */
 const unsubscribeTabEvents = shellApi.onEvent((payload) => {
+  if (payload.type === 'dev-runtime-changed') {
+    pluginListRevision++
+    const { pluginId, sourcePath, devUrl, devKind, devCommand } = payload
+    const plugins = useShellStore.getState().plugins
+    const index = plugins.findIndex(item => item.dev && item.id === pluginId && item.sourcePath === sourcePath)
+    if (index < 0) return
+    const updated = plugins.slice()
+    updated[index] = { ...plugins[index], devUrl, devKind, devCommand }
+    useShellStore.setState({ plugins: updated })
+    return
+  }
   if (payload.type !== 'plugin-tabs' || payload.revision <= lastTabRevision) return
   lastTabRevision = payload.revision
   const store = useShellStore.getState()
+  const pluginsById = new Map(store.plugins.map(plugin => [plugin.id, plugin]))
+  const previousTabs = new Map(store.tabs.map(tab => [tab.id, tab]))
   // 新一代实例可能在旧 close IPC 回包之前出现；完整快照始终胜过本地关闭占位。
   const tabs: ShellTab[] = payload.tabs.map((tab) => {
     const pluginId = tab.id.startsWith('t-') ? tab.id.slice(2) : tab.id
-    const plugin = store.plugins.find((item) => item.id === pluginId)
-    const previous = store.tabs.find((item) => item.id === tab.id)
+    const plugin = pluginsById.get(pluginId)
+    const previous = previousTabs.get(tab.id)
     return { ...tab, pluginId, color: tab.color ?? plugin?.color ?? previous?.color ?? PLUGIN_CATEGORY_COLOR_DEFAULT,
       icon: tab.icon === null ? null : tab.icon ?? plugin?.icon ?? previous?.icon,
       glyph: tab.glyph ?? plugin?.glyph ?? previous?.glyph ?? '⌥',
       lazy: tab.status === 'hibernated', crashed: tab.status === 'error' }
   })
   const active = tabs.find((tab) => tab.id === payload.activeTabId)
-  const keepShellView = store.view !== 'plugin' && !!active && backgroundDebugStarts.has(active.pluginId)
-  const view = keepShellView ? store.view : active ? 'plugin' : store.view === 'plugin' ? 'home' : store.view
+  const view = active ? 'plugin' : store.view === 'plugin' ? 'home' : store.view
   useShellStore.setState({
     tabs,
+    otherDevPluginIds: payload.otherDevPluginIds ?? [],
     activeTabId: active?.id ?? null,
     view,
     settingsLeaving: view === store.view ? store.settingsLeaving : settingsExitTo(view),
-    pluginReady: active?.status === 'ready' && !keepShellView,
+    pluginReady: active?.status === 'ready',
     pluginError: active?.status === 'error' ? store.pluginError ?? '插件启动失败，请重试。' : null,
   })
-  if (keepShellView) void shellApi.hidePlugins().catch(() => undefined)
   pushOrbState(useShellStore.getState())
 })
 if (import.meta.hot) import.meta.hot.dispose(unsubscribeTabEvents)

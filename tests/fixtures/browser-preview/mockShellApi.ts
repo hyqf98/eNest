@@ -337,8 +337,9 @@ export function createMockApi(): ShellApi {
       }
       publishTabs()
     },
-    async openPlugin(id, _enter) {
+    async openPlugin(id, _enter, intent) {
       const plugin = mockRegistry.getById(id)
+      if (intent === 'debug' && !plugin?.dev) throw new Error('开发插件已移出，请重新加载源码目录')
       if (!plugin) return
       if (plugin.installed && plugin.enabled === false) {
         throw new Error(`plugin disabled: ${id}`)
@@ -359,7 +360,7 @@ export function createMockApi(): ShellApi {
         badge: '',
         status: 'ready',
       })
-      activeTabId = `t-${id}`
+      if (intent !== 'debug') activeTabId = `t-${id}`
       publishTabs()
       emit({ type: 'plugin-ready', pluginId: id, generation: tabRevision })
     },

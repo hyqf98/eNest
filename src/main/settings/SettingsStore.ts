@@ -602,10 +602,15 @@ export class SettingsStore {
     return this.getAll()
   }
 
-  getPluginSettings(pluginId: string): Record<string, unknown> {
+  getPluginSettings(pluginId: string, key?: string): Record<string, unknown> {
     this.ensureLoaded()
+    const settings = this.data.plugins[pluginId] ?? {}
+    // 按键读取保留「未保存」和「已保存空值」的区别，只复制本次允许返回的数据。
+    if (key !== undefined) {
+      return isPluginSettingKey(key) && Object.hasOwn(settings, key) ? { [key]: structuredClone(settings[key]) } : {}
+    }
     return structuredClone(Object.fromEntries(
-      Object.entries(this.data.plugins[pluginId] ?? {}).filter(([key]) => isPluginSettingKey(key))
+      Object.entries(settings).filter(([name]) => isPluginSettingKey(name))
     ))
   }
 

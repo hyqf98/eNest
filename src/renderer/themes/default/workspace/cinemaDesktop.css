@@ -1,0 +1,341 @@
+/* 大屏的景深取自当前插件和指针位置，换壁纸时只透出新的底色。 */
+.cinema-home {
+  --cinema-shadow: color-mix(in srgb, black 10%, var(--catalog-shadow));
+  --cinema-depth: color-mix(in srgb, var(--cinema-color) 72%, var(--highlight));
+  --cinema-gap: clamp(6px, var(--spacing), 4cqh);
+  --cinema-round: calc(2.5 * var(--control-radius));
+  --cinema-rim: min(9px, var(--stroke) * 5);
+  --cinema-x: calc(var(--px, 0) * var(--k, 1));
+  --cinema-y: calc(var(--py, 0) * var(--k, 1));
+  --cinema-away: calc(var(--travel, 0) * var(--k, 1));
+  --cinema-unit: clamp(61px, min(9.3cqw, 15cqh) * var(--density), 114px);
+  --cinema-control: clamp(39px, 7.4cqh * var(--density), 57px);
+  container: cinema / inline-size;
+  position: relative;
+  width: min(88cqw, 230cqh, var(--desktop-width));
+  height: 100%;
+  padding: 2cqh 0 4cqh;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--cinema-gap);
+  color: var(--ink);
+}
+[data-dark='1'] .cinema-home { --cinema-shadow: rgb(0 0 0 / .42); }
+.cinema-home[data-single='true'] { grid-template-rows: minmax(0, 1fr); gap: 0; }
+.cinema-lens:has(.desktop-identity) .cinema-object:has(.desktop-art-mark) { display: none; }
+.cinema-display {
+  display: grid;
+  grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+.cinema-copy {
+  position: relative;
+  min-width: 0;
+  z-index: 1;
+  align-self: center;
+  padding-left: 2cqw;
+  transform: translateY(calc(var(--cinema-away) * -8cqh));
+}
+.cinema-heading, .cinema-heading h1 { display: flex; align-items: center; gap: 8px; }
+.cinema-heading { margin-bottom: clamp(10px, var(--cinema-gap), 24px); }
+.cinema-heading h1 { font-size: calc(15px * var(--font-scale)); line-height: 1.2; white-space: nowrap; margin: 0; }
+.cinema-heading h1 span { font-size: .9em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cinema-text {
+  translate: calc(var(--cinema-x) * -4px) 0;
+  animation: cinema-reveal .36s var(--animate) both;
+}
+.cinema-meta {
+  display: flex;
+  align-items: center;
+  gap: clamp(5px, var(--cinema-gap) * .56, 12px);
+  font-size: max(11px, clamp(12px, 1.28cqw, 17px) * var(--font-scale));
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--ink) 70%, var(--muted));
+}
+.cinema-icon {
+  width: clamp(23px, 2.35cqw, 35px);
+  flex: none;
+  aspect-ratio: 1;
+  box-shadow: 0 3px 9px var(--cinema-shadow);
+  border-radius: 24%;
+}
+.cinema-meta > span, .cinema-copy h2, .cinema-byline, .cinema-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cinema-meta > span + span + span::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .52;
+  vertical-align: middle;
+  margin-right: 9px;
+}
+.cinema-status { flex: none; max-width: 48%; }
+.cinema-copy h2 {
+  margin: var(--cinema-gap) 0;
+  font-family: var(--font-heading);
+  font-size: min(7.4cqw, clamp(36px, min(6.8cqw, 11.4cqh) * var(--font-scale), 100px));
+  line-height: 1.18;
+  letter-spacing: -.045em;
+  font-weight: 700;
+  color: inherit;
+}
+.cinema-copy h2[data-long='true'] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: clamp(22px, min(3.8cqw, 6cqh) * var(--font-scale), 60px);
+}
+.cinema-copy p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  max-width: 21em;
+  margin: 0;
+  font-size: max(11px, clamp(14px, 1.54cqw, 21px) * var(--font-scale));
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--ink) 38%, var(--muted));
+}
+.cinema-byline {
+  margin-top: clamp(6px, 1.35cqh, 14px);
+  font-size: max(11px, clamp(12px, 1.14cqw, 15px) * var(--font-scale));
+  color: var(--muted);
+}
+
+/* 主操作随当前插件改变图标，悬停或键盘聚焦时显示操作和插件名称。 */
+.cinema-actions {
+  display: flex;
+  align-items: center;
+  gap: clamp(7px, var(--cinema-gap) * .75, 1.6cqw);
+  margin-top: clamp(16px, var(--cinema-gap) * 1.8, 5.5cqh);
+}
+.cinema-home .cinema-float {
+  width: var(--cinema-control);
+  height: var(--cinema-control);
+  color: var(--ink);
+  border-radius: var(--cinema-round);
+  border: var(--stroke) solid var(--line);
+  background: linear-gradient(170deg, #ffffff1a, transparent 65%), var(--film);
+  box-shadow: inset 0 1px #ffffff29, 0 4px 11px -4px var(--cinema-shadow);
+  transition: background-color .2s, box-shadow .2s, transform .23s var(--animate);
+}
+.cinema-float .ui-icon-btn-glyph svg { width: 44%; height: 44%; }
+.cinema-float .ui-icon-btn-glyph { width: 100%; height: 100%; transition: transform .3s var(--animate); }
+.cinema-home .cinema-float:is(:hover, :focus-visible):not(:disabled) {
+  background: color-mix(in srgb, var(--cinema-depth) 17%, var(--pane));
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--cinema-depth) 35%, var(--line));
+}
+.cinema-home .cinema-play, .cinema-home .cinema-play:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--pane);
+  background: var(--ink);
+  box-shadow: 0 5px 23px color-mix(in srgb, var(--cinema-depth) 18%, transparent);
+}
+.cinema-home .cinema-float:hover:not(:disabled) {
+  transform: translateY(calc(-3px * var(--k, 1)));
+  box-shadow: 0 8px 18px -5px color-mix(in srgb, var(--cinema-depth) 52%, transparent);
+}
+.cinema-home .cinema-float:active:not(:disabled) { transform: scale(.96); }
+.cinema-menu:hover .ui-icon-btn-glyph { transform: rotate(calc(25deg * var(--k, 1))); }
+.cinema-home button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 3px; }
+
+/* 预览和前置模型各在自己的平面倾斜，点击区域固定在外层。 */
+.cinema-stage, .cinema-current, .cinema-outgoing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+}
+.cinema-stage {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: var(--panel-radius);
+  cursor: pointer;
+}
+.cinema-stage:disabled { cursor: progress; }
+.cinema-lens {
+  position: relative;
+  width: min(83%, 84cqh);
+  aspect-ratio: 3 / 2;
+  perspective: clamp(750px, 99cqw, 1800px);
+  pointer-events: none;
+  animation: cinema-project .48s var(--animate) both;
+}
+.cinema-current, .cinema-outgoing {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cinema-outgoing { animation: cinema-recede .3s var(--animate) both; }
+.cinema-outgoing .cinema-lens, .cinema-outgoing .cinema-object > * { animation: none; }
+.cinema-lens::before {
+  content: '';
+  position: absolute;
+  inset: -19% -15% -23%;
+  opacity: calc(.8 * var(--catalog-opacity));
+  background: radial-gradient(ellipse, var(--cinema-depth), transparent 70%);
+  transform: translate(calc(var(--cinema-x) * -16px), calc(var(--cinema-y) * -12px));
+}
+.cinema-depth, .cinema-frame, .cinema-depth::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  transition: transform .32s var(--animate);
+}
+.cinema-depth {
+  transform: translate3d(calc(8% - var(--cinema-x) * 16px), calc(-8% - var(--cinema-y) * 12px + var(--cinema-away) * 23cqh), -105px)
+    rotateY(12deg) rotateZ(5deg);
+  border: var(--stroke) solid var(--glow);
+  background: linear-gradient(130deg, var(--film), color-mix(in srgb, var(--cinema-depth) 60%, transparent));
+  box-shadow: 0 14px 48px var(--cinema-shadow), inset 0 0 18px #ffffff30;
+}
+.cinema-depth::after {
+  content: '';
+  border: var(--stroke) solid var(--glow);
+  background: linear-gradient(160deg, #ffffff49, transparent 74%);
+  transform: translate(calc(-4% + var(--cinema-x) * 8px), 6%) rotate(-5deg);
+}
+.cinema-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: var(--cinema-rim);
+  background: linear-gradient(132deg, var(--pane), var(--muted) 24%, var(--ink) 54%, var(--dim, var(--muted)) 91%);
+  box-shadow: 0 1px 0 #fff9 inset, 0 17px 42px -6px var(--cinema-shadow), 0 3px 7px #0002;
+  transform: translate3d(calc(var(--cinema-x) * 10px), calc(var(--cinema-y) * 8px + var(--cinema-away) * 12cqh), 0)
+    rotateX(calc(3deg - var(--cinema-y) * 6deg)) rotateY(calc(14deg + var(--cinema-x) * 7deg)) rotateZ(-2deg);
+}
+.cinema-shine {
+  position: relative;
+  display: block;
+  border-radius: max(0px, var(--card-radius) - var(--cinema-rim));
+  overflow: hidden;
+  background: var(--pane);
+}
+.cinema-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(118deg, #ffffff49, #ffffff18 40%, transparent 40.3%);
+  background-size: 170% 100%;
+  background-position: calc(55% - var(--cinema-x) * 42%) 50%;
+}
+.cinema-preview-icon {
+  position: absolute;
+  right: 5%;
+  bottom: 7%;
+  width: var(--cinema-control);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  color: var(--pane);
+  background: rgb(from var(--ink) r g b / var(--catalog-opacity));
+  box-shadow: 0 6px 17px #07142530, inset 0 1px #ffffff47;
+  border-radius: var(--cinema-round);
+  opacity: 0;
+  transform: translateY(calc(8px * var(--k, 1)));
+  transition: opacity .2s, transform .26s var(--animate);
+}
+.cinema-object {
+  position: absolute;
+  bottom: -9%;
+  left: -10%;
+  width: 29%;
+  aspect-ratio: 1;
+  transform: translate3d(calc(var(--cinema-x) * 29px), calc(var(--cinema-y) * 20px - var(--cinema-away) * 9cqh), 62px)
+    rotateZ(calc(-7deg + var(--cinema-x) * 8deg));
+  transition: transform .36s cubic-bezier(.2, .85, .26, 1.1);
+}
+.cinema-object > * {
+  filter: drop-shadow(0 12px 13px #10122040);
+  animation: cinema-lift .57s cubic-bezier(.2, .84, .18, 1.12) both;
+}
+.cinema-stage:is(:hover, :focus-visible) .cinema-current .cinema-preview-icon { opacity: 1; transform: none; }
+.cinema-stage:is(:hover, :focus-visible) .cinema-current .cinema-frame {
+  transform: translate3d(0, calc(var(--cinema-away) * 12cqh), calc(var(--k, 1) * 42px))
+    rotateX(calc(3deg - var(--k, 1) * 3deg - 4deg * var(--cinema-y)))
+    rotateY(calc(14deg - var(--k, 1) * 10deg + var(--cinema-x) * 4deg)) rotateZ(calc(-2deg + var(--k, 1) * 1deg));
+}
+.cinema-stage:is(:hover, :focus-visible) .cinema-current .cinema-object {
+  transform: translate3d(calc(var(--k, 1) * -27% + var(--cinema-x) * 19px), calc(var(--cinema-y) * 16px - var(--cinema-away) * 9cqh), calc(62px + var(--k, 1) * 5px))
+    rotateZ(calc(-7deg - var(--k, 1) * 5deg));
+}
+
+@keyframes cinema-project {
+  from { opacity: .05; transform: translateX(calc(var(--cinema-direction) * var(--k, 1) * 36px)) scale(calc(1 - .09 * var(--k, 1))); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cinema-recede {
+  to { opacity: 0; transform: translateX(calc(var(--cinema-direction) * var(--k, 1) * -12%)) scale(calc(1 - .16 * var(--k, 1))); }
+}
+@keyframes cinema-lift {
+  from { transform: translate(calc(var(--cinema-direction) * var(--k, 1) * 30px), calc(var(--k, 1) * 25px)) scale(calc(1 - .24 * var(--k, 1))); }
+  to { transform: none; }
+}
+@keyframes cinema-reveal {
+  from { opacity: .25; transform: translateY(calc(var(--k, 1) * 13px)); }
+  to { opacity: 1; transform: none; }
+}
+
+@container leaf (max-width: 835px) {
+  .cinema-home { width: min(92cqw, var(--desktop-width)); }
+}
+@container cinema (max-width: 960px) {
+  .cinema-heading:has(.desk-select) h1 { display: none; }
+}
+@container cinema (max-width: 760px) {
+  .cinema-actions { --cinema-control: 37px; gap: clamp(5px, var(--cinema-gap) * .6, 9px); }
+  .cinema-display { grid-template-columns: minmax(0, 41fr) minmax(0, 59fr); }
+  .cinema-copy { padding-left: 1cqw; }
+}
+@container leaf (max-width: 655px) {
+  .cinema-home { --cinema-control: 37px; padding: 1cqh 0 2cqh; gap: 2cqh; }
+  .cinema-display { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .cinema-stage { grid-row: 1; }
+  .cinema-lens { width: min(75%, 52cqh); }
+  .cinema-copy { text-align: center; padding: 0; }
+  .cinema-heading { justify-content: center; margin-bottom: 6px; }
+  .cinema-meta, .cinema-byline { display: none; }
+  .cinema-copy h2, .cinema-copy h2[data-long='true'] { margin: 0 0 6px; font-size: max(11px, clamp(25px, min(7.6cqw, 5.6cqh), 40px) * var(--font-scale)); }
+  .cinema-copy p { margin-inline: auto; line-height: 1.45; font-size: max(11px, 13px * var(--font-scale)); }
+  .cinema-actions { margin-top: 2cqh; justify-content: center; }
+}
+@container leaf (max-height: 450px) {
+  .cinema-home { --cinema-control: 35px; --cinema-unit: 56px; }
+  .cinema-byline, .cinema-meta { display: none; }
+  .cinema-heading { margin-bottom: 4px; }
+  .cinema-copy p { -webkit-line-clamp: 1; }
+}
+@container leaf (max-width: 655px) and (max-height: 525px) {
+  .cinema-home { --cinema-unit: 56px; }
+  .cinema-lens { width: min(73%, 48cqh); }
+  .cinema-copy p { -webkit-line-clamp: 1; }
+}
+@container leaf (max-width: 655px) and (max-height: 370px) {
+  .cinema-lens { width: min(60%, 38cqh); }
+  .cinema-copy p { display: none; }
+}
+
+/* 低档保留静态透视和焦点环，省去磨砂合成、叠影与逐项三维变换。 */
+.home-scroll[data-still] .cinema-home {
+  & .cinema-depth::after, & .cinema-shine::after, & .cinema-lens::before { content: none; }
+  & :is(.cinema-frame, .cinema-depth) { box-shadow: 0 3px 9px var(--cinema-shadow); }
+  & .cinema-object > * { filter: none; }
+}

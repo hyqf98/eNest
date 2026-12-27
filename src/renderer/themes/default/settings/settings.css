@@ -429,12 +429,12 @@
 .page-settings .dev-plugin-item { gap: 12px; }
 .page-settings .dev-plugin-actions { gap: 8px; flex-wrap: wrap; }
 .page-settings .dev-card-head { align-items: center; margin-bottom: 16px; }
-/* 开发者卡头是「标题 + 说明」两行：图标若在两行之间居中，会漂到标题下方。
-   改成顶对齐，再把多出的半个行高差收回来——图标 28px、标题行高 24px，差 4px，
-   各分 2px 才能让图标中心落在标题那一行的中心。 */
-.page-settings .dev-card > .dev-card-head { align-items: flex-start; margin-bottom: 0; }
-/* 说明到下方列表的间距统一由说明自己的下边距给（12px），卡头不再叠加一段。 */
-.page-settings .dev-card > .dev-card-head .dev-card-head-actions { margin-top: -2px; }
+/* 批量按钮与标题居中，说明独占下一行。展开搜索时为输入框留出位置，窄卡片允许操作区换行。 */
+.page-settings .dev-card > .dev-card-head { flex-wrap: wrap; margin-bottom: 4px; }
+.page-settings .dev-card > .dev-card-head h2 { margin: 0; }
+.page-settings .dev-card > .dev-card-head .dev-card-head-actions { max-width: 100%; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.page-settings .dev-card .expand-search[data-open='true'] { margin-left: calc(var(--expand-search-width) + var(--expand-search-gap)); }
+.page-settings .dev-card > .hint { margin: 0 0 12px; }
 .page-settings .account-page { padding: 8px 0 24px; }
 .page-settings .settings-shell:has(> .account-page:not(.is-connected)) {
   display: flex;

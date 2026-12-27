@@ -13,7 +13,6 @@ import '@renderer/styles/base.css'
 import '@renderer/styles/app.css'
 import '@renderer/themes/default/workspace/detail.css'
 import '@renderer/themes/default/splash.css'
-import '@renderer/themes/default/workspace/market.css'
 import '@renderer/styles/appearance.css'
 import '@renderer/styles/appleVisualRefresh.css'
 

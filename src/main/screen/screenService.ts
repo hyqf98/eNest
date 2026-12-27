@@ -1,5 +1,6 @@
 /** 提供通用原生屏幕采集，并验证显示器身份与抓取大小；区域选择和呈现由插件决定。 */
 import { desktopCapturer, nativeImage, screen } from 'electron'
+import { writeLog } from '@main/logs/logService'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { getInteractionEpoch, hasNonInteractiveLease, interactionError, interactionErrorCode, isNonInteractive } from '@main/plugin/pluginInteractionPolicy'
 import { assertSystemPermission, showScreenPermissionGuide, systemPermissionSnapshot, tryClaimScreenPromptAttempt } from '@main/plugin/systemPermissionService'
@@ -34,7 +35,8 @@ export function assertCaptureDisplayCurrent(display: Electron.Display): void {
 export function listCaptureDisplays(pluginId: string) {
   const scope = getRuntimeScope(pluginId)
   if (!scope?.isCurrent() || scope.isClosing) throw new Error('Display owner is closing')
-  return screen.getAllDisplays().map(display => ({ id: display.id, bounds: display.bounds, workArea: display.workArea, scaleFactor: display.scaleFactor, primary: display.id === screen.getPrimaryDisplay().id }))
+  const primaryId = screen.getPrimaryDisplay().id
+  return screen.getAllDisplays().map(display => ({ id: display.id, bounds: display.bounds, workArea: display.workArea, scaleFactor: display.scaleFactor, primary: display.id === primaryId }))
 }
 /** macOS 授权已打开但本次进程仍拿不到画面时，通常是系统要求授权后重新启动应用。 */
 const SCREEN_RESTART_HINT = '屏幕录制授权已开启，但系统还没有放行 eNest 读取画面，请完全退出并重新打开 eNest 后再试。'
@@ -197,8 +199,12 @@ function capturePixels(thumbnail: Electron.NativeImage, reference: Electron.Size
   return { dataUrl: image.crop(crop).toDataURL({ scaleFactor: 1 }), width: crop.width, height: crop.height }
 }
 
+// 每个运行实例只记录第一帧耗时，避免长截图为每一帧写日志。
+const timedCaptures = new WeakSet<PluginRuntimeScope>()
+
 export async function captureScreen(pluginId: string, opts?: { displayId?: number; bounds?: ScreenBounds }): Promise<ScreenCaptureResult & { displayId: number }> {
   const scope = authorized(pluginId)
+  const startedAt = performance.now()
   const pending = shortcutGrants.get(scope)
   const grant = pending?.mode === 'snapshot' && pending.display.id === opts?.displayId && !pending.snapshot ? pending : undefined
   if (grant && !grant.current()) throw new Error('快捷键已失效，请重新操作')
@@ -211,6 +217,7 @@ export async function captureScreen(pluginId: string, opts?: { displayId?: numbe
   try {
     const signal = grant ? AbortSignal.any([scope.signal, grant.signal]) : scope.signal
     await assertSystemPermission(pluginId, 'screen', '截图', signal)
+    const authorizedAt = performance.now()
     if (authorized(pluginId) !== scope || grant && !grant.current()) throw new Error('Capture owner changed')
     const display = resolveCaptureDisplay(opts?.displayId)
     const bounds = opts?.bounds
@@ -225,7 +232,13 @@ export async function captureScreen(pluginId: string, opts?: { displayId?: numbe
     }
     if (authorized(pluginId) !== scope || grant && !grant.current()) throw new Error('Capture owner changed')
     assertCaptureDisplayCurrent(display)
+    const frameAt = performance.now()
     const result = capturePixels(frame, displayPixels(display), bounds)
+    if (!timedCaptures.has(scope)) {
+      timedCaptures.add(scope)
+      writeLog({ kind: 'performance', level: 'info', source: 'screen-capture', pluginId,
+        message: `首次截图，权限检查 ${Math.round(authorizedAt - startedAt)} 毫秒，等待画面 ${Math.round(frameAt - authorizedAt)} 毫秒，图片编码 ${Math.round(performance.now() - frameAt)} 毫秒` })
+    }
     if (grant) grant.snapshot = 'ready'
     return { ...result, displayId: display.id }
   } finally { release() }

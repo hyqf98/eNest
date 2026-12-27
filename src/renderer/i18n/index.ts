@@ -1,130 +1,40 @@
-/**
- * 展平双语词典，按当前语言查找文案并替换 {name} 参数；缺词时先回退到中文，再返回键名。
- * 语言选择同步到文档 lang；只有可信主窗提供持久化适配器，隔离表面只接收语言值。
- */
-import { create } from 'zustand'
-import zhCN from '@renderer/i18n/zh-CN'
-import enUS from '@renderer/i18n/en-US'
+/** 首次翻译时只展开当前语言，缺词回退到中文，再回退到键名。 */
+import zhCN from './zh-CN'
+import enUS from './en-US'
+import { DEFAULT_LOCALE, useI18nStore, type Locale } from './locale'
+export { configureLocalePersistence, DEFAULT_LOCALE, isLocale, useI18nStore, type Locale } from './locale'
 
-/** 支持的界面语言 */
-export type Locale = 'zh-CN' | 'en-US'
-
-/** 扁平化后的词典：点分路径 → 文案 */
 export type FlatDict = Record<string, string>
-
-/** 嵌套词典原始结构 */
 type NestedDict = { [key: string]: string | NestedDict }
 
-const LOCALES: readonly Locale[] = ['zh-CN', 'en-US']
-
-interface LocalePersistence {
-  read: () => Promise<unknown>
-  write?: (locale: Locale) => Promise<void>
-}
-
-let persistence: LocalePersistence | undefined
-
-/** Only the trusted shell supplies persistence. Isolated theme views receive locale as data. */
-export function configureLocalePersistence(adapter: LocalePersistence): void {
-  persistence = adapter
-}
-
-/** 默认语言 */
-export const DEFAULT_LOCALE: Locale = 'zh-CN'
-
-/** 将嵌套词典扁平化为 a.b.c → 文案 */
-function flattenDict(obj: NestedDict, prefix = ''): FlatDict {
-  const out: FlatDict = {}
+// 直接写进同一个查找表，避免为每层分组创建临时对象、重复复制已展开的词条。
+function flattenDict(obj: NestedDict, out: FlatDict, prefix = ''): void {
   for (const [key, value] of Object.entries(obj)) {
     const path = prefix ? `${prefix}.${key}` : key
-    if (typeof value === 'string') {
-      out[path] = value
-    } else if (value && typeof value === 'object') {
-      Object.assign(out, flattenDict(value, path))
-    }
+    if (typeof value === 'string') out[path] = value
+    else flattenDict(value, out, path)
   }
+}
+
+const dictionaries: Partial<Record<Locale, FlatDict>> = {}
+
+function dictionary(locale: Locale): FlatDict {
+  const cached = dictionaries[locale]
+  if (cached) return cached
+  const out: FlatDict = Object.create(null)
+  flattenDict(locale === 'en-US' ? enUS : zhCN, out)
+  dictionaries[locale] = out
   return out
 }
 
-const dictionaries: Record<Locale, FlatDict> = {
-  'zh-CN': flattenDict(zhCN as unknown as NestedDict),
-  'en-US': flattenDict(enUS as unknown as NestedDict),
-}
-
-/** 判断是否为受支持的 locale 字符串 */
-export function isLocale(v: unknown): v is Locale {
-  return typeof v === 'string' && (LOCALES as readonly string[]).includes(v)
-}
-
-/** 简单 {param} 插值 */
-function interpolate(template: string, params?: Record<string, string | number>): string {
-  if (!params) return template
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const v = params[name]
-    return v === undefined ? match : String(v)
-  })
-}
-
-/**
- * 非 hook 翻译：按当前 store locale 取文案。
- * 缺失键返回键名；支持 params 插值。
- */
+/** 统一模块和组件的翻译调用，始终使用当前语言。 */
 export function t(key: string, params?: Record<string, string | number>): string {
   const { locale } = useI18nStore.getState()
-  const dict = dictionaries[locale] ?? dictionaries[DEFAULT_LOCALE]
-  const raw = dict[key] ?? dictionaries[DEFAULT_LOCALE][key]
+  const raw = dictionary(locale)[key] ?? dictionary(DEFAULT_LOCALE)[key]
   if (raw === undefined) return key
-  return interpolate(raw, params)
+  if (!params) return raw
+  return raw.replace(/\{(\w+)\}/g, (match, name: string) => {
+    const value = params[name]
+    return value === undefined ? match : String(value)
+  })
 }
-
-interface I18nState {
-  locale: Locale
-  hydrated: boolean
-  /** 按当前 locale 翻译（组件内使用，locale 变更会触发重渲染） */
-  t: (key: string, params?: Record<string, string | number>) => string
-  /** 水合：从 shellApi 设置读取 locale，写入 DOM lang */
-  hydrate: (initial?: { locale?: unknown }) => Promise<void>
-  /** 切换语言：更新 store、DOM lang，并写入 settings.general.locale */
-  setLocale: (locale: Locale) => Promise<void>
-}
-
-/** i18n 全局 store：locale + 翻译动作 */
-export const useI18nStore = create<I18nState>((set, get) => ({
-  locale: DEFAULT_LOCALE,
-  hydrated: false,
-
-  t: (key, params) => {
-    const { locale } = get()
-    const dict = dictionaries[locale] ?? dictionaries[DEFAULT_LOCALE]
-    const raw = dict[key] ?? dictionaries[DEFAULT_LOCALE][key]
-    if (raw === undefined) return key
-    return interpolate(raw, params)
-  },
-
-  hydrate: async initial => {
-    if (get().hydrated) return
-    let locale: Locale = DEFAULT_LOCALE
-    try {
-      const candidate = initial ? initial.locale : await persistence?.read()
-      if (isLocale(candidate)) {
-        locale = candidate
-      } else if (typeof candidate === 'string' && candidate.startsWith('en')) {
-        locale = 'en-US'
-      }
-    } catch {
-      /* 无主进程时保持默认 */
-    }
-    document.documentElement.lang = locale
-    set({ locale, hydrated: true })
-  },
-
-  setLocale: async (locale) => {
-    document.documentElement.lang = locale
-    set({ locale })
-    try {
-      await persistence?.write?.(locale)
-    } catch {
-      /* mock 或 IPC 失败时仅本地生效 */
-    }
-  },
-}))

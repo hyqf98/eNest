@@ -20,7 +20,7 @@ import { resolveAppearanceResource } from '@main/theme/appearanceResources'
 import { QUICK_THEME_PROTOCOL, registerQuickThemeProtocolForSession } from '@main/theme/quickThemeProtocol'
 import { TRAY_CARD_PROTOCOL } from '@main/tray/trayCardBridge'
 import { pluginAssetCache, pluginFileResponse } from './pluginFileResponse'
-import { createPluginFileResolver, resolvePluginFile } from './pluginPaths'
+import { createPluginAssetResolver, type ResolvedPluginFile } from './pluginPaths'
 import { getPluginContentSecurityPolicy } from './pluginSessionPolicy'
 
 /** 壳子生成的主题 CSS 虚拟文件名；插件可 <link href="enest://plugin/{id}/__enest_theme.css"> */
@@ -130,14 +130,15 @@ export function getPluginFileCacheStats(): { bytes: number; entries: number; pen
 
 async function fileResponse(
   request: Request,
-  abs: string,
+  asset: string | ResolvedPluginFile,
   isDev: boolean,
   root?: string,
   revision?: string,
   pluginId?: string
 ): Promise<Response> {
-  const csp = getPluginContentSecurityPolicy({ pluginId: pluginId ?? '', devUrl: pluginId ? pluginRegistry.get(pluginId)?.devUrl : undefined })
-  return pluginFileResponse(request, abs, {
+  const csp = getPluginContentSecurityPolicy({ pluginId: pluginId ?? '', devUrl: pluginId ? pluginRegistry.getDevUrl(pluginId) : undefined })
+  const abs = typeof asset === 'string' ? asset : asset.path
+  return pluginFileResponse(request, asset, {
     mime: MIME[extname(abs).toLowerCase()] ?? 'application/octet-stream',
     csp,
     dev: isDev,
@@ -246,14 +247,15 @@ async function handleEnestProtocol(request: Request): Promise<Response> {
       headers: { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' }
     })
   }
-  const summary = pluginRegistry.get(parsed.pluginId)
+  const isDev = pluginRegistry.isDevPlugin(parsed.pluginId)
   // 禁用只影响插件执行；图标、截图仍可通过真实安装/开发目录读取。
   const rootPath = pluginRegistry.getAssetRootPath(parsed.pluginId)
   if (!rootPath) return new Response('plugin not found', { status: 404 })
-  const abs = await resolvePluginFile(rootPath, parsed.filePath, summary?.devSource === true)
-  if (!abs) return new Response('forbidden', { status: 403 })
+  const resolveAsset = createPluginAssetResolver(rootPath, pluginRegistry.isDevSource(parsed.pluginId))
+  const asset = await resolveAsset(parsed.filePath)
+  if (!asset) return new Response('forbidden', { status: 403 })
   try {
-      return await fileResponse(request, abs, Boolean(summary?.dev), rootPath, pluginRegistry.getBuildRevision(parsed.pluginId), parsed.pluginId)
+    return await fileResponse(request, asset, isDev, rootPath, pluginRegistry.getBuildRevision(parsed.pluginId), parsed.pluginId)
   } catch {
     return new Response('not found', { status: 404 })
   }
@@ -311,10 +313,10 @@ export function registerPluginProtocolForSession(
   rootPath: string,
   auxiliaryMedia?: (request: Request) => Promise<Response>
 ): void {
-  const summary = pluginRegistry.get(pluginId)
-  const isDev = summary?.dev === true
+  const isDev = pluginRegistry.isDevPlugin(pluginId)
+  const source = pluginRegistry.isDevSource(pluginId)
   // 同一实例的脚本、字体和图标共用本次挂载根的解析，仍逐个校验路径段和最终文件。
-  const resolveAsset = createPluginFileResolver(rootPath, summary?.devSource === true)
+  const resolveAsset = createPluginAssetResolver(rootPath, source)
   // 同一 persist 分区的 session 对象跨「关闭→再打开」复用；protocol.handle
   // 对已注册 scheme 二次调用会抛 "Failed to register protocol"（Electron 36
   // 实测），必须先 unhandle 再注册（幂等，未注册时忽略）
@@ -336,10 +338,10 @@ export function registerPluginProtocolForSession(
         headers: { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-store' }
       })
     }
-    const abs = await resolveAsset(parsed.filePath)
-    if (!abs) return new Response('forbidden', { status: 403 })
+    const asset = await resolveAsset(parsed.filePath)
+    if (!asset) return new Response('forbidden', { status: 403 })
     try {
-      return await fileResponse(request, abs, isDev, rootPath, pluginRegistry.getBuildRevision(pluginId), pluginId)
+      return await fileResponse(request, asset, isDev, rootPath, pluginRegistry.getBuildRevision(pluginId), pluginId)
     } catch {
       return new Response('not found', { status: 404 })
     }

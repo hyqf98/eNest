@@ -17,6 +17,8 @@ const MAX_FILES = 4096
 const MAX_DIRECTORY_ENTRIES = 8192
 const MAX_LOOKUP_ENTRIES = 262144
 const MAX_LOOKUP_MS = 5000
+// 同一插件仍按队列串行提交，批内只并发读取元数据，给截图和录屏写入留出文件句柄。
+const METADATA_BATCH = 4
 const UUID = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
 const OUTPUT_ID = new RegExp(`^${UUID}$`)
 const OUTPUT_NAME = new RegExp(`^(${UUID})\\.([a-z0-9]{1,12})$`)
@@ -140,15 +142,24 @@ export async function reserveFileStream(pluginId: string, input: FileStreamOpen,
     const files = await namesIn(dir, check)
     let completed = 0
     let used = 0
-    for (const name of files) {
-      const path = join(dir, name)
-      const activePartial = [...outputs.values()].some(value => value.part === path)
-      // Only our UUID temp files are reclaimable after a crash; completed outputs are never rewritten.
-      const info = await lstat(path).catch(error => { if (missing(error)) return null; throw error })
-      if (info?.isSymbolicLink() || info && !info.isFile()) throw new Error('Private output entry is not a regular file')
-      if (PARTIAL_NAME.test(name) && !activePartial) await rm(path, { force: true })
-      else if (!activePartial && info) { used += info.size; completed++ }
-      current(output); owner(pluginId)
+    const activeParts = new Set([...outputs.values()].map(value => value.part))
+    for (let start = 0; start < files.length; start += METADATA_BATCH) {
+      const batch = files.slice(start, start + METADATA_BATCH)
+      const records = await Promise.all(batch.map(async name => {
+        const path = join(dir, name)
+        const info = await lstat(path).catch(error => { if (missing(error)) return null; throw error })
+        return { name, path, info }
+      }))
+      check()
+      for (const { name, path, info } of records) {
+        if (info?.isSymbolicLink() || info && !info.isFile()) throw new Error('Private output entry is not a regular file')
+        if (activeParts.has(path)) continue
+        // 只回收崩溃遗留的临时文件，完成文件只统计配额。
+        if (PARTIAL_NAME.test(name)) {
+          await rm(path, { force: true })
+          check()
+        } else if (info) { used += info.size; completed++ }
+      }
     }
     const activeCount = [...outputs.values()].filter(value => value.scope.owner.pluginId === pluginId).length
     if (completed + activeCount > MAX_FILES) throw new Error('Private output file count limit reached')
@@ -296,12 +307,18 @@ export function listPluginStoredFiles(pluginId: string, options: PluginStoredFil
       return match && match[2] !== 'part' && (!cursor || match[1] > cursor)
     }).sort()
     const items: PluginStoredFile[] = [], seen = new Set<string>()
-    for (const name of names) {
-      const record = await storedInfo(scope, dir, name)
-      if (!record) continue
-      if (seen.has(record.meta.id)) throw new Error('Private output ID is ambiguous')
-      seen.add(record.meta.id); items.push(record.meta)
-      if (items.length > limit) break
+    for (let start = 0; start < names.length && items.length <= limit;) {
+      // 多看一条决定翻页，保持游标顺序，避免后页损坏文件影响当前页。
+      const count = Math.min(METADATA_BATCH, limit + 1 - items.length)
+      const records = await Promise.all(names.slice(start, start + count).map(name => storedInfo(scope, dir, name)))
+      check()
+      for (const record of records) {
+        if (!record) continue
+        if (seen.has(record.meta.id)) throw new Error('Private output ID is ambiguous')
+        seen.add(record.meta.id)
+        items.push(record.meta)
+      }
+      start += count
     }
     const more = items.length > limit
     if (more) items.pop()

@@ -1,6 +1,30 @@
 # 主题工作区：目录、已安装与详情
 
-完整首页是独立的 `WebContentsView`，承载插件目录、已安装列表和详情的主题布局，不是普通业务 Tab，也不能迁入 Quick 或独立插件窗口。插件会话、设置入口、窗口控制与故障恢复的管理权始终属于宿主；主题可通过独立的 [chrome](chrome.md) 与 [settingsPage](settings-and-windows.md) 标准替换允许的导航和设置呈现，但不能隐藏可信安全/恢复入口，也不能取得宿主原生控制能力。默认经典模式使用顶部标签和左下角头像设置入口；默认圆轨模式依次显示首页、插件、末尾设置图标，不另显示左下角入口。两种导航互斥，切换不丢失会话。仅内置默认主题与工作区随安装包提供；其它外观通过插件扩展；启动目录读取本地安装与已缓存条目，不等待联网市场请求。贡献名称仍为 `homePages`，不新增一套重复的视图管理器。
+主题通过 `homePages` 声明首页。首页在主窗口独立的 `WebContentsView` 中展示插件目录和详情，不能迁入 Quick 或独立插件窗口。默认主题随宿主提供，其它主题通过插件扩展。
+
+宿主管理插件会话、设置入口、窗口控制与故障恢复。经典模式在插件和设置页显示顶部标签，左下角头像可打开设置。圆轨模式把设置入口放在插件之后。切换导航时复用原有会话。主题可替换的导航和设置呈现见 [chrome](chrome.md) 与 [settingsPage](settings-and-windows.md)。
+
+## 默认首页布局
+
+首页右上角有搜索、安装和刷新 3 个图标。打开安装弹窗后，点标题旁的下载图标可查看下载与安装记录。
+
+还没安装插件时，首屏显示「推荐插件」，优先展示市场精选，最多 9 个。点卡片查看详情，点加号安装。安装成功后，首屏自动显示「我的插件」。
+
+「我的插件」中，点已启用的插件可打开或切回。点标题旁的铅笔图标可以筛选、启停和更新插件。更多菜单里可以查看详情、关闭已打开的标签或卸载插件。
+
+向下滚动进入「插件市场」，向上滚动返回首屏。右侧两个圆点指示当前页，点击可直接切换。市场支持分类浏览，悬停或用键盘聚焦卡片可预览，点加号即可安装。
+
+在「设置 → 主题 → 主题参数 → 首页与导航 → 首页布局」选择一套布局，两屏一起切换。3 种布局共用当前主题的配色、字体、圆角、间距、卡片透明度和背景设置。切换画景或调整画景速度时，首页视差按原有节奏播放。
+
+| 布局 | 我的插件 | 插件市场 |
+| --- | --- | --- |
+| 空间悬浮桌面 `default` | 上排展示大卡片，下排用小卡片快速打开 | 预览窗与插件网格并排 |
+| 立体玩具桌面 `toy` | 用旋钮选择插件，按键帽打开 | 卡带货架与展示屏 |
+| 沉浸大屏 `cinema` | 悬停或用方向键选中底部图标，浮动按钮提供常用操作 | 上方宽幅预览，下方分组展示插件卡片 |
+
+空间悬浮桌面的插件市场在当前页只有 1–3 个插件时，为每个插件单独展示预览卡。卡片上可查看简介、打开详情或直接安装。分类筛选和翻到末页时都适用。
+
+「主题参数 → 尺寸与间距 → 市场最多列数」设置插件市场每行的列数上限，可选 1–6 列。默认值为 6，已有设置沿用保存的列数。实际列数随窗口宽度和当前布局可用空间调整。例如上限设为 4，窄窗口只放得下 2 列时先排 2 列，拉宽窗口后最多排 4 列。
 
 ## 声明、构建与运行时登记
 
@@ -45,7 +69,7 @@ if (!result.ok) console.error(result.error)
 
 主文档就绪后，宿主即可接收首页的就绪信号与路由确认。主题应让远程图片按需加载，避免把首页初始化放在 `window.load` 事件中。内置首页的过渡截图失败时，宿主会直接显示已完成确认的原生页面。
 
-网络较慢时，默认首页会标明插件市场正在加载，已安装的插件可以直接使用。连接失败后，首页显示已安装的插件和重新连接入口。
+网络较慢时，默认首页会标明插件市场正在加载，已安装的插件可以直接使用。连接失败时，点右上角刷新图标重试，或点安装图标选择本地安装包。
 
 首页无法启动或停止响应时，主窗口会显示失败原因和本地插件目录。用户可以搜索、打开已启用的插件，进入设置，重试当前首页，恢复内置首页或退出 eNest。重试会新建首页并重新确认目录页，切换内置主题会保留原主题的配置。主窗口自身无法显示时，系统对话框提供重新加载和退出操作。这些恢复操作只由宿主提供。
 
@@ -63,13 +87,17 @@ if (!result.ok) console.error(result.error)
 | `action(request)` | 请求受控启动、安装、更新、启停、卸载、设置及刷新 |
 | `onCommand(cb)` | 订阅 navigate、settingsChanged、searchDirectoryChanged、可见性、刷新及安装命令 |
 
-`action` 支持 `navigate`、`activateSearchResult`、`searchInput`、`searchState`、`cancelSearch`、`openPlugin`、`openHomeCard`、`openMarket`、`openSettings`、`refreshApps`、`installPlugin`、`updatePlugin`、`setPluginEnabled`、`uninstallPlugin`、`refreshCatalog`、`setHomeVisible`。启动搜索结果提交 `handle`，可附带最多 4096 字符的 `query` 和本表面的不透明 `input` 选择，不能提供磁盘路径、图片字节或任意启动 payload。静态句柄随目录缓存复用，仅变更/删除的条目重签或撤销；动态来源句柄只用于本查询、一次性使用、最多两分钟到期。全部句柄绑定首页 WebContents 与运行代次，销毁后全部撤销，执行前重新校验来源构建、条目版本和插件启用状态。`openPlugin` 仅打开当前已安装且启用的插件，不能通过启动接口绕过安装确认。
+`action` 支持 `navigate`、`activateSearchResult`、`searchInput`、`searchState`、`cancelSearch`、`openPlugin`、`openHomeCard`、`openMarket`、`openSettings`、`refreshApps`、`installPlugin`、`installSource`、`updatePlugin`、`setPluginEnabled`、`uninstallPlugin`、`refreshCatalog`、`setHomeVisible`、`tabActivate`、`tabClose`、`window`。启动搜索结果提交 `handle`，可附带最多 4096 字符的 `query` 和本表面的不透明 `input` 选择，不能提供磁盘路径、图片字节或任意启动 payload。静态句柄随目录缓存复用，仅变更/删除的条目重签或撤销；动态来源句柄只用于本查询、一次性使用、最多两分钟到期。全部句柄绑定首页 WebContents 与运行代次，销毁后全部撤销，执行前重新校验来源构建、条目版本和插件启用状态。`openPlugin` 仅打开当前已安装且启用的插件。
 
 ### 首页外观快照
 
 独立首页通过 `window.enestWorkspace.getAppearance()` 和 `onAppearance()` 接收 `HomeAppearanceSnapshot`。从 `snapshot.appearance.tokens` 读取已合并用户选色的颜色，从 `snapshot.appearance.background` 读取生效动效与背景不透明度。首页不需要按画景名称重新配色。
 
-`snapshot.appearance.layout` 中的 `tabOpacity`、`marketCardOpacity`、`downloadOpacity` 分别控制标题栏、首页插件卡片和右上角下载管理入口的底色。它们是不透明度，旧快照缺少这些可选字段时分别按 `0`、`0.82`、`0.92` 处理。不要把 `0` 当成缺失值。范围和样式变量见[背景透明度](themes.md#背景透明度)。
+默认首页用 `layout.columns` 限制市场列数。画景速度由 `background.speed` 控制。背景不透明度为 0 时，首页释放图片、视频和画景资源，调高后按当前配置恢复。背景设置见[画景与配色](themes.md#画景与配色)。
+
+从 `snapshot.appearance.layout.variant` 读取当前布局，收到外观更新后在原页面切换。默认首页对未知标识使用空间悬浮桌面。`snapshot.appearance.animation.continuous` 为 `false`、页面隐藏或系统要求减少动态效果时，暂停持续动画。布局声明见[主题配置字段](themes.md#声明配置字段)。
+
+`snapshot.appearance.layout` 中的 `tabOpacity`、`marketCardOpacity`、`downloadOpacity` 分别控制标题栏、首页插件卡片和右上角下载管理面板的底色。它们是不透明度，旧快照缺少这些可选字段时分别按 `0`、`0.82`、`0.92` 处理。不要把 `0` 当成缺失值。范围和样式变量见[背景透明度](themes.md#背景透明度)。
 
 首页只接收绘制所需字段，不接收完整主题档案、设置页过渡偏好或本地媒体路径。下载与安装管理面板是独立的宿主视图，由宿主直接同步 `downloadOpacity`，无需首页转发或自行绘制面板。
 
@@ -110,7 +138,7 @@ const installed = await installedPlugins(workspace)
 
 插件的 `contributes.homeCards` 通过目录项的 `homeCards` 发布，不要求先打开插件。只有当前已安装、已启用的来源可发布卡片；宿主检查当前 manifest 的前 16 条声明，忽略无效版本、非法文案及其中 ID 重复的卡片。公开 DTO 仅包含 `id/title/glyph?/color?/explain?`，不包含 `openCode`、任意 manifest 字段或资源路径：ID、标题和宿主持有的启动 code 最长 128 字符，说明最长 512 字符，均拒绝控制字符；glyph 最多两个 Unicode 码点，颜色只接受六位十六进制色值。非法可选展示字段不会发布。
 
-默认主题在插件市场「浏览」分段、「全部」分类且无搜索词时显示「插件扩展」卡片区（最多 12 条），位置在精选推荐之后；第三方工作区可以自行安排这些安全描述符。点击卡片只发送来源插件和卡片 ID：
+默认主题将 `homeCards` 放在「我的插件」对应插件的更多菜单中，右键点击插件也可打开。第三方工作区可自行安排这些入口。执行时只传来源插件和卡片 ID。
 
 ```js
 await workspace.action({
@@ -139,7 +167,7 @@ type WorkspaceRoute =
 await workspace.action({ type: 'navigate', route: { page: 'detail', pluginId: 'com.github.eNest.notes' } })
 ```
 
-目录是一个表面。**「插件市场 / 已安装」切换、分类筛选、搜索范围、滚动位置都属于提供者自己的视图状态**，不得声明成宿主路由，也不得为此调用 `navigate`：这类切换只改内容区，宿主不需要也不应该为它重放路由或重新挂载页面。提供者自行持久化这类偏好（例如 `localStorage`），不要借用宿主路由来记忆。
+「我的插件」与「插件市场」共用 `catalog` 路由。两屏切换、管理模式、分类筛选、搜索范围和滚动位置由首页维护。打开详情后返回目录时，可恢复原来的位置。首页布局偏好随主题档案保存。
 
 真正需要 `navigate` 的是会改变宿主可见状态、或需要跨崩溃与换主题恢复的目标：目录与详情。页面内的详情导航必须调用该动作，不能只改本地 DOM，否则宿主无法在切换主题或重建视图时恢复到正确位置。`openMarket` 是目录路由的兼容入口；`openSettings` 请求宿主切到原生设置视图，不是 Workspace 路由。
 
@@ -156,7 +184,7 @@ await workspace.action({ type: 'navigate', route: { page: 'detail', pluginId: 'c
 
 设置由宿主 `SettingsSurfaceController` 统一管理：当前主题可声明隔离 `settingsPage`，仅经 `enestSettings` 读取白名单描述符和提交受限动作；未声明或故障时使用源码内置默认主题设置。账号、开发者、路径/媒体选择及系统权限提示仍由可信界面负责。Workspace 桥没有 `getSettings` / `updateSetting` / `runSettingsAction`；它不能借用独立设置表面的能力。主题字段提交以宿主持久化的外观 revision 为准。进入设置用 `action({ type: 'openSettings' })` 请求宿主切换视图，具体边界见[设置与窗口](settings-and-windows.md)。
 
-管理动作由宿主原生弹层确认并调用已有安装、卸载与启停服务，页面传入 `confirmed` 等额外字段不能替代确认。确认等待期间首页隐藏、被替换或销毁时，旧请求不能再开始新的宿主操作。
+更新、卸载与启停由宿主原生弹层确认。确认等待期间首页隐藏、被替换或销毁时，旧请求失效。市场安装由宿主核对可安装条目后直接入队。通过 `installSource` 导入本地文件夹或安装包时，由宿主打开系统选择器。
 
 未知宿主异常只返回固定的公开失败消息，不透传文件路径、远程凭据或底层错误原文；详细诊断留在宿主日志。安装订阅保留任务、状态和数值进度，但步骤与失败文本由宿主改写为公开消息。来源标识保持 manifest 的原始大小写，例如 `com.github.eNest.theme`，不会小写归一化或与另一个来源合并。
 
@@ -203,15 +231,21 @@ addEventListener('pagehide', () => { offAppearance(); offCommand() }, { once: tr
 
 同一提供者切换已声明布局、模式或参数时复用页面，不刷新连接、不清空搜索或草稿。当前已显示的工作区在目录与详情路由确认期间保持画面，不先隐藏整张原生视图；管理操作暂时拒绝，只有匹配当前 requestId/generation 的成功 ACK 才恢复操作资格，旧确认请求不能借导航结束重新生效。初次加载、不同提供者切换、主动隐藏和故障恢复仍须遵守原有可见性门禁。
 
-安装、更新和卸载确认由透明的宿主原生弹层覆盖当前页面；弹层先接收外观与内容，完成 DOM 提交和渲染确认后才显示，不以浅色空画布或整页浅色遮罩代替交接。不同提供者使用独立、非持久化会话；稳态只有当前首页，替换后销毁旧 frame，撤销协议处理器并清空会话数据。监听、媒体、字体与动画资源均需有取消/释放路径。
+宿主原生确认弹层先接收外观与内容，完成渲染确认后再覆盖当前页面。不同提供者使用独立、非持久化会话。替换后宿主销毁旧页面，撤销协议处理器并清空会话数据。页面应释放监听、媒体、字体与动画资源。
 
-安装命令中的 `pluginId` 可能缺省，`jobId/name` 仅供任务状态展示；`name` 不是插件 ID。不要据此覆盖另一插件的状态，安装完成后读取缓存目录核实结果。
+### 安装与更新进度
+
+1. 先通过 `onCommand` 订阅 `type: 'install'` 的命令，再调用 `installPlugin`、`updatePlugin` 或 `installSource`。成功入队后，`HomeActionResponse` 返回 `{ ok: true, job: { id, name } }`。此时显示等待或安装中。`job` 是可选字段，例如插件已经安装时，`installPlugin` 可以直接返回 `{ ok: true }`。
+2. 拿到 `job` 后按 `command.jobId === response.job.id` 匹配任务。`pluginId` 可能缺省，`name` 只用于展示。进度与阶段文字可用 `progress` 和 `step` 展示。
+3. 收到 `done` 或 `error` 后结束对应任务的忙碌状态。失败时显示原因。用 `refresh({ reason: 'boot' })` 重读目录，按插件 ID 核对安装状态与版本后更新卡片。
 
 ## 资源与页面隔离
 
 生产首页使用 `enest-home://surface/<entry>`。会话仅提供自身入口、脚本、样式与静态资源；拒绝其它 HTML 导航、iframe、后端源码、任意 `file:`、完整 `enest:` 协议与外网连接。内置首页仅允许同源静态搜索 Worker，不允许 blob Worker 或动态代码执行；第三方首页保留禁止 Worker 的 CSP。入口与资产在读取时重新做 canonical 路径校验，不能用符号链接逃逸资源根。内置首页开发模式仅额外允许宿主指定的精确 loopback 开发 origin 与同源 HMR WebSocket，插件首页不继承这项开发例外。
 
-跨插件公开资源使用宿主给出的 `enest-home://catalog/<pluginId>/icon`、`readme`、`screenshot/<index>`，只能命中当前目录条目对应槽位，不能拼接任意路径读取该插件目录。资源来源按开发实例、已安装包、远程市场选择，同一条目的缺失槽位不借用另一版本素材。源码预览将 `assets/` 映射到 `public/assets/`；远程官方市场素材由宿主限时限量读取、校验类型并缓存后供应，不把外部 URL 交给页面，也不放宽页面 CSP。README 相对图片仅可映射到同插件已声明的截图槽位。市场卡片的 `packageSize` 是最终插件包的字节数，缺失不伪造。本地源码插件不进入市场目录，也不从本地 checkout 安装；调试插件一律走开发者控制台加载。
+跨插件公开资源只使用宿主给出的 `enest-home://catalog/<pluginId>/icon`、`readme`、`screenshot/<index>`。宿主按开发实例、已安装包、远程市场的顺序为整个条目选择同一来源。调试插件通过开发者控制台加载，源码预览将 `assets/` 映射到 `public/assets/`。远程官方市场素材由宿主限时限量读取、校验类型并缓存。README 相对图片仅可映射到同插件声明的截图。`packageSize` 是最终插件包的字节数，缺失时省略。
+
+默认首页按目录数据展示第三方插件。图标缺失或加载失败时使用字形或名称首字。截图按声明顺序尝试，全部不可用时使用插件图标，保留名称、作者或分类等信息。主题插图只作装饰。安装或升级后资源地址可能相同，应按当前来源和版本重新加载，地址需原样使用。
 
 用户明确导入的背景与当前使用字体通过 `enest-home://appearance/media/<opaque-id>`、`font/<opaque-id>` 提供。`snapshot.resources.fonts` 只包含 family 与受控 URL，不返回文件名、本地路径或整个自定义字体列表。主题/profile 全量数据、诊断、凭据和任意宿主原生入口都不跨首页桥接。
 

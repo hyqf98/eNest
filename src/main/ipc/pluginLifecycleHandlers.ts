@@ -13,7 +13,7 @@ export function registerPluginHomeContributionHandler(): void {
   ipcMain.handle(IpcChannels.PluginHomeRegister, async (event, contribution: unknown) => {
     const senderId = event.sender.id
     const source = pluginHost.getPluginIdByWebContentsId(senderId)
-    if (!source || event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame || !isPluginPageUrl(event.senderFrame.url, source, pluginRegistry.get(source)?.devUrl)) {
+    if (!source || event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame || !isPluginPageUrl(event.senderFrame.url, source, pluginRegistry.getDevUrl(source))) {
       return { ok: false, error: 'unauthorized sender' }
     }
     const scope = getRuntimeScope(source)
@@ -38,7 +38,7 @@ export function registerPluginLifecycleAcknowledgement(): void {
     IpcChannels.PluginLifecycleAck,
     (event, payload?: { event?: string; operationId?: string; success?: boolean }) => {
       const hostPluginId = pluginHost.getPluginIdByWebContentsId(event.sender.id)
-      if (!hostPluginId || event.senderFrame !== event.sender.mainFrame || !isPluginPageUrl(event.senderFrame.url, hostPluginId, pluginRegistry.get(hostPluginId)?.devUrl)) return
+      if (!hostPluginId || event.senderFrame !== event.sender.mainFrame || !isPluginPageUrl(event.senderFrame.url, hostPluginId, pluginRegistry.getDevUrl(hostPluginId))) return
       if (payload?.event === 'beforeClose' || payload?.event === 'beforeSuspend' || payload?.event === 'save-requested') {
         pluginHost.ackBeforeClose(hostPluginId, event.sender.id, payload.operationId, payload.success !== false)
       }

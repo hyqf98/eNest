@@ -29,7 +29,6 @@ export interface DefaultWorkspaceState {
   route: WorkspaceRoute
   basePage: 'catalog' | 'installed'
   query: string
-  category: string
   scope: WorkspaceSearchScope
   results?: HomeSearchResult
   searching: boolean
@@ -44,7 +43,7 @@ export interface DefaultWorkspaceState {
   message?: string
   visible: boolean
   frameRequest?: number
-  /** classic 模式顶部 Tab 条的投影；orb 模式也有值但首页不渲染。 */
+  /** 已打开的插件和当前视图由宿主同步，供卡片和返回首页的动效使用。 */
   tabs?: HomeTabsSnapshot
 }
 
@@ -68,19 +67,10 @@ function paintBarrier(): Promise<void> {
   })
 }
 
-/** 目录内的「浏览/已安装」是主题偏好，只存主题自己的状态，不扩展宿主路由。 */
-const BASE_PAGE_KEY = 'enest.home.default.basePage'
-function readBasePage(): 'catalog' | 'installed' {
-  try { return localStorage.getItem(BASE_PAGE_KEY) === 'installed' ? 'installed' : 'catalog' } catch { return 'catalog' }
-}
-function persistBasePage(page: 'catalog' | 'installed'): void {
-  try { localStorage.setItem(BASE_PAGE_KEY, page) } catch { /* preference is best-effort */ }
-}
-
 /** 内置主题同样只消费受限 Workspace 桥，不直接读主壳 store。 */
 export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, callbacks: Callbacks = {}) {
   let state: DefaultWorkspaceState = {
-    runtimeGeneration: 0, route: { page: 'catalog' }, basePage: readBasePage(), query: '', category: '全部',
+    runtimeGeneration: 0, route: { page: 'catalog' }, basePage: 'installed', query: '',
     scope: 'all', searching: false, input: [], inputBusy: false, loading: true, marketLoading: false, marketError: false,
     refreshing: false, busy: new Set(), visible: false,
   }
@@ -103,6 +93,10 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   let directoryRevision = '', directoryDirty = true, directorySequence = 0
   let directoryFlight: Promise<void> | undefined
   const opening = new Set<string>()
+  const installJobs = new Map<string, string>()
+  // 命中缓存时完成消息可能先到。保留本次刷新，等入队回执到达后复用。
+  const completedJobs = new Map<string, Promise<void>>()
+  let enqueueing = 0
   let marketResolved = false
   let directoryItems: HomeSearchEntry[] = [], nativeItems: WorkspaceCommand[] = [], nameEntries: HomeSearchEntry[] = []
   let nativeByHandle = new Map<string, WorkspaceCommand>()
@@ -194,15 +188,16 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   const acceptCatalog = (catalog: HomeCatalog) => {
     if (disposed || catalog.revision < (state.catalog?.revision ?? -1)) return
     const market = catalog.marketState
-    if (market === 'loading') {
-      patch(marketResolved ? { catalog } : { catalog, marketLoading: true, marketError: false })
-      return
-    }
-    if (market) marketResolved = true
+    if (market && market !== 'loading') marketResolved = true
+    const detail = state.detail
+    const item = detail && catalog.items.find(item => item.pluginId === detail.pluginId)
     patch({
       catalog,
-      ...(market ? { marketLoading: false, marketError: market === 'error' } : {})
+      ...(market && (market !== 'loading' || !marketResolved) ? { marketLoading: market === 'loading', marketError: market === 'error' } : {}),
     })
+    // 安装任务可在重新打开详情后才完成。只在状态变化时刷新当前插件，保留弹层和焦点。
+    if (item && detail && (item.installed !== detail.installed || item.enabled !== detail.enabled ||
+      item.version !== detail.version || item.latestVersion !== detail.latestVersion)) void showDetail(item.pluginId)
   }
   const cancelReadme = () => { readmeController?.abort(); readmeController = undefined }
 
@@ -228,7 +223,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     const sequence = ++detailSequence
     const generation = state.runtimeGeneration
     cancelReadme()
-    patch({ detail: null, detailReadme: undefined })
+    if (state.detail?.pluginId !== id) patch({ detail: null, detailReadme: undefined })
     try {
       const detail = await bridge.getDetail(id)
       if (disposed || sequence !== detailSequence || generation !== state.runtimeGeneration) return false
@@ -479,24 +474,42 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   /** 在当前目录表面切换本地筛选，保留背景、标题和滚动容器，不向宿主发起重新导航。 */
   function setBasePage(page: 'catalog' | 'installed'): void {
     if (disposed || state.basePage === page) return
-    queueSearch(state.query, page === 'installed' ? 'plugin' : 'all')
-    patch({ basePage: page, detail: null, detailReadme: undefined })
-    persistBasePage(page)
+    patch({ basePage: page, scope: page === 'installed' ? 'all' : 'market' })
+  }
+
+  function setPluginBusy(pluginId: string, pending: boolean) {
+    if (disposed || state.busy.has(pluginId) === pending) return
+    const busy = new Set(state.busy)
+    if (pending) busy.add(pluginId)
+    else busy.delete(pluginId)
+    patch(pending ? { busy, message: undefined } : { busy })
   }
 
   async function manage(request: HomeAction, pluginId: string): Promise<void> {
-    if (state.busy.has(pluginId)) return
-    patch({ busy: new Set([...state.busy, pluginId]), message: undefined })
+    if (disposed || state.busy.has(pluginId)) return
+    setPluginBusy(pluginId, true)
+    let queued = false
     try {
-      await action(request)
+      if (request.type === 'installPlugin' || request.type === 'updatePlugin') {
+        enqueueing++
+        try {
+          const result = await bridge.action(request)
+          if (!result.ok) throw new Error(result.error || message('安装失败，请重试。', 'Installation failed. Please retry.'))
+          if (disposed) return
+          if (result.job) {
+            const refresh = completedJobs.get(result.job.id)
+            if (refresh) { await refresh; return }
+            installJobs.set(result.job.id, pluginId)
+            queued = true
+            return
+          }
+        } finally {
+          if (--enqueueing === 0) completedJobs.clear()
+        }
+      } else await action(request)
       await refreshCatalog('boot')
-      // 管理操作后原地刷新详情，保留弹层几何和焦点；切到另一插件后不复用旧响应。
-      if (!disposed && state.route.page === 'detail' && state.route.pluginId === pluginId) {
-        const detail = await bridge.getDetail(pluginId)
-        if (!disposed && state.route.page === 'detail' && state.route.pluginId === pluginId && detail) patch({ detail })
-      }
     } finally {
-      patch({ busy: new Set([...state.busy].filter(id => id !== pluginId)) })
+      if (!queued) setPluginBusy(pluginId, false)
     }
   }
 
@@ -529,7 +542,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     detailSequence++
     cancelReadme()
     const route = command.route
-    if (route.page === 'catalog') queueSearch(state.query, 'all')
+    if (route.page === 'catalog') queueSearch(state.query)
     patch({ route, runtimeGeneration: command.generation, detail: null, detailReadme: undefined })
     try {
       if (route.page === 'detail' && !await showDetail(route.pluginId)) throw new Error('Workspace detail unavailable')
@@ -543,7 +556,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
         // 路由在上面已经切过去，拒绝后要回到宿主仍认定为当前的页面，否则两边各说各话。
         // 期间若有更新的导航，sequence 已变，这里不动它的画面。
         if (!disposed && sequence === navigationSequence) {
-          if (confirmedRoute.page === 'catalog') queueSearch(state.query, 'all')
+          if (confirmedRoute.page === 'catalog') queueSearch(state.query)
           patch({ route: confirmedRoute, detail: null, detailReadme: undefined })
           if (confirmedRoute.page === 'detail') void showDetail(confirmedRoute.pluginId)
         }
@@ -583,7 +596,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
       detailSequence++
       cancelReadme()
       queueSearch('', 'market')
-      patch({ route: command.pluginId ? { page: 'detail', pluginId: command.pluginId } : { page: 'catalog' },
+      patch({ basePage: 'catalog', route: command.pluginId ? { page: 'detail', pluginId: command.pluginId } : { page: 'catalog' },
         runtimeGeneration: command.generation, detail: null, detailReadme: undefined })
       if (command.pluginId) void showDetail(command.pluginId)
     } else if (command.type === 'refresh') void refreshCatalog(command.reason)
@@ -596,14 +609,19 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
         if (filesChanged && state.scope === 'all' && state.query.trim()) queueSearch(state.query, state.scope, composing)
       }).catch(() => undefined)
     } else if (command.type === 'install') {
-      if (command.pluginId) {
-        const busy = new Set(state.busy)
-        if (command.status === 'queued' || command.status === 'progress') busy.add(command.pluginId)
-        else busy.delete(command.pluginId)
-        patch({ busy })
+      const pluginId = (command.jobId && installJobs.get(command.jobId)) || command.pluginId
+      if (command.status === 'queued' || command.status === 'progress') {
+        if (pluginId) setPluginBusy(pluginId, true)
+        return
       }
-      if (command.status === 'done' || command.status === 'error') void refreshCatalog('boot')
-      if (command.status === 'error') patch({ message: message('安装失败，请在宿主查看详情或重试。', 'Installation failed. Check the host for details or retry.') })
+      // 目录更新前仍显示处理中，避免在已完成的旧卡片上重复安装。
+      const refresh = refreshCatalog('boot')
+      if (command.jobId) {
+        installJobs.delete(command.jobId)
+        if (enqueueing) completedJobs.set(command.jobId, refresh)
+      }
+      if (pluginId) void refresh.finally(() => setPluginBusy(pluginId, false))
+      if (command.status === 'error') patch({ message: command.error || message('安装失败，请重试。', 'Installation failed. Please retry.') })
     }
   }
 
@@ -664,11 +682,10 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     start, dispose, showDetail, queueSearch, runSearch, refreshCatalog, action, navigate, manage, installSource, setBasePage, openSearchResult,
     windowControl, openInstallPanel, warmSearchDirectory,
     pasteInput: () => changeInput('read-clipboard'), clearInput: (id?: string) => changeInput('clear', id),
-    setCategory: (category: string) => patch({ category }),
     dismissMessage: () => patch({ message: undefined }),
     reportError: (error: unknown) => {
       // 切到插件后，上一页未完成的点击回执不应在下次返回首页时变成错误横幅。
-      if (state.visible) patch({ message: actionMessage(error) })
+      if (state.visible && !(error instanceof Error && error.message === 'cancelled')) patch({ message: actionMessage(error) })
     },
   }
 }

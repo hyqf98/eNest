@@ -1,0 +1,220 @@
+/* 首页工作区局部令牌。视差强度跟随动画档位，图片、视频和背景场景均不参与位移计算。 */
+.page-home {
+  --catalog-opacity: clamp(.6, var(--market-card-opacity, .82), 1);
+  --catalog-paint: rgb(from var(--surface) r g b / var(--catalog-opacity));
+  --catalog-edge: color-mix(in srgb, var(--border) 80%, var(--border-strong));
+  --catalog-gleam: color-mix(in srgb, var(--surface) 64%, transparent);
+  --catalog-shadow: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.home-scroll {
+  --toolbar-height: clamp(72px, 11.5vh * var(--density), 100px);
+  --search-gap: 8px;
+  --search-time: 0s;
+  --dot-inset: clamp(var(--dot-min, 1px), 2.4vw - 12px, 28px);
+  /* 首页是独立的整窗文档。工具组和两屏内容共用宽度，给圆点留出 24px 热区和 4px 间隙。 */
+  --desktop-width: min(100vw - 2 * (var(--dot-inset) + 28px), var(--appearance-content-width, 1520px));
+  --edge: min(89vw, var(--desktop-width));
+  --tool-size: 34px;
+  --control-radius: var(--appearance-control-radius, 10px);
+  --card-radius: var(--appearance-card-radius, 18px);
+  --panel-radius: var(--appearance-panel-radius, 24px);
+  --stroke: var(--appearance-border-width, 1px);
+  --font-scale: var(--appearance-font-scale, 1);
+  --density: var(--appearance-density, 1);
+  --spacing: calc(var(--appearance-gap, 16px) * var(--density));
+  --market-columns: var(--appearance-columns, 6);
+  --round: calc(var(--control-radius) * 2.2);
+  --k: 1;
+  --px: 0;
+  --py: 0;
+  --mx: 0;
+  --my: 0;
+  --ink: var(--text);
+  --muted: var(--text-2);
+  --highlight: var(--accent);
+  --floor: var(--bg);
+  --dim: var(--surface-2);
+  --pane: var(--surface);
+  --film: var(--catalog-paint);
+  --glow: rgb(255 255 255 / .72);
+  --line: rgb(from var(--text) r g b / .09);
+  --shadow: 0 12px 45px #17344b12, 0 2px 6px #1b34430a;
+  --animate: cubic-bezier(.2, .76, .26, 1);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--toolbar-height) minmax(0, 1fr);
+  height: 100%;
+  color: var(--ink);
+}
+/* 圆轨可停靠在右侧，给收起时的原生把手留出位置。 */
+.tab-orb .home-scroll { --dot-min: 14px; }
+.home-scroll[data-dark='1'] { --glow: #ffffff20; --shadow: 0 12px 48px #0002, 0 3px 8px #0001; }
+.home-scroll[data-view='toy'] { --round: calc(var(--control-radius) * 1.2); }
+:root[data-anim='high'] .home-scroll { --k: 1.3; }
+:root .home-scroll[data-still] { --k: 0; --shadow: 0 3px 10px var(--catalog-shadow); }
+/* 低档只保留操作触发的搜索开合和翻页反馈。系统减动时直接切换。 */
+@media (prefers-reduced-motion: no-preference) {
+  .home-scroll { --search-time: .38s; }
+  :root[data-anim='high'] .home-scroll { --search-time: .44s; }
+  .home-scroll[data-still] { --search-time: .32s; }
+}
+.home-scroll[data-still] :not(.workspace-tools, .search-wrap, .space-heading, .shop-head),
+.home-scroll[data-still] *::before, .home-scroll[data-still] :not(.desktop-page-dots, .installed-pages)::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+  backdrop-filter: none !important;
+}
+:where(.home-scroll) button:where(:not(.btn, .ui-icon-btn, .switch, .ui-select-trigger, .chip)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.home-scroll button:disabled { cursor: default; opacity: .58; }
+.home-scroll .ui-icon-btn { min-height: 0; }
+.home-scroll button:focus-visible { outline: 2px solid var(--highlight); outline-offset: 2px; }
+.desktop-book, .home-scroll .home-search-results { grid-area: 2 / 1; }
+.desktop-book {
+  min-height: 0;
+  overflow: hidden auto;
+  position: relative;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  isolation: isolate;
+}
+.home-scroll[data-searching] .desktop-book { visibility: hidden; pointer-events: none; }
+
+/* 空间桌面两屏的页标题和固定工具栏共用第二行，首行留给原生窗口拖动。 */
+.home-scroll[data-view='default'] {
+  --space-top: max(var(--titlebar-h, 36px), 8vh, 50vh - 410px);
+  --space-line: max(44px, 48px * var(--font-scale));
+  --toolbar-height: calc(var(--space-top) + var(--space-line));
+  --space-gap: clamp(9px, var(--spacing) * 1.25, 3vh);
+  grid-template-rows: var(--space-top) var(--space-line) minmax(0, 1fr);
+}
+.home-scroll[data-view='default'] .desktop-book { grid-row: 2 / 4; }
+.home-scroll[data-view='default'] .home-search-results { grid-row: 3; }
+.home-scroll[data-view='default'] :is(.space-heading, .shop-head) {
+  height: var(--space-line);
+  /* 搜索和操作区各有 6px 内边距，另计两个操作按钮间的 2px 和标题右侧的 10px。 */
+  padding-right: calc(3 * var(--tool-size) + var(--search-gap) + 24px);
+  transition: visibility 0s var(--search-time);
+}
+.home-scroll[data-view='default']:has(.workspace-tools[data-search]) :is(.space-heading, .shop-head) {
+  visibility: hidden;
+  transition-delay: 0s;
+}
+
+.desktop-leaf {
+  --travel: 0;
+  container: leaf / size;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overflow: clip;
+  isolation: isolate;
+  content-visibility: auto;
+}
+.desktop-leaf[data-pages] {
+  --pages-inset: clamp(12px, 5vh - 14px, 34px);
+  --pages-hit: 28px;
+  --pages-space: calc(var(--pages-inset) + var(--pages-hit) + 4px);
+  padding-bottom: var(--pages-space);
+}
+.desktop-leaf[inert] *, :root[data-home-visible=false] .desktop-leaf *, [data-workspace-route=detail] .desktop-leaf *, [data-searching] .desktop-leaf * { animation-play-state: paused !important; }
+.desktop-pager, .home-scroll .desk-select.ui-select-trigger {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--round);
+  font-size: calc(13px * var(--font-scale));
+  color: var(--ink);
+  border: var(--stroke) solid var(--line);
+  background: var(--film);
+  backdrop-filter: blur(15px);
+  pointer-events: auto;
+}
+.home-scroll .desk-select.ui-select-trigger { width: clamp(94px, 9vw, 134px); min-width: 0; padding-inline: 12px; }
+.desktop-pager { padding: 1px 4px; font-size: calc(12px * var(--font-scale)); font-variant-numeric: tabular-nums; }
+.desktop-pager .ui-icon-btn { width: 27px; height: 27px; color: var(--ink); border-radius: 50%; }
+.desk-manage { display: flex; align-items: center; gap: 5px; min-width: 0; flex: none; }
+.desk-manage .ui-icon-btn { width: 32px; height: 32px; border-radius: var(--round); color: var(--ink); }
+.desk-manage .ui-icon-btn[aria-pressed=true] { background: var(--ink); color: var(--pane); }
+.desk-notice, .desk-network, .desk-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: var(--stroke) solid var(--line);
+  background: var(--film);
+  backdrop-filter: blur(18px);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow);
+}
+.desk-notice, .desk-network { position: absolute; z-index: 6; left: 50%; translate: -50% 0; width: max-content; max-width: 88%; font-size: 13px; }
+.desk-notice { top: var(--toolbar-height); overflow-wrap: anywhere; }
+.desk-network { bottom: 12px; color: var(--muted); }
+.desktop-leaf[data-pages] .desk-network { bottom: var(--pages-space); }
+.desk-empty { place-self: center; flex-direction: column; padding: 32px; max-width: min(88%, 540px); text-align: center; }
+.desk-empty strong { font-size: 18px; }
+.desk-empty p { margin: 0; color: var(--muted); }
+
+/* 插件真实图标在桌面和浮层里使用同样的降级路径及圆角。 */
+.desktop-icon.plugin-icon, .desktop-art, .desktop-shot, .desktop-art-mark, .desktop-identity { width: 100%; height: 100%; display: grid; place-items: center; }
+.desktop-icon.plugin-icon { border-radius: 26%; background: none; container-type: size; }
+.desktop-icon:has(.plugin-icon-glyph) { background: color-mix(in srgb, var(--plugin-tint) 84%, #263452); }
+.desktop-icon .plugin-icon-glyph { font-size: 54cqw; color: white; font-weight: 630; }
+.desktop-art, .desktop-shot { object-fit: contain; }
+.desktop-art-mark { container-type: size; }
+.desktop-art-mark .desktop-icon.plugin-icon { width: min(76cqw, 88cqh); height: auto; aspect-ratio: 1; }
+.desktop-identity {
+  container-type: size;
+  background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--plugin-tint) 32%, var(--pane)), var(--pane));
+}
+.desktop-identity > span { width: min(40cqw, 52cqh); aspect-ratio: 1; }
+
+/* 更多按钮按悬停和键盘焦点显示。管理时的开关与更新按钮始终可用。 */
+.tile-tools { position: absolute; z-index: 3; top: 9px; right: 9px; display: flex; align-items: center; gap: 5px; }
+.tile-more, .tile-tools :is(.tile-update, .tile-add) {
+  height: 28px;
+  width: 28px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--film);
+  font-size: 11px;
+  transition: opacity .2s, background .2s, translate .24s var(--animate);
+}
+.tile-more:hover, .tile-tools :is(.tile-update, .tile-add):hover { background: var(--pane); }
+@media (hover: hover) and (pointer: fine) {
+  [data-pick]:not(:hover, :focus-within) .tile-more { opacity: 0; translate: 0 calc(-4px * var(--k)); }
+}
+[data-editing=true] .tile-tools { top: auto; bottom: 10px; right: auto; left: 50%; transform: translateX(-50%); }
+.switch.tile-switch { --switch-width: 33px; --switch-height: 20px; background: #929caa; }
+.switch.tile-switch.on { background: var(--toy-primary, var(--highlight)); }
+.plugin-menu-anchor { position: fixed; width: 0; height: 0; border: 0; padding: 0; pointer-events: none; opacity: 0; }
+.plugin-menu.ui-menu { width: 244px; max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; }
+.plugin-menu-identity { display: flex; align-items: center; gap: 10px; margin: 6px 10px 9px; }
+.plugin-menu-identity > span { width: 34px; height: 34px; flex: none; }
+.plugin-menu-identity > div, .plugin-menu .ui-menu-item > span { min-width: 0; }
+.plugin-menu small, .plugin-menu strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-menu small { font-size: 11px; color: var(--text-2); margin-top: 3px; }
+.plugin-menu-glyph { max-width: 18px; overflow: hidden; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .page-home { --catalog-opacity: 1; }
+}

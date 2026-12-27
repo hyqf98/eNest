@@ -12,7 +12,7 @@ import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRun
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { settingsStore } from '@main/settings/SettingsStore'
 import {
-  acquireQuickInteraction, getQuickShowRevision, hideQuickWindow, isQuickVisible, prepareQuickWindowForPlugin
+  acquireQuickInteraction, getQuickShowRevision, hideQuickWindow, isQuickVisible
 } from '@main/window/createQuickWindow'
 import { getMainWindow, sendShellEvent } from '@main/window/createShellWindow'
 import { logWarn } from '@main/logs/logService'
@@ -220,16 +220,11 @@ export function launchPlugin(request: PluginLaunchRequest): Promise<PluginLaunch
       if (residentSearch) {
         await pluginHost.openPlugin(pluginId, request.enter, { guard: current })
       } else {
-        if (target === 'quick') {
-          const prepared = await Promise.all([
-            request.source === 'mcp' || isQuickVisible() ? Promise.resolve() : captureOriginalTarget(quickRevision),
-            prepareQuickWindowForPlugin(current)
-          ])
-          if (!current()) return { ok: false, cancelled: true }
-          if (!prepared[1]) throw new Error('快捷小窗暂时无法打开，请重试')
-        }
         if (!current()) return { ok: false, cancelled: true }
-        await pluginHost.launchPluginIn(pluginId, target, request.enter, current, layoutMode, request.source !== 'mcp' && request.source !== 'launcher')
+        const capture = target === 'quick' && request.source !== 'mcp' && !isQuickVisible()
+          ? captureOriginalTarget(quickRevision) : undefined
+        const trustedNavigation = request.source !== 'mcp' && request.source !== 'launcher'
+        await pluginHost.launchPluginIn(pluginId, target, request.enter, current, layoutMode, trustedNavigation, capture)
       }
       // A committed launch may deliberately deactivate its source (for example Workspace).
       // The external guard governs preparation, not a post-commit visibility observation.

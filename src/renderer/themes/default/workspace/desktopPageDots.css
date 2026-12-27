@@ -1,0 +1,107 @@
+/* 圆点热区与水滴的移动距离共用同一个步长。 */
+.desktop-page-dots, .installed-pages { --dot-width: min(24px, 10vw); }
+.desktop-page-dots {
+  --dot-step: 26px;
+  --dot-page: 0;
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  right: var(--dot-inset);
+  translate: 0 -50%;
+  display: grid;
+  justify-items: center;
+}
+.desktop-page-dots[data-market=true] { --dot-page: 1; }
+.installed-pages {
+  --dot-step: var(--pages-hit);
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--pages-inset);
+  margin-inline: auto;
+  width: max-content;
+  display: flex;
+}
+.desktop-page-dots .ui-icon-btn, .installed-pages .ui-icon-btn {
+  width: var(--dot-width);
+  height: var(--dot-step);
+  min-height: 0;
+  border-radius: 50%;
+}
+.desktop-page-dot {
+  width: 10px;
+  height: 10px;
+  scale: .7;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 32%, var(--film));
+  box-shadow: 0 0 0 1px var(--glow);
+}
+.desktop-page-dots::after, .installed-pages::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--dot-step) / 2 - 5px);
+  left: calc(var(--dot-width) / 2 - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--highlight) 84%, var(--ink));
+  box-shadow: 0 0 0 1px var(--film), 0 2px 6px var(--catalog-shadow);
+}
+.desktop-page-dots::after { translate: 0 calc(var(--dot-step) * var(--dot-page)); }
+.installed-pages::after { translate: calc(var(--dot-width) * var(--dot-slot)) 0; }
+
+/* 圆点缩放不改变点击区域，最多保留九个；两端较小的点表示还能翻页。 */
+.desktop-page-dot[data-more] { scale: .45; }
+.home-scroll .installed-pages button:focus-visible { outline: none; box-shadow: none; }
+.installed-pages button:focus-visible .desktop-page-dot { outline: 2px solid var(--highlight); outline-offset: 3px; }
+.installed-pages button:is(:hover, :focus-visible) .desktop-page-dot { scale: .85; }
+.installed-pages button[aria-current=page] .desktop-page-dot { scale: 1; }
+
+/* 页码改变时水滴两端先后跟上。长列表的可见槽位可能不动，按实际页码仍能产生收放。 */
+@property --desktop-drop-head { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --desktop-drop-tail { syntax: '<number>'; inherits: false; initial-value: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .installed-pages .desktop-page-dot { transition: scale .18s var(--animate); }
+  .desktop-page-dots::after, .installed-pages::after {
+    --desktop-drop-head: var(--dot-page);
+    --desktop-drop-tail: var(--dot-page);
+    --pull: min(1, abs(var(--desktop-drop-head) - var(--desktop-drop-tail)) * 1.65);
+    --long: calc(1 + 1.6 * var(--pull));
+    --short: calc(1 - .24 * var(--pull));
+    --drop-time: .32s;
+    transition: translate var(--drop-time) cubic-bezier(.38, .04, .32, 1.18),
+      --desktop-drop-head var(--drop-time) cubic-bezier(.14, .84, .22, 1),
+      --desktop-drop-tail var(--drop-time) cubic-bezier(.62, 0, .54, 1.16);
+  }
+  .home-scroll[data-still] :is(.desktop-page-dots, .installed-pages)::after { --drop-time: .26s; }
+  .desktop-page-dots::after { scale: var(--short) var(--long); }
+  .installed-pages::after { scale: var(--long) var(--short); }
+}
+
+/* 中高档的侧边水滴跟随原生滚动进度；低档切屏是瞬时的，使用上面的独立过渡。 */
+@supports (timeline-scope: --desktop-scroll) and (animation-timeline: --desktop-scroll) {
+  @media (prefers-reduced-motion: no-preference) {
+    .home-scroll:not([data-still]) { timeline-scope: --desktop-scroll; }
+    .home-scroll:not([data-still]) .desktop-book { scroll-timeline: --desktop-scroll block; }
+    .home-scroll:not([data-still]) .desktop-page-dots::after {
+      transition: none;
+      translate: none;
+      scale: none;
+      animation: desktop-drop auto linear both;
+      animation-timeline: --desktop-scroll;
+    }
+  }
+}
+@keyframes desktop-drop {
+  0% { transform: translateY(0); }
+  9% { transform: translateY(-1px) scale(1.1, .87); border-radius: 50%; }
+  32% { transform: translateY(calc(var(--dot-step) * .22)) scale(.9, 2.1); border-radius: 50% / 30% 30% 70% 70%; }
+  50% { transform: translateY(calc(var(--dot-step) * .5)) scale(.72, 2.9); border-radius: 50%; }
+  68% { transform: translateY(calc(var(--dot-step) * .78)) scale(.9, 2.1); border-radius: 50% / 70% 70% 30% 30%; }
+  91% { transform: translateY(calc(var(--dot-step) + 1px)) scale(1.1, .87); border-radius: 50%; }
+  100% { transform: translateY(var(--dot-step)); }
+}
+@media (forced-colors: active) {
+  .desktop-page-dot { background: CanvasText; forced-color-adjust: none; }
+  .desktop-page-dots::after, .installed-pages::after { background: Highlight; forced-color-adjust: none; }
+}

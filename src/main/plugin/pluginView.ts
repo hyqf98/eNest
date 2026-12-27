@@ -60,6 +60,9 @@ export function createPluginView({ partition, ses }: Awaited<ReturnType<typeof p
 }
 
 interface PluginViewHooks {
+  startedAt: number
+  sourceReadyAt: number
+  viewStart: number
   current(): boolean
   live(): boolean
   onCrash(reason: string): void
@@ -75,9 +78,12 @@ function shortSource(sourceId: string): string {
   } catch { return sourceId.slice(0, 80) }
 }
 
-export function bindPluginViewNavigation(pluginId: string, contents: WebContents, dev: boolean, hooks: PluginViewHooks): void {
+export function bindPluginViewNavigation(pluginId: string, contents: WebContents, dev: boolean, hooks: PluginViewHooks): () => void {
   // 一次主文档导航只写一条性能记录。保留插件标识与分段耗时，避免记录启动参数和页面地址。
+  const createdAt = performance.now()
+  let firstDocument = true
   let navigationStart: number | undefined
+  let loadedAt: number | undefined
   let documentMs: number | undefined
   contents.on('render-process-gone', (_event, details) => {
     if (!hooks.current()) return
@@ -89,6 +95,7 @@ export function bindPluginViewNavigation(pluginId: string, contents: WebContents
   contents.on('did-start-navigation', details => {
     if (!details.isMainFrame || details.isSameDocument || !hooks.current() || !hooks.live()) return
     navigationStart = performance.now()
+    loadedAt = undefined
     documentMs = undefined
     hooks.onDocumentStart()
   })
@@ -97,10 +104,7 @@ export function bindPluginViewNavigation(pluginId: string, contents: WebContents
   })
   contents.on('did-finish-load', () => {
     if (navigationStart === undefined || !hooks.current() || !hooks.live()) return
-    const elapsed = Math.round(performance.now() - navigationStart)
-    navigationStart = undefined
-    writeLog({ kind: 'performance', source: 'plugin-view', level: 'info', pluginId,
-      message: `插件页面加载完成，文档就绪 ${documentMs ?? '—'} 毫秒，含资源加载 ${elapsed} 毫秒` })
+    loadedAt = performance.now()
   })
   contents.on('console-message', details => {
     if (!hooks.current() || !hooks.live()) return
@@ -121,6 +125,22 @@ export function bindPluginViewNavigation(pluginId: string, contents: WebContents
     event.preventDefault()
     void routeExternal(pluginId, url)
   })
+  // 主题注入完成且文档代次仍然有效时调用。热重载只统计本次导航。
+  return () => {
+    if (navigationStart === undefined || loadedAt === undefined) return
+    const now = performance.now()
+    const { startedAt, sourceReadyAt, viewStart } = hooks
+    const ms = (from: number, to: number) => Math.round(to - from)
+    const preparation = firstDocument
+      ? `入口准备 ${ms(startedAt, sourceReadyAt)} 毫秒，会话与窗口准备 ${ms(sourceReadyAt, viewStart)} 毫秒，`
+        + `实例创建 ${ms(viewStart, createdAt)} 毫秒，`
+        + `等待导航 ${ms(createdAt, navigationStart)} 毫秒，从准备到就绪 ${ms(startedAt, now)} 毫秒，`
+      : ''
+    firstDocument = false
+    writeLog({ kind: 'performance', source: 'plugin-view', level: 'info', pluginId,
+      message: `${preparation}文档就绪 ${documentMs ?? '—'} 毫秒，含资源加载 ${ms(navigationStart, loadedAt)} 毫秒，主题处理 ${ms(loadedAt, now)} 毫秒` })
+    navigationStart = undefined
+  }
 }
 
 export function loadPluginView(contents: WebContents, pendingUrl: string, mode: PluginLaunchMode, onError: (reason: string) => void): void {

@@ -23,7 +23,7 @@ async function readPluginReadme(pluginId: string): Promise<string> {
     const resource = pluginRegistry.getCatalogResources(pluginId).readme
     return !summary?.installed && resource?.source === 'remote' ? fetchMarketReadme(resource) : ''
   }
-  const file = await resolvePluginFile(root, path, pluginRegistry.get(pluginId)?.devSource === true)
+  const file = await resolvePluginFile(root, path, pluginRegistry.isDevSource(pluginId))
   if (!file) return ''
   const info = await import('node:fs/promises').then(fs => fs.stat(file))
   if (info.size > 512 * 1024) throw new Error('插件说明超过 512 KiB')

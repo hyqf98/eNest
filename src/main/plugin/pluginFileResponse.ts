@@ -3,19 +3,20 @@ import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { PluginAssetCache } from './pluginAssetCache'
+import type { ResolvedPluginFile } from './pluginPaths'
 
 export const pluginAssetCache = new PluginAssetCache()
 
 /** Serve large assets/media without whole-file allocation; support seeking and cancellation. */
 export async function pluginFileResponse(
   request: Request,
-  path: string,
+  file: string | ResolvedPluginFile,
   options: { mime: string; csp: string; root?: string; revision?: string; dev?: boolean }
 ): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } })
   }
-  const info = await stat(path)
+  const { path, info } = typeof file === 'string' ? { path: file, info: await stat(file) } : file
   if (!info.isFile()) return new Response('not found', { status: 404 })
   const etag = `W/"${options.revision ?? ''}-${info.size}-${info.mtimeMs}"`
   const headers = new Headers({

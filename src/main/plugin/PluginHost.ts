@@ -91,6 +91,7 @@ import {
 import {
   ensureQuickWindow,
   showQuickWindow,
+  prepareQuickLaunch,
   prepareQuickWindowForPlugin,
   presentQuickWindowForPlugin,
   getQuickPluginBounds,
@@ -134,7 +135,7 @@ import { appearanceService } from '@main/theme/appearanceService'
 import type { DetachedPluginState, PluginPlacement, PluginPlacementKind } from '@shared/types/plugin-window'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { stopDevServer, stopDevServerAndWait } from '@main/dev/devServerManager'
-import { cancelDevPluginPreparation } from '@main/dev/devPluginRuntime'
+import { cancelDevPluginPreparation, getDevPluginSource } from '@main/dev/devPluginRuntime'
 import { stopPluginProcesses } from '@main/plugin/pluginOwnedProcesses'
 import { PluginWindowSession } from '@main/plugin/pluginWindowSession'
 import {
@@ -168,6 +169,8 @@ interface PluginOpenOptions {
   /** 仅分配实例，不加载页面或夺取焦点；定向启动验证目标后再提交。 */
   deferPresentation?: boolean
   resumePlacement?: boolean
+  /** 创建并加载普通主窗标签，保留用户当前查看的页面和焦点。 */
+  backgroundTab?: boolean
   /** Load an installed plugin without committing foreground presentation. */
   backgroundExecution?: boolean
   activationContext?: Exclude<PluginActivationContext, 'view'>
@@ -223,6 +226,8 @@ interface HibernatedInfo {
 }
 
 interface PluginPreparation {
+  quick?: ReturnType<typeof prepareQuickLaunch>
+  releaseServer?: () => Promise<void>
   entry?: PluginEntry
   source?: {
     placement?: PluginPlacement
@@ -237,7 +242,7 @@ interface PluginPreparation {
 interface PluginOpeningOperation {
   cancelled: boolean
   preserveDevServer?: boolean
-  releaseIndexServer?: () => Promise<void>
+  releasePreparedServer?: () => Promise<void>
   promise: Promise<string>
   entry?: PluginEntry
 }
@@ -717,8 +722,8 @@ export class PluginHost {
   /** SDK readiness is a separate handshake; this only ensures a real, silently loaded page. */
   async ensureRunningForMcp(pluginId: string, signal?: AbortSignal): Promise<McpRuntime> {
     pluginId = toPluginId(pluginId)
-    const descriptor = pluginRegistry.getInstalledDescriptors().find(item => item.id === pluginId && item.enabled)
-    if (!descriptor) throw new Error('MCP plugin is not installed or enabled')
+    const descriptor = pluginRegistry.getInstalledDescriptor(pluginId)
+    if (!descriptor?.enabled) throw new Error('MCP plugin is not installed or enabled')
     const closeRevision = this.closeRevisions.get(pluginId) ?? 0
     const current = () => !signal?.aborted && !this.shuttingDown && !this.barriers.has(pluginId) && isEnabledSync(pluginId)
       && (this.closeRevisions.get(pluginId) ?? 0) === closeRevision
@@ -736,8 +741,8 @@ export class PluginHost {
 
   /** User commands and index synchronization reuse the ordinary sandbox, without a Tab or presentation. */
   async ensureRunningForActivation(pluginId: string, context: Exclude<PluginActivationContext, 'view'>, signal?: AbortSignal): Promise<McpRuntime> {
-    const descriptor = pluginRegistry.getInstalledDescriptors().find(item => item.id === pluginId && item.enabled)
-    if (!descriptor) throw new Error('Plugin is not installed or enabled')
+    const descriptor = pluginRegistry.getInstalledDescriptor(pluginId)
+    if (!descriptor?.enabled) throw new Error('Plugin is not installed or enabled')
     const closeRevision = this.closeRevisions.get(pluginId) ?? 0
     const current = () => !signal?.aborted && !this.shuttingDown && !this.barriers.has(pluginId) && isEnabledSync(pluginId)
       && (this.closeRevisions.get(pluginId) ?? 0) === closeRevision && pluginRegistry.getBuildRevision(pluginId) === descriptor.buildRevision
@@ -1087,6 +1092,8 @@ export class PluginHost {
     }
     sendShellEvent({ type: 'plugin-tabs', revision: ++this.tabRevision,
       activeTabId: this.activeTabId ? toTabId(this.activeTabId) : null,
+      otherDevPluginIds: [...this.entries].flatMap(([id, entry]) =>
+        !this.logicalTabs.has(id) && !entry.presentationPending && getDevPluginSource(id) ? [id] : []),
       tabs: [...this.logicalTabs].map(([id, tab]) => {
         const summary = pluginRegistry.get(id), presentation = this.tabPresentation.get(id)
         return { id: toTabId(id), title: presentation?.title ?? tab.title,
@@ -1153,11 +1160,13 @@ export class PluginHost {
     this.opening.set(pluginId, operation)
     if (this.lazyDetached.has(pluginId)) this.publishTabs()
     operation.promise = this.createPlugin(pluginId, enter, opts, operation).finally(async () => {
-      // 创建视图前被取消时，索引专用进程还没有实例负责释放。
-      if (operation.releaseIndexServer && !operation.entry) {
-        await operation.releaseIndexServer().catch(error => logWarn('dev', `index preparation cleanup: ${String(error)}`))
+      // 创建视图前被取消，只释放本次启动的进程。复用的开发服务没有释放回调。
+      if (operation.releasePreparedServer && !operation.entry && !operation.preserveDevServer) {
+        await operation.releasePreparedServer().catch(error => logWarn('dev', '启动取消后清理开发服务失败：' + String(error)))
       }
       if (this.opening.get(pluginId) === operation) this.opening.delete(pluginId)
+      // 新小窗或隐藏命令尚未提交，不会改变主窗标签、独立窗或运行中的开发插件列表。
+      if (operation.entry?.presentationPending && !this.logicalTabs.has(pluginId) && this.getPlacement(pluginId).kind !== 'detached') return
       this.publishTabs()
     })
     return operation.promise
@@ -1181,6 +1190,15 @@ export class PluginHost {
     const existing = this.entries.get(pluginId)
     if (existing) {
       if (opts?.resumePlacement) return pluginId
+      if (opts?.backgroundTab) {
+        // prepare-view 可能已在后台创建实例。只给它补上标签，已有窗口保持原来的挂载位置。
+        if (existing.pendingLoadUrl) throw new Error('插件正在切换窗口，请稍后重试')
+        if (existing.presentationPending) {
+          if (this.getPlacement(pluginId).kind === 'shell') this.migrateContainer(pluginId, 'shell')
+          existing.presentationPending = false
+        }
+        return pluginId
+      }
       if (opts?.backgroundExecution || opts?.activationContext) {
         if (existing.presentationPending && existing.pendingLoadUrl) throw new Error('MCP plugin presentation is busy')
         return pluginId
@@ -1215,13 +1233,15 @@ export class PluginHost {
       return pluginId
     }
 
+    const startedAt = performance.now()
     // 已显式禁用的插件拒绝打开（Quick / 市场 / IPC 均走此路径）
     if (!isEnabledSync(pluginId)) {
       throw new Error(`plugin disabled: ${pluginId}`)
     }
     const resourceOwner = this.resourceOwners.get(pluginId)
+    const quick = opts?.preparation?.quick
     // 安装、开发入口和会话准备都会异步让出执行权；每次恢复都确认仍由同一打开操作持有资源。
-    const currentOpening = () => !operation?.cancelled && !this.shuttingDown && !this.barriers.has(pluginId)
+    const currentOpening = () => !operation?.cancelled && !quick?.signal.aborted && !this.shuttingDown && !this.barriers.has(pluginId)
       && this.resourceOwners.get(pluginId) === resourceOwner && opts?.guard?.() !== false
 
     // 唤醒休眠插件：先把快照灌回内存 sessionBag，再走全新冷启动。
@@ -1234,7 +1254,7 @@ export class PluginHost {
 
     const silent = Boolean(opts?.backgroundExecution || opts?.activationContext)
     const indexOnly = opts?.activationContext === 'index-sync' && !resumeIdentity && !this.placements.has(pluginId) && !this.logicalTabs.has(pluginId)
-    let summary = silent || opts?.resumePlacement ? pluginRegistry.get(pluginId) : await pluginRegistry.ensureInstalled(pluginId)
+    let summary = silent || opts?.resumePlacement || opts?.backgroundTab ? pluginRegistry.get(pluginId) : await pluginRegistry.ensureInstalled(pluginId)
     if (!summary || silent && (!summary.installed || summary.enabled === false || !summary.rootPath)) {
       throw new Error(`MCP plugin is not installed or enabled: ${pluginId}`)
     }
@@ -1243,10 +1263,11 @@ export class PluginHost {
       try {
         const { prepareDevPluginRuntime } = await import('@main/dev/DevConsole')
         const reason = indexOnly ? 'index-sync' : opts?.activationContext ? 'activation' : opts?.backgroundExecution ? 'mcp' : opts?.container === 'quick' ? 'quick' : 'open'
-        summary = await prepareDevPluginRuntime(pluginId, currentOpening,
-          reason, indexOnly && operation ? release => { operation.releaseIndexServer = release } : undefined)
+        const onStarted = operation && (indexOnly || quick)
+          ? (release: () => Promise<void>) => { operation.releasePreparedServer = release } : undefined
+        summary = await prepareDevPluginRuntime(pluginId, currentOpening, reason, onStarted, quick?.signal)
       } catch (error) {
-        if (!currentOpening() && !operation?.preserveDevServer) stopDevServer(pluginId)
+        if (!quick && !currentOpening() && !operation?.preserveDevServer) stopDevServer(pluginId)
         throw error
       }
     }
@@ -1272,8 +1293,11 @@ export class PluginHost {
       : (requested === 'quick' && mode === 'quick' ? 'quick' : 'shell')
     const placement: PluginPlacement = retainedPlacement ?? { kind: container }
 
+    const sourceReadyAt = performance.now()
     const preparedSession = await preparePluginViewSession(pluginId, summary.devUrl)
     const { partition, ses } = preparedSession
+    // 等窗口和回贴目标就绪再替换休眠占位，避免用户点击原标签时接管尚未导航的视图。
+    if (quick && !await quick.ready) throw new Error('快捷小窗暂时无法打开，请重试')
     if (opts?.guard && !opts.guard()) throw new Error('plugin launch cancelled')
     if (!currentOpening()) throw new Error('plugin opening cancelled')
     if (opts?.preparation) opts.preparation.source = {
@@ -1287,6 +1311,7 @@ export class PluginHost {
     if (!opts?.deferPresentation && !silent && placement.kind === 'shell' && !this.logicalTabs.has(pluginId)) {
       this.logicalTabs.set(pluginId, { title: summary.name, tabSessionId: randomUUID() })
     }
+    const viewStart = performance.now()
     const { view, url } = createPluginView(preparedSession, {
       pluginId, rootPath, main: manifest?.main, devUrl: summary.devUrl, ui, enter, mode,
       activation: opts?.activationContext
@@ -1297,7 +1322,8 @@ export class PluginHost {
       this.pendingEnter.set(pluginId, enter)
     }
 
-    bindPluginViewNavigation(pluginId, view.webContents, summary.dev === true, {
+    const logViewReady = bindPluginViewNavigation(pluginId, view.webContents, summary.dev === true, {
+      startedAt, sourceReadyAt, viewStart,
       current: () => this.entries.get(pluginId)?.view === view,
       live: () => !entry.scope.isClosing,
       onCrash: reason => this.handleRenderProcessGone(pluginId, reason),
@@ -1317,6 +1343,7 @@ export class PluginHost {
 
     bindPluginViewReady(view, ui, () => this.entries.get(pluginId) === entry && !entry.scope.isClosing && entry.documentStarted
       ? entry.documentEpoch : undefined, () => {
+      logViewReady()
       const state = this.getState(pluginId)
       if (state === 'opening') this.applyTransition(pluginId, 'load-ok')
       else if (state !== 'ready' && state !== 'active' && state !== 'background') return
@@ -1331,7 +1358,8 @@ export class PluginHost {
       }
       sendShellEvent({ type: 'plugin-ready', pluginId, generation: entry.generation })
       if (summary.dev) sendShellEvent({ type: 'plugin-log', pluginId, level: 'info', message: `启动完成：${summary.devUrl ?? rootPath}` })
-      this.publishTabs()
+      // 小窗已有独立的就绪通知。只有主窗和独立窗需要在加载完成时更新标签状态。
+      if (this.logicalTabs.has(pluginId) || this.getPlacement(pluginId).kind === 'detached') this.publishTabs()
       this.enforceAliveLimit()
 
     })
@@ -1343,8 +1371,9 @@ export class PluginHost {
     if (opts?.activationContext) { setActivationContext(scope, opts.activationContext); setBackgroundNonInteractive(scope, true) }
     scope.onActivityChanged(() => { this.scheduleHibernate(pluginId); this.enforceAliveLimit() })
     bindPluginRuntimeResources(scope, ses, () => { this.inputContexts.delete(pluginId) })
-    const releaseServer = operation?.releaseIndexServer
-    if (releaseServer) scope.addDisposer(() => {
+    const releaseServer = operation?.releasePreparedServer
+    if (quick && opts?.preparation) opts.preparation.releaseServer = releaseServer
+    if (indexOnly && releaseServer) scope.addDisposer(() => {
       if (isIndexSyncActivation(scope)) return releaseServer()
     })
     const entry: PluginEntry = {
@@ -1413,7 +1442,7 @@ export class PluginHost {
 
     raiseTransientViews()
     this.viewAppearance.watchNativeTheme()
-    if (silent || opts?.resumePlacement) {
+    if (silent || opts?.resumePlacement || opts?.backgroundTab) {
       this.startEntryLoad(entry)
     } else if (opts?.deferPresentation) {
       // Keep the old surface and logical tab until the guarded destination commits.
@@ -1430,7 +1459,7 @@ export class PluginHost {
     // 源码预览的 dev 插件：监听文件变更自动重载；devUrl 模式由框架 HMR 负责；
     // 产物目录预览不挂 watcher，避免构建中途的半成品产物触发重载
     if (summary.dev && summary.devSource) startDevWatch(pluginId, rootPath)
-    this.publishTabs()
+    // openPlugin 在移除 opening 标记后发布快照，避免同一个创建结果连续广播两次。
     // LRU：超限立即驱逐最久未激活的 background 插件
     this.enforceAliveLimit()
     return pluginId
@@ -1600,7 +1629,7 @@ export class PluginHost {
         const build = pluginRegistry.getBuildRevision(id)
         if (restorable && build !== previousBuild) { clearPluginSession(id); deleteSessionSnapshot(id) }
         const current = () => restorable && !this.shuttingDown && !this.barriers.has(id) && pluginRegistry.isEnabled(id) && getAppPathsGeneration() === pathsGeneration
-          && !pluginRegistry.get(id)?.dev && pluginRegistry.getBuildRevision(id) === build && this.closeRevisions.get(id) === closeRevision
+          && !pluginRegistry.isDevPlugin(id) && pluginRegistry.getBuildRevision(id) === build && this.closeRevisions.get(id) === closeRevision
           && this.getPlacementRevision(id) === revision
         const presented = () => current() && (placement.kind === 'shell' ? this.isShellActive(id)
           : placement.kind === 'quick' ? this.quickPluginId === id && isQuickVisible() && getQuickShowRevision() === quickRevision
@@ -1825,6 +1854,7 @@ export class PluginHost {
   showQuickPlugin(pluginId: string, enter?: PluginEnterPayload): void {
     const entry = this.entries.get(pluginId)
     if (!entry) return
+    const firstPresentation = entry.presentationPending
     entry.presentationPending = false
 
     // 换插件：旧 quick 插件退场（保留进程，走休眠策略）
@@ -1841,20 +1871,15 @@ export class PluginHost {
     setQuickContentSize({ height: QUICK_HEIGHT })
     finishQuickPluginReveal()
 
-    for (const candidate of this.entries.values()) {
-      if (this.getPlacement(candidate.pluginId).kind === 'quick') candidate.view.setVisible(candidate.pluginId === pluginId && this.getState(candidate.pluginId) !== 'opening')
-    }
-    // 置顶：摘下重挂到 quick contentView 顶端（叠在 quick 渲染层 view 之上）
+    // 旧会话已退场。刚创建的视图通常就在顶层，重复摘挂会让 Windows 重新合成首帧。
+    const state = this.getState(pluginId)
+    entry.view.setVisible(state !== 'opening')
     const quickWin = getQuickWindow()
     if (quickWin) {
-      try {
-        getQuickPluginParent()?.removeChildView(entry.view)
-        getQuickPluginParent()?.addChildView(entry.view)
-      } catch {
-        /* 已不在父视图 */
-      }
+      const parent = getQuickPluginParent()
+      if (parent && parent.children.at(-1) !== entry.view) parent.addChildView(entry.view)
       entry.view.setBounds(getQuickPluginBounds())
-      raiseTransientViews(getQuickWindow() ?? undefined)
+      raiseTransientViews(quickWin)
     }
 
     // 新 enter 载荷覆盖 pending（呼出关键词的 code）
@@ -1862,7 +1887,6 @@ export class PluginHost {
       this.pendingEnter.set(pluginId, enter)
     }
 
-    const state = this.getState(pluginId)
     // ready/background/active → 立即 enter；opening 等 did-finish-load
     if (state === 'ready' || state === 'active' || state === 'background') {
       this.sendEnter(pluginId)
@@ -1873,6 +1897,7 @@ export class PluginHost {
     else this.focusQuickShell()
 
     this.publishQuickPresentation(pluginId, true)
+    if (firstPresentation && getDevPluginSource(pluginId)) this.publishTabs()
   }
 
   /**
@@ -2110,7 +2135,7 @@ export class PluginHost {
   }
 
   /** Retire only an uncommitted renderer still owned by this preparation, never an adopted runtime. */
-  private async rollbackPreparedPresentation({ entry, source }: PluginPreparation): Promise<void> {
+  private async rollbackPreparedPresentation({ entry, source, releaseServer }: PluginPreparation): Promise<void> {
     if (!entry?.pendingLoadUrl || !entry.presentationPending || !source) return
     const pluginId = entry.pluginId
     if (this.entries.get(pluginId) !== entry || this.getPlacementRevision(pluginId) !== source.revision) return
@@ -2128,7 +2153,10 @@ export class PluginHost {
     else this.states.delete(pluginId)
     if (source.hibernated) { this.hibernated.set(pluginId, source.hibernated); releaseSessionMemory(pluginId) }
     if (source.lazyDetached) this.lazyDetached.add(pluginId)
-    const cleanup = this.disposeEntry(entry).finally(() => { if (this.closing.get(pluginId) === cleanup) this.closing.delete(pluginId) })
+    const cleanup = this.disposeEntry(entry).finally(async () => {
+      try { await releaseServer?.() }
+      finally { if (this.closing.get(pluginId) === cleanup) this.closing.delete(pluginId) }
+    })
     this.closing.set(pluginId, cleanup)
     await cleanup.catch(error => logWarn('lifecycle', `cancelled presentation cleanup failed: ${String(error)}`))
     this.publishTabs()
@@ -2172,7 +2200,8 @@ export class PluginHost {
     enter?: PluginEnterPayload,
     guard: () => boolean = () => true,
     layoutMode: PluginLaunchMode = target,
-    trustedNavigation = true
+    trustedNavigation = true,
+    captureTarget?: Promise<void>
   ): Promise<void> {
     pluginId = toPluginId(pluginId)
     const closeRevision = this.closeRevisions.get(pluginId) ?? 0
@@ -2220,11 +2249,14 @@ export class PluginHost {
         if (!presentationCurrent()) throw new Error('plugin launch cancelled')
       }
       try {
-        if (target === 'quick' && !await prepareQuickWindowForPlugin(presentationCurrent)) throw new Error('Quick window preparation was cancelled or failed')
         checkPresentation()
+        // 隐藏窗口与插件入口、会话并行准备，首次启动在创建视图前汇合，已有实例在迁移前汇合。
+        if (target === 'quick') preparation.quick = prepareQuickLaunch(presentationCurrent, captureTarget)
         if (!this.entries.has(pluginId)) {
           if (!trustedNavigation) throw new Error('MCP runtime is no longer available')
           await this.openPlugin(pluginId, enter, { container: target, layoutMode, deferPresentation: true, guard: presentationCurrent, preparation })
+        } else if (preparation.quick && !await preparation.quick.ready) {
+          throw new Error('快捷小窗暂时无法打开，请重试')
         }
         checkPresentation()
         const entry = this.entries.get(pluginId)
@@ -2257,6 +2289,10 @@ export class PluginHost {
         this.enforceAliveLimit()
       } catch (error) {
         await this.rollbackPreparedPresentation(preparation)
+        if (preparation.quick?.signal.aborted) {
+          checkAvailable()
+          throw new Error('快捷小窗暂时无法打开，请重试')
+        }
         throw error
       }
     }).finally(() => {
@@ -2603,7 +2639,7 @@ export class PluginHost {
    * 开了「退出即杀」（对齐 uTools）的 dev 插件除外——退后台立即休眠。
    */
   private isDevPlugin(pluginId: string): boolean {
-    return pluginRegistry.get(pluginId)?.dev === true && !this.killOnHidePlugins.has(pluginId)
+    return pluginRegistry.isDevPlugin(pluginId) && !this.killOnHidePlugins.has(pluginId)
   }
 
   /** 启动（或重置）空闲休眠计时；active/dev/quick 挂载中插件不计时 */

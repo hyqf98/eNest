@@ -203,10 +203,7 @@ export class ThemeChromeSurface {
     // 不碰插件与导航，因此放在 gesture 校验之后、插件相关动作之前。
     if (action.type === 'dock') {
       if (this.part !== 'rail' || (action.dock !== 'left' && action.dock !== 'right')) throw new Error('Invalid rail dock action')
-      // 动态 import 打断循环依赖：orbRailViews 静态引入本模块（创建 surface），
-      // 这里只能在调用点按需取用，不能提到顶层。
-      const { setOrbDockSide } = await import('@main/window/orbRailViews')
-      await setOrbDockSide(action.dock)
+      appearanceService.setOrbDockSide(action.dock)
       return
     }
     if (action.type === 'contribution') {

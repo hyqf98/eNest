@@ -1,0 +1,180 @@
+/* 图标底边落在台面中部，前沿以下留给单行名称。台面固定在轨道外，横滚只裁剪插件。 */
+.cinema-dock {
+  --label-size: max(11px, clamp(11px, 1.2cqw, 15px) * var(--font-scale));
+  --label-height: calc(var(--label-size) * 1.4);
+  --glass-base: calc(var(--label-height) + .1 * var(--cinema-unit));
+  --glass-edge: clamp(4px, .068 * var(--cinema-unit), 8px);
+  --glass-landing: calc(var(--glass-base) + var(--glass-edge) + .18 * var(--cinema-unit));
+  --glass-tint: color-mix(in srgb, var(--film) 62%, #82b1da);
+  --tile-headroom: max(20px, .25 * var(--cinema-unit));
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  padding-inline: clamp(10px, 1.6cqw, 24px);
+  gap: calc(var(--cinema-gap) / 3);
+  background: radial-gradient(ellipse 62% 50%, var(--film), transparent) center bottom / 100% calc(2 * var(--label-height)) no-repeat;
+  transform: translateY(calc(var(--cinema-away) * -14cqh));
+}
+.cinema-dock::before, .cinema-dock::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-inline: 0;
+  pointer-events: none;
+}
+/* 以近端棱线为支点压低玻璃，两个高光切面与前侧的折射边共用同一条基线。 */
+.cinema-dock::before {
+  bottom: calc(var(--glass-base) + var(--glass-edge) - 1px);
+  height: calc(.82 * var(--cinema-unit));
+  transform-origin: center bottom;
+  transform: perspective(980px) rotateX(58deg);
+  border-radius: min(var(--panel-radius), 22px) min(var(--panel-radius), 22px) 8px 8px;
+  border: 1px solid #ffffffa8;
+  background:
+    linear-gradient(118deg, #fff4, transparent 18% 31%, #ffffff54 31.2%, #ffffff0a 44%, transparent 68%, #ffffff40 86%, transparent 86.2%),
+    linear-gradient(to bottom, #ffffff38, transparent 60%, #ffffff42),
+    color-mix(in srgb, var(--glass-tint) 62%, transparent);
+  box-shadow: inset 0 2px 2px #ffffff80, inset 0 -2px 4px #ffffff8a, inset 0 0 0 3px #89bada3d, 0 -2px 8px #23497618;
+  backdrop-filter: blur(12px) saturate(145%);
+}
+.cinema-dock::after {
+  bottom: var(--glass-base);
+  height: var(--glass-edge);
+  border-radius: 2px 2px 9px 9px;
+  background:
+    linear-gradient(90deg, #fff9, transparent 3% 22%, #fffb 34%, transparent 50% 70%, #ffffff8c 78%, transparent 96%, #fffb),
+    linear-gradient(#fff, #749cba85 35%, #b7d9f27a 76%, #fff9), var(--glass-tint);
+  box-shadow: 0 1px 1px #43638154, 0 4px 7px var(--cinema-shadow), 0 8px 22px -3px var(--cinema-shadow);
+}
+.cinema-dock .cinema-step {
+  --cinema-control: clamp(30px, 3.1cqw, 48px);
+  margin-bottom: calc(var(--glass-landing) - var(--tile-headroom));
+  border-radius: 50%;
+  background: var(--film);
+  color: var(--ink);
+}
+.cinema-step .ui-icon-btn-glyph svg { width: 56%; height: 56%; }
+.cinema-track {
+  display: flex;
+  position: relative;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  overscroll-behavior-inline: contain;
+}
+@media (forced-colors: none) and (prefers-contrast: no-preference) and (prefers-reduced-transparency: no-preference) {
+  .cinema-track[data-fade-left] { --fade-left: min(15%, calc(.62 * var(--cinema-unit))); }
+  .cinema-track[data-fade-right] { --fade-right: min(15%, calc(.62 * var(--cinema-unit))); }
+  .cinema-track:is([data-fade-left], [data-fade-right]) {
+    mask-image: linear-gradient(90deg, transparent calc(.25 * var(--fade-left, 0px)), black var(--fade-left, 0px),
+      black calc(100% - var(--fade-right, 0px)), transparent calc(100% - .25 * var(--fade-right, 0px)));
+  }
+}
+.cinema-entry {
+  --cinema-scale: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: calc(var(--glass-landing) - var(--label-height));
+  flex: 0 0 var(--cinema-unit);
+  min-width: 0;
+  padding: var(--tile-headroom) 4px 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--card-radius);
+  cursor: pointer;
+  color: color-mix(in srgb, var(--ink) 88%, var(--muted));
+}
+.cinema-entry::before {
+  content: '';
+  position: absolute;
+  bottom: calc(var(--glass-landing) - .09 * var(--cinema-unit));
+  width: 90%;
+  height: calc(.18 * var(--cinema-unit));
+  background: radial-gradient(closest-side, #0e213c69, transparent);
+}
+.cinema-entry[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  bottom: calc(var(--glass-base) + var(--glass-edge) * .5 - 1.5px);
+  width: 32%;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--highlight);
+  box-shadow: 0 0 6px var(--highlight);
+}
+/* 焦点跟随图标，避开台面和名称。 */
+.cinema-home .cinema-entry:focus-visible { outline: none; }
+.cinema-entry:focus-visible .cinema-tile { outline: 2px solid var(--highlight); outline-offset: 2px; }
+.cinema-entry:has(+ [aria-current='true']), .cinema-entry[aria-current='true'] + .cinema-entry { --cinema-scale: .3; }
+.cinema-entry[aria-current='true'] { --cinema-scale: 1; color: var(--ink); }
+.cinema-tile {
+  width: calc(.59 * var(--cinema-unit));
+  aspect-ratio: 1;
+  position: relative;
+  border-radius: 26%;
+  background: var(--film);
+  transition: transform .28s cubic-bezier(.18, .88, .22, 1.22), box-shadow .2s;
+  transform-origin: center bottom;
+  box-shadow: 0 2px 3px #18273938, 0 7px 12px -5px var(--cinema-shadow);
+  pointer-events: none;
+}
+.cinema-tile .desktop-icon {
+  -webkit-box-reflect: below 0 linear-gradient(transparent 72%, #0007);
+}
+.cinema-entry:is(:hover, [aria-current='true'], :has(+ [aria-current='true'])) .cinema-tile,
+.cinema-entry[aria-current='true'] + .cinema-entry .cinema-tile {
+  transform: perspective(250px) translateY(calc(-.03 * var(--cinema-unit) * var(--cinema-scale) * var(--k, 1)))
+    rotateY(calc(var(--mx, 0) * var(--k, 1) * 13deg)) rotateX(calc(var(--my, 0) * var(--k, 1) * -13deg))
+    scale(calc(1 + .16 * var(--cinema-scale) * var(--k, 1)));
+}
+.cinema-entry[data-enabled='false'] .cinema-tile { filter: grayscale(.82); opacity: .62; }
+[data-editing='true'] .cinema-entry[data-enabled='false'] .cinema-label { text-decoration: line-through; }
+.cinema-entry[aria-current='true'] .cinema-tile {
+  box-shadow: 0 3px 4px #18273936, 0 7px 17px -6px color-mix(in srgb, var(--cinema-color) 56%, transparent);
+}
+.cinema-entry:is([data-opened='true'], [data-updatable='true']) .cinema-tile::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 18%;
+  aspect-ratio: 1;
+  background: var(--ok);
+  border: 2px solid var(--pane);
+  border-radius: 50%;
+}
+.cinema-entry[data-updatable='true'] .cinema-tile::after { background: var(--warning); }
+.cinema-entry[aria-busy='true'] { opacity: .55; cursor: progress; }
+.cinema-label {
+  max-width: 100%;
+  line-height: var(--label-height);
+  font-size: var(--label-size);
+  font-weight: 550;
+  text-shadow: 0 0 2px var(--pane), 0 1px 5px var(--pane);
+  pointer-events: none;
+}
+.cinema-entry[aria-current='true'] .cinema-label { font-weight: 650; }
+
+@container leaf (max-width: 655px) and (max-height: 370px) {
+  .cinema-dock { --label-height: 0px; }
+}
+
+/* 低档只给当前图标保留短倒影，接触阴影和玻璃棱线使用静态渐变。 */
+.home-scroll[data-still] .cinema-dock {
+  & .cinema-tile { transform: none; }
+  & .cinema-entry:not([aria-current='true']) .desktop-icon { -webkit-box-reflect: none; }
+  & .cinema-entry[aria-current='true'] .cinema-tile { scale: 1.1; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .cinema-dock::before, .cinema-dock::after { background: var(--pane); backdrop-filter: none; }
+  .cinema-tile .desktop-icon { -webkit-box-reflect: none; }
+  .cinema-entry[aria-current='true'] .cinema-tile { outline: 2px solid var(--highlight); outline-offset: 2px; }
+}

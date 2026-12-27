@@ -1,0 +1,214 @@
+/* 市场上半屏使用宽银幕构图，底部的展映卡片按容器尺寸分组，翻页容量由列表回传。 */
+.desktop-leaf[data-view='cinema'] .shop-floor {
+  --cinema-gap: clamp(6px, var(--spacing) * .62, 2.5cqh);
+  --cinema-round: calc(var(--control-radius) * 2.1);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 36%;
+  gap: clamp(8px, var(--spacing), 3.5cqh);
+  min-width: 0;
+  min-height: 0;
+  color: var(--ink);
+
+  /* 侧光与框内的反光跟随选中的插件色，真实截图仍由共享图库负责预览和翻页。 */
+  & :is(.shop-spot, .shop-card) { --cinema-tint: rgb(from var(--t) r g b / var(--catalog-opacity)); }
+  & .shop-spot {
+    position: relative;
+    container: cinema-spot / size;
+    display: grid;
+    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+    min-width: 0;
+    align-items: center;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--panel-radius);
+    border: var(--stroke) solid color-mix(in srgb, var(--t) 26%, var(--line));
+    background:
+      radial-gradient(ellipse 55% 124% at 86% 88%, color-mix(in srgb, var(--t) 54%, transparent), transparent 85%),
+      linear-gradient(112deg, var(--film) 20%, color-mix(in srgb, var(--cinema-tint) 15%, var(--film)));
+    box-shadow: inset 0 1px #ffffff2b, 0 16px 35px -26px #09112270;
+  }
+  & .shop-spot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(119deg, transparent 50%, #ffffff18 50.1%, transparent 65%, #ffffff0c 65.1%, transparent 90%);
+    translate: calc(var(--px, 0) * var(--k, 1) * -18px) 0;
+    pointer-events: none;
+  }
+  & .shop-preview {
+    grid-area: 1 / 2;
+    justify-self: center;
+    position: relative;
+    width: min(86%, 124cqh);
+    height: 82%;
+    min-width: 0;
+    min-height: 0;
+    border-radius: calc(.8 * var(--card-radius));
+    background: var(--film);
+    box-shadow: 0 0 0 min(6px, 3 * var(--stroke)) var(--glow), 0 6px 0 #ffffff30, 0 19px 39px -10px #0610225c;
+    transform: perspective(1200px) translateX(calc(var(--px, 0) * var(--k, 1) * 10px))
+      rotateY(calc(11deg + var(--px, 0) * var(--k, 1) * 5deg)) rotateX(calc(var(--py, 0) * var(--k, 1) * -4deg)) rotateZ(-1.5deg);
+    transition: transform .32s var(--animate);
+  }
+  & .shop-preview:is(:hover, :focus-within) {
+    transform: perspective(1200px) rotateY(calc(11deg - var(--k, 1) * 8deg)) rotateZ(calc(-1.5deg + var(--k, 1) * 1.2deg)) scale(calc(1 + .028 * var(--k, 1)));
+  }
+  & .shop-info {
+    grid-area: 1 / 1;
+    padding-inline: 4.5cqw 1cqw;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(6px, var(--spacing) * .8, 4cqh);
+  }
+  & .shop-title, & .shop-hit { display: flex; align-items: center; }
+  & .shop-title { gap: clamp(7px, var(--spacing), 1.9cqw); }
+  & .shop-logo {
+    display: block;
+    flex: none;
+    width: clamp(30px, min(5.2cqw, 19cqh) * var(--density), 77px);
+    aspect-ratio: 1;
+    border-radius: 25%;
+    box-shadow: 0 7px 16px -5px color-mix(in srgb, var(--t) 61%, transparent);
+  }
+  & .shop-title h2 {
+    color: var(--ink);
+    font-family: var(--font-heading);
+    font-size: clamp(21px, min(3.85cqw, 15cqh) * var(--font-scale), 61px);
+    line-height: 1.2;
+    letter-spacing: -.03em;
+  }
+  & .shop-summary {
+    color: color-mix(in srgb, var(--ink) 61%, var(--muted));
+    font-size: max(11px, min(7.2cqh, clamp(13px, 1.48cqw, 20px) * var(--font-scale)));
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    margin: 0;
+  }
+  & .shop-meta { color: var(--muted); font-size: max(11px, clamp(11px, 1.1cqw, 15px) * var(--font-scale)); }
+  & .shop-actions {
+    --shop-action-size: clamp(32px, 14cqh * var(--density), 49px);
+    gap: var(--cinema-gap);
+    margin-top: 1.8cqh;
+  }
+  & .shop-actions .ui-icon-btn:hover:not(:disabled) {
+    transform: translateY(calc(-2px * var(--k, 1)));
+    box-shadow: 0 7px 20px -7px color-mix(in srgb, var(--t) 65%, transparent);
+  }
+
+  /* 渐隐在卡片底色上，文字和安装按钮拥有完整对比度。 */
+  & .shop-list {
+    --shop-columns: min(5, var(--market-columns));
+    --shop-rows: 2;
+    display: grid;
+    grid-template-columns: repeat(var(--shop-columns), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--shop-rows), minmax(0, 1fr));
+    min-width: 0;
+    min-height: 0;
+    gap: var(--cinema-gap);
+  }
+  & .shop-card {
+    container: cinema-ticket / size;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+    min-width: 0;
+    border-radius: calc(.85 * var(--card-radius));
+    border: var(--stroke) solid var(--line);
+    background: linear-gradient(108deg, color-mix(in srgb, var(--cinema-tint) 19%, var(--film)), var(--film) 85%);
+    transition: border-color .22s, box-shadow .22s;
+  }
+  & .shop-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 18% 50%, color-mix(in srgb, var(--t) 27%, transparent), transparent 77%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .26s;
+  }
+  & .shop-card:is([data-current='true'], :focus-within) {
+    border-color: color-mix(in srgb, var(--t) 68%, var(--highlight));
+    box-shadow: inset 0 0 0 min(1px, var(--stroke)) var(--t), 0 9px 21px -13px var(--t);
+  }
+  & .shop-card:is([data-current='true'], :hover)::before { opacity: 1; }
+  & .shop-hit {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    padding-inline: min(20px, 6cqw * var(--density)) min(10px, 2cqw);
+    text-align: left;
+    border-radius: inherit;
+    gap: min(6cqw, var(--cinema-gap));
+    color: var(--ink);
+  }
+  & .shop-hit .shop-logo {
+    width: min(22cqw, 60cqh, 20cqw * var(--density));
+    transition: transform .26s var(--animate);
+  }
+  & .shop-card:hover .shop-hit .shop-logo {
+    transform: perspective(220px) rotateY(calc(var(--mx, 0) * 17deg * var(--k, 1))) rotateX(calc(var(--my, 0) * -15deg * var(--k, 1)));
+  }
+  & .shop-copy { display: grid; min-width: 0; gap: min(4cqh, 5px); }
+  & .shop-copy strong { font-size: max(11px, min(24cqh, clamp(12px, 7.5cqw, 17px) * var(--font-scale))); line-height: 1.4; }
+  & .shop-copy :is(small, .shop-description) {
+    font-size: max(11px, min(19cqh, clamp(11px, 5.9cqw, 14px) * var(--font-scale)));
+    color: var(--muted);
+    line-height: 1.3;
+  }
+  & .shop-card .shop-add {
+    align-self: center;
+    width: clamp(24px, 16cqw, 37px);
+    height: auto;
+    aspect-ratio: 1;
+    margin-inline-end: min(4cqw, 14px);
+    border-radius: var(--cinema-round);
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    transition: background .2s, transform .22s var(--animate);
+  }
+  & .shop-card .shop-add:hover:not(:disabled) { background: var(--ink); color: var(--floor); transform: scale(calc(1 + .09 * var(--k, 1))); }
+
+  @container cinema-ticket (height < 80px) { & .shop-description { display: none; } }
+  @container cinema-ticket (height < 46px) { & .shop-copy small { display: none; } }
+  @container cinema-spot (height < 205px) { & .shop-meta { display: none; } }
+  @container cinema-spot (height < 165px) { & .shop-summary { -webkit-line-clamp: 1; } }
+  @container market (width >= 1280px) { & .shop-list { --shop-columns: min(6, var(--market-columns)); } }
+  @container market (width < 1000px) { & .shop-list { --shop-columns: min(4, var(--market-columns)); } }
+  @container market (width < 730px) {
+    & .shop-list { --shop-columns: min(3, var(--market-columns)); }
+  }
+  @container market (width < 530px) {
+    & .shop-list { --shop-columns: min(2, var(--market-columns)); }
+    & .shop-spot { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding-block: 8px; }
+    & .shop-preview { grid-area: 1 / 1; height: 89%; width: min(76%, 78cqh); }
+    & .shop-info { grid-area: 2 / 1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-inline: 4cqw; gap: 5px; }
+    & .shop-title h2 { font-size: calc(17px * var(--font-scale)); }
+    & .shop-title .shop-logo { width: 23px; }
+    & .shop-summary, & .shop-meta { display: none; }
+    & .shop-actions { --shop-action-size: 30px; gap: 4px; margin: 0; }
+  }
+  @container market (height < 393px) {
+    grid-template-rows: minmax(0, 1fr) 28%;
+    & .shop-list { --shop-rows: 1; }
+  }
+  .home-scroll[data-still] & {
+    & .shop-spot, & .shop-card { background: var(--film); box-shadow: none; }
+    & .shop-spot::before, & .shop-card::before { content: none; }
+    & .shop-preview { transform: none; box-shadow: 0 2px 8px var(--catalog-shadow); }
+    & .shop-logo { box-shadow: none; }
+    & .shop-card:hover .shop-hit .shop-logo { transform: none; }
+    & .shop-card[data-current='true'] { background: color-mix(in srgb, var(--cinema-tint) 20%, var(--film)); }
+  }
+}

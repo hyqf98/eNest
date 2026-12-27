@@ -28,8 +28,8 @@ export const catalogBridge = {
   stopPerformanceCapture: () => ipcRenderer.invoke(IpcChannels.ShellStopPerformanceCapture),
   exportPerformanceCapture: (en = false) => ipcRenderer.invoke(IpcChannels.ShellExportPerformanceCapture, en === true),
   restoreTabs: (ids) => ipcRenderer.invoke(IpcChannels.ShellRestoreTabs, ids).then(() => undefined),
-  openPlugin: (id: string, enter?: { code?: string; payload?: unknown }) =>
-    expectOk(ipcRenderer.invoke(IpcChannels.ShellOpenPlugin, id, enter)),
+  openPlugin: (id, enter, intent) =>
+    expectOk(ipcRenderer.invoke(IpcChannels.ShellOpenPlugin, id, enter, intent)),
   stopPluginResources: pluginId => expectOk(ipcRenderer.invoke(IpcChannels.ShellStopPluginResources, pluginId)),
   hidePlugins: () => expectOk(ipcRenderer.invoke(IpcChannels.ShellHidePlugins)),
   getPluginShortcuts: () => ipcRenderer.invoke(IpcChannels.ShellGetPluginShortcuts),

@@ -3,9 +3,7 @@ import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QuickLauncherApp } from './QuickLauncherApp'
 import { useAppearanceSync } from '@renderer/hooks/useAppearanceSync'
-import { useI18n } from '@renderer/hooks/useI18n'
-import { configureLocalePersistence } from '@renderer/i18n'
-import { initMotion } from '@renderer/gsap/marketMotion'
+import { configureLocalePersistence, useI18nStore } from '@renderer/i18n/locale'
 import '@renderer/styles/tokens.css'
 import '@renderer/styles/base.css'
 import '@renderer/styles/windowFrame.css'
@@ -24,8 +22,8 @@ configureLocalePersistence({
 
 function QuickEntry() {
   useAppearanceSync()
-  const { hydrate } = useI18n()
-  useEffect(() => { initMotion(); void hydrate().catch(() => undefined) }, [hydrate])
+  const hydrate = useI18nStore(state => state.hydrate)
+  useEffect(() => { void hydrate().catch(() => undefined) }, [hydrate])
   return <QuickLauncherApp />
 }
 

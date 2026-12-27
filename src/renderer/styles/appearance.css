@@ -3,3 +3,27 @@
 @import './semanticAppearance.css';
 @import '@renderer/themes/default/quick/semanticAppearance.css';
 @import './appearanceReducedMotion.css';
+
+/* 原生插件视图与宿主分层合成。只在宿主背景上模糊一次，避免把文字和编辑器一起滤掉。 */
+:root {
+  --plugin-backdrop-fill: var(--bg);
+  --plugin-backdrop-filter: none;
+}
+@supports (backdrop-filter: blur(1px)) {
+  :root.has-bg-media {
+    --plugin-backdrop-opacity: clamp(0, var(--appearance-card-opacity, .2), 1);
+    --plugin-backdrop-fill: color-mix(in srgb, var(--bg) calc(66% + var(--plugin-backdrop-opacity) * 34%), transparent);
+    --plugin-backdrop-filter: blur(calc(12px + 10px * var(--plugin-backdrop-opacity))) saturate(1.12);
+  }
+  /* 主题渐变本身已有底色，保留原有色带。图片、视频和动态背景用上方较浓的底色。 */
+  :root.has-bg-media.has-bg-gradient:not(.has-bg-effect) {
+    --plugin-backdrop-fill: color-mix(in srgb, var(--bg) calc(var(--plugin-backdrop-opacity) * 100%), transparent);
+  }
+  :root.has-bg-media[data-anim='low'] { --plugin-backdrop-filter: blur(6px); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root.has-bg-media {
+    --plugin-backdrop-fill: var(--bg) !important;
+    --plugin-backdrop-filter: none !important;
+  }
+}

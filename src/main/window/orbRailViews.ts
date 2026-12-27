@@ -79,17 +79,8 @@ export function getOrbRailState(): OrbRailState {
 }
 
 /**
- * 首页自绘 Tab 条的投影（classic 模式）。
- *
- * 首页是铺满整窗的原生视图，会盖住主壳 DOM 标题栏，所以主壳那排 Tab 在首页看不见，
- * 由首页自己画一条。数据源**直接读宿主实时状态**，而不是 lastState：
- *
- * lastState.tabs 要经过「主进程发 plugin-tabs → 主壳 store 更新 → 回推
- * shell:sync-orb-state → setOrbRailState」一次完整往返才被填上。首页往往在这次
- * 往返完成前就 ready 了，于是首屏拉到空投影——用户看到的就是"刷新进入首页没有
- * Tab 条，切去设置再回来才有"。直读 PluginHost 没有这个空窗。
- *
- * tabStyle / view / activeTabId 仍取 lastState：它们是主壳视图状态，宿主实时值就是它。
+ * 首页可以先于主壳就绪。会话列表直接读 PluginHost，以免首屏漏掉已经打开的插件。
+ * 导航方式、当前视图和激活项使用主壳最近一次同步的状态。
  */
 export function buildHomeTabsSnapshot(): HomeTabsSnapshot {
   return {
@@ -208,25 +199,6 @@ function applyClassicBounds(): void {
 /** 圆轨停靠边：以主题解析结果为准（settingsStore 唯一事实来源），缺省左侧 */
 function readOrbDock(theme = readTheme()): 'left' | 'right' {
   return theme.appearance?.layout.orbDock === 'right' ? 'right' : 'left'
-}
-
-/**
- * 持久化圆轨停靠边：写内置主题 profile 的 orbDock 字段。
- * 设置页的「圆轨停靠」与拖拽换边共用这一份数据，不存在第二套停靠状态。
- * appearanceService 广播新快照后，applyRailBounds 会按新值重排原生视图。
- */
-export async function setOrbDockSide(dock: 'left' | 'right'): Promise<void> {
-  if (dock !== 'left' && dock !== 'right') throw new Error('Invalid orb dock side')
-  const { appearanceService } = await import('@main/theme/appearanceService')
-  const { DEFAULT_THEME_IDENTITY } = await import('@shared/theme/builtinThemes')
-  const snapshot = appearanceService.getAppearanceSnapshot()
-  const pack = snapshot.packs.find(candidate =>
-    candidate.source === DEFAULT_THEME_IDENTITY.source && candidate.id === DEFAULT_THEME_IDENTITY.id)
-  if (!pack) throw new Error('Host navigation settings are unavailable')
-  const field = pack.settings.groups.flatMap(group => group.fields)
-    .find(candidate => candidate.binding.target === 'layout' && candidate.binding.key === 'orbDock')
-  if (!field) throw new Error('orbDock binding is unavailable')
-  appearanceService.updateThemeProfile({ theme: DEFAULT_THEME_IDENTITY, values: { [field.key]: dock } })
 }
 
 function applyRailBounds(): void {
@@ -485,14 +457,7 @@ export function setOrbRailState(state: OrbRailProjection): void {
   if (JSON.stringify(next) === JSON.stringify(lastState)) return
   lastState = next
   broadcastState()
-  /*
-   * 首页自绘 Tab 条也吃这份数据，必须一起刷新。
-   *
-   * 首页通常比主壳先就绪，它启动时 getTabs() 拿到的是空投影；之后主壳 hydrate
-   * 通过 shell:sync-orb-state 推来真实 tabs，如果这里不通知首页，Tab 条会一直是空的
-   * ——表现为"进设置再回首页才显示"（那次往返触发了重新拉取）。
-   * 用动态 import 断开与 HomeSurfaceManager 的静态依赖环。
-   */
+  // 可能已有首页在使用旧快照。动态导入避免与 HomeSurfaceManager 循环依赖。
   void import('@main/home/HomeSurfaceManager')
     .then(({ homeSurfaceManager }) => homeSurfaceManager.publishTabs())
     .catch(() => undefined)

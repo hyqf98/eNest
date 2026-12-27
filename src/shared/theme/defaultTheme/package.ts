@@ -1,11 +1,11 @@
 /** 唯一内置主题随宿主编译，不从插件仓安装；浅色、深色共用身份和设置声明。 */
-import type { ThemePackV2 } from '@shared/types/appearance'
+import type { ThemePackV2, ThemeSettingsField } from '@shared/types/appearance'
 import type { PluginContributes } from '@shared/types/plugin/contributions'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { THEME_TOKEN_PRESETS } from '@shared/theme/presets'
 import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import { BUILTIN_BACKGROUND_EFFECTS, DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
-import { LAYOUT_OPACITY } from '@shared/theme/layoutOpacity'
+import { LAYOUT_OPACITY, type LayoutOpacityKey } from '@shared/theme/layoutOpacity'
 import { DAYMIST_PALETTE, DAYMIST_SOLID_COLOR, DAYMIST_TOKENS, MACOS_GLASS_PALETTES } from './daymist'
 
 export const DEFAULT_THEME_IDENTITY = Object.freeze({ source: 'enest.builtin', id: 'default' } as const)
@@ -24,9 +24,23 @@ const background = {
   warmth: 0.5, grain: 0.12, scale: 1, wash: 0.35,
   kind: 'gradient' as const, palette: 'macos-warm', color: DAYMIST_SOLID_COLOR, opacity: 0.85, fit: 'cover' as const,
 }
-const layout = { variant: 'default', tabStyle: 'classic' as const, settingsTransition: 'none' as const, detailTransition: 'none' as const, density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 3 }
+const mediaBackground = [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }]
+const layout = {
+  variant: 'default', tabStyle: 'classic' as const, tabAutoHide: false, orbDock: 'left' as const,
+  settingsTransition: 'none' as const, detailTransition: 'none' as const,
+  density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1520, columns: 6,
+}
 const notifications = { layout: 'card' as const, accent: 'stripe' as const, radius: 16, borderWidth: 1, density: 1, shadow: 'soft' as const }
 const splash = { type: 'brand' as const, media: null, opacity: 0.55 }
+
+/** 档案存不透明度。只有显式声明透明度的滑杆才反向显示百分比。 */
+function transparency(key: LayoutOpacityKey, label: string, labelEn: string): ThemeSettingsField {
+  return {
+    key, label, labelEn, type: 'slider', presentation: 'transparency',
+    ...LAYOUT_OPACITY[key].slider, binding: { target: 'layout', key },
+  }
+}
+
 function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
   const tokens: Record<string, string> = { ...THEME_TOKEN_PRESETS[mode], ...DAYMIST_TOKENS[mode] }
   // Link color follows accent until a theme/profile explicitly overrides it.
@@ -37,8 +51,8 @@ function defaultTokens(mode: 'light' | 'dark'): Record<string, string> {
 const lightTokens = defaultTokens('light')
 const pack: ThemePackV2 = {
   id: 'default', name: 'eNest 默认主题', nameEn: 'eNest Default', source: DEFAULT_THEME_IDENTITY.source, mode: 'system', version: 5,
-  description: '默认使用 macOS 风格暖色渐变和玻璃材质。可选国风画景、晴空海岸和幻想画景。',
-  descriptionEn: 'Uses a macOS-style warm gradient and glass surfaces by default, with optional Chinese, coastal, and fantasy backgrounds.',
+  description: '3 种首页布局，背景与配色自由搭配。',
+  descriptionEn: 'Three home layouts with independent backgrounds and colors.',
   schemaVersion: 2, tokens: {}, palettes: [DAYMIST_PALETTE, ...MACOS_GLASS_PALETTES],
   /*
    * 内置主题不声明 quick / settingsPage / chrome.classic：
@@ -51,65 +65,121 @@ const pack: ThemePackV2 = {
     dark: { tokens: defaultTokens('dark'), fonts: { ...fonts }, components: { ...components }, background: { ...background }, layout: { ...layout }, notifications: { ...notifications }, splash: { ...splash }, animation: DEFAULT_ANIMATION_LEVEL },
   },
   settings: {
-    version: 9,
+    version: 10,
     groups: [
       {
-        id: 'visual', title: 'macOS 外观预设', titleEn: 'macOS appearance presets',
-        description: '用一张预设统一背景渐变、玻璃材质和前景层次，减少逐项调色。',
-        descriptionEn: 'Use one preset for the background gradient, glass material and surface hierarchy instead of tuning colors one by one.',
-        fields: [{
-          key: 'visualPreset', label: '外观预设', labelEn: 'Appearance preset', type: 'select' as const, default: background.palette,
-          presentation: 'cards' as const,
-          options: [
-            // 通用色板的缩略图会继承当前强调色，这里预览切回系统蓝后的颜色。
-            { label: '系统蓝玻璃', labelEn: 'System blue glass', value: 'theme', description: '清爽的系统蓝与中性灰，适合长时间使用。', descriptionEn: 'System blue with neutral gray for long sessions.',
-              preview: { kind: 'swatch', stops: ['color-mix(in srgb, var(--bg) 84%, #348ef2)', 'var(--surface-2)'] } },
-            { label: '暖色玻璃', labelEn: 'Warm glass', value: 'macos-warm', description: '加入杏色和粉色暖光，页面保持轻盈。', descriptionEn: 'Adds apricot and rose warmth while keeping the surface light.' },
-            { label: '玫瑰晨光', labelEn: 'Rose dawn', value: 'macos-rose', description: '玫瑰粉渐变过渡到淡紫色，搭配莓红按钮。', descriptionEn: 'A soft rose-to-lilac gradient with a berry accent.' },
-            { label: '冰蓝玻璃', labelEn: 'Ice glass', value: 'macos-ice', description: '蓝紫冷光与半透明层次，接近 macOS 系统材质。', descriptionEn: 'Cool blue-violet light with translucent system-like layers.' },
-            { label: '石墨玻璃', labelEn: 'Graphite glass', value: 'macos-graphite', description: '浅色用银灰，深色用石墨灰，搭配雾蓝按钮。', descriptionEn: 'Silver by day, graphite by night, with a steel blue accent.' },
-          ],
-          binding: { target: 'background' as const, key: 'palette' as const },
-        }],
+        id: 'layout', title: '首页与导航', titleEn: 'Home and navigation', fields: [
+          {
+            key: 'homeLayout', label: '首页布局', labelEn: 'Home layout', type: 'select', presentation: 'cards',
+            default: layout.variant, binding: { target: 'layout', key: 'variant' },
+            options: [
+              { value: 'default', label: '空间悬浮桌面', labelEn: 'Floating desktop' },
+              { value: 'toy', label: '立体玩具桌面', labelEn: 'Toy desktop' },
+              { value: 'cinema', label: '沉浸大屏', labelEn: 'Immersive display' },
+            ],
+          },
+          {
+            key: 'motion', label: '动画强度', labelEn: 'Motion', type: 'select', default: DEFAULT_ANIMATION_LEVEL,
+            help: '中、高档开启首页视差和动态画景。', helpEn: 'Medium and High enable parallax and animated scenes.',
+            options: [{ label: '低', labelEn: 'Low', value: 'low' }, { label: '中', labelEn: 'Medium', value: 'medium' }, { label: '高', labelEn: 'High', value: 'high' }],
+            binding: { target: 'animation', key: 'level' },
+          },
+          {
+            key: 'tabStyle', label: '标签栏样式', labelEn: 'Tab bar', type: 'select', default: layout.tabStyle,
+            options: [{ label: '经典顶栏', labelEn: 'Top tabs', value: 'classic' }, { label: '悬浮圆轨', labelEn: 'Orb rail', value: 'orb' }],
+            binding: { target: 'layout', key: 'tabStyle' },
+          },
+          {
+            key: 'tabAutoHide', label: '自动隐藏标题栏', labelEn: 'Auto-hide titlebar', type: 'switch', default: layout.tabAutoHide,
+            help: '移到窗口顶部展开。', helpEn: 'Move to the top edge to reveal it.',
+            binding: { target: 'layout', key: 'tabAutoHide' }, visibleWhen: { field: 'tabStyle', equals: 'classic' },
+          },
+          {
+            key: 'orbDock', label: '圆轨停靠', labelEn: 'Orb rail position', type: 'select', default: layout.orbDock,
+            options: [{ label: '左侧', labelEn: 'Left', value: 'left' }, { label: '右侧', labelEn: 'Right', value: 'right' }],
+            help: '可拖动把手换边。', helpEn: 'Drag the handle to switch sides.',
+            binding: { target: 'layout', key: 'orbDock' }, visibleWhen: { field: 'tabStyle', equals: 'orb' },
+          },
+        ],
       },
       {
-        id: 'background', title: '背景与启动画面', titleEn: 'Background and splash',
-        description: '默认使用渐变和玻璃层次。图片或视频只在确有需要时启用。',
-        descriptionEn: 'Gradients and glass layers are used by default. Enable an image or video only when needed.',
-        fields: [
-          { key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select', default: background.kind, options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '渐变氛围', labelEn: 'Gradient', value: 'gradient' }, { label: '图片', labelEn: 'Image', value: 'image' }, { label: '视频', labelEn: 'Video', value: 'video' }], binding: { target: 'background', key: 'kind' } },
-          // 图片/视频与背景动效互斥：动效开启时媒体层画不出来，媒体生效时动效被跳过。
-          // 两边都只禁用不清空，用户切回另一侧时原配置还在。
-          { key: 'media', label: '背景图片或视频', labelEn: 'Background image or video', type: 'media', default: null, binding: { target: 'background', key: 'media' }, disabledWhen: { field: 'backgroundEffect', equals: 'none', not: true } },
-          { key: 'backgroundOpacity', label: '背景不透明度', labelEn: 'Background opacity', type: 'slider', default: 0.85, min: 0, max: 1, step: 0.01, binding: { target: 'background', key: 'opacity' } },
-          { key: 'backgroundFit', label: '媒体填充方式', labelEn: 'Media fit', type: 'select', default: 'cover', help: '仅控制图片和视频，不改变氛围配色与背景动效。', helpEn: 'Only affects images and videos; it does not change the atmosphere palette or background effect.', options: [{ label: '填满', labelEn: 'Fill', value: 'cover' }, { label: '完整显示', labelEn: 'Fit whole', value: 'contain' }], binding: { target: 'background', key: 'fit' } },
+        id: 'background', title: '背景与配色', titleEn: 'Background and colors', fields: [
+          {
+            key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select', presentation: 'dropdown',
+            default: background.kind, binding: { target: 'background', key: 'kind' },
+            options: [
+              { label: '无', labelEn: 'None', value: 'none' }, { label: '渐变氛围', labelEn: 'Gradient', value: 'gradient' },
+              { label: '图片', labelEn: 'Image', value: 'image' }, { label: '视频', labelEn: 'Video', value: 'video' },
+            ],
+          },
+          {
+            key: 'visualPreset', label: '外观预设', labelEn: 'Appearance preset', type: 'select', default: background.palette,
+            presentation: 'cards',
+            options: [
+              // 通用色板的缩略图会继承当前强调色，这里预览切回系统蓝后的颜色。
+              { label: '系统蓝玻璃', labelEn: 'System blue glass', value: 'theme',
+                preview: { kind: 'swatch', stops: ['color-mix(in srgb, var(--bg) 84%, #348ef2)', 'var(--surface-2)'] } },
+              { label: '暖色玻璃', labelEn: 'Warm glass', value: 'macos-warm' },
+              { label: '玫瑰晨光', labelEn: 'Rose dawn', value: 'macos-rose' },
+              { label: '冰蓝玻璃', labelEn: 'Ice glass', value: 'macos-ice' },
+              { label: '石墨玻璃', labelEn: 'Graphite glass', value: 'macos-graphite' },
+            ],
+            binding: { target: 'background', key: 'palette' },
+          },
           { key: 'backgroundEffect', label: '背景动效', labelEn: 'Background effect', type: 'select', default: background.effect,
-            help: '浅色显示日景，深色显示夜景。在「布局与动画」选中档或高档即可播放，系统减少动态效果时显示静态画面。',
-            helpEn: 'Light mode shows daytime scenes and dark mode shows evening scenes. Choose Medium or High under Layout and motion to play them. Reduced motion keeps them still.',
+            help: '浅色看日景，深色看夜景。', helpEn: 'Light mode shows day scenes, dark mode shows night scenes.',
             options: [
               { label: '关闭', labelEn: 'Off', value: DEFAULT_BACKGROUND_EFFECT },
               ...BUILTIN_BACKGROUND_EFFECTS.map(effect => ({ label: effect.name, labelEn: effect.nameEn, value: effect.id })),
             ],
             binding: { target: 'background', key: 'effect' },
-            disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }],
+            disabledWhen: mediaBackground,
           },
-          { key: 'splashType', label: '启动画面', labelEn: 'Splash screen', type: 'select', default: 'brand', options: [
-            { label: '品牌色', labelEn: 'Brand color', value: 'brand', description: '墨绿底色配浅鼠尾草色标志，与当前主题配色无关，深色界面下也不会变成深底。', descriptionEn: 'Deep green ground with a pale sage mark. It is independent of the current theme palette and never turns into a dark ground in dark mode.' },
-            { label: '主题色', labelEn: 'Theme color', value: 'none', description: '跟随当前主题的页面背景与强调色，切换深浅模式或修改配色后一起变化。', descriptionEn: 'Follows the current theme page background and accent, updating together when you switch light/dark or change colors.' },
-            { label: '自定义图片', labelEn: 'Custom image', value: 'image', description: '使用本地图片铺满启动画面，可单独调整图片透明度。', descriptionEn: 'Fills the splash with a local image; the image opacity can be adjusted separately.' },
+          { key: 'backgroundSpeed', label: '画景速度', labelEn: 'Scene speed', type: 'slider',
+            default: background.speed, min: 0.25, max: 2, step: 0.05, binding: { target: 'background', key: 'speed' },
+          },
+          { key: 'backgroundOpacity', label: '背景不透明度', labelEn: 'Background opacity', type: 'slider', default: background.opacity, min: 0, max: 1, step: 0.01, binding: { target: 'background', key: 'opacity' } },
+          // 选取文件会同步切换背景类型。使用媒体时暂停画景，仍可替换文件。
+          { key: 'media', label: '背景图片或视频', labelEn: 'Background image or video', type: 'media', default: null, binding: { target: 'background', key: 'media' } },
+          {
+            key: 'backgroundFit', label: '图片与视频填充', labelEn: 'Media fit', type: 'select', default: background.fit,
+            options: [{ label: '填满', labelEn: 'Fill', value: 'cover' }, { label: '完整显示', labelEn: 'Fit', value: 'contain' }],
+            binding: { target: 'background', key: 'fit' },
+          },
+        ],
+      },
+      {
+        id: 'transparency', title: '背景透明度', titleEn: 'Background transparency', fields: [
+          transparency('marketCardOpacity', '首页插件卡片', 'Plugin cards'),
+          transparency('cardOpacity', '设置卡片', 'Settings cards'),
+          transparency('tabOpacity', '标题栏', 'Titlebar'),
+          transparency('downloadOpacity', '下载管理', 'Downloads'),
+        ],
+      },
+      {
+        id: 'transitions', title: '过渡与启动', titleEn: 'Transitions and startup', fields: [
+          {
+            key: 'detailTransition', label: '插件详情弹出', labelEn: 'Plugin details', type: 'select', presentation: 'dropdown',
+            default: layout.detailTransition, binding: { target: 'layout', key: 'detailTransition' },
+            options: [
+              { label: '轻弹', labelEn: 'Pop', value: 'pop' }, { label: '卡片展开', labelEn: 'From card', value: 'card' },
+              { label: '淡入淡出', labelEn: 'Fade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' },
+            ],
+          },
+          { key: 'settingsTransition', label: '设置页切换', labelEn: 'Settings page transition', type: 'select', default: layout.settingsTransition,
+            options: [{ label: '边缘渐入', labelEn: 'Edge reveal', value: 'slide' }, { label: '交叉淡化', labelEn: 'Crossfade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' }], binding: { target: 'layout', key: 'settingsTransition' } },
+          { key: 'splashType', label: '启动画面', labelEn: 'Splash screen', type: 'select', default: splash.type, options: [
+            { label: '品牌色', labelEn: 'Brand', value: 'brand' },
+            { label: '主题色', labelEn: 'Theme', value: 'none' },
+            { label: '自定义图片', labelEn: 'Image', value: 'image' },
           ], binding: { target: 'splash', key: 'type' } },
           { key: 'splashMedia', label: '启动背景图片', labelEn: 'Splash background image', type: 'media', default: null, binding: { target: 'splash', key: 'media' }, visibleWhen: { field: 'splashType', equals: 'image' } },
-          { key: 'splashOpacity', label: '启动图片不透明度', labelEn: 'Splash image opacity', type: 'slider', default: 0.55, min: 0, max: 1, step: 0.05, binding: { target: 'splash', key: 'opacity' }, visibleWhen: { field: 'splashType', equals: 'image' } },
+          { key: 'splashOpacity', label: '启动图片不透明度', labelEn: 'Splash image opacity', type: 'slider', default: splash.opacity, min: 0, max: 1, step: 0.05, binding: { target: 'splash', key: 'opacity' }, visibleWhen: { field: 'splashType', equals: 'image' } },
         ],
       },
       {
         id: 'typography', title: '字体与字号', titleEn: 'Fonts and sizing', fields: [
-          { key: 'fontFamilyEn', label: '英文字体', labelEn: 'Latin font', type: 'font', default: '', binding: { target: 'font', key: 'latin' }, options: [
-            { label: '默认', labelEn: 'Default', value: '' },
-            { label: 'Inter / SF', value: '"Inter", "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
-            { label: 'Georgia 衬线', labelEn: 'Georgia serif', value: 'Georgia, "Times New Roman", serif' },
-            { label: 'JetBrains Mono', value: '"JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, monospace' },
-          ] },
+          { key: 'fontScale', label: '字号比例', labelEn: 'Font scale', type: 'slider', default: fonts.scale, min: 0.9, max: 1.3, step: 0.05, binding: { target: 'font', key: 'scale' } },
           { key: 'fontFamily', label: '中文字体', labelEn: 'CJK font', type: 'font', default: '', binding: { target: 'font', key: 'cjk' }, options: [
             { label: '默认', labelEn: 'Default', value: '' },
             { label: '系统默认', labelEn: 'System default', value: '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif' },
@@ -117,50 +187,37 @@ const pack: ThemePackV2 = {
             { label: '霞鹜文楷', labelEn: 'LXGW WenKai', value: '"LXGW WenKai", "LXGW WenKai Screen", "Kaiti SC", "STKaiti", serif' },
             { label: '更纱黑体', labelEn: 'Sarasa Gothic SC', value: '"Sarasa Gothic SC", "Sarasa UI SC", "PingFang SC", sans-serif' },
           ] },
+          { key: 'fontFamilyEn', label: '英文字体', labelEn: 'Latin font', type: 'font', default: '', binding: { target: 'font', key: 'latin' }, options: [
+            { label: '默认', labelEn: 'Default', value: '' },
+            { label: 'Inter / SF', value: '"Inter", "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
+            { label: 'Georgia 衬线', labelEn: 'Georgia serif', value: 'Georgia, "Times New Roman", serif' },
+            { label: 'JetBrains Mono', value: '"JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, monospace' },
+          ] },
           { key: 'monoFont', label: '代码与数字', labelEn: 'Code and numbers', type: 'font', default: DEFAULT_MONO_FONT, binding: { target: 'font', key: 'mono' } },
-          { key: 'fontScale', label: '字号比例', labelEn: 'Font scale', type: 'slider', default: 1, min: 0.9, max: 1.3, step: 0.05, help: '整体缩放全壳字号，90%–130%', helpEn: 'Scales text across the whole shell, 90%–130%.', binding: { target: 'font', key: 'scale' } },
         ],
       },
       {
-        id: 'layout', title: '布局与动画', titleEn: 'Layout and motion', fields: [
-          // 标签页样式/自动隐藏/标题栏不透明度由「设置 → 主题」的标签栏与背景透明度分区渲染，
-          // 但字段仍在此声明：这两个分区只认 schema 里的 binding，删掉会让控件消失。
-          { key: 'tabStyle', label: '标签页样式', labelEn: 'Tab style', type: 'select', default: 'classic', options: [{ label: '顶部标签', labelEn: 'Top tabs', value: 'classic' }, { label: '圆轨', labelEn: 'Orb rail', value: 'orb' }], binding: { target: 'layout', key: 'tabStyle' } },
-          { key: 'orbDock', label: '圆轨停靠', labelEn: 'Orb rail dock', type: 'select', default: 'left', options: [{ label: '左侧', labelEn: 'Left', value: 'left' }, { label: '右侧', labelEn: 'Right', value: 'right' }], help: '圆轨吸附在窗口左边或右边；也可直接拖动把手换边', helpEn: 'Docks the orb rail to the left or right edge; you can also drag the handle to switch sides.', binding: { target: 'layout', key: 'orbDock' }, visibleWhen: { field: 'tabStyle', equals: 'orb' } },
-          { key: 'tabAutoHide', label: '标题栏自动隐藏', labelEn: 'Auto-hide titlebar', type: 'switch', default: false, help: '指针离开后整条标题栏收起，移到窗口顶部即展开', helpEn: 'Collapses the whole titlebar when the pointer leaves; move to the top edge to reveal it.', binding: { target: 'layout', key: 'tabAutoHide' }, visibleWhen: { field: 'tabStyle', equals: 'classic' } },
-          // tabOpacity 不挂 visibleWhen：标题栏（红绿灯 + 插件名/Tab 条）两种样式都存在，背景不透明度都要可调。
-          { key: 'tabOpacity', label: '标题栏透明度', labelEn: 'Titlebar transparency', type: 'slider', ...LAYOUT_OPACITY.tabOpacity.slider, help: '只改变标题栏背景，标签和窗口按钮保持清晰。', helpEn: 'Changes only the titlebar background, keeping tabs and window controls clear.', binding: { target: 'layout', key: 'tabOpacity' } },
-          { key: 'cardOpacity', label: '设置卡片透明度', labelEn: 'Settings card transparency', type: 'slider', ...LAYOUT_OPACITY.cardOpacity.slider, help: '调整设置页卡片和卡片内控件的背景。', helpEn: 'Adjusts the backgrounds of settings cards and their controls.', binding: { target: 'layout', key: 'cardOpacity' } },
-          { key: 'marketCardOpacity', label: '首页插件卡片透明度', labelEn: 'Home plugin card transparency', type: 'slider', ...LAYOUT_OPACITY.marketCardOpacity.slider, help: '只调整首页的插件卡片，最高 40%。', helpEn: 'Applies to plugin cards on the home page, up to 40%.', binding: { target: 'layout', key: 'marketCardOpacity' } },
-          { key: 'downloadOpacity', label: '下载管理透明度', labelEn: 'Download manager transparency', type: 'slider', ...LAYOUT_OPACITY.downloadOpacity.slider, help: '只调整右上角的下载管理面板，最高 20%。', helpEn: 'Applies to the download manager in the top right, up to 20%.', binding: { target: 'layout', key: 'downloadOpacity' } },
-          { key: 'contentWidth', label: '内容宽度', labelEn: 'Content width', type: 'slider', default: 1520, min: 640, max: 1920, step: 10, binding: { target: 'layout', key: 'contentWidth' } },
-          { key: 'density', label: '内容密度', labelEn: 'Content density', type: 'slider', default: 1, min: 0.8, max: 1.2, step: 0.01, binding: { target: 'layout', key: 'density' } },
-          { key: 'gap', label: '内容间距', labelEn: 'Content gap', type: 'slider', default: 16, min: 0, max: 32, step: 1, binding: { target: 'layout', key: 'gap' } },
-          { key: 'columns', label: '目录列数', labelEn: 'Catalog columns', type: 'slider', default: 3, min: 1, max: 6, step: 1, binding: { target: 'layout', key: 'columns' } },
-          { key: 'motion', label: '动画强度', labelEn: 'Motion intensity', type: 'select', default: DEFAULT_ANIMATION_LEVEL, help: '低档使用静态开屏，关闭首页入场动画和自动轮播。中、高档播放开屏动画。', helpEn: 'Low uses a static splash and turns off home entrance motion and autoplay. Medium and high animate the splash.', options: [{ label: '低', labelEn: 'Low', value: 'low' }, { label: '中', labelEn: 'Medium', value: 'medium' }, { label: '高', labelEn: 'High', value: 'high' }], binding: { target: 'animation', key: 'level' } },
-          { key: 'settingsTransition', label: '设置页切换', labelEn: 'Settings page transition', type: 'select', default: layout.settingsTransition,
-            help: '控制进出设置页和切换设置标签时的过渡。默认直接切换。', helpEn: 'Controls transitions when entering or leaving settings and switching tabs. Off by default.',
-            options: [{ label: '边缘渐入', labelEn: 'Edge reveal', value: 'slide' }, { label: '交叉淡化', labelEn: 'Crossfade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' }], binding: { target: 'layout', key: 'settingsTransition' } },
-          { key: 'detailTransition', label: '插件详情弹出', labelEn: 'Plugin detail transition', type: 'select', default: layout.detailTransition,
-            help: '用于插件市场的详情窗口，关闭时沿原方向收起。', helpEn: 'Applies to marketplace details. Closing follows the opening path in reverse.',
-            options: [{ label: '轻弹', labelEn: 'Pop', value: 'pop' }, { label: '卡片展开', labelEn: 'From card', value: 'card' }, { label: '淡入淡出', labelEn: 'Fade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' }], binding: { target: 'layout', key: 'detailTransition' } },
+        id: 'surfaces', title: '尺寸与间距', titleEn: 'Sizing and spacing', fields: [
+          { key: 'contentWidth', label: '内容宽度', labelEn: 'Content width', type: 'slider', default: layout.contentWidth, min: 640, max: 1920, step: 10, binding: { target: 'layout', key: 'contentWidth' } },
+          { key: 'columns', label: '市场最多列数', labelEn: 'Column limit', type: 'slider', default: layout.columns, min: 1, max: 6, step: 1,
+            help: '窄窗口自动减少列数。', helpEn: 'Narrow windows use fewer columns.',
+            binding: { target: 'layout', key: 'columns' } },
+          { key: 'density', label: '内容密度', labelEn: 'Content density', type: 'slider', default: layout.density, min: 0.8, max: 1.2, step: 0.01, binding: { target: 'layout', key: 'density' } },
+          { key: 'gap', label: '内容间距', labelEn: 'Content gap', type: 'slider', default: layout.gap, min: 0, max: 32, step: 1, binding: { target: 'layout', key: 'gap' } },
+          { key: 'radius', label: '控件圆角', labelEn: 'Control radius', type: 'slider', default: components.controlRadius, min: 0, max: 24, step: 1, binding: { target: 'component', key: 'controlRadius' } },
+          { key: 'cardRadius', label: '卡片圆角', labelEn: 'Card radius', type: 'slider', default: components.cardRadius, min: 0, max: 32, step: 1, binding: { target: 'component', key: 'cardRadius' } },
+          { key: 'panelRadius', label: '面板圆角', labelEn: 'Panel radius', type: 'slider', default: components.panelRadius, min: 0, max: 40, step: 1, binding: { target: 'component', key: 'panelRadius' } },
+          { key: 'borderWidth', label: '边框宽度', labelEn: 'Border width', type: 'slider', default: components.borderWidth, min: 0, max: 6, step: 0.1, binding: { target: 'component', key: 'borderWidth' } },
         ],
       },
       {
-        id: 'surfaces', title: '圆角、边框与通知', titleEn: 'Corners, borders and notifications',
-        description: '控件、卡片、面板共用同一套圆角与描边；通知沿用同一外观语言。',
-        descriptionEn: 'Controls, cards and panels share one corner and stroke set; notifications follow the same visual language.',
-        fields: [
-          { key: 'radius', label: '控件圆角', labelEn: 'Control radius', type: 'slider', default: 10, min: 0, max: 24, step: 1, binding: { target: 'component', key: 'controlRadius' } },
-          { key: 'cardRadius', label: '卡片圆角', labelEn: 'Card radius', type: 'slider', default: 18, min: 0, max: 32, step: 1, binding: { target: 'component', key: 'cardRadius' } },
-          { key: 'panelRadius', label: '面板圆角', labelEn: 'Panel radius', type: 'slider', default: 24, min: 0, max: 40, step: 1, binding: { target: 'component', key: 'panelRadius' } },
-          { key: 'borderWidth', label: '边框宽度', labelEn: 'Border width', type: 'slider', default: 1, min: 0, max: 6, step: 0.1, binding: { target: 'component', key: 'borderWidth' } },
-          { key: 'notificationLayout', label: '通知布局', labelEn: 'Notification layout', type: 'select', default: 'card', options: [{ label: '标准卡片', labelEn: 'Standard card', value: 'card' }, { label: '紧凑', labelEn: 'Compact', value: 'compact' }, { label: '横幅', labelEn: 'Banner', value: 'banner' }], binding: { target: 'notification', key: 'layout' } },
-          { key: 'notificationAccent', label: '通知强调', labelEn: 'Notification accent', type: 'select', default: 'stripe', options: [{ label: '侧边色条', labelEn: 'Side stripe', value: 'stripe' }, { label: '级别图标', labelEn: 'Level icon', value: 'icon' }, { label: '无', labelEn: 'None', value: 'none' }], binding: { target: 'notification', key: 'accent' } },
-          { key: 'notificationShadow', label: '通知阴影', labelEn: 'Notification shadow', type: 'select', default: 'soft', options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '轻阴影', labelEn: 'Soft', value: 'soft' }, { label: '浮起', labelEn: 'Raised', value: 'raised' }], binding: { target: 'notification', key: 'shadow' } },
-          { key: 'notificationRadius', label: '通知圆角', labelEn: 'Notification radius', type: 'slider', default: 16, min: 0, max: 24, step: 1, binding: { target: 'notification', key: 'radius' } },
-          { key: 'notificationBorderWidth', label: '通知边框', labelEn: 'Notification border', type: 'slider', default: 1, min: 0, max: 6, step: 0.1, binding: { target: 'notification', key: 'borderWidth' } },
-          { key: 'notificationDensity', label: '通知密度', labelEn: 'Notification density', type: 'slider', default: 1, min: 0.8, max: 1.2, step: 0.01, binding: { target: 'notification', key: 'density' } },
+        id: 'notifications', title: '通知样式', titleEn: 'Notifications', fields: [
+          { key: 'notificationLayout', label: '通知布局', labelEn: 'Notification layout', type: 'select', default: notifications.layout, options: [{ label: '标准卡片', labelEn: 'Standard card', value: 'card' }, { label: '紧凑', labelEn: 'Compact', value: 'compact' }, { label: '横幅', labelEn: 'Banner', value: 'banner' }], binding: { target: 'notification', key: 'layout' } },
+          { key: 'notificationAccent', label: '通知强调', labelEn: 'Notification accent', type: 'select', default: notifications.accent, options: [{ label: '侧边色条', labelEn: 'Side stripe', value: 'stripe' }, { label: '级别图标', labelEn: 'Level icon', value: 'icon' }, { label: '无', labelEn: 'None', value: 'none' }], binding: { target: 'notification', key: 'accent' } },
+          { key: 'notificationShadow', label: '通知阴影', labelEn: 'Notification shadow', type: 'select', default: notifications.shadow, options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '轻阴影', labelEn: 'Soft', value: 'soft' }, { label: '浮起', labelEn: 'Raised', value: 'raised' }], binding: { target: 'notification', key: 'shadow' } },
+          { key: 'notificationRadius', label: '通知圆角', labelEn: 'Notification radius', type: 'slider', default: notifications.radius, min: 0, max: 24, step: 1, binding: { target: 'notification', key: 'radius' } },
+          { key: 'notificationBorderWidth', label: '通知边框', labelEn: 'Notification border', type: 'slider', default: notifications.borderWidth, min: 0, max: 6, step: 0.1, binding: { target: 'notification', key: 'borderWidth' } },
+          { key: 'notificationDensity', label: '通知密度', labelEn: 'Notification density', type: 'slider', default: notifications.density, min: 0.8, max: 1.2, step: 0.01, binding: { target: 'notification', key: 'density' } },
         ],
       },
     ],

@@ -42,7 +42,7 @@ function selfPids(): string {
 function runWindowList(args: string[]): Promise<string | null> {
   if (process.platform !== 'darwin') return Promise.resolve(null)
   return new Promise(resolve => {
-    execFile(helperPath(), args, {
+    execFile(helperPath(), [selfPids(), ...args], {
       timeout: COMMAND_TIMEOUT_MS,
       maxBuffer: MAX_BUFFER_BYTES,
       encoding: 'utf8'
@@ -58,7 +58,7 @@ function runWindowList(args: string[]): Promise<string | null> {
 export async function listProcessWindows(processName: string): Promise<ProcessWindowFrame[]> {
   const name = processName.trim().slice(0, 120)
   if (!name) return []
-  const stdout = await runWindowList([selfPids(), name])
+  const stdout = await runWindowList([name])
   if (!stdout) return []
   let parsed: unknown
   try { parsed = JSON.parse(stdout) } catch { return [] }
@@ -76,7 +76,7 @@ export async function listProcessWindows(processName: string): Promise<ProcessWi
 }
 
 export function listScreenWindows(display: Electron.Display): Promise<ScreenWindowCandidate[]> {
-  return runWindowList([selfPids()]).then(stdout => stdout ? parseCandidates(stdout, display) : [])
+  return runWindowList([]).then(stdout => stdout ? parseCandidates(stdout, display) : [])
 }
 
 /**

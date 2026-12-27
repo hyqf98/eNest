@@ -90,7 +90,7 @@ export function PluginHostChrome() {
         </div>
       )}
       {pluginReady && !pluginError && (
-        <div className="plugin-host-spacer" aria-hidden="true" />
+        <div className="plugin-host-spacer" data-background={plugin?.ui?.background} aria-hidden="true" />
       )}
     </div>
   )

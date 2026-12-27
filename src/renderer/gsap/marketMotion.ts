@@ -3,6 +3,7 @@
  * 宿主通知和更新弹框使用同一动画预算，并尊重系统减少动态效果设置。
  */
 import gsap from 'gsap'
+import { bindAppearanceMotion } from '@renderer/services/appearanceDom'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import {
@@ -34,6 +35,9 @@ export function applyLevelToDefaults(level: AnimationLevel): void {
   const t = getMotionTokens(level)
   gsap.defaults({ ease: t.ease.enter, duration: msToSec(t.duration.standard) })
 }
+
+// 由实际使用动画的表面注册，纯样式窗口不必为投影外观加载动画引擎。
+bindAppearanceMotion(applyLevelToDefaults)
 
 export function initMotion(): void {
   applyLevelToDefaults(animLevel)

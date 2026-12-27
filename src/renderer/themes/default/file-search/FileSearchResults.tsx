@@ -1,7 +1,7 @@
 // 文件列表、片段高亮和查询状态由默认主题共用；文件打开、定位及复制依据宿主返回的结果 ID。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FileSearchItem, FileSearchResult, SearchFiles } from '@shared/types/fileSearch'
-import { useI18n } from '@renderer/hooks/useI18n'
+import { useI18nStore } from '@renderer/i18n/locale'
 import { Button } from '@renderer/components/ui/Button'
 import './fileSearch.css'
 
@@ -54,7 +54,7 @@ export function FileSearchResults({ files, more, selected, onOpen, onSelect, exc
   files: ReturnType<typeof useFileResults>; more?: () => void; selected?: string; exclusive?: boolean
   onOpen?: () => void; onSelect?: (item: FileSearchItem) => void
 }) {
-  const { locale } = useI18n(), english = locale === 'en-US'
+  const english = useI18nStore(state => state.locale === 'en-US')
   const source = files.result?.provider, unavailable = files.result?.status === 'unavailable'
   if (!files.active || !exclusive && !files.items.length && !unavailable) return null
   return <section className="file-search-group" aria-label={english ? 'Files' : '文件'} aria-busy={files.pending}>

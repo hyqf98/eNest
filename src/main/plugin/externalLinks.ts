@@ -57,7 +57,7 @@ export function isInternalNavigation(url: string, pluginId: string): boolean {
   try {
     const target = new URL(url)
     if (target.protocol === 'enest:') return target.hostname === 'plugin' && target.pathname.split('/')[1] === pluginId
-    const devUrl = pluginRegistry.get(pluginId)?.devUrl
+    const devUrl = pluginRegistry.getDevUrl(pluginId)
     return !!devUrl && target.origin === new URL(devUrl).origin
   } catch { return false }
 }

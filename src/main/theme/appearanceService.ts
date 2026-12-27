@@ -12,6 +12,7 @@ import type {
 } from '@shared/types/appearance'
 import { completeLegacyPackBackground, declaredPalettePaints, patchThemeProfile, reconcileThemeProfile, resolveAppearance, themeProfileKey } from '@shared/theme/appearance'
 import { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
+import { fieldsFor, themeFieldAccess } from '@shared/theme/profile/model'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getAppPathsRoot } from '@main/paths/pathsService'
@@ -269,6 +270,19 @@ class AppearanceService {
     settingsStore.commitAppearanceSettings({ ...settings, mode })
     this.refreshAppearance()
     return this.getAppearanceSnapshot()
+  }
+
+  /** 拖动圆轨和设置页写同一个主题绑定。同步读取当前档案并提交，避免换主题时写错来源。 */
+  setOrbDockSide(dock: 'left' | 'right'): void {
+    const { appearance, profile, packs } = this.getAppearanceSnapshot()
+    const pack = findV2Pack(profile.identity, packs)
+    if (!pack || appearance.layout.tabStyle !== 'orb') throw new Error('Orb rail is unavailable')
+    const fields = fieldsFor(pack)
+    const field = Array.from(fields.values()).find(item => item.binding.target === 'layout' && item.binding.key === 'orbDock')
+    if (!field) throw new Error('Orb dock binding is unavailable')
+    const access = themeFieldAccess(field, fields, profile.values)
+    if (!access.visible || access.disabled) throw new Error('Orb dock setting is locked')
+    this.updateThemeProfile({ theme: profile.identity, values: { [field.key]: dock } })
   }
 
   updateThemeProfile(patch: ThemeProfilePatch): AppearanceSnapshot {

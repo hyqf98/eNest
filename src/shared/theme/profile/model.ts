@@ -2,6 +2,7 @@
 import type {
   AppearanceColorMode,
   ThemeColorToken,
+  ThemeFieldCondition,
   ThemeIdentity,
   ThemePackV2,
   ThemeProfile,
@@ -11,7 +12,6 @@ import type {
 } from '@shared/types/appearance'
 import { DEFAULT_BACKGROUND_PALETTES } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { parseThemeColor } from '@shared/theme/colors'
-import { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import {
   APPEARANCE_SCHEMA_VERSION,
   type Bag,
@@ -59,6 +59,21 @@ function paletteIdsFor(pack: ThemePackV2): ReadonlySet<string> {
 
 export function fieldsFor(pack: ThemePackV2): Map<string, ThemeSettingsField> {
   return new Map(pack.settings.groups.flatMap(group => group.fields).map(field => [field.key, field]))
+}
+
+/** 隔离设置页和原生导航动作按相同的档案值判断字段能否编辑。 */
+export function themeFieldAccess(field: ThemeSettingsField, fields: ReadonlyMap<string, ThemeSettingsField>, values: ThemeProfile['values']) {
+  const matches = (condition: ThemeFieldCondition) => {
+    const source = fields.get(condition.field)
+    if (!source) return false
+    const value = Object.hasOwn(values, source.key) ? values[source.key] : source.default
+    return condition.not ? value !== condition.equals : value === condition.equals
+  }
+  const locks = field.disabledWhen
+  return {
+    visible: !field.visibleWhen || matches(field.visibleWhen),
+    disabled: Array.isArray(locks) ? locks.some(matches) : Boolean(locks && matches(locks)),
+  }
 }
 
 export function quarantine(profile: ThemeProfile, key: string, value: unknown, reason: string): void {
@@ -157,16 +172,7 @@ export function patchThemeProfile(
   if (patchIdentity.source !== profile.identity.source || patchIdentity.id !== profile.identity.id) {
     throw new Error('theme patch identity does not match profile')
   }
-  if (patch.reset) {
-    const reset = cleanProfileShell(patchIdentity, pack?.schemaVersion ?? APPEARANCE_SCHEMA_VERSION)
-    if (patchIdentity.source === DEFAULT_THEME_IDENTITY.source && patchIdentity.id === DEFAULT_THEME_IDENTITY.id) {
-      const values = reconcileThemeProfile(pack, profile).values
-      for (const key of ['tabStyle', 'tabOpacity', 'tabAutoHide', 'orbDock']) {
-        if (Object.hasOwn(values, key)) reset.values[key] = plainClone(values[key])
-      }
-    }
-    return reset
-  }
+  if (patch.reset) return cleanProfileShell(patchIdentity, pack?.schemaVersion ?? APPEARANCE_SCHEMA_VERSION)
   const base = reconcileThemeProfile(pack, profile)
   const next: ThemeProfile = {
     ...base,

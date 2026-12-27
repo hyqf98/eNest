@@ -12,6 +12,7 @@ import { APP_NAME } from '@shared/shell/application'
 import { toPluginId, toTabId } from '@shared/plugin/identity'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { pluginHost } from '@main/plugin/PluginHost'
+import { openDevPluginTab } from '@main/dev/DevConsole'
 import { launchPlugin } from '@main/launcher/pluginLauncher'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { stopPluginBackground } from '@main/plugin/pluginBackgroundRuntime'
@@ -25,7 +26,7 @@ import type { WorkspaceRoute } from '@shared/types/workspace'
 import { checkForUpdates, downloadUpdate, getUpdateState, quitAndInstallUpdate } from '@main/update/updateService'
 import { getMainWindow, getShellWebContents, sendShellEvent, setPluginLeftInset, setPluginTopInset } from '@main/window/createShellWindow'
 import { applyWindowControl } from '@main/window/desktopWindowFrame'
-import { applyOrbRailVisibility, getOrbDragSurface, getOrbRailState, layoutOrbRailViews, refreshOrbRailPointer, setOrbDockSide, setOrbRailCaptionOpen, setOrbRailExpandedView, setOrbRailState } from '@main/window/orbRailViews'
+import { applyOrbRailVisibility, getOrbDragSurface, getOrbRailState, layoutOrbRailViews, refreshOrbRailPointer, setOrbRailCaptionOpen, setOrbRailExpandedView, setOrbRailState } from '@main/window/orbRailViews'
 import { registerShellCatalogHandlers } from '@main/ipc/shellCatalogHandlers'
 import { registerShellAppearanceHandlers } from '@main/ipc/shellAppearanceHandlers'
 import { registerShellDeveloperHandlers } from '@main/ipc/shellDeveloperHandlers'
@@ -74,8 +75,13 @@ export function registerShellHandlers(): void {
 
   handleShellIpc(
     IpcChannels.ShellOpenPlugin,
-    async (_e, pluginId: string, enter?: { code?: string; payload?: unknown }) => {
+    async (event, pluginId: string, enter?: { code?: string; payload?: unknown }, intent?: 'debug') => {
       try {
+        if (intent === 'debug') {
+          if (getTrustedSurfaceRole(event.sender.id) !== 'shell' || enter !== undefined) throw new Error('请从开发者页启动调试')
+          await openDevPluginTab(pluginId)
+          return { ok: true, data: toTabId(pluginId) }
+        }
         const manifest = pluginRegistry.getManifest(pluginId)
         const featureActivation = manifest?.features?.find(feature => feature.code === enter?.code)?.activation
         const activation = manifest?.activation || featureActivation
@@ -216,14 +222,10 @@ export function registerShellHandlers(): void {
     return { ok: true }
   })
 
-  /**
-   * shell:set-orb-dock — 拖动圆轨把手换边。
-   * 只接受 left/right 两个字面量；持久化逻辑与主题渲染的 dock 动作共用
-   * setOrbDockSide（写内置主题 profile 的 orbDock 字段，不引入第二套停靠状态）。
-   */
-  handleShellIpc(IpcChannels.ShellSetOrbDock, async (_e, dock: unknown) => {
+  /** 圆轨拖拽只能请求换边，当前主题和可写字段由外观服务确定。 */
+  handleShellIpc(IpcChannels.ShellSetOrbDock, (_e, dock: unknown) => {
     if (dock !== 'left' && dock !== 'right') throw new Error('Invalid orb dock side')
-    await setOrbDockSide(dock)
+    appearanceService.setOrbDockSide(dock)
     return { ok: true }
   })
 

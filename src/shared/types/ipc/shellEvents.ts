@@ -4,6 +4,7 @@ import type { PluginInstallPrompt } from '@shared/types/githubSync'
 import type { InstallJobInfo } from '@shared/types/ipc/install'
 import type { UpdateStatePayload } from '@shared/types/ipc/update'
 import type { NotificationOptions } from '@shared/types/notification'
+import type { DevPluginKind } from '@shared/types/plugin/development'
 import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
 import type { QuickInputState } from '@shared/types/plugin-tools'
 import type { QuickHostPluginPresentation, QuickPluginModeInfo } from '@shared/types/quick'
@@ -23,11 +24,19 @@ export type ShellEventPayload =
   | { type: 'quick-input'; state: QuickInputState | null }
   | { type: 'plugin-open-settings'; pluginId: string }
   | { type: 'plugins-changed' }
+  | { type: 'dev-runtime-changed'; pluginId: string; sourcePath: string; devUrl?: string; devKind?: DevPluginKind; devCommand?: string }
   | { type: 'market-changed' }
   | { type: 'market-settled' }
   | { type: 'plugin-ready'; pluginId: string; generation: number }
   | { type: 'plugin-log'; pluginId: string; level: 'info' | 'warn'; message: string }
-  | { type: 'plugin-tabs'; revision: number; tabs: Array<{id: string; title: string; icon?: string | null; glyph?: string; color?: string; badge?: string; status: 'loading' | 'ready' | 'error' | 'hibernated'}>; activeTabId: string | null }
+  | {
+      type: 'plugin-tabs'
+      revision: number
+      tabs: Array<{ id: string; title: string; icon?: string | null; glyph?: string; color?: string; badge?: string; status: 'loading' | 'ready' | 'error' | 'hibernated' }>
+      activeTabId: string | null
+      /** 运行在小窗、独立窗或悬浮窗中的开发插件，开发者页据此跳过已启动的实例。 */
+      otherDevPluginIds?: string[]
+    }
   | { type: 'tab-closed'; tabId: string }
   | { type: 'plugin-error'; pluginId: string; message: string }
   | { type: 'settings-sections'; sections: ShellSettingsSection[] }

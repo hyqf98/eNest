@@ -47,7 +47,7 @@ class RetiredRuntimeError extends Error {
 function identity(event: IpcMainEvent | IpcMainInvokeEvent): { pluginId: string; runtime: McpRuntime } {
   const pluginId = pluginHost.getPluginIdByWebContentsId(event.sender.id)
   if (!pluginId || event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame
-    || !isPluginPageUrl(event.senderFrame.url, pluginId, pluginRegistry.get(pluginId)?.devUrl)) throw new McpFailure('permission-denied')
+    || !isPluginPageUrl(event.senderFrame.url, pluginId, pluginRegistry.getDevUrl(pluginId))) throw new McpFailure('permission-denied')
   const runtime = pluginHost.getMcpRuntime(pluginId)
   if (!runtime || runtime.contents !== event.sender || runtime.scope.isClosing || !runtime.scope.isCurrent()) throw new RetiredRuntimeError()
   return { pluginId, runtime }

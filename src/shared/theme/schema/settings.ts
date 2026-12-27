@@ -47,7 +47,7 @@ function bindingValueType(binding: ThemeSettingBinding): 'color' | 'number' | 'b
   if (binding.target === 'animation') return 'string'
   if (binding.target === 'splash') return binding.key === 'media' ? 'media' : binding.key === 'opacity' ? 'number' : 'string'
   if (binding.target === 'notification') return ['layout', 'accent', 'shadow'].includes(binding.key) ? 'string' : 'number'
-  if (binding.target === 'layout' && ['tabStyle', 'orbDock', 'settingsTransition', 'detailTransition'].includes(binding.key)) return 'string'
+  if (binding.target === 'layout' && ['variant', 'tabStyle', 'orbDock', 'settingsTransition', 'detailTransition'].includes(binding.key)) return 'string'
   if (binding.target === 'layout' && binding.key === 'tabAutoHide') return 'boolean'
   if (binding.target === 'background') {
     if (binding.key === 'media') return 'media'
@@ -80,7 +80,7 @@ function bindingMatchesField(field: ThemeSettingsField): boolean {
   return false
 }
 
-const PRESENTATIONS = new Set<ThemeSettingPresentation>(['segmented', 'cards', 'slider-cluster'])
+const PRESENTATIONS = new Set<ThemeSettingPresentation>(['segmented', 'cards', 'dropdown', 'slider-cluster', 'transparency'])
 
 function presentationHint(value: unknown, path: string): ThemeSettingPresentation {
   return PRESENTATIONS.has(value as ThemeSettingPresentation)
@@ -88,13 +88,11 @@ function presentationHint(value: unknown, path: string): ThemeSettingPresentatio
     : fail(`${path} is not a supported presentation`)
 }
 
-/**
- * A hint is a preference, not a layout override: `cards` needs real options, `segmented` needs
- * a short list, and `slider-cluster` only groups continuous numeric bindings.
- */
+/** 控件形态只能改变显示方式，反向百分比仅适用于布局中的不透明度字段。 */
 function presentationMatchesField(presentation: ThemeSettingPresentation, field: ThemeSettingsField): boolean {
   const optionCount = field.options?.length ?? 0
-  if (presentation === 'cards') return field.type === 'select' && optionCount >= 1
+  if (presentation === 'cards' || presentation === 'dropdown') return field.type === 'select' && optionCount >= 1
+  if (presentation === 'transparency') return field.type === 'slider' && field.binding.target === 'layout' && Object.hasOwn(LAYOUT_OPACITY, field.binding.key)
   if (presentation === 'segmented') return field.type === 'select' && optionCount >= 1 && optionCount <= 5
   return field.type === 'slider' && numericBindingRange(field.binding) !== undefined
 }
@@ -188,6 +186,7 @@ export function defaultValueMatchesField(field: ThemeSettingsField, value: Theme
 }
 
 function semanticChoiceAllowed(binding: ThemeSettingBinding, value: unknown, paletteIds?: ReadonlySet<string>): boolean {
+  if (binding.target === 'layout' && binding.key === 'orbDock') return value === 'left' || value === 'right'
   if (binding.target === 'layout' && binding.key === 'settingsTransition') return validSettingsTransition(value)
   if (binding.target === 'layout' && binding.key === 'detailTransition') return validDetailTransition(value)
   if (binding.target === 'animation') return isAnimationLevel(value)
@@ -278,6 +277,8 @@ export function validateThemeSettingsSchema(value: unknown, path: string, source
             if (typeof value !== expected || typeof value === 'number' && !Number.isFinite(value)) fail(`${optionPath}.value does not match its semantic binding`)
             if (range && (typeof value !== 'number' || value < range[0] || value > range[1])) fail(`${optionPath}.value exceeds its semantic binding`)
           }
+          // 版式由主题定义。沿用静态 layout.variant 的标识约束，保存时再按声明的选项集合校验。
+          if (field.binding.target === 'layout' && field.binding.key === 'variant') safeVariantId(value, `${optionPath}.value`)
           if (field.binding.target === 'layout' && field.binding.key === 'tabStyle' && !validTabStyle(value)) fail(`${optionPath}.value is not a supported tab style`)
           if (field.binding.target === 'notification' && !notificationValueAllowed(field.binding.key, value)) fail(`${optionPath}.value is not a supported notification style`)
           if (!semanticChoiceAllowed(field.binding, value, paletteIds)) fail(`${optionPath}.value is not a supported semantic choice`)

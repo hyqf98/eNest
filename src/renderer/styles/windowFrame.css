@@ -1,12 +1,10 @@
 /* 主窗的边框、标题栏与插件承载区使用同一几何令牌；前景交互和原生拖区不能重叠。 */
 @import '@renderer/components/windowControls.css';
 
-/* 插件宿主占位层仍用轻毛玻璃 */
-:root.has-bg-media .plugin-view {
-  background: color-mix(in srgb, var(--bg) 28%, transparent);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  border-radius: var(--radius-xl);
+/* 仅在已就绪的透明插件正文下铺底，宿主栏保持自身的材质和高度。 */
+.plugin-host-spacer[data-background='transparent'] {
+  background: var(--plugin-backdrop-fill);
+  backdrop-filter: var(--plugin-backdrop-filter);
 }
 
 .app-chrome {

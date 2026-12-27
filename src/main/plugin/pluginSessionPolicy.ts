@@ -24,8 +24,9 @@ export function allowPluginEndpoint(pluginId: string, url: string, kind: Endpoin
 export function releasePluginEndpoints(pluginId: string): void { endpoints.delete(pluginId) }
 
 function devOrigin(devUrl?: string): URL | undefined {
+  if (!devUrl) return undefined
   try {
-    const url = new URL(devUrl ?? '')
+    const url = new URL(devUrl)
     if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) return url
   } catch { /* absent or invalid developer configuration */ }
   return undefined
@@ -85,11 +86,13 @@ export function configurePluginSession(ses: Session, policy: PluginSessionPolicy
   })
   // Remote development servers do not pass through pluginProtocol; enforce the same document policy here.
   ses.webRequest.onHeadersReceived((details, callback) => {
-    const headers = { ...details.responseHeaders }
-    if (details.resourceType === 'mainFrame' && isPluginPageUrl(details.url, policy.pluginId, policy.devUrl)) {
-      for (const name of Object.keys(headers)) if (name.toLowerCase() === 'content-security-policy') delete headers[name]
-      headers['Content-Security-Policy'] = [getPluginContentSecurityPolicy(policy)]
+    if (details.resourceType !== 'mainFrame' || !isPluginPageUrl(details.url, policy.pluginId, policy.devUrl)) {
+      callback({})
+      return
     }
+    const headers = { ...details.responseHeaders }
+    for (const name of Object.keys(headers)) if (name.toLowerCase() === 'content-security-policy') delete headers[name]
+    headers['Content-Security-Policy'] = [getPluginContentSecurityPolicy(policy)]
     callback({ responseHeaders: headers })
   })
   if (!installed.has(ses)) {

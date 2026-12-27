@@ -12,7 +12,7 @@ export type ThemeTabStripKey = 'tabOpacity' | 'tabAutoHide'
 export type ThemeOrbKey = 'orbDock'
 export type SettingsPageTransition = 'slide' | 'fade' | 'none'
 export type PluginDetailTransition = 'pop' | 'card' | 'fade' | 'none'
-export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'marketCardOpacity' | 'downloadOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey
+export type ThemeLayoutKey = 'variant' | 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'marketCardOpacity' | 'downloadOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey
 export type ThemeBackgroundKind = 'none' | 'gradient' | 'color' | 'image' | 'video'
 export type ThemeBackgroundPalette = 'theme' | 'dawn' | 'mint' | 'linen' | 'peach' | 'ocean' | 'forest' | 'ink'
 /** A pack-declared atmosphere preset; both paints are validated before the pack is accepted. */
@@ -56,7 +56,7 @@ export type ThemeSettingBinding =
 /**
  * 主题包只声明控件呈现偏好；具体交互与样式由宿主负责，不支持时回退到标准控件。
  */
-export type ThemeSettingPresentation = 'segmented' | 'cards' | 'slider-cluster'
+export type ThemeSettingPresentation = 'segmented' | 'cards' | 'dropdown' | 'slider-cluster' | 'transparency'
 
 /** 选项缩略图仅接受已校验的色块或声明插件包内资源，不执行内容。 */
 export type ThemeSettingOptionPreview =
@@ -144,9 +144,8 @@ export interface AppearanceFonts {
 export interface AppearanceComponents { controlRadius: number; cardRadius: number; panelRadius: number; borderWidth: number }
 export interface AppearanceLayout {
   /**
-   * 主题自定义的布局标识，透传给首页面快照（`data-appearance-layout` 与
-   * `homeAppearanceSnapshot.layout`）。壳不解释它的含义，只负责搬运：
-   * 内置默认 Workspace 不读它，第三方 `home` 提供者可以用它切换自己的版式。
+   * 主题的首页布局标识，经 `data-appearance-layout` 和首页外观快照透传。
+   * 主题可用 select 字段绑定 variant，具体版式由各自的首页实现。
    */
   variant: string
   tabStyle?: TabStyle

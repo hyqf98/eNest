@@ -87,7 +87,7 @@ async function refreshRegistration(state: WatchState, pluginId: string, manifest
     if (!sameRuntime() || !prepared?.isCurrent()) return
     const current = () => sameRuntime() && prepared.isCurrent()
     // A forget/re-registration or instance transition may happen during local inspection.
-    if (!pluginRegistry.get(pluginId)?.dev) return
+    if (!pluginRegistry.isDevPlugin(pluginId)) return
     const declarationChanged = !isDeepStrictEqual(pluginRegistry.getManifest(pluginId), prepared.manifest)
     const needsRuntimeReload = !prepared.summary.devUrl || manifestChanged || previous.devUrl !== prepared.summary.devUrl
       || previous.rootPath !== prepared.summary.rootPath || previous.devOutputPath !== prepared.summary.devOutputPath

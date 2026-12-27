@@ -9,6 +9,15 @@ button { padding: 0; border: 0; background: transparent; cursor: pointer; -webki
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 [hidden] { display: none !important; }
 .background-effect.detached-background { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+:root[data-status='ready'] body:has(> .detached-background)::after {
+  content: '';
+  position: fixed;
+  inset: var(--titlebar-h) 0 0;
+  pointer-events: none;
+  background: var(--plugin-backdrop-fill);
+  backdrop-filter: var(--plugin-backdrop-filter);
+}
+:root[data-mode='quick'] body::after { top: calc(var(--titlebar-h) + 64px); }
 .detached-titlebar, .detached-quick-bar { position: relative; z-index: 1; }
 .detached-placeholder { z-index: 1; }
 :root[data-background-effect]:not([data-background-effect='none']) .detached-titlebar,

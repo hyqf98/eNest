@@ -4,14 +4,15 @@ import type { SearchFiles } from '@shared/types/fileSearch'
 import { Button } from '@renderer/components/ui/Button'
 import { Input } from '@renderer/components/ui/Input'
 import { ChevronLeftIcon } from '@renderer/components/icons'
-import { useI18n } from '@renderer/hooks/useI18n'
+import { useI18nStore } from '@renderer/i18n/locale'
 import { FileMark, FileSearchResults, useFileResults } from '@renderer/themes/default/file-search/FileSearchResults'
 import { resolveFileSearchKey } from '@renderer/themes/default/file-search/fileSearchKeys'
 
 export function QuickFileSearch({ initial, search, resize, back, hide }: {
   initial: string; search?: SearchFiles; resize?: (height: number) => void; back(): void; hide(): void
 }) {
-  const english = useI18n().locale === 'en-US', input = useRef<HTMLInputElement>(null)
+  const english = useI18nStore(state => state.locale === 'en-US')
+  const input = useRef<HTMLInputElement>(null)
   const listId = useId()
   const [query, setQuery] = useState(initial), [composing, setComposing] = useState(false), [index, setIndex] = useState(0)
   const files = useFileResults(search, query, !composing, true), selected = files.items[index] ?? files.items[0]

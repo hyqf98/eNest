@@ -1,7 +1,5 @@
 // 统一各窗口的插件拖源和接收区，DOM 只报告手势或命中，最终移窗结果以原生回执为准。
-import gsap from 'gsap'
-import { d, ease } from '@renderer/gsap/marketMotion'
-import type { PluginDragFeedback, PluginDropTarget, PluginWindowsApi, WindowRect } from '@shared/types/plugin-window'
+import type { PluginDragFeedback, PluginDropTarget, PluginWindowsApi } from '@shared/types/plugin-window'
 
 const START_DISTANCE = 8
 
@@ -105,18 +103,14 @@ export function bindPluginDragSource(root: HTMLElement, resolve: (target: Elemen
   }
 }
 
-function untransformedRect(element: HTMLElement): WindowRect {
-  const rect = element.getBoundingClientRect()
-  // 标签入场可绕中心缩放和旋转，命中检测必须用实际布局大小，不用动画后的视觉大小。
-  const width = element.offsetWidth || rect.width, height = element.offsetHeight || rect.height
-  return { x: rect.x + (rect.width - width) / 2 - (Number(gsap.getProperty(element, 'x')) || 0),
-    y: rect.y + (rect.height - height) / 2 - (Number(gsap.getProperty(element, 'y')) || 0), width, height }
-}
-
 interface DropOptions {
   kind: 'shell' | 'quick'
   axis?: 'x' | 'y'
-  items?: () => HTMLElement[]
+  createPreview?: (scroller: HTMLElement, axis: 'x' | 'y') => {
+    paint(accepting: boolean, feedback: PluginDragFeedback, force: boolean): void
+    items(): PluginDropTarget['items']
+    dispose(): void
+  }
   scroller?: HTMLElement
   enabled?: () => boolean
   onFeedback?: (event: PluginDragFeedback) => void
@@ -127,70 +121,25 @@ export function bindPluginDropTarget(root: HTMLElement, options: DropOptions): {
   const api: PluginWindowsApi | undefined = window.enestWindows
   if (!api) return { refresh() {}, dispose() {} }
   const axis = options.axis ?? 'x'
-  let reportFrame = 0, scrollFrame = 0, lastReport = '', signature = ''
+  let reportFrame = 0, scrollFrame = 0, lastReport = ''
   let feedback: PluginDragFeedback = { active: false }
-  let moving = new Set<HTMLElement>()
-  const indicator = document.createElement('span')
-  indicator.className = `plugin-drop-indicator axis-${axis}`
-  indicator.hidden = true
-  indicator.setAttribute('aria-hidden', 'true')
-  document.body.appendChild(indicator)
-  const reset = (animate = true) => {
-    for (const node of moving) gsap.to(node, { x: 0, y: 0, duration: animate ? d(0.16) : 0, ease: ease('power2.out'), overwrite: true, clearProps: 'transform' })
-    moving.clear()
-  }
-  const paint = () => {
+  const preview = options.scroller && options.createPreview?.(options.scroller, axis)
+  const paint = (force = false) => {
     const accepting = options.enabled?.() !== false && feedback.active && feedback.target === options.kind
     root.classList.toggle('plugin-drop-ready', accepting)
     root.classList.toggle('plugin-drag-session', feedback.active)
-    const items = options.items?.() ?? []
-    const nextSignature = `${accepting}:${feedback.pluginId}:${feedback.index}:${items.map(item => item.dataset.pluginId).join(',')}`
-    if (nextSignature === signature) return
-    signature = nextSignature
-    indicator.hidden = !accepting || !items.length
-    // 原生提交顺序随结束回执到达；先撤销试排变换，避免旧排列盖在新顺序上。
-    if (!accepting || !items.length) { reset(feedback.active); return }
-    // 一次读取原始布局；预览位移不参与命中区域测量。
-    const boxes = new Map(items.map(item => [item, untransformedRect(item)]))
-    const dragged = items.find(item => item.dataset.pluginId === feedback.pluginId)
-    const remaining = items.filter(item => item !== dragged)
-    const index = Math.max(0, Math.min(remaining.length, feedback.index ?? remaining.length))
-    const position = axis === 'x' ? 'x' : 'y'
-    const extent = axis === 'x' ? 'width' : 'height'
-    const first = boxes.get(items[0])!
-    const gap = items.length > 1 ? boxes.get(items[1])![position] - first[position] - first[extent] : 2
-    const placeholder = dragged ? boxes.get(dragged)![extent] : axis === 'x' ? Math.min(first.width, 140) : first.height
-    let cursor = first[position]
-    for (let i = 0; i <= remaining.length; i++) {
-      if (i === index) {
-        indicator.style.left = `${axis === 'x' ? cursor : first.x + 2}px`
-        indicator.style.top = `${axis === 'y' ? cursor : first.y + 3}px`
-        indicator.style.width = `${axis === 'x' ? 2 : first.width - 4}px`
-        indicator.style.height = `${axis === 'y' ? 2 : first.height - 6}px`
-        if (dragged) {
-          moving.add(dragged)
-          gsap.to(dragged, { [position]: cursor - boxes.get(dragged)![position], duration: d(0.16), ease: ease('power2.out'), overwrite: true })
-        }
-        cursor += placeholder + gap
-      }
-      const node = remaining[i]
-      if (!node) continue
-      const box = boxes.get(node)!
-      moving.add(node)
-      gsap.to(node, { [position]: cursor - box[position], duration: d(0.16), ease: ease('power2.out'), overwrite: true })
-      cursor += box[extent] + gap
-    }
+    preview?.paint(accepting, feedback, force)
   }
   const report = () => {
     reportFrame = 0
     const rect = root.getBoundingClientRect()
     const targets: PluginDropTarget[] = options.enabled?.() === false || !rect.width || !rect.height ? [] : [{
       kind: options.kind, axis, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-      items: (options.items?.() ?? []).flatMap(element => element.dataset.pluginId ? [{ pluginId: element.dataset.pluginId, rect: untransformedRect(element) }] : [])
+      items: preview?.items() ?? []
     }]
     const serialized = JSON.stringify(targets)
     if (serialized !== lastReport) { lastReport = serialized; api.targets(targets) }
-    signature = ''; paint()
+    paint(true)
   }
   const refresh = () => { if (!reportFrame) reportFrame = requestAnimationFrame(report) }
   const scroll = () => {
@@ -210,17 +159,17 @@ export function bindPluginDropTarget(root: HTMLElement, options: DropOptions): {
   const off = api.onDrag(event => {
     feedback = event; options.onFeedback?.(event); paint()
     if (!event.active) { cancelAnimationFrame(scrollFrame); scrollFrame = 0 }
-    else if (!scrollFrame) scrollFrame = requestAnimationFrame(scroll)
+    else if (options.scroller && !scrollFrame) scrollFrame = requestAnimationFrame(scroll)
   })
   const resize = new ResizeObserver(refresh)
   resize.observe(root)
-  const mutation = new MutationObserver(refresh)
-  mutation.observe(root, { childList: true, subtree: true, characterData: true })
+  const mutation = preview && new MutationObserver(refresh)
+  mutation?.observe(root, { childList: true, subtree: true, characterData: true })
   root.addEventListener('scroll', refresh, true)
   window.addEventListener('resize', refresh)
   refresh()
   return { refresh, dispose() {
-    off(); resize.disconnect(); mutation.disconnect(); reset(false); indicator.remove()
+    off(); resize.disconnect(); mutation?.disconnect(); preview?.dispose()
     cancelAnimationFrame(reportFrame); cancelAnimationFrame(scrollFrame)
     root.removeEventListener('scroll', refresh, true); window.removeEventListener('resize', refresh)
     root.classList.remove('plugin-drop-ready', 'plugin-drag-session'); api.targets([])

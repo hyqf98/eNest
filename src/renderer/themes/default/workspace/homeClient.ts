@@ -15,7 +15,6 @@ import '@renderer/styles/tokens.css'
 import '@renderer/styles/base.css'
 import './workspaceStyles.css'
 import './detail.css'
-import './market.css'
 import '@renderer/styles/appearance.css'
 import '@renderer/styles/appleVisualRefresh.css'
 

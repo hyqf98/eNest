@@ -1,29 +1,20 @@
-// 区分宿主固定布局字段和主题公开参数；预览与提交均使用外观服务确认的快照。
+// 主题配置只管模式和已安装主题，参数、预览与保存都跟随当前主题的声明。
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { CustomFontMeta, ThemeMode } from '@shared/types/appearanceRegistration'
 import type { ResolvedAppearance, ThemeIdentity, ThemeProfilePatch, ThemeSettingValue, ThemeSettingsField } from '@shared/types/appearance'
 import { appearanceStyleProperties, composeFontStacks, themeProfileKey } from '@shared/theme/appearance'
-import { LAYOUT_OPACITY, LAYOUT_OPACITY_KEYS } from '@shared/theme/layoutOpacity'
 import { themePackName } from '@shared/theme/themeLabels'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { useI18n } from '@renderer/hooks/useI18n'
+import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import { shellApi } from '@renderer/services/shellApi'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { RotateCcwIcon, RotateCwIcon } from '@renderer/components/icons'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { ThemeSelectionCards } from './ThemeSelectionCards'
-import { ThemeSettingsFields } from './ThemeSettingsFields'
-import { TransparencyFields } from './TransparencyFields'
-import { TabBarFields } from './TabBarFields'
+import { themeFieldValue, ThemeSettingsFields } from './ThemeSettingsFields'
 import './appearanceSettings.css'
-
-/**
- * 归属壳的布局键：由「标签栏」「背景透明度」两个固定分区渲染。
- * 主题参数卡里要排除它们，否则第三方主题重复声明同名字段会出现第二套控件。
- */
-const HOST_LAYOUT_FIELDS = new Set<string>(['tabStyle', 'tabAutoHide', ...LAYOUT_OPACITY_KEYS])
-const OPACITY_PROPERTIES = new Set<string>(LAYOUT_OPACITY_KEYS.map(key => LAYOUT_OPACITY[key].property))
 
 function previewField(appearance: ResolvedAppearance, field: ThemeSettingsField, value: ThemeSettingValue): void {
   const binding = field.binding
@@ -39,15 +30,10 @@ function previewField(appearance: ResolvedAppearance, field: ThemeSettingsField,
   }
 }
 
-/**
- * 设置 → 外观：两张卡。
- * 1) 主题配置：深浅模式、已安装主题。
- * 2) 主题参数：当前主题动态声明的字段，切换主题后内容随之更换。
- */
 export function AppearanceSettingsSection() {
   const appearance = useAppearanceStore(useShallow(({ appearance, profile, packs, customFonts, hydrated }) => ({ appearance, profile, packs, customFonts, hydrated })))
   const { t, locale } = useI18n()
-  const [drafts, setDrafts] = useState<Record<string, ThemeSettingValue>>({})
+  const [draft, setDraft] = useState<{ theme: string; values: Record<string, ThemeSettingValue> }>()
   const [switching, setSwitching] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
@@ -60,22 +46,24 @@ export function AppearanceSettingsSection() {
   const draftVersion = useRef(0)
   const activeKey = themeProfileKey(appearance.profile.identity)
   const activePack = appearance.packs.find(pack => pack.source === appearance.profile.identity.source && pack.id === appearance.profile.identity.id)
-  // Global navigation is edited only in Settings > Appearance, never by a theme's form.
-  const tuningSchema = activePack ? {
-    ...activePack.settings,
-    groups: activePack.settings.groups.map(group => ({
-      ...group,
-      fields: group.fields.filter(field => field.binding.target !== 'layout' || !HOST_LAYOUT_FIELDS.has(field.binding.key)),
-    })).filter(group => group.fields.length > 0),
-  } : undefined
-  const fields = tuningSchema?.groups.flatMap(group => group.fields) ?? []
+  const fields = activePack?.settings.groups.flatMap(group => group.fields) ?? []
+  const drafts = draft?.theme === activeKey ? draft.values : undefined
   const mergedValues = { ...appearance.profile.values, ...drafts }
 
   const mediaValues = (field: ThemeSettingsField, value: ThemeSettingValue): Record<string, ThemeSettingValue> => {
     const next: Record<string, ThemeSettingValue> = { [field.key]: value }
     const kind = fields.find(candidate => candidate.binding.target === field.binding.target &&
       candidate.binding.key === (field.binding.target === 'splash' ? 'type' : 'kind'))
-    if (kind) next[kind.key] = value && typeof value === 'object' ? value.type : 'none'
+    if (!kind) return next
+    if (value && typeof value === 'object') next[kind.key] = value.type
+    else {
+      // 用户可能已切回渐变，删除暂存的图片时只清理该文件引用。
+      const previous = themeFieldValue(field, appearance.appearance, mergedValues)
+      const currentKind = themeFieldValue(kind, appearance.appearance, mergedValues)
+      if (previous && typeof previous === 'object' && currentKind === previous.type) {
+        next[kind.key] = kind.options?.some(option => option.value === 'none') ? 'none' : kind.default
+      }
+    }
     return next
   }
 
@@ -96,7 +84,7 @@ export function AppearanceSettingsSection() {
       } finally {
         saveCount.current--
         setSaving(saveCount.current > 0)
-        if (version === draftVersion.current && !pending.current) setDrafts({})
+        if (version === draftVersion.current && !pending.current) setDraft(undefined)
       }
     })
     return saves.current
@@ -106,14 +94,17 @@ export function AppearanceSettingsSection() {
 
   useEffect(() => {
     void useAppearanceStore.getState().hydrate().catch(() => setError(t('settings.appearance.readFailed')))
-    return () => { void flushRef.current() }
+    return () => {
+      void flushRef.current()
+      applyAppearanceToDom(useAppearanceStore.getState().appearance)
+    }
   }, [t])
 
   useEffect(() => {
-    setDrafts({})
-  }, [activeKey])
-
-  useEffect(() => {
+    if (!drafts) {
+      applyAppearanceToDom(appearance.appearance)
+      return
+    }
     const preview = structuredClone(appearance.appearance)
     const fontDraft = fields.some(field => field.binding.target === 'font' && ['latin', 'cjk'].includes(field.binding.key) && Object.hasOwn(drafts, field.key))
     const originalBody = preview.fonts.body
@@ -124,7 +115,7 @@ export function AppearanceSettingsSection() {
       if (!preview.fonts.heading || preview.fonts.heading === originalBody) preview.fonts.heading = preview.fonts.body
     }
     for (const [property, value] of Object.entries(appearanceStyleProperties(preview))) {
-      if (!OPACITY_PROPERTIES.has(property)) document.documentElement.style.setProperty(property, value)
+      if (document.documentElement.style.getPropertyValue(property) !== value) document.documentElement.style.setProperty(property, value)
     }
     document.documentElement.dataset.notificationLayout = preview.notifications.layout
     document.documentElement.dataset.notificationAccent = preview.notifications.accent
@@ -141,9 +132,13 @@ export function AppearanceSettingsSection() {
     } else patch.values = { ...patch.values, ...values }
     pending.current = patch
     draftVersion.current++
-    setDrafts(previous => ({ ...previous, ...values }))
+    setDraft(previous => ({
+      theme: activeKey,
+      values: previous?.theme === activeKey ? { ...previous.values, ...values } : values,
+    }))
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => { void flushRef.current() }, 160)
+    // 拖动只预览，松手或键盘调节完成后再提交到其他窗口。
+    if (field.type !== 'slider') timer.current = setTimeout(() => { void flushRef.current() }, 160)
   }
 
   const activate = async (identity: ThemeIdentity) => {
@@ -195,6 +190,14 @@ export function AppearanceSettingsSection() {
     } catch { setError(t('settings.appearance.fontRemoveFailed')) }
   }
 
+  const resetTheme = async () => {
+    await flush()
+    try {
+      await useAppearanceStore.getState().updateThemeProfile({ theme: appearance.profile.identity, reset: true })
+      setError(undefined)
+    } catch { setError(t('settings.appearance.resetThemeFailed')) }
+  }
+
   const resetColors = async () => {
     await flush()
     try {
@@ -227,68 +230,47 @@ export function AppearanceSettingsSection() {
         {!appearance.hydrated
           ? <p className="desc appearance-inline-status" role="status">{error ?? t('settings.appearance.loadingThemes')}</p>
           : appearance.packs.length > 0
-            ? <ThemeSelectionCards packs={appearance.packs} selected={appearance.profile.identity} mode={appearance.appearance.mode} pendingKey={switching} disabled={Boolean(switching) || importingFont !== null} onSelect={identity => void activate(identity)} />
+            ? <ThemeSelectionCards packs={appearance.packs} selected={appearance.profile.identity} mode={appearance.appearance.mode}
+                applied={appearance.appearance} pendingKey={switching} disabled={Boolean(switching) || importingFont !== null}
+                onSelect={identity => void activate(identity)} />
             : <div className="appearance-empty" role="status">
               <p>{t('settings.appearance.emptyThemes')}</p>
               <IconButton label={t('settings.appearance.reload')} icon={<RotateCwIcon />} onClick={reload} />
             </div>}
-
-        <div className="appearance-section appearance-section-transparency" role="group" aria-label={t('settings.transparency.sectionAria')}>
-          <div className="appearance-section-head">
-            <div className="appearance-section-head-row">
-              <h3 className="appearance-section-title">{t('settings.transparency.sectionAria')}</h3>
-            </div>
-            <p className="hint">{t('settings.transparency.sectionHint')}</p>
-          </div>
-          <TransparencyFields />
-        </div>
-
-        {/* 标签栏形态：经典顶栏 / 悬浮圆轨与自动隐藏。与透明度同属"顶栏怎么呈现"，紧随其后。 */}
-        <div className="appearance-section appearance-section-tabbar" role="group" aria-label={t('settings.tabbar.sectionAria')}>
-          <div className="appearance-section-head">
-            <div className="appearance-section-head-row">
-              <h3 className="appearance-section-title">{t('settings.tabbar.sectionAria')}</h3>
-            </div>
-            <p className="hint">{t('settings.tabbar.sectionHint')}</p>
-          </div>
-          <div className="appearance-panel-fields">
-            <TabBarFields />
-          </div>
-        </div>
-
-        <div className="appearance-unified-footer">
-          <span className="appearance-save-status" role="status" aria-live="polite">{error || (saving ? t('settings.appearance.saving') : t('settings.appearance.savedHint'))}</span>
-        </div>
       </section>
 
-      {/* 主题参数是当前主题动态声明的字段，与壳级主题配置分开成卡，切换主题时内容随之变化。 */}
       <section className="s-card appearance-settings appearance-card appearance-card-tuning" aria-busy={Boolean(switching)} aria-label={t('settings.appearance.tuningCardAria')}>
         <div className="appearance-card-head">
-          <div className="appearance-card-head-copy">
+          <div className="appearance-parameter-title">
             <h2>{t('settings.appearance.tuningTitle')}</h2>
-            <p className="hint">{activePack ? t('settings.appearance.tuningHintActive', { name: themePackName(activePack, locale) }) : t('settings.appearance.tuningHintEmpty')}</p>
+            {activePack && <span>{themePackName(activePack, locale)}</span>}
+          </div>
+          <div className="appearance-group-tools">
+            <span className="appearance-save-status" role="status">{saving ? t('settings.appearance.saving') : t('settings.appearance.savedHint')}</span>
+            {activePack && <IconButton label={t('settings.appearance.resetTheme')} icon={<RotateCcwIcon />} disabled={Boolean(switching)} onClick={resetTheme} />}
           </div>
         </div>
-        <div className="appearance-section appearance-section-tuning" role="group" aria-label={t('settings.appearance.tuningCardAria')}>
-          {appearance.appearance.diagnostics.some(item => item.code === 'home.recovery') && <div className="appearance-recovery" role="status"><p>{t('settings.appearance.recoveryNotice')}</p><IconButton label={retrying ? t('settings.appearance.retrying') : t('settings.appearance.retryTheme')} icon={<RotateCwIcon />} disabled={retrying} onClick={async () => {
-            await flush()
-            setRetrying(true)
-            try {
-              if (!shellApi.retryHome) throw new Error('native recovery unavailable')
-              await shellApi.retryHome()
-              await useAppearanceStore.getState().refresh()
-            } catch { setError(t('settings.appearance.retryFailed')) }
-            finally { setRetrying(false) }
-          }} /></div>}
-          {activePack && tuningSchema
-            ? <ThemeSettingsFields embedded schema={tuningSchema} appearance={appearance.appearance} values={mergedValues} customFonts={appearance.customFonts} importingFont={importingFont} palettes={activePack.palettes} disabled={Boolean(switching)} onChange={queue} onCommit={() => void flush()} onPickMedia={field => void pickMedia(field)} onImportFont={field => void importFont(field)} onRemoveFont={font => void removeFont(font)} onResetColors={() => void resetColors()} onPreviewSplash={() => { void flush().then(() => window.dispatchEvent(new Event('enest:preview-splash'))) }} />
-            : <p className="desc appearance-inline-status" role="status">{error ?? t('settings.appearance.loadingThemes')}</p>}
-          {appearance.appearance.animation.requested !== appearance.appearance.animation.effective && <p className="desc appearance-inline-status">{t('settings.appearance.animationReduced')}</p>}
-        </div>
-        <div className="appearance-unified-footer">
-          <span className="appearance-save-status" role="status" aria-live="polite">{saving ? t('settings.appearance.saving') : t('settings.appearance.savedHint')}</span>
-          {activePack && <IconButton label={t('settings.appearance.resetTheme')} icon={<RotateCcwIcon />} onClick={async () => { await flush(); try { await useAppearanceStore.getState().updateThemeProfile({ theme: appearance.profile.identity, reset: true }) } catch { setError(t('settings.appearance.resetThemeFailed')) } }} />}
-        </div>
+        {error && <p className="desc appearance-inline-status is-error" role="alert">{error}</p>}
+        {appearance.appearance.diagnostics.some(item => item.code === 'home.recovery') && <div className="appearance-recovery" role="status"><p>{t('settings.appearance.recoveryNotice')}</p><IconButton label={retrying ? t('settings.appearance.retrying') : t('settings.appearance.retryTheme')} icon={<RotateCwIcon />} disabled={retrying} onClick={async () => {
+          await flush()
+          setRetrying(true)
+          try {
+            if (!shellApi.retryHome) throw new Error('native recovery unavailable')
+            await shellApi.retryHome()
+            await useAppearanceStore.getState().refresh()
+          } catch { setError(t('settings.appearance.retryFailed')) }
+          finally { setRetrying(false) }
+        }} /></div>}
+        {activePack && activePack.settings.groups.length > 0
+          ? <ThemeSettingsFields key={activeKey} schema={activePack.settings}
+              appearance={appearance.appearance} values={mergedValues} customFonts={appearance.customFonts}
+              importingFont={importingFont} palettes={activePack.palettes} disabled={Boolean(switching)}
+              onChange={queue} onCommit={() => void flush()} onPickMedia={field => void pickMedia(field)}
+              onImportFont={field => void importFont(field)} onRemoveFont={font => void removeFont(font)}
+              onResetColors={() => void resetColors()}
+              onPreviewSplash={() => { void flush().then(() => window.dispatchEvent(new Event('enest:preview-splash'))) }} />
+          : appearance.hydrated && <p className="desc appearance-inline-status">{t('settings.appearance.tuningHintEmpty')}</p>}
+        {appearance.appearance.animation.requested !== appearance.appearance.animation.effective && <p className="desc appearance-inline-status">{t('settings.appearance.animationReduced')}</p>}
       </section>
     </div>
   )

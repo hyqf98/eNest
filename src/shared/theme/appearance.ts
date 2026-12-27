@@ -1,4 +1,4 @@
-/** 合成宿主唯一的生效外观快照及 CSS 变量，注册校验与档案维护由相邻模块处理。 */
+/** 合成宿主唯一的生效外观快照，样式映射、注册校验与档案维护由相邻模块处理。 */
 import type {
   AppearanceBackground,
   AppearanceColorMode,
@@ -22,7 +22,6 @@ import { glassAccent } from '@shared/theme/defaultTheme/daymist'
 import { sceneryColors } from '@shared/theme/defaultTheme/sceneryColors'
 import { BUILTIN_THEME_PACKS, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { resolveThemePalette } from '@shared/theme/presets'
-import { LAYOUT_OPACITY, LAYOUT_OPACITY_KEYS, layoutOpacityValue } from '@shared/theme/layoutOpacity'
 import {
   APPEARANCE_SCHEMA_VERSION,
   DEFAULT_APPEARANCE_SPLASH,
@@ -31,11 +30,11 @@ import {
   plainClone,
   THEME_HOME_LEGACY,
   validMode,
-  validTabStyle,
 } from '@shared/theme/appearanceValues'
 import { migrateAppearanceSettings } from '@shared/theme/profile/migration'
 import { cleanProfileShell, reconcileThemeProfile, themeProfileKey } from '@shared/theme/profile/model'
 export { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
+export { appearanceStyleProperties } from './appearanceStyles'
 export {
   APPEARANCE_SCHEMA_VERSION,
   THEME_PROFILE_LEGACY,
@@ -91,7 +90,7 @@ function assignSetting(target: ThemeVariant, field: ThemeSettingsField, value: T
   }
   if (binding.target === 'layout') {
     const key = binding.key as keyof AppearanceLayout
-    ;(target.layout[key] as number | string) = value as string | number
+    ;(target.layout[key] as number | string | boolean) = value as string | number | boolean
     return
   }
   if (binding.target === 'background') {
@@ -219,13 +218,6 @@ export function resolveAppearance(input: {
       }
     }
   }
-  // Main-window navigation is host-owned. Retain the existing built-in profile as
-  // the global preference store; switching packs must not move/hide session tabs.
-  const chromeValues = settings.profiles[themeProfileKey(DEFAULT_THEME_IDENTITY)]?.values ?? {}
-  resolved.layout.tabStyle = validTabStyle(chromeValues.tabStyle) ? chromeValues.tabStyle : 'classic'
-  resolved.layout.tabAutoHide = chromeValues.tabAutoHide === true
-  resolved.layout.orbDock = chromeValues.orbDock === 'right' ? 'right' : 'left'
-  for (const key of LAYOUT_OPACITY_KEYS) resolved.layout[key] = layoutOpacityValue(key, chromeValues[key])
   resolved.fonts.latin ||= pack.variants[mode].fonts.latin ?? ''
   resolved.fonts.cjk ||= pack.variants[mode].fonts.cjk ?? ''
   const modeFonts = pack.variants[mode].fonts
@@ -264,47 +256,4 @@ export function resolveAppearance(input: {
   }
   constrainAppearance(result, Boolean(input.reducedMotion), Boolean(input.performanceLimited))
   return result
-}
-
-/** Shared by trusted shell, Home and opted-in plugin style adapters. */
-export function appearanceStyleProperties(
-  appearance: Pick<ResolvedAppearance, 'theme' | 'tokens' | 'fonts' | 'components' | 'background' | 'layout'> & Partial<Pick<ResolvedAppearance, 'notifications'>>,
-  options: { baseFontSize?: 13 | 14 } = {},
-): Record<string, string> {
-  const notifications = appearance.notifications ?? DEFAULT_NOTIFICATION_STYLE
-  return {
-    ...appearance.tokens,
-    '--font': appearance.fonts.body,
-    '--font-heading': appearance.fonts.heading || appearance.fonts.body,
-    '--font-mono': appearance.fonts.mono,
-    '--mono': appearance.fonts.mono,
-    '--font-size-base': `${Number(((options.baseFontSize ?? 14) * appearance.fonts.scale).toFixed(2))}px`,
-    '--appearance-font-scale': String(appearance.fonts.scale),
-    '--appearance-control-radius': `${appearance.components.controlRadius}px`,
-    '--appearance-card-radius': `${appearance.components.cardRadius}px`,
-    '--appearance-panel-radius': `${appearance.components.panelRadius}px`,
-    '--appearance-border-width': `${appearance.components.borderWidth}px`,
-    '--appearance-notification-radius': `${notifications.radius}px`,
-    '--appearance-notification-border-width': `${notifications.borderWidth}px`,
-    '--appearance-notification-density': String(notifications.density),
-    '--appearance-density': String(appearance.layout.density),
-    ...Object.fromEntries(LAYOUT_OPACITY_KEYS.map(key => [LAYOUT_OPACITY[key].property, String(layoutOpacityValue(key, appearance.layout[key]))])),
-    '--appearance-tab-autohide': appearance.layout.tabAutoHide ? '1' : '0',
-    '--appearance-orb-dock': appearance.layout.orbDock === 'right' ? 'right' : 'left',
-    '--appearance-gap': `${appearance.layout.gap}px`,
-    '--appearance-sidebar-width': `${appearance.layout.sidebarWidth}px`,
-    '--appearance-content-width': `${appearance.layout.contentWidth}px`,
-    '--appearance-columns': String(Math.round(appearance.layout.columns)),
-    '--appearance-bg-effect': appearance.background.effect,
-    '--appearance-bg-opacity': String(appearance.background.opacity ?? appearance.background.media?.opacity ?? 1),
-    '--appearance-bg-texture': appearance.background.texture,
-    '--appearance-bg-intensity': String(appearance.background.intensity),
-    '--appearance-bg-speed': String(appearance.background.speed),
-    '--appearance-bg-duration': `${40 - ((appearance.background.speed - 0.25) / 1.75) * 16}s`,
-    '--appearance-bg-direction': `${appearance.background.direction}deg`,
-    '--appearance-bg-warmth': String(appearance.background.warmth ?? 0.5),
-    '--appearance-bg-grain': String(appearance.background.grain ?? 0.12),
-    '--appearance-bg-scale': String(appearance.background.scale ?? 1),
-    '--appearance-bg-wash': String(appearance.background.wash ?? 0.35),
-  }
 }

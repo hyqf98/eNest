@@ -17,7 +17,10 @@ export interface ResolvedThemeCss {
   appearance?: ResolvedAppearance
 }
 
-const themeCache = new Map<string, ResolvedThemeCss>()
+type PluginTheme = ResolvedThemeCss & { appearance: ResolvedAppearance }
+const themeCache = new Map<string, PluginTheme>()
+// 与正式外观快照绑定，字体、配色或动画变化会产生新快照，旧脚本可随快照回收。
+const injectionScripts = new WeakMap<ResolvedThemeCss, { opaque?: string; transparent?: string }>()
 let themeCacheHits = 0
 let themeCacheMisses = 0
 let themeCacheBuilds = 0
@@ -38,13 +41,14 @@ export function getThemeCacheMetrics() {
  */
 export function resolveThemeTokens(
   preferred: PluginPreferredColorScheme = 'auto'
-): ResolvedThemeCss {
+): PluginTheme {
   const appearance = appearanceService.getAppearance(preferred)
   const key = JSON.stringify([appearance.revision, appearance.mode, appearance.requestedMode])
   const cached = themeCache.get(key)
   if (cached) { themeCacheHits++; return cached }
   themeCacheMisses++
   const resolved = Object.freeze({ mode: appearance.mode, tokens: appearance.tokens, appearance })
+  injectionScripts.set(resolved, {})
   themeCache.set(key, resolved)
   themeCacheBuilds++
   while (themeCache.size > 2) { themeCache.delete(themeCache.keys().next().value!); themeCacheEvictions++ }
@@ -71,6 +75,9 @@ export function themeTokensToInjectScript(
   resolved: ResolvedThemeCss,
   opts?: { transparent?: boolean }
 ): string {
+  const cached = injectionScripts.get(resolved)
+  const surface = opts?.transparent ? 'transparent' : 'opaque'
+  if (cached?.[surface]) return cached[surface]
   const general = settingsStore.getPluginAppearance()
   const appearance = resolved.appearance
   const fontStack = appearance ? [appearance.fonts.body, appearance.fonts.heading, appearance.fonts.mono].join(',') : [general.fontFamilyEn, general.fontFamily].filter(Boolean).join(', ')
@@ -80,5 +87,7 @@ export function themeTokensToInjectScript(
     themeId: appearance?.theme.id, layout: appearance?.layout.variant,
     transparent: Boolean(opts?.transparent), animationLevel: appearance?.animation.effective ?? general.animationLevel,
     font: appearance?.fonts.body ?? [general.fontFamilyEn, general.fontFamily].filter(Boolean).join(', '), fontScale: appearance?.fonts.scale ?? Math.max(.9, Math.min(1.3, Number(general.fontSizeScale) || 1)), fonts })
-  return `(${applyPluginTheme})(${payload}, ${JSON.stringify(scrollbarCss)})`
+  const script = `(${applyPluginTheme})(${payload}, ${JSON.stringify(scrollbarCss)})`
+  if (cached) cached[surface] = script
+  return script
 }

@@ -13,6 +13,7 @@ import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import '@renderer/styles/appearance.css'
 import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/features/plugin-window/pluginWindowDrag'
 import { createDefaultChromeApi } from './api'
+import { createTabDropPreview } from './tabDropPreview'
 import { projectOrbDepth, projectOrbLayout } from './orbDepth'
 import { createOrbCaption } from './orbCaption'
 import { createOrbEffects } from './orbEffects'
@@ -616,7 +617,7 @@ function bindDrag(): void {
   dropTarget = bindPluginDropTarget(zone, {
     kind: 'shell', axis: 'y', scroller: panel,
     enabled: () => state.tabStyle === 'orb',
-    items: () => Array.from(panel.querySelectorAll<HTMLElement>('[data-plugin-id]')),
+    createPreview: createTabDropPreview,
     onFeedback(event) {
       if (disposed) return
       const changed = dragActive !== event.active

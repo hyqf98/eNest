@@ -58,7 +58,8 @@ export function DefaultThemeBackground({ appearance, paused = false, launch = fa
   if (effect?.renderer === 'scenery' && !visibleScenery(appearance.background)) return null
   if (effect) return <DefaultBackgroundEffect key={`${identity}:${effect.renderer}`} effect={{ ...effect, ...(effect.renderer === 'preset' ? { speed: appearance.background.speed } : {}) }}
     level={appearance.animation.effective} continuous={appearance.animation.continuous} background={media} launch={launch} paused={paused} prepaint={prepaint} className={className} referenceSize={referenceSize} />
-  if (!media?.value || media.type === 'none') return null
+  // 不透明度降至零时卸载媒体，释放已挂载的图片和视频解码资源。
+  if (!media?.value || media.type === 'none' || (appearance.background.opacity ?? media.opacity) === 0) return null
   return <div key={identity} className={className} data-background-media-paused={paused || undefined} aria-hidden>
     {media.type === 'color' ? <div className="app-bg-fill" style={backgroundAtmosphereStyle(media) ?? undefined} />
       : <Media media={media} paused={paused} launch={launch} animate={!reducedMotion && appearance.animation.effective !== 'low' && appearance.animation.continuous} />}

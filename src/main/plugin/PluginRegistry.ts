@@ -103,7 +103,7 @@ function manifestToSummary(
     category: manifestCategory(manifest) ?? '其它',
     installs: '',
     color: '#5b8cff',
-    glyph: manifest.name.slice(0, 1),
+    glyph: Array.from(manifest.name.trim())[0] ?? '',
     icon: manifestIconUrl(manifest),
     screenshots: manifestScreenshots(manifest),
     readmeUrl: manifest.market?.readme ? pluginProtocolUrl(manifest.id, manifest.market.readme) : undefined,
@@ -183,6 +183,7 @@ export class PluginRegistry {
   private duplicateWarningSignature = ''
   private buildEpochs = new Map<string, number>()
   private descriptors: readonly InstalledPluginDescriptor[] | null = null
+  private readonly descriptorsById = new Map<string, InstalledPluginDescriptor>()
   private descriptorCacheHits = 0
   private descriptorCacheMisses = 0
   private descriptorCacheBuilds = 0
@@ -202,6 +203,7 @@ export class PluginRegistry {
     this.catalogRevision++
     this.mutationRevision++
     this.descriptors = null
+    this.descriptorsById.clear()
     if (!this.installedNotificationPending && this.installedListeners.size) {
       this.installedNotificationPending = true
       queueMicrotask(() => {
@@ -256,10 +258,16 @@ export class PluginRegistry {
       const rootPath = this.getRootPath(id)
       return manifest && rootPath ? [freezeDescriptor({ id, manifest: structuredClone(manifest), ui: resolvePluginUi(manifest.ui), rootPath, buildRevision: this.getBuildRevision(id), enabled: isEnabledSync(id), dev: this.dev.has(id) })] : []
     }))
+    for (const item of this.descriptors) this.descriptorsById.set(item.id, item)
     this.descriptorCacheBuilds++
     return this.descriptors
   }
 
+  /** 复用同一份冻结清单，按插件检查运行资格时无需遍历整个目录。 */
+  getInstalledDescriptor(id: string): InstalledPluginDescriptor | undefined {
+    this.getInstalledDescriptors()
+    return this.descriptorsById.get(id)
+  }
 
 /**
  * manifest.contributes 声明入库（禁用插件除外；启用/安装路径同样调用）。
@@ -668,7 +676,11 @@ private removeThemePackContributions(pluginId: string): void {
     return this.dev.get(id)?.rootPath ?? this.installed.get(id)?.rootPath ?? null
   }
 
-  /** 静态资源校验只需知道是否走源码目录，避免为每个请求拼装市场详情。 */
+  /** 请求来源、静态文件和开发进程校验直接读注册记录，避免为每次调用拼装市场详情。 */
+  isDevPlugin(id: string): boolean { return this.dev.has(id) }
+  getDevUrl(id: string): string | undefined { return this.dev.get(id)?.devUrl }
+  getDevSourcePath(id: string): string | undefined { return this.dev.get(id)?.sourcePath }
+  getDevOutputPath(id: string): string | undefined { return this.dev.get(id)?.devOutputPath }
   isDevSource(id: string): boolean { return this.dev.get(id)?.devSource === true }
 
   /** 插件是否启用（同步缓存；未加载视为 true） */
@@ -801,7 +813,10 @@ private removeThemePackContributions(pluginId: string): void {
     if (!previous) throw new Error('development source is no longer registered')
     this.dev.set(id, { ...previous, rootPath: runtime.rootPath, devUrl: runtime.devUrl, devSource: runtime.devSource,
       devOutputPath: runtime.devOutputPath, devKind: runtime.devKind, devCommand: runtime.devCommand })
-    this.changed()
+    // 端口和启动命令只影响开发者页，重建目录会让正在打开插件的 Quick 搜索失效。
+    if (previous.rootPath !== runtime.rootPath || previous.devSource !== runtime.devSource || previous.devOutputPath !== runtime.devOutputPath) {
+      this.changed()
+    }
     return this.get(id)!
   }
 

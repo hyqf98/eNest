@@ -174,7 +174,7 @@ export interface EnestHomeApi extends WorkspaceCatalogReader {
   action(request: HomeAction): Promise<HomeActionResponse>
   /** 请求宿主展开安装管理面板；面板内容由宿主持有，首页不读安装记录。 */
   openInstallPanel?(): void
-  /** classic 模式首页自绘 Tab 条：启动/重载时主动拉一次当前投影。 */
+  /** 启动或重载时读取宿主的插件会话，后续变化通过 onTabs 下发。 */
   getTabs(): Promise<HomeTabsSnapshot>
   onTabs(listener: (payload: HomeTabsSnapshot) => void): () => void
   onAppearance(listener: (payload: HomeAppearanceSnapshot) => void): () => void
@@ -215,11 +215,7 @@ export type HomeAction =
   | { type: 'refreshCatalog'; reason?: 'manual' | 'boot' }
   | { type: 'installSource'; kind: HomeInstallSourceKind; source?: string }
   | { type: 'setHomeVisible'; visible: boolean }
-  /**
-   * 首页自绘 Tab 条的动作。首页铺满整窗、盖住主壳标题栏，classic 模式下主壳
-   * 那排 Tab 在首页不可见，所以首页自己画一条并回传这三类语义。
-   * 与 orb/classic chrome 的表现一致：切换、关闭、回首页。
-   */
+  /** 首页按会话快照中的标签标识请求宿主切回或关闭插件。 */
   | { type: 'tabActivate'; tabId: string }
   | { type: 'tabClose'; tabId: string }
   /**
@@ -267,13 +263,7 @@ export type HomeCommand =
       error?: string
     }
 
-/**
- * 首页顶部 Tab 条的投影。
- *
- * 首页是铺满整窗的原生视图，会把主壳 DOM 标题栏整个盖住，所以 classic 模式下
- * 主壳那排 Tab 在首页看不见。要么把首页顶部切掉 36px（会露出接缝），
- * 要么由首页自己画一条——这里选后者，数据与 orb/classic chrome 同源。
- */
+/** 两种导航共用的只读会话快照。默认首页据此显示已打开状态和切回操作。 */
 export interface HomeTabsSnapshot {
   tabStyle: 'classic' | 'orb'
   view: 'home' | 'plugin' | 'settings'
@@ -293,6 +283,6 @@ export interface HomeTabsSnapshot {
 export interface HomeEventData {
   appearance?: HomeAppearanceSnapshot
   command?: HomeCommand
-  /** classic 模式首页自绘 Tab 条的数据源；orb 模式不下发。 */
+  /** 插件会话或当前视图变化后，宿主向首页推送完整快照。 */
   tabs?: HomeTabsSnapshot
 }

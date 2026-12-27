@@ -2,7 +2,6 @@
 import type { DetachedPluginState, PluginWindowCommand } from '@shared/types/plugin-window'
 import type { QuickInputState } from '@shared/types/plugin-tools'
 import { renderWindowControls } from '@renderer/components/windowControlButtons'
-import { applyLevelToDefaults } from '@renderer/gsap/marketMotion'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import { startBackgroundEffect } from '@renderer/background/backgroundEffect'
 import { bindBackgroundVideoPlayback } from '@renderer/background/videoPlayback'
@@ -196,7 +195,6 @@ function applyState(state: DetachedPluginState, preserveInput = false): void {
   const appearance = state.appearance
   if (appearance) {
     root.dataset.theme = appearance.theme; root.dataset.anim = appearance.animationLevel
-    applyLevelToDefaults(appearance.animationLevel)
     const nextKeys = new Set(Object.keys(appearance.tokens).filter(key => key.startsWith('--')))
     for (const key of tokenKeys) if (!nextKeys.has(key)) root.style.removeProperty(key)
     for (const key of nextKeys) root.style.setProperty(key, appearance.tokens[key])

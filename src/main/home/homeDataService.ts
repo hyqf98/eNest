@@ -296,11 +296,11 @@ async function confirmHomeAction(context: HomeActionContext, message: string, de
   })
 }
 
-async function installPlugin(id: string, context: HomeActionContext): Promise<{ ok: boolean; error?: string }> {
+async function installPlugin(id: string, context: HomeActionContext): Promise<HomeActionResponse> {
   const summary = pluginRegistry.get(id)
   if (!summary) return { ok: false, error: `plugin not found: ${id}` }
   if (summary.installed) return { ok: true }
-  // 详情页的「安装」直接入队，不再弹原生确认；来源在详情里已展示给用户。
+  // 只回传公开任务标识，目录卡片按任务结果解锁，避免同名插件互相影响。
   if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
   const remote = pluginRegistry.getRemoteEntry(id)
   if (!remote?.assetUrl) return { ok: false, error: `plugin not installable: ${id}` }
@@ -310,7 +310,7 @@ async function installPlugin(id: string, context: HomeActionContext): Promise<{ 
     identity: { id, version: remote.version }
   })
   logInfo('home', `queued remote install job=${job.id}`)
-  return { ok: true }
+  return { ok: true, job: { id: job.id, name: job.name } }
 }
 
 function openedFact(command: QuickCommand): Pick<HomeActionResponse, 'opened'> {
@@ -504,12 +504,12 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
       if (action.type === 'updatePlugin') {
         const remote = pluginRegistry.getRemoteEntry(pluginId)
         if (!remote?.assetUrl) return { ok: false, error: 'no verified remote update is available' }
-        enqueueInstallFromUrl(remote.assetUrl, {
+        const job = enqueueInstallFromUrl(remote.assetUrl, {
           name: remote.name || pluginId,
           sha256: remote.assetSha256,
           identity: { id: pluginId, version: remote.version }
         })
-        return { ok: true }
+        return { ok: true, job: { id: job.id, name: job.name } }
       }
       if (action.type === 'uninstallPlugin') {
         const result = await uninstallPlugin(pluginId)
@@ -577,10 +577,7 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
       }
       return applyWindowControl(getMainWindow(), action.control) ? { ok: true } : { ok: false, error: 'main window unavailable' }
     }
-    /**
-     * 首页自绘 Tab 条：激活 / 关闭。首页拿不到任意窗口或插件句柄，
-     * 只能提交 Tab id，由宿主复核后走既有的激活/关闭链路。
-     */
+    // 首页只提交标签标识，宿主复核后激活或关闭对应的插件会话。
     if (action.type === 'tabActivate') {
       if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
       if (typeof action.tabId !== 'string' || action.tabId.length > 300) return { ok: false, error: 'invalid tab id' }

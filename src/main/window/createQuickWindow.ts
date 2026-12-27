@@ -493,9 +493,13 @@ function captureDebugFrame(win: QuickWindow): void {
   }, 500)
 }
 
+function startQuickRenderer(win: QuickWindow): void {
+  if (!win.isVisible() && !win.preparing) win.resumeRendering('preparing')
+  if (!quickRendererUrls.has(win) || !win.webContents.isLoadingMainFrame()) loadQuickRenderer(win)
+}
+
 function waitForQuickRenderer(win: QuickWindow, resolve: (ready: boolean) => void, timeoutMs?: number): void {
   const wc = win.webContents
-  if (!win.isVisible() && !win.preparing) win.resumeRendering('preparing')
   let settled = false
   const finish = (ready: boolean) => {
     if (settled) return
@@ -518,7 +522,7 @@ function waitForQuickRenderer(win: QuickWindow, resolve: (ready: boolean) => voi
   wc.on('did-stop-loading', loaded)
   wc.on('did-fail-load', failed)
   wc.once('destroyed', destroyed)
-  try { if (!quickRendererUrls.has(win) || !wc.isLoadingMainFrame()) loadQuickRenderer(win) }
+  try { startQuickRenderer(win) }
   catch { finish(false) }
 }
 
@@ -534,6 +538,18 @@ export async function prepareQuickWindowForPlugin(canPrepare: () => boolean = ()
   return ready && current()
 }
 
+/** 窗口失败会中止本次开发服务与构建准备。回贴目标必须在显示抢焦点前就绪。 */
+export function prepareQuickLaunch(current: () => boolean, capture?: Promise<void>) {
+  const controller = new AbortController()
+  const ready = Promise.all([prepareQuickWindowForPlugin(current), capture])
+    .then(([prepared]) => prepared, () => false)
+    .then(prepared => {
+      if (!prepared) controller.abort()
+      return prepared
+    })
+  return { ready, signal: controller.signal }
+}
+
 /** Commit relocation only after native presentation succeeds; never resets the owner. */
 export function presentQuickWindowForPlugin(commit?: () => void): boolean {
   const win = quickWindow
@@ -541,7 +557,8 @@ export function presentQuickWindowForPlugin(commit?: () => void): boolean {
   const wasVisible = win.isVisible()
   if (!wasVisible) ++showRevision
   try {
-    return presentAndFocus(win, { commit: () => {
+    // 从搜索结果进入插件时，Windows 已经呈现了窗口，复用当前帧和位置，避免再次透明 80 毫秒。
+    return presentAndFocus(win, { refocusOnly: wasVisible && process.platform === 'win32', commit: () => {
       if (!wasVisible) win.webContents.send(IpcChannels.QuickShown)
       commit?.()
     } })
@@ -558,10 +575,16 @@ export async function showQuickWindow(canShow: () => boolean = () => true, files
   if (!canShow()) return false
   logInfo('quick', 'showQuickWindow enter')
   const revision = ++showRevision
-  if (!isQuickVisible()) await capturePasteTarget()
-  if (revision !== showRevision || !canShow()) return false
   try {
+    // 记录回贴目标时就开始加载隐藏窗口，抢焦点前仍要等原应用识别完成。
+    const capture = isQuickVisible() ? undefined : capturePasteTarget()
     const win = ensureQuickWindow()
+    if (capture) {
+      // 普通搜索窗口走下方的加载完成监听，慢机器首次打开时也能等到页面就绪。
+      if (!isQuickRendererReady(win)) startQuickRenderer(win)
+      await capture
+    }
+    if (revision !== showRevision || !canShow() || quickWindow !== win || win.isDestroyed()) return false
     logInfo('quick', `ensureQuickWindow ok destroyed=${win.isDestroyed()}`)
     // 未 Esc 退场的上次插件优先恢复（PluginHost 的启动事务负责呈现）；
     // 不可恢复时由编排回调内部重置回两行常用项，避免闪过上次插件的展开高度。

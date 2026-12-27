@@ -1,5 +1,5 @@
 /** 编排开发插件的源码登记、恢复和运行准备；登记与安装独立，实际打开时才准备运行入口。 */
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { openDialogWithMemory } from '@main/settings/dialogMemory'
 import { resolveLocalUserPath } from '@main/paths/userPath'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
@@ -11,8 +11,8 @@ import { pluginCategoryColor } from '@shared/plugin/marketPresentation'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { dropDevPluginRecord, lastDevPluginParentDir, readDevPluginRecords, upsertDevPluginRecord } from './devPluginsStore'
 import { devRegistrationEntry, inspectDevPluginEntry, type InspectedDevSource, type ResolvedDevEntry } from './devPluginEntry'
+import type { DevLockfileCache } from './devCommandResolver'
 import { forgetDevServer, type DevServerEnsureOptions } from './devServerManager'
-import { ensureDevBuild } from './devBuildManager'
 import { cancelDevPluginPreparation, forgetDevPluginSource, getDevPluginSource, isDevPluginSourceCurrent,
   prepareRegisteredDevPlugin, registerDevPluginSource } from './devPluginRuntime'
 import { sendShellEvent } from '@main/window/createShellWindow'
@@ -76,7 +76,7 @@ export async function prepareDevPluginReload(
   const options = previous?.source.options ?? { ...DEFAULT_DEV_OPTIONS,
     url: (await readDevPluginRecords()).find(record => record.id === plugin.id)?.url }
   const valid = () => isCurrent() && devChanges.get(plugin.id) === revision
-    && pluginRegistry.get(plugin.id)?.sourcePath === plugin.sourcePath
+    && pluginRegistry.getDevSourcePath(plugin.id) === plugin.sourcePath
   if (!valid()) return null
   const source = await inspectDevPluginEntry(plugin.sourcePath, options)
   if (!valid() || getDevPluginSource(plugin.id) !== previous) return null
@@ -87,47 +87,61 @@ export async function prepareDevPluginReload(
   const entry = metadataOnly ? devRegistrationEntry(source) : await prepareRegisteredDevPlugin(plugin.id, {
     isCurrent: () => current() && pluginRegistry.isEnabled(plugin.id), reason: retry ? 'reload' : 'source-change', retry
   })
-  // Backend/background entries only exist in built output; compile them before an open or reload uses them.
-  if (!metadataOnly) await ensureDevBuild({
-    id: plugin.id, sourcePath: source.sourcePath, manifest: source.manifest, plan: source.plan, outputPath: source.outputPath
-  }, { isCurrent: current, reason: retry ? 'reload' : 'source-change' })
   if (!current()) return null
   return { ...describeDevPlugin(plugin.sourcePath, entry), isCurrent: current }
 }
 
 /** The common open path calls this before configuring a session, backend or native View. */
-export async function prepareDevPluginRuntime(pluginId: string, isCurrent: () => boolean, reason = 'open', onStarted?: DevServerEnsureOptions['onStarted']): Promise<PluginSummary> {
+export async function prepareDevPluginRuntime(pluginId: string, isCurrent: () => boolean, reason = 'open',
+  onStarted?: DevServerEnsureOptions['onStarted'], signal?: AbortSignal): Promise<PluginSummary> {
   const registration = getDevPluginSource(pluginId)
   if (!registration) throw new Error('开发插件源码尚未登记，请重新加载该目录')
   const current = () => isCurrent() && isDevPluginSourceCurrent(pluginId, registration)
-    && pluginRegistry.isEnabled(pluginId) && pluginRegistry.get(pluginId)?.sourcePath === registration.source.sourcePath
+    && pluginRegistry.isEnabled(pluginId) && pluginRegistry.getDevSourcePath(pluginId) === registration.source.sourcePath
   const entry = await prepareRegisteredDevPlugin(pluginId, {
-    isCurrent: current, reason, onStarted, retry: reason === 'load' || reason === 'open' || reason === 'quick'
+    isCurrent: current, reason, onStarted, signal, retry: reason === 'load' || reason === 'open' || reason === 'quick'
   })
-  // Compile missing backend/background output once, before the native View is created.
-  await ensureDevBuild({
-    id: pluginId, sourcePath: registration.source.sourcePath, manifest: registration.source.manifest,
-    plan: registration.source.plan, outputPath: registration.source.outputPath
-  }, { isCurrent: current, reason })
   if (!current()) throw new Error('开发插件启动已取消')
   const prepared = describeDevPlugin(registration.source.sourcePath, entry)
   const previous = pluginRegistry.get(pluginId)
-  if (previous && previous.rootPath === prepared.summary.rootPath
-    && previous.devUrl === prepared.summary.devUrl && previous.devSource === prepared.summary.devSource
+  const sameSource = previous && previous.rootPath === prepared.summary.rootPath
+    && previous.devSource === prepared.summary.devSource
     && previous.devOutputPath === prepared.summary.devOutputPath
+  if (sameSource && previous.devUrl === prepared.summary.devUrl
     && previous.devKind === prepared.summary.devKind && previous.devCommand === prepared.summary.devCommand) return previous
   // The validated source manifest remains authoritative; only the runtime transport is selected.
   const registered = pluginRegistry.updateDevRuntime(pluginId, prepared.summary)
   if (!current()) throw new Error('开发插件启动已取消')
-  sendShellEvent({ type: 'plugins-changed' })
+  // 只切换开发服务时，开发列表按源码目录合并这一行，避免每次开窗重读整个插件目录。
+  if (sameSource) {
+    sendShellEvent({ type: 'dev-runtime-changed', pluginId, sourcePath: registration.source.sourcePath,
+      devUrl: registered.devUrl, devKind: registered.devKind, devCommand: registered.devCommand })
+  } else sendShellEvent({ type: 'plugins-changed' })
   return registered
 }
 
+/** 调试只为当前源码登记准备后台标签。多个插件各自准备页面，不竞争前台导航，也不能回退到安装版。 */
+export async function openDevPluginTab(pluginId: string): Promise<void> {
+  const registration = getDevPluginSource(pluginId)
+  if (!registration || !pluginRegistry.isDevPlugin(pluginId)) throw new Error('开发插件已移出，请重新加载源码目录')
+  const revision = pluginRegistry.getBuildRevision(pluginId)
+  const current = () => isDevPluginSourceCurrent(pluginId, registration) && pluginRegistry.isEnabled(pluginId)
+    && pluginRegistry.getBuildRevision(pluginId) === revision
+  const { pluginHost } = await import('@main/plugin/PluginHost')
+  if (!current()) throw new Error('开发插件已停用或重新加载，请检查开发列表')
+  if (pluginHost.isOpen(pluginId) && (pluginHost.hasShellTab(pluginId) || pluginHost.getPlacement(pluginId).kind !== 'shell')) return
+  if (registration.source.manifest.activation) {
+    const { invokePluginActivation } = await import('@main/launcher/pluginActivation')
+    await invokePluginActivation(pluginId, 'prepare-view', { reason: 'settings', guard: current })
+  }
+  await pluginHost.openPlugin(pluginId, undefined, { backgroundTab: true, trustedUserNavigation: true, guard: current })
+}
+
 /** 只读检查可以并发。先记下请求次序，慢目录返回时仍须服从期间发生的移除或重新加载。 */
-async function inspectSource(dirPath: string, options: DevPluginLoadOptions) {
+async function inspectSource(dirPath: string, options: DevPluginLoadOptions, lockfiles?: DevLockfileCache) {
   const revision = ++changeRevision
   const sourcePath = resolveLocalUserPath(dirPath, { baseDir: process.cwd() })
-  const source = await inspectDevPluginEntry(sourcePath, { ...DEFAULT_DEV_OPTIONS, ...options })
+  const source = await inspectDevPluginEntry(sourcePath, { ...DEFAULT_DEV_OPTIONS, ...options }, lockfiles)
   return { revision, source }
 }
 
@@ -150,7 +164,7 @@ async function registerSource(source: InspectedDevSource, revision: number, pers
     if (!isCurrent()) throw new Error('开发插件加载已取消')
     const unblock = registrationOnly ? () => {} : pluginHost.blockPlugin(manifest.id, 'development source registration')
     try {
-      if (!registrationOnly && (pluginRegistry.get(manifest.id)?.dev || pluginHost.isOpen(manifest.id))) {
+      if (!registrationOnly && (pluginRegistry.isDevPlugin(manifest.id) || pluginHost.isOpen(manifest.id))) {
         await pluginHost.closePlugin(manifest.id, 'tab-close')
         if (!isCurrent()) throw new Error('开发插件加载已取消')
         forgetDevServer(manifest.id)
@@ -198,19 +212,22 @@ export async function restoreDevPlugins(): Promise<void> {
   const records = await readDevPluginRecords()
   if (!records.length) return
   const { pluginHost } = await import('@main/plugin/PluginHost')
-  for (let start = 0; start < records.length; start += RESTORE_BATCH_SIZE) {
-    const batch = records.slice(start, start + RESTORE_BATCH_SIZE)
-    const inspections = await Promise.allSettled(batch.map(rec => inspectSource(rec.path, { url: rec.url })))
-    for (const [index, result] of inspections.entries()) {
-      const rec = batch[index]
-      try {
-        if (result.status === 'rejected') throw result.reason
-        const { source, revision } = result.value
-        await registerSource(source, revision, false, { expectedId: rec.id, startup: true })
-        if (rec.killOnHide) pluginHost.setKillOnHide(rec.id, true)
-      } catch (error) {
-        logWarn('dev', existsSync(rec.path) ? `restore ${rec.id}: ${(error as Error).message}` : `source unavailable: ${rec.id}`)
-      }
+  const lockfiles: DevLockfileCache = new Map()
+  // 轮到某个插件登记时就补读下一个目录，避免每组都等最慢的目录和全部登记任务结束。
+  const inspect = (record: typeof records[number]) => inspectSource(record.path, { url: record.url }, lockfiles)
+    .catch((error: unknown) => ({ error }))
+  const pending = records.slice(0, RESTORE_BATCH_SIZE).map(inspect)
+  for (const [index, rec] of records.entries()) {
+    const result = await pending.shift()!
+    const next = records[index + RESTORE_BATCH_SIZE]
+    if (next) pending.push(inspect(next))
+    try {
+      if ('error' in result) throw result.error
+      await registerSource(result.source, result.revision, false, { expectedId: rec.id, startup: true })
+      if (rec.killOnHide) pluginHost.setKillOnHide(rec.id, true)
+    } catch (error) {
+      const present = await access(rec.path).then(() => true, () => false)
+      logWarn('dev', present ? `restore ${rec.id}: ${(error as Error).message}` : `source unavailable: ${rec.id}`)
     }
   }
   const { appearanceService } = await import('@main/theme/appearanceService')
@@ -227,7 +244,7 @@ export async function dropUninstalledDevRegistration(id: string): Promise<void> 
 export async function forgetDevPlugin(id: string): Promise<void> {
   beginDevChange(id)
   return withInstallLock(id, async () => {
-    const ownsTeardown = pluginRegistry.get(id)?.dev === true
+    const ownsTeardown = pluginRegistry.isDevPlugin(id)
     forgetDevPluginSource(id)
     await forgetDevServer(id)
     if (!ownsTeardown) {

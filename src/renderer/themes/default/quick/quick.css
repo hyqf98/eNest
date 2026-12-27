@@ -40,6 +40,15 @@
 .quick-root[data-mode='plugin'],
 .quick-root[data-mode='plugin'] .quick-shell { height: 100%; }
 .quick-root[data-mode='plugin'] .quick-shell { display: grid; grid-template-rows: var(--quick-bar-h) minmax(0, 1fr); }
+.quick-root[data-mode='plugin'] .quick-shell:has(> .app-bg):not(:has(> .quick-plugin-loading, > .quick-error))::before {
+  content: '';
+  position: absolute;
+  inset: var(--quick-bar-h) 0 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--plugin-backdrop-fill);
+  backdrop-filter: var(--plugin-backdrop-filter);
+}
 /* The same outer corners survive list/plugin transitions; the join has no corners. */
 .quick-shell::after {
   content: '';

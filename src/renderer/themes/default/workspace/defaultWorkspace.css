@@ -1,32 +1,11 @@
 /* 首页独立文档统一处理窗口顶部留白、目录和详情的层级；背景层与内容区不抢占焦点。 */
 @import '@renderer/components/windowControls.css';
-@import '@renderer/themes/default/chrome/tabButtons.css';
 
 #home-root { width: 100%; height: 100%; }
 .default-workspace { position: relative; width: 100%; height: 100%; overflow: hidden; isolation: isolate; background: var(--bg); }
 :root.has-bg-media .default-workspace { background: transparent; }
 .default-workspace > .page { z-index: 1; }
 .default-workspace > .page[hidden] { display: none; }
-
-/* ========== 顶部拖拽带（替代主壳标题栏的 drag 区） ==========
- * 主壳标题栏在首页必须撤掉 drag（原因见 styles/windowFrame.css：它先注册，
- * 会先于首页命中并吞掉点击）。窗口拖动因此改由首页自己提供这一条带。
- *
- * left 让开左上角的按钮簇：macOS 的系统红绿灯、Windows/Linux 自绘的三个圆点
- * 都落在 x 20~72 内。`-webkit-app-region: drag` 的整块矩形不接收指针事件，
- * 所以这条带绝不能盖到按钮上。
- * 首页的滚动边界停在拖拽带下方，避免滚动时卡片滑到标签和红绿灯背后。
- */
-.workspace-drag-band {
-  position: absolute;
-  top: 0;
-  left: var(--window-controls-width);
-  right: 0;
-  height: var(--titlebar-h, 36px);
-  /* 低于按钮簇（200），避免与之重叠时抢先；两者横向本就不相交。 */
-  z-index: 190;
-  -webkit-app-region: drag;
-}
 
 .default-workspace > .window-controls {
   position: absolute;
@@ -35,55 +14,9 @@
   z-index: 200;
 }
 
-/* ========== 顶部 Tab 条（classic 模式，首页自绘） ==========
- * 视觉规则与主壳 classicTabs.css 对齐：高度 26px、圆角 7px、宽度跟随内容
- * （flex: 0 0 auto + max-width 220px 兜住异常长名）、active 用底边强调线。
- *
- * 定位：贴在按钮簇右侧（left 84），与 .workspace-drag-band 同一行。
- * 高度只占 36px 里居中的一条，上下露出的部分仍是拖拽带，所以拖动依然可用；
- * 条本身 no-drag，否则按钮会被拖拽区吞掉点击。
- */
-.home-tab-strip {
-  position: absolute;
-  /* 垂直方向按标题栏高度居中，不能写 top:50%——那是相对整个工作区居中，
-     Tab 条会掉到页面中部。这里用标题栏高度的一半再回退自身一半。 */
-  top: calc((var(--titlebar-h, 36px) - 28px) / 2);
-  left: var(--window-controls-width);
-  z-index: 195;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: calc(100% - 200px);
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  pointer-events: auto;
-  -webkit-app-region: no-drag;
-}
-.home-tab-strip::-webkit-scrollbar { display: none; }
-
 .default-workspace > .page-home {
-  top: var(--titlebar-h, 36px);
-  /* 切换搜索结果时滚动条可能消失，右侧工具保持原位。 */
-  scrollbar-gutter: stable;
+  overflow: hidden;
 }
-.default-workspace .page-home .home-scroll {
-  max-width: var(--appearance-content-width, 1520px);
-  padding-top: calc(28px * var(--appearance-density, 1));
-  padding-bottom: calc(76px * var(--appearance-density, 1));
-}
-.default-workspace .market-grid {
-  --catalog-max-columns: clamp(1, var(--appearance-columns, 3), 6);
-  --catalog-gap: clamp(0px, var(--appearance-gap, 16px), 32px);
-  --catalog-min-card: calc(228px * var(--appearance-font-scale, 1));
-  /* 扣掉 N - 1 个实际 gap 后计算列宽下限：配置是列数上限，容器或大字号不足时自动降列。 */
-  --catalog-column-floor: calc((100% - (var(--catalog-max-columns) - 1) * var(--catalog-gap)) / var(--catalog-max-columns));
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--catalog-min-card), var(--catalog-column-floor))), 1fr));
-  gap: var(--catalog-gap);
-}
-.default-workspace .market-category-list { gap: calc(16px + var(--appearance-gap, 16px)); }
-.default-workspace .card-body { padding: calc(18px * var(--appearance-density, 1)); gap: calc(12px * var(--appearance-density, 1)); }
-.default-workspace-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .default-workspace-boot { display: grid; place-content: center; height: 100%; padding: 32px; text-align: center; color: var(--text); }
 .default-workspace-boot p { color: var(--text-2); }
 .default-workspace-loading { align-content: center; justify-items: center; gap: 9px; }
@@ -104,7 +37,3 @@
 }
 :root[data-anim='low'] .default-workspace-loading-icon { animation: none; }
 @media (prefers-reduced-motion: reduce) { .default-workspace-loading-icon { animation: none; } }
-@media (max-width: 660px) {
-  .default-workspace .page-home .home-scroll { padding-top: calc(22px * var(--appearance-density, 1)); padding-bottom: calc(90px * var(--appearance-density, 1)); }
-}
-@media (max-width: 520px) { .default-workspace-notice { flex-direction: column; align-items: flex-start; } }

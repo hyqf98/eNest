@@ -64,7 +64,6 @@ export function QuickLauncherApp() {
   const [emptyMarket, setEmptyMarket] = useState(false)
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [providersLoading, setProvidersLoading] = useState(false)
-  const loading = catalogLoading || providersLoading
   const [opening, setOpening] = useState<{ itemId?: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
@@ -77,6 +76,8 @@ export function QuickLauncherApp() {
   const [availableUpdateVersion, setAvailableUpdateVersion] = useState<string | null>(null)
   const [pluginMode, setPluginMode] = useState<QuickPluginModeInfo | null>(null)
   const modeRef = useRef(pluginMode)
+  const catalogVisible = visible && !pluginMode
+  const loading = catalogVisible && (catalogLoading || providersLoading)
   const [inputSession] = useState(() => new QuickPluginInputSession())
   const [pluginInput, setPluginInput] = useState(() => inputSession.snapshot)
   const queryRevision = useRef(0)
@@ -89,7 +90,8 @@ export function QuickLauncherApp() {
   const iconRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [iconRevision, setIconRevision] = useState(0)
   const iconController = useRef<AbortController | null>(null)
-  const openingRef = useRef(false)
+  const openingRef = useRef<QuickOpenRequest['kind'] | null>(null)
+  const refreshAfterOpen = useRef(false)
   const escaping = useRef<Promise<boolean> | null>(null)
   const snapshotRevision = useRef(0)
   const [bounds, setBounds] = useState(quickBounds)
@@ -251,8 +253,9 @@ export function QuickLauncherApp() {
     return () => { source(); target.dispose() }
   }, [])
 
+  // 直接唤起插件时先呈现插件，回到搜索时再读取目录和图标。
   useEffect(() => {
-    if (!visible || !visibleRef.current) return
+    if (!catalogVisible || !visibleRef.current || modeRef.current) return
     let disposed = false
     setCatalogLoading(!nativeCatalog.current)
     const read = catalogCache.read(refresh, async () => {
@@ -285,7 +288,7 @@ export function QuickLauncherApp() {
       if (isCurrent()) setError('部分搜索来源暂时不可用，请重试。')
     }).finally(() => { if (isCurrent()) setCatalogLoading(false) })
     return () => { disposed = true }
-  }, [refresh, shown, visible, catalogCache])
+  }, [refresh, shown, catalogVisible, catalogCache])
 
   useEffect(() => {
     const sequence = ++searchSequence.current
@@ -317,7 +320,8 @@ export function QuickLauncherApp() {
     const isContextCurrent = captureContext()
     const owner = themeReadyRef.current ? themeKey.current : undefined
     const defaultPolicy = !themeReadyRef.current || !customSearchRef.current
-    openingRef.current = true; setOpening({ itemId }); setError(null)
+    openingRef.current = request.kind; setOpening({ itemId }); setError(null)
+    let failure: string | undefined
     try {
       const result = await shellApi.quickOpen?.(request)
       if (!result?.ok) {
@@ -325,7 +329,7 @@ export function QuickLauncherApp() {
         // 插件未启用…），之前一律吞掉只留一句"请稍后重试"，用户和日志都无从下手。
         // 只有 cancelled（用户中途关掉了 Quick）才用泛化文案——那不是故障。
         const detail = typeof result?.error === 'string' && result.error && !/cancelled/i.test(result.error) ? result.error : ''
-        setError(detail ? `无法打开：${detail}` : '无法打开，请稍后重试。')
+        failure = detail ? `无法打开：${detail}` : '无法打开，请稍后重试。'
         return false
       }
       if (request.kind === 'plugin' && request.input && isContextCurrent()) {
@@ -340,10 +344,17 @@ export function QuickLauncherApp() {
       return true
     } catch (error) {
       const detail = error instanceof Error ? error.message : ''
-      setError(detail ? `无法打开：${detail}` : '无法打开，请稍后重试。')
+      failure = detail ? `无法打开：${detail}` : '无法打开，请稍后重试。'
       return false
+    } finally {
+      openingRef.current = null
+      setOpening(null)
+      if (refreshAfterOpen.current) {
+        refreshAfterOpen.current = false
+        refreshSources()
+      }
+      if (failure) setError(failure)
     }
-    finally { openingRef.current = false; setOpening(null) }
   }, [captureContext, refreshSources, resetContext])
 
   const escapePlugin = useCallback((): Promise<boolean> => {
@@ -419,7 +430,10 @@ export function QuickLauncherApp() {
       } else if (event.type === 'quick-focus-search') focus(true)
       else if (event.type === 'quick-file-search' && !modeRef.current && !contextRef.current.length && !composingRef.current) setFileMode('')
       else if (event.type === 'plugins-changed' || event.type === 'plugin-launch-changed' || event.type === 'launch-directory-changed') {
-        refreshSources()
+        // 开发入口切换到构建目录也会发通知。自动刷新会取消当前请求，应在宿主复核并返回后合并刷新。
+        // 输入、退场和切换数据目录仍然立即撤销请求。
+        if (openingRef.current === 'plugin' && event.type !== 'plugin-launch-changed') refreshAfterOpen.current = true
+        else refreshSources()
         if (event.type === 'plugins-changed') refreshTheme()
       } else if (event.type === 'appearance-changed' || event.type === 'theme-changed' || event.type === 'theme-packs-changed') {
         refreshTheme()
@@ -448,7 +462,7 @@ export function QuickLauncherApp() {
   const index = quickCatalogIndex(directory.records)
   const catalog = index.catalog
   useEffect(() => {
-    if (!visible) return
+    if (!catalogVisible) return
     const controller = new AbortController()
     iconController.current = controller
     iconRequests.current.clear()
@@ -458,9 +472,9 @@ export function QuickLauncherApp() {
       if (iconRetryTimer.current) { clearTimeout(iconRetryTimer.current); iconRetryTimer.current = null }
       if (iconController.current === controller) iconController.current = null
     }
-  }, [shown, refresh, visible])
+  }, [shown, refresh, catalogVisible])
   useEffect(() => {
-    if (!visible || !visibleRef.current) return
+    if (!catalogVisible || !visibleRef.current || modeRef.current) return
     const records = items.map(item => index.byId.get(item.id))
       .filter((record): record is QuickCatalogRecord => Boolean(record && !record.icon && !iconRequests.current.has(iconKey(record))))
       .slice(0, Math.max(0, 256 - iconRequests.current.size))
@@ -518,7 +532,7 @@ export function QuickLauncherApp() {
         if (!signal.aborted) setIconRevision(value => value + 1)
       }, 600)
     })().catch(() => undefined)
-  }, [items, index, iconRevision, shown, refresh, visible])
+  }, [items, index, iconRevision, shown, refresh, catalogVisible])
 
   const authorized = useCallback(async (trusted: boolean) => trusted || Boolean(themeConfig && await shellApi.quickAuthorizeTheme?.(themeConfig.key)), [themeConfig])
   const pasteFromClipboard = useCallback(() => mutateContext({ operation: 'read-clipboard' }), [mutateContext])

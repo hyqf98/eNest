@@ -85,7 +85,7 @@ function catalogItem(summary: PluginSummary, resources: CatalogResources): HomeC
     enabled: summary.enabled !== false,
     icon: safePublicIcon(id, resources),
     color: safeColor(summary.color),
-    glyph: publicText(summary.glyph, 12) ?? publicText(summary.name, 256)?.slice(0, 1) ?? '',
+    glyph: publicText(summary.glyph, 12) || Array.from(publicText(summary.name, 256)?.trim() || id)[0],
     tags: publicTags(summary.tags),
     featured: summary.featured === true,
     latestVersion: publicText(summary.latestVersion, 64),

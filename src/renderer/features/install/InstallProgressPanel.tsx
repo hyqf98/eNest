@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { InstallProgressItem } from '@shared/types/install'
 import type { InstallPhase } from '@shared/types/ipc/install'
 import { DownloadIcon, XIcon } from '@renderer/components/icons'
-import { useI18n } from '@renderer/hooks/useI18n'
+import { useI18nStore } from '@renderer/i18n/locale'
 import { shellApi } from '@renderer/services/shellApi'
 import './install.css'
 
@@ -121,7 +121,7 @@ export function InstallProgressList({ jobs, text, onDismiss, onCancel, onClear, 
 
 /** Browser preview fallback; Electron uses a host-owned surface above plugin Views. */
 export function InstallProgressPanel() {
-  const { locale } = useI18n()
+  const locale = useI18nStore(state => state.locale)
   const [jobs, setJobs] = useState<InstallProgressItem[]>([])
   const dismiss = (id: string) => setJobs(previous => previous.filter(job => job.id !== id))
   const clear = () => setJobs(previous => previous.filter(job => job.status === 'active' || job.status === 'queued'))

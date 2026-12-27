@@ -5,7 +5,7 @@ import { color, exactObject, fail, fontStack, HOST_BASE, MEDIA_EFFECT, numberInR
 
 export const BACKGROUND_KEYS = new Set<string>(['texture', 'intensity', 'speed', 'direction', 'effect', 'media', 'warmth', 'grain', 'scale', 'wash', 'kind', 'palette', 'color', 'opacity', 'fit'])
 export const FONT_KEYS = new Set<string>(['body', 'heading', 'mono', 'scale', 'cjk', 'latin'])
-export const LAYOUT_KEYS = new Set<string>(['density', 'gap', 'sidebarWidth', 'contentWidth', 'columns', 'tabStyle', ...LAYOUT_OPACITY_KEYS, 'tabAutoHide', 'orbDock', 'settingsTransition', 'detailTransition'])
+export const LAYOUT_KEYS = new Set<string>(['variant', 'density', 'gap', 'sidebarWidth', 'contentWidth', 'columns', 'tabStyle', ...LAYOUT_OPACITY_KEYS, 'tabAutoHide', 'orbDock', 'settingsTransition', 'detailTransition'])
 
 export function validSettingsTransition(value: unknown): value is SettingsPageTransition {
   return value === 'slide' || value === 'fade' || value === 'none'
@@ -97,7 +97,7 @@ export function validateThemeVariant(value: unknown, path: string, source: strin
     ...(backgroundBag.opacity === undefined ? {} : { opacity: numberInRange(backgroundBag.opacity, `${path}.background.opacity`, 0, 1) }),
     ...(backgroundBag.fit === undefined ? {} : { fit: backgroundBag.fit === 'cover' || backgroundBag.fit === 'contain' ? backgroundBag.fit : fail(`${path}.background.fit is invalid`) }),
   }
-  const layoutBag = exactObject(bag.layout, `${path}.layout`, new Set(['variant', ...LAYOUT_KEYS]))
+  const layoutBag = exactObject(bag.layout, `${path}.layout`, LAYOUT_KEYS)
   const opacity = (key: LayoutOpacityKey) => {
     const { slider } = LAYOUT_OPACITY[key]
     return layoutBag[key] === undefined ? slider.default : numberInRange(layoutBag[key], `${path}.layout.${key}`, slider.min, slider.max)

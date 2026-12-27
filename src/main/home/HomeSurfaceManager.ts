@@ -459,8 +459,7 @@ export class HomeSurfaceManager {
     }
     runtime.ready = true
     markStartupPhase('home-ready', `generation=${runtime.generation} source=${runtime.reference.source}`)
-    // 首页就绪后补推一次 Tab 投影：Provider 自己也会 getTabs()，
-    // 但 ready 是「可以收事件」的确定时点，避免初次挂载时 Tab 条短暂为空。
+    // 首页就绪时补推最新会话，覆盖订阅生效前发生的变化。
     this.sendTabs(runtime)
     for (const resolve of runtime.readyWaiters.splice(0)) resolve()
     runtime.readyRejecters.splice(0)
@@ -995,19 +994,9 @@ export class HomeSurfaceManager {
     runtime.view.webContents.send(IpcChannels.HomeEvent, { command })
   }
 
-  /**
-   * classic 模式下把 Tab 投影推给首页。首页自绘 Tab 条用同一份数据，
-   * 与主壳/圆轨不产生第二套状态：来源是 orbRailViews 的 lastState。
-   * orb 模式首页没有 Tab 条，但照样下发（首页按 tabStyle 自行决定是否渲染）。
-   */
+  /** 两种导航都同步插件会话。首页注册监听前的变更由 handleReady 补发。 */
   private sendTabs(runtime: Runtime | null): void {
-    if (!runtime || runtime.retired || runtime.view.webContents.isDestroyed()) return
-    /*
-     * 只在 ready 之后发。首页 WebContents 在 did-finish-load 之前收不到 preload 桥的
-     * 监听注册，早发的消息会被直接丢掉——这正是"刷新进首页没有 Tab 条"的成因之一。
-     * 未 ready 时不必在这里补：handleReady 会紧跟着再推一次。
-     */
-    if (!runtime.ready) return
+    if (!runtime?.ready || runtime.retired || runtime.view.webContents.isDestroyed()) return
     runtime.view.webContents.send(IpcChannels.HomeEvent, { tabs: buildHomeTabsSnapshot() })
   }
 
@@ -1028,7 +1017,7 @@ export class HomeSurfaceManager {
     const command = homeInstallCommand(payload)
     if (command) this.sendCommand(this.current, command)
     if (command?.type === 'refresh' && this.preparing !== this.current) this.sendCommand(this.preparing, command)
-    // Tab 集合或激活项变化时同步首页自绘 Tab 条。
+    // 卡片依赖最新的插件会话与打开状态。
     if (payload.type === 'plugin-tabs' || payload.type === 'plugin-active'
       || payload.type === 'plugin-title' || payload.type === 'plugin-icon'
       || payload.type === 'plugin-badge' || payload.type === 'tab-closed') {

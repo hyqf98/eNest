@@ -1,14 +1,20 @@
 // 把已解析外观投影为各窗口可共享的 DOM 属性和令牌；替换时清掉旧属性、媒体与字体状态。
 import type { HomeResolvedAppearance, HomeAppearanceSnapshot } from '@shared/types/home'
-import { appearanceStyleProperties, DEFAULT_NOTIFICATION_STYLE } from '@shared/theme/appearance'
-import { applyLevelToDefaults } from '@renderer/gsap/marketMotion'
+import { appearanceStyleProperties, DEFAULT_NOTIFICATION_STYLE } from '@shared/theme/appearanceStyles'
 import { syncBackgroundAtmosphereTheme } from '@renderer/components/backgroundAtmosphere'
 
 let appliedProperties = new Set<string>()
 let appliedRoot: HTMLElement | null = null
 let appliedMediaKey = ''
 let appliedLevel: HomeResolvedAppearance['animation']['effective'] | undefined
+let applyMotionDefaults: ((level: HomeResolvedAppearance['animation']['effective']) => void) | undefined
 const fonts = new Map<string, { face: FontFace; url: string }>()
+
+/** 只在使用脚本动画的窗口接入 GSAP。延迟加载时补上已经生效的档位。 */
+export function bindAppearanceMotion(apply: NonNullable<typeof applyMotionDefaults>): void {
+  applyMotionDefaults = apply
+  if (appliedLevel) apply(appliedLevel)
+}
 
 /** 隔离工作区退出时调用，卸载本渲染文档拥有的字体资源。 */
 export function releaseAppearanceResources(): void {
@@ -58,7 +64,7 @@ export function applyAppearanceToDom(appearance: HomeResolvedAppearance & { reso
     appliedMediaKey = mediaKey
   }
   if (appliedLevel !== appearance.animation.effective) {
-    applyLevelToDefaults(appearance.animation.effective)
+    applyMotionDefaults?.(appearance.animation.effective)
     appliedLevel = appearance.animation.effective
   }
   const resources = appearance.resources?.fonts ?? []

@@ -5,11 +5,9 @@
 @import '@renderer/themes/default/settings/cardMediaSurface.css';
 @import './controlMediaSurfaces.css';
 @import '@renderer/themes/default/settings/cardAtmosphere.css';
-@import '@renderer/themes/default/workspace/atmosphereSurfaces.css';
 @import './pluginAtmosphere.css';
 @import './controlAtmosphere.css';
 @import '@renderer/themes/default/settings/fieldAtmosphere.css';
-@import '@renderer/themes/default/workspace/atmosphereText.css';
 @import './windowFrame.css';
 @import '@renderer/themes/default/settings/orbInsets.css';
 @import './segmentedControls.css';

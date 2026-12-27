@@ -44,8 +44,7 @@ const RESOURCE_LIMIT_BYTES = 16 * 1024 * 1024
  * 首页 CSP，经响应头下发（优先级高于文档里的 <meta>，改 meta 不生效）。
  *
  * `img-src` / `media-src` 必须带 `enest:`：插件图标与插件贡献的媒体资源由主进程
- * 以 enest://plugin/<id>/... 提供。缺这条时浏览器直接拦截，PluginIcon 收到 onError
- * 后回退成字形字符——用户看到的就是"首页 Tab / 卡片只有字母没有图标"。
+ * 以 enest://plugin/<id>/... 提供。缺这条时浏览器直接拦截，首页卡片只能显示备用字形。
  * 注意首页是独立分区，光放 CSP 不够，还要给该 session 挂 enest:// 处理器并放行
  * webRequest（见 createHomeSession 里另外两处）。
  */
@@ -213,9 +212,7 @@ export function createHomeSession(page: ResolvedHomePage, generation: number): S
   })
   /*
    * 首页是独立分区，默认 session / shell 分区上注册的 enest:// 处理器在这里不存在。
-   * 首页自绘 Tab 条要显示插件清单图标（enest://plugin/<id>/<icon>），
-   * 不挂这个 handler 的话请求 404，PluginIcon 回退成字形字符——就是
-   * "首页 Tab 显示字体而不是图标"。处理器本身只读插件资源目录，沿用默认 session 的实现。
+   * 插件卡片通过 enest://plugin/<id>/<icon> 读取清单图标，复用默认分区的只读资源处理器。
    */
   registerEnestProtocolForSession(ses)
   const dev = builtinDevOrigin(page)
@@ -231,9 +228,6 @@ export function createHomeSession(page: ResolvedHomePage, generation: number): S
       } else if (url.protocol === 'enest:') {
         /*
          * 插件图标与插件贡献的媒体资源（enest://plugin/<id>/...、enest://appearance/...）。
-         *
-         * 首页自绘 Tab 条会显示清单图标；不放行时请求被静默 cancel，<img> 触发
-         * onError，PluginIcon 回退成字形字符——就是"首页 Tab 只有字母没有图标"。
          *
          * 这里**不能按 resourceType 过滤**：enest: 是 standard 自定义协议，
          * Chromium 对它的资源类型判定不稳定（常见为 other 而非 image），

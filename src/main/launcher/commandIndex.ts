@@ -74,7 +74,13 @@ function legacyFeatureTitle(names: string[], pluginName: string): string {
   return aliases.find(name => /\p{Script=Han}/u.test(name)) || aliases.find(name => !/^[a-z]{1,3}$/.test(name)) || pluginName
 }
 
-let commandCache: { registry: number; aliases: number; items: QuickCommand[] } | null = null
+interface PluginCommandIndex {
+  registry: number
+  aliases: number
+  items: QuickCommand[]
+  byPlugin: Map<string, QuickCommand[]>
+}
+let commandCache: PluginCommandIndex | null = null
 let commandCacheHits = 0
 let commandCacheMisses = 0
 let commandCacheBuilds = 0
@@ -88,16 +94,23 @@ export function getCommandCacheMetrics() {
 }
 
 export function buildPluginCommands(): QuickCommand[] {
+  return getPluginCommandIndex().items
+}
+
+function getPluginCommandIndex(): PluginCommandIndex {
   const registry = pluginRegistry.getInstalledRevision(), aliases = getPluginLaunchAliasRevision()
-  if (commandCache?.registry === registry && commandCache.aliases === aliases) { commandCacheHits++; return commandCache.items }
+  if (commandCache?.registry === registry && commandCache.aliases === aliases) { commandCacheHits++; return commandCache }
   commandCacheMisses++
-  const items: QuickCommand[] = []
+  const byPlugin = new Map<string, QuickCommand[]>()
   for (const manifest of installedManifests()) {
     const pluginId = manifest.id, icon = pluginProtocolUrl(pluginId, manifest.icon)
+    const commands: QuickCommand[] = []
+    byPlugin.set(pluginId, commands)
+    const buildRevision = pluginRegistry.getBuildRevision(pluginId)
     const features = (manifest.features ?? []).filter(feature => !feature.widget), userAliases = getPluginLaunchAliases(pluginId)
     if (!features.length) {
-      items.push({ kind: 'plugin', id: `plugin:${pluginId}:`, title: manifest.name,
-        subtitle: manifest.description || '', pluginId, icon, aliases: [...userAliases, manifest.name, manifest.id], type: 'text', buildRevision: pluginRegistry.getBuildRevision(pluginId) })
+      commands.push({ kind: 'plugin', id: `plugin:${pluginId}:`, title: manifest.name,
+        subtitle: manifest.description || '', pluginId, icon, aliases: [...userAliases, manifest.name, manifest.id], type: 'text', buildRevision })
       continue
     }
     const primary = features.find(feature => feature.cmds?.some(command => typeof command === 'string' && command.trim())) ?? features[0]
@@ -109,23 +122,25 @@ export function buildPluginCommands(): QuickCommand[] {
       const subtitle = [manifest.name, explain].filter((part, index, parts) => part && part !== title && parts.indexOf(part) === index).join(' · ') || manifest.name
       const base: QuickCommand = {
         kind: 'plugin', id: `plugin:${pluginId}:${feature.code}`, title, subtitle,
-        pluginId, code: feature.code, icon, type: 'text', buildRevision: pluginRegistry.getBuildRevision(pluginId),
+        pluginId, code: feature.code, icon, type: 'text', buildRevision,
         aliases: [...new Set([...names, ...(feature === primary ? [...userAliases, manifest.name, manifest.id] : [])])],
         textInput: resolvePluginFeatureInput(feature)
       }
-      items.push(base)
+      commands.push(base)
       for (const [index, command] of (feature.cmds ?? []).entries()) {
         if (typeof command !== 'object' || command === null) continue
         const content = contentDeclaration(command as ContentDeclaration)
-        if (content) items.push({ ...base, id: `${base.id}:content:${index}`, title: command.label,
+        if (content) commands.push({ ...base, id: `${base.id}:content:${index}`, title: command.label,
           aliases: [], type: content.type, content,
           textInput: content.type === 'regex' || content.type === 'over' ? { type: 'text', trigger: 'none' } : undefined })
       }
     }
   }
-  commandCache = { registry, aliases, items }
+  // 目录与打开前复核复用同一批命令，按插件查找时仍保留同一 code 的匹配顺序。
+  const items = [...byPlugin.values()].flat()
+  commandCache = { registry, aliases, items, byPlugin }
   commandCacheBuilds++
-  return items
+  return commandCache
 }
 
 let appCache: { source: NonNullable<ReturnType<typeof getCachedApps>>['apps']; items: QuickCommand[] } | null = null
@@ -274,7 +289,8 @@ export function resolveQuickOpenCommand(request: QuickOpenRequest, sessionId = '
       type: 'text', buildRevision: request.buildRevision, indexRevision: request.indexRevision } : null
   }
   if (request.buildRevision && request.buildRevision !== pluginRegistry.getBuildRevision(request.pluginId)) return null
-  const command = buildPluginCommands().find(item => item.pluginId === request.pluginId && item.code === request.code && (!request.type || item.type === request.type))
+  const commands = getPluginCommandIndex().byPlugin.get(request.pluginId)
+  const command = commands?.find(item => item.code === request.code && (!request.type || item.type === request.type))
   return command ? { ...command, ...(request.query ? { payload: request.query.slice(0, 4096) } : {}) } : null
 }
 

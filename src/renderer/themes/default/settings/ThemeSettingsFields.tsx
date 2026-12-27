@@ -24,6 +24,8 @@ export function themeFieldValue(field: ThemeSettingsField, appearance: ResolvedA
   if (binding.target === 'component') return appearance.components[binding.key]
   if (binding.target === 'notification') return appearance.notifications[binding.key]
   if (binding.target === 'animation') return appearance.animation.requested
+  // 系统减动时，快照中的速度受临时上限约束。编辑器展示用户预设或字段默认值。
+  if (binding.key === 'speed' && !appearance.animation.continuous) return field.default
   if (binding.key === 'effect' && field.type === 'switch') return appearance.background.effect !== 'none'
   if (binding.key === 'media' && appearance.background.media?.type === 'color') return field.default
   return appearance.background[binding.key] ?? field.default
@@ -73,8 +75,6 @@ interface ThemeSettingsFieldsProps {
   /** Active pack declarations so custom atmosphere presets render their swatch instead of a placeholder. */
   palettes?: ThemeBackgroundPaletteDeclaration[]
   disabled?: boolean
-  /** 嵌入宿主卡片时不再各自成卡，分组仅保留小节标题 */
-  embedded?: boolean
   onChange: (field: ThemeSettingsField, value: ThemeSettingValue) => void
   onCommit: () => void
   onPickMedia: (field: ThemeSettingsField) => void
@@ -84,11 +84,18 @@ interface ThemeSettingsFieldsProps {
   onResetColors?: () => void
 }
 
-/** 滑杆读数：字号比例显示成百分比并标出实际基准；其余沿用数值。 */
+// 透明度用百分数编辑，主题档案仍保存原来的 0～1 不透明度。
+function transparencyPercent(opacity: number): number {
+  return Math.round((1 - opacity) * 10_000) / 100
+}
+
 function sliderText(field: ThemeSettingsField, value: number, format: (v: number) => string): string {
   if (field.binding.target === 'font' && field.binding.key === 'scale') {
     return `${Math.round(value * 100)}% (${Number((14 * value).toFixed(1))}px)`
   }
+  if (field.presentation === 'transparency') return format(value) + '%'
+  if (field.binding.key === 'opacity') return Math.round(value * 100) + '%'
+  if (field.binding.target === 'background' && field.binding.key === 'speed') return format(value) + '×'
   return format(value)
 }
 
@@ -100,21 +107,32 @@ function fontSpecimen(field: ThemeSettingsField, t: ReturnType<typeof useI18n>['
   return t('settings.themeFields.fontSpecimenLatin')
 }
 
-export function ThemeSettingsFields({ schema, appearance, values, customFonts, importingFont, palettes, disabled, embedded, onChange, onCommit, onPickMedia, onImportFont, onRemoveFont, onPreviewSplash, onResetColors }: ThemeSettingsFieldsProps) {
+export function ThemeSettingsFields({ schema, appearance, values, customFonts, importingFont, palettes, disabled, onChange, onCommit, onPickMedia, onImportFont, onRemoveFont, onPreviewSplash, onResetColors }: ThemeSettingsFieldsProps) {
   const { t, locale } = useI18n()
   const fields = schema.groups.flatMap(group => group.fields)
   const commit = (field: ThemeSettingsField, value: ThemeSettingValue) => { onChange(field, value); onCommit() }
 
   const formatValue = (value: number) => Number(value).toLocaleString(locale, { maximumFractionDigits: 2 })
 
-  const renderSlider = (field: ThemeSettingsField) => {
-    const value = themeFieldValue(field, appearance, values)
+  const renderSlider = (field: ThemeSettingsField, compact = false) => {
+    const value = Number(themeFieldValue(field, appearance, values))
     const label = themeFieldLabel(field, locale)
+    const help = themeFieldHelp(field, locale)
+    const unavailable = disabled || disabledThemeField(field, fields, appearance, values)
+    const transparency = field.presentation === 'transparency'
+    const shown = transparency ? transparencyPercent(value) : value
     return (
-      <div key={field.key} className="appearance-slider-row" data-theme-field={field.key}>
-        <span className="appearance-slider-label">{label}</span>
-        <Slider disabled={disabled} aria-label={label} min={field.min} max={field.max} step={field.step} value={[Number(value)]} onValueChange={next => onChange(field, next[0] ?? Number(field.default))} onValueCommit={onCommit} />
-        <output>{formatValue(Number(value))}</output>
+      <div key={field.key} className="appearance-slider-row" data-theme-field={compact ? field.key : undefined} title={help}>
+        {compact && <span className="appearance-slider-label">{label}</span>}
+        <Slider disabled={unavailable} aria-label={label} aria-description={help}
+          min={transparency ? transparencyPercent(field.max ?? 1) : field.min}
+          max={transparency ? transparencyPercent(field.min ?? 0) : field.max}
+          step={transparency ? Number(((field.step ?? 0.01) * 100).toFixed(6)) : field.step}
+          value={[shown]}
+          onValueChange={([next]) => onChange(field, transparency ? Math.round((100 - next) * 100) / 10_000 : next)}
+          // 键盘操作可先触发提交，再给出新值。等同一事件的值收齐后统一保存。
+          onValueCommit={() => queueMicrotask(onCommit)} onBlur={onCommit} />
+        <output>{sliderText(field, shown, formatValue)}</output>
       </div>
     )
   }
@@ -133,7 +151,7 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
     ].map(option => [option.value, option])).values()] : []
     const selectedFont = field.type === 'font' ? customFonts.find(font => typeof value === 'string' && value.split(',').some(part => part.trim().replace(/^(["'])(.*)\1$/, '$2') === font.family)) : undefined
     const presentation = themeSettingsPresentation(field)
-    const cards = presentation === 'cards'
+    const choices = presentation && presentation !== 'slider-cluster' ? presentation : undefined
     // 选项自带的说明：选中哪一项就解释哪一项，避免「品牌色 / 主题色」点了没反应。
     const selectedOption = field.type === 'select' ? field.options?.find(option => option.value === value) : undefined
     const selectedDescription = selectedOption ? themeOptionDescription(selectedOption, locale) : undefined
@@ -143,7 +161,7 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
     // 说明由命中的条件推导，不读主题 ID：告诉用户改哪一项才能解锁。
     const lockSources = locked ? lockSourceLabels(field, fields, appearance, values, locale) : []
     const unavailable = locked || disabled
-    return <div key={field.key} className={`field appearance-field appearance-field-${field.type} appearance-field-target-${field.binding.target}${cards ? ' appearance-field-cards' : ''}${locked ? ' appearance-field-locked' : ''}`} data-theme-field={field.key} aria-disabled={locked || undefined}>
+    return <div key={field.key} className={`field appearance-field appearance-field-${field.type} appearance-field-target-${field.binding.target}${choices ? ` appearance-field-${choices}` : ''}${locked ? ' appearance-field-locked' : ''}`} data-theme-field={field.key} aria-disabled={locked || undefined}>
       <div>
         <div className="label">{label}</div>
         {selectedDescription && <p className="desc">{selectedDescription}</p>}
@@ -157,9 +175,11 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
         {field.type === 'media' && field.binding.target === 'background' && !locked && appearance.background.effect !== 'none' && <p className="desc">{t('settings.themeFields.mediaEffectNote')}</p>}
       </div>
       {(field.type === 'color' || field.type === 'token') && <div className="appearance-color-control"><ColorPickerField disabled={unavailable} preserveAlpha label={label} value={String(value)} onChange={next => onChange(field, next)} onCommit={onCommit} /><code>{String(value)}</code></div>}
-      {field.type === 'slider' && <div className="appearance-slider-row"><Slider disabled={unavailable} aria-label={label} min={field.min} max={field.max} step={field.step} value={[Number(value)]} onValueChange={next => onChange(field, next[0] ?? Number(field.default))} onValueCommit={onCommit} /><output>{sliderText(field, Number(value), formatValue)}</output></div>}
+      {field.type === 'slider' && renderSlider(field)}
       {field.type === 'switch' && <Switch disabled={unavailable} aria-label={label} checked={value === true} onCheckedChange={next => commit(field, next)} />}
-      {field.type === 'select' && (presentation ? <ThemeSettingChoices label={label} disabled={unavailable} presentation={presentation} options={field.options ?? []} palettes={palettes} value={value as string | number | boolean | null} onChange={next => commit(field, next)} /> : <Select disabled={unavailable} ariaLabel={label} value={String(value)} onChange={selected => commit(field, field.options?.find(item => String(item.value) === selected)?.value ?? field.default)} options={(field.options ?? []).map(option => ({ label: themeOptionLabel(option, locale), value: String(option.value) }))} />)}
+      {choices && <ThemeSettingChoices label={label} disabled={unavailable} presentation={choices}
+        layoutVariants={field.binding.target === 'layout' && field.binding.key === 'variant'}
+        options={field.options ?? []} palettes={palettes} value={value as string | number | boolean | null} onChange={next => commit(field, next)} />}
       {field.type === 'font' && <div className="settings-combo settings-combo-font">
         <Select disabled={unavailable} ariaLabel={label} value={String(value) || '__theme-default'} onChange={selected => commit(field, selected === '__theme-default' ? String(field.default) : selected)} options={fontOptions.map(option => ({ ...option, value: option.value || '__theme-default' }))} />
         <IconButton label={importingFont === field.key ? t('settings.themeFields.importing') : t('settings.themeFields.importFontAria', { label })} icon={<DownloadIcon />}
@@ -175,18 +195,23 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
 
   return <>{schema.groups.map(group => {
     const visibleFields = visibleThemeFields(group.fields, fields, appearance, values)
-    if (!visibleFields.length) return null
+    const first = visibleFields[0]
+    if (!first) return null
+    // 只有组首明确声明的下拉跟随标题，条件隐藏其他字段时不移动后面的控件。
+    const headerField = first === group.fields[0] && first.presentation === 'dropdown' ? first : undefined
+    const bodyFields = headerField ? visibleFields.slice(1) : visibleFields
     // 纯 token/color 组渲染为横排色板网格，替代逐行 field 列表
-    const swatchGroup = visibleFields.every(field => field.type === 'token' || field.type === 'color')
+    const swatchGroup = bodyFields.every(field => field.type === 'token' || field.type === 'color')
     // 组级工具按钮：收进组头右侧，不再堆在组底贴分割线
     const resetColorsAction = onResetColors && group.fields.some(field => field.binding.target === 'token')
     const previewSplashAction = onPreviewSplash && group.fields.some(field => field.binding.target === 'splash')
     const title = themeGroupTitle(group, locale)
     const description = themeGroupDescription(group, locale)
-    return <section key={group.id} className={embedded ? 'appearance-settings-group-embedded' : 's-card appearance-settings-group'} aria-label={title} data-theme-group={group.id}>
+    return <section key={group.id} className="appearance-settings-group" aria-label={title} data-theme-group={group.id}>
       <div className="appearance-group-head">
         <div className="appearance-group-head-row">
-          <h3 className="appearance-group-title">{title}</h3>
+          <h3 className="appearance-group-title" title={title}>{title}</h3>
+          {headerField && renderField(headerField)}
           {(resetColorsAction || previewSplashAction) && (
             <div className="appearance-group-tools">
               {resetColorsAction && <IconButton label={t('settings.themeFields.resetColors')} icon={<RotateCcwIcon />} disabled={disabled} onClick={onResetColors} />}
@@ -196,11 +221,11 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
         </div>
         {description && <p className="hint">{description}</p>}
       </div>
-      {swatchGroup
+      {bodyFields.length > 0 && (swatchGroup
         ? <div className="appearance-swatch-grid">
-          {visibleFields.map(field => <ColorPickerField key={field.key} compact disabled={disabled} preserveAlpha label={themeFieldLabel(field, locale)} value={String(themeFieldValue(field, appearance, values))} onChange={next => onChange(field, next)} onCommit={onCommit} />)}
+          {bodyFields.map(field => <ColorPickerField key={field.key} compact disabled={disabled || disabledThemeField(field, fields, appearance, values)} preserveAlpha label={themeFieldLabel(field, locale)} value={String(themeFieldValue(field, appearance, values))} onChange={next => onChange(field, next)} onCommit={onCommit} />)}
         </div>
-        : <div className="appearance-group-fields">{groupFields(visibleFields)}</div>}
+        : <div className="appearance-group-fields">{groupFields(bodyFields)}</div>)}
     </section>
   })}</>
 
@@ -216,7 +241,7 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
       }
       const run: ThemeSettingsField[] = []
       while (index < visibleFields.length && themeSettingsPresentation(visibleFields[index]) === 'slider-cluster') run.push(visibleFields[index++])
-      nodes.push(<div key={`cluster-${run[0].key}`} className="appearance-slider-cluster">{run.map(renderSlider)}</div>)
+      nodes.push(<div key={`cluster-${run[0].key}`} className="appearance-slider-cluster">{run.map(field => renderSlider(field, true))}</div>)
     }
     return nodes
   }

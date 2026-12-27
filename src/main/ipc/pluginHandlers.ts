@@ -502,8 +502,8 @@ async function dispatch(
       const key = String(args[0] ?? '')
       if (!isPluginSettingKey(key)) throw new Error('reserved plugin settings key')
       // 持久化值优先（壳子/重启后写入），bridge 仅作未落盘时的 default 兜底
-      const persisted = settingsStore.getPluginSettings(pluginId)
-      if (key in persisted) return persisted[key]
+      const persisted = settingsStore.getPluginSettings(pluginId, key)
+      if (Object.hasOwn(persisted, key)) return persisted[key]
       return pluginSettingsBridge.get(pluginId, key)
     }
     case 'settings.set': {
@@ -826,7 +826,7 @@ export function registerPluginHandlers(): void {
         const senderId = event.sender.id
         // 仅允许 PluginHost 管理的 WebContents 发起调用
         const hostPluginId = pluginHost.getPluginIdByWebContentsId(senderId)
-        if (!hostPluginId || event.senderFrame !== event.sender.mainFrame || !isPluginPageUrl(event.senderFrame.url, hostPluginId, pluginRegistry.get(hostPluginId)?.devUrl)) {
+        if (!hostPluginId || event.senderFrame !== event.sender.mainFrame || !isPluginPageUrl(event.senderFrame.url, hostPluginId, pluginRegistry.getDevUrl(hostPluginId))) {
           return { ok: false, error: 'unauthorized sender' }
         }
         if (!request || typeof request !== 'object' || typeof request.method !== 'string' || (request.args !== undefined && !Array.isArray(request.args))) return { ok: false, error: 'invalid plugin request' }

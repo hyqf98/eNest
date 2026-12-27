@@ -1,5 +1,6 @@
 /** 解析、迁移和声明校验共享同一组语义默认值与安全值规则，不依赖宿主或渲染运行时。 */
-import type { AppearanceColorMode, AppearanceSettings, AppearanceSplash, ThemeIdentity, ThemeNotificationStyle, ThemeVariant } from '@shared/types/appearance'
+import type { AppearanceColorMode, AppearanceSettings, AppearanceSplash, ThemeIdentity, ThemeVariant } from '@shared/types/appearance'
+import { DEFAULT_NOTIFICATION_STYLE } from './appearanceStyles'
 import { BUILTIN_THEME_SOURCE, DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
 import { DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
@@ -40,9 +41,7 @@ export const SPLASH_SUBTITLE_MAX = 40
 
 export const DEFAULT_APPEARANCE_SPLASH: Readonly<AppearanceSplash> = Object.freeze({ type: 'brand', media: null, opacity: 0.55 })
 
-export const DEFAULT_NOTIFICATION_STYLE: Readonly<ThemeNotificationStyle> = Object.freeze({
-  layout: 'card', accent: 'stripe', radius: 16, borderWidth: 1, density: 1, shadow: 'soft',
-})
+export { DEFAULT_NOTIFICATION_STYLE }
 
 export const SAFE_ID = /^[A-Za-z][A-Za-z0-9_-]{0,127}$/
 

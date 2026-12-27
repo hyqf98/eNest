@@ -130,7 +130,7 @@ export function registerHomeIpc(manager: HomeSurfaceManager, registration?: Prom
     return result
   })
   handle(IpcChannels.HomeRefresh, (event, request) => readCurrent(event, () => getHomeCatalog(request?.reason === 'boot' ? 'boot' : 'manual')))
-  /** 首页自绘 Tab 条：只读投影，不需要 active 门禁（首页可能正在切换路由）。 */
+  // 仅返回当前首页的只读会话快照，允许在切换路由期间读取。
   handle(IpcChannels.HomeGetTabs, event => {
     assertCurrent(contextFor(event))
     return buildHomeTabsSnapshot()

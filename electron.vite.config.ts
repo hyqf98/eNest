@@ -7,6 +7,7 @@ import { defineConfig } from 'electron-vite'
 import { build as buildVite, loadEnv, type Plugin } from 'vite'
 import { rendererPages } from './scripts/build/renderer-pages'
 import officialGithubApp from './src/main/auth/officialGithubApp.json'
+import type manifestSchema from './src/shared/plugin/schemas/plugin-manifest.schema.json'
 import { PROJECT_DATA_DIR_NAME } from './src/shared/shell/application'
 import react from '@vitejs/plugin-react'
 import Ajv2020 from 'ajv/dist/2020.js'
@@ -35,15 +36,25 @@ const DEV_RENDERER_PORT = 27319
 function pluginManifestValidator(): Plugin {
   const fileName = 'pluginManifest.cjs'
   const path = r('src/shared/plugin/schemas/plugin-manifest.schema.json')
+  const readRules = async (): Promise<typeof manifestSchema> => JSON.parse(await readFile(path, 'utf8'))
+  let rules: typeof manifestSchema | undefined
   return {
     name: 'enest:plugin-manifest',
-    config: () => ({ define: { __ENEST_MANIFEST_VALIDATOR__: JSON.stringify(`out/main/${fileName}`) } }),
+    async config(config) {
+      const define: Record<string, string> = { __ENEST_MANIFEST_VALIDATOR__: JSON.stringify(`out/main/${fileName}`) }
+      // 普通构建与校验器共用同一份清单。监听时沿用源文件导入，让规则变动能触发重新编译。
+      if (!config.build?.watch) {
+        rules = await readRules()
+        const { id, version } = rules.properties
+        define.__ENEST_PACKAGE_IDENTITY__ = JSON.stringify({ id, version })
+      }
+      return { define }
+    },
     async buildStart() {
       this.addWatchFile(path)
-      const rules = JSON.parse(await readFile(path, 'utf8'))
       // 清单多处引用同一条规则，生成共享校验函数，避免把规则逐处展开。
       const compiler = new Ajv2020({ allErrors: true, strict: false, inlineRefs: false, code: { source: true } })
-      const source = standaloneCode(compiler, compiler.compile(rules))
+      const source = standaloneCode(compiler, compiler.compile(rules ?? await readRules()))
       const { code } = await transform(source, { minify: true, target: 'node22' })
       this.emitFile({ type: 'asset', fileName, source: code })
     }
@@ -74,14 +85,17 @@ function browserPreview(): Plugin {
 
 /** 沙箱中的 preload 不能加载其他本地代码块，每个窗口入口须独立打成一个 CJS 文件。 */
 function sandboxedPreloads(production: boolean): Plugin {
-  const entries = ['shellPreload', 'quickPreload', 'railPreload', 'dockPreload', 'pluginPreload', 'backgroundPreload', 'auxiliaryPreload', 'detachedPluginPreload', 'installPreload', 'notificationPreload', 'permissionGuidePreload', 'homePreload', 'modalPreload', 'themeChromePreload', 'trayPreload', 'dropletPreload']
+  // pluginPreload 直接使用外层构建产物。其余入口独立构建，两项一组以限制并发占用。
+  const entries = ['shellPreload', 'quickPreload', 'railPreload', 'dockPreload', 'backgroundPreload', 'auxiliaryPreload', 'detachedPluginPreload', 'installPreload', 'notificationPreload', 'permissionGuidePreload', 'homePreload', 'modalPreload', 'themeChromePreload', 'trayPreload', 'dropletPreload']
   return {
     name: 'enest:sandboxed-preloads',
     async generateBundle(_options, bundle) {
-      // Multi-entry bundling emits shared chunks that sandboxed require cannot load.
-      for (const [name, file] of Object.entries(bundle)) if (file.type === 'chunk') delete bundle[name]
-      for (const name of entries) {
-        const watch = (id: string) => this.addWatchFile(id)
+      const plugin = bundle['pluginPreload.cjs']
+      if (plugin?.type !== 'chunk' || plugin.imports.some(id => id !== 'electron') || plugin.dynamicImports.length) {
+        throw new Error('Plugin preload must be a self-contained CommonJS entry')
+      }
+      const watch = (id: string) => this.addWatchFile(id)
+      const buildEntry = async (name: string) => {
         const result = await buildVite({
           configFile: false,
           publicDir: false,
@@ -105,6 +119,10 @@ function sandboxedPreloads(production: boolean): Plugin {
             this.emitFile({ type: 'asset', fileName: file.fileName, source: file.type === 'chunk' ? file.code : file.source })
           }
         }
+      }
+      const concurrency = 2
+      for (let start = 0; start < entries.length; start += concurrency) {
+        await Promise.all(entries.slice(start, start + concurrency).map(buildEntry))
       }
     }
   }
@@ -145,12 +163,11 @@ export default defineConfig(({ mode }) => {
       alias: sharedAlias
     },
     build: {
+      target: 'node22',
+      minify: mode === 'production' ? 'oxc' : false,
       rolldownOptions: {
-        input: {
-          shellPreload: preloadEntry('shellPreload'),
-          detachedPluginPreload: preloadEntry('detachedPluginPreload'),
-          pluginPreload: preloadEntry('pluginPreload')
-        }
+        input: { pluginPreload: preloadEntry('pluginPreload') },
+        output: { format: 'cjs', entryFileNames: '[name].cjs', codeSplitting: false }
       }
     }
   },

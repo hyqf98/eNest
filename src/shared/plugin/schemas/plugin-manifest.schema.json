@@ -1535,7 +1535,7 @@
       "properties": {
         "variant": {
           "type": "string",
-          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,95}$"
         },
         "density": {
           "type": "number",
@@ -1787,6 +1787,44 @@
       },
       "additionalProperties": false,
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "binding": {
+                "properties": {
+                  "target": {
+                    "const": "layout"
+                  },
+                  "key": {
+                    "const": "variant"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "type": {
+                "const": "select"
+              },
+              "default": {
+                "$ref": "#/$defs/appearanceLayout/properties/variant"
+              },
+              "options": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/appearanceLayout/properties/variant"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -2309,6 +2347,7 @@
             "properties": {
               "key": {
                 "enum": [
+                  "variant",
                   "density",
                   "gap",
                   "sidebarWidth",

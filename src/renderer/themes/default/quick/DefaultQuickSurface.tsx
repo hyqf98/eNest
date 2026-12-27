@@ -5,7 +5,8 @@ import type { QuickThemeAction, QuickThemeActionResult, QuickThemeItem, QuickThe
 import { QUICK_BAR_AREA_H, QUICK_BORDER_WIDTH, QUICK_CONTENT_HEIGHT, QUICK_CORNER_RADIUS, QUICK_GRID_COLUMNS, QUICK_HEIGHT, QUICK_HOME_HEIGHT, QUICK_HOME_ROWS, QUICK_WIDTH } from '@shared/quick/geometry'
 import { IS_MAC } from '@shared/platform'
 import { normalizeSearchText } from '@shared/input/search'
-import { useI18n } from '@renderer/hooks/useI18n'
+import { useI18nStore } from '@renderer/i18n/locale'
+import { quickUpdateLabels } from '@renderer/i18n/quick'
 import { PluginIcon } from '@renderer/components/PluginIcon'
 import { Button } from '@renderer/components/ui/Button'
 import { FileMark, FileSearchResults, useFileResults } from '@renderer/themes/default/file-search/FileSearchResults'
@@ -103,7 +104,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
   useEffect(() => { if (searchActive) refreshUsage() }, [searchActive, snapshot.shown, refreshUsage])
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [columns, setColumns] = useState(QUICK_GRID_COLUMNS)
-  const { t, locale } = useI18n()
+  const locale = useI18nStore(state => state.locale)
   const english = locale === 'en-US'
   const composing = useRef(false)
   const plugin = snapshot.plugin
@@ -324,7 +325,8 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
     }
   }
   const modifier = IS_MAC ? '⌘' : 'Ctrl'
-  const updateLabel = snapshot.availableUpdateVersion ? t('update.quickOpen', { version: snapshot.availableUpdateVersion }) : null
+  const version = snapshot.availableUpdateVersion
+  const updateLabel = version ? quickUpdateLabels[locale].replace('{version}', () => version) : null
 
   return <div ref={rootRef} className="quick-root" data-mode={plugin ? 'plugin' : 'list'} data-expanded="true" data-home={!searching && !plugin}
     style={quickGeometry} onKeyDown={onKeyDown}>

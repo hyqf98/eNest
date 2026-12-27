@@ -5,6 +5,7 @@
  * 解析不到启动命令（纯静态 HTML 插件）就不拉服务，由调用方走源码静态预览。
  */
 import { existsSync, readFileSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { normalizePluginDevUrl } from '@shared/plugin/contract'
 import type { DevCommandPlan, DevCommandSpec, DevPackageManager, DevPluginKind, EnestCommandConfig, EnestDevCommandConfig, EnestPackageConfig } from '@shared/types/plugin/development'
@@ -93,18 +94,45 @@ function readEnestConfig(pkg: PackageJsonLike): EnestPackageConfig {
   return config
 }
 
-/** 锁文件检测包管理器；找不到（含向上 4 级）按 npm 兜底。 */
-export function detectPackageManager(sourcePath: string): DevPackageManager {
+/** 依赖检查、安装目录和命令解析使用同一条路径，Windows 盘符和共享目录按系统规则截断。 */
+export function* workspaceDirectories(sourcePath: string): Generator<string> {
   let current = sourcePath
   for (let level = 0; level <= LOCKFILE_UP_LEVELS; level++) {
-    for (const [lockfile, manager] of LOCKFILE_MANAGERS) {
-      if (existsSync(join(current, lockfile))) return manager
-    }
+    yield current
     const parent = dirname(current)
     if (parent === current) break
     current = parent
   }
+}
+
+/** 单次同步解析仍供安装工具和后端诊断使用。 */
+export function detectPackageManager(sourcePath: string): DevPackageManager {
+  for (const directory of workspaceDirectories(sourcePath)) {
+    for (const [lockfile, manager] of LOCKFILE_MANAGERS) {
+      if (existsSync(join(directory, lockfile))) return manager
+    }
+  }
   return 'npm'
+}
+
+/** 只在本次启动恢复期间共享父目录的锁文件检查，手动加载和热更新始终重新读取。 */
+export type DevLockfileCache = Map<string, Promise<DevPackageManager | undefined>>
+
+async function readLockfileManager(directory: string): Promise<DevPackageManager | undefined> {
+  const managers = await Promise.all(LOCKFILE_MANAGERS.map(([file, manager]) =>
+    access(join(directory, file)).then(() => manager, () => undefined)
+  ))
+  return managers.find(manager => manager !== undefined)
+}
+
+export async function detectDevWorkspace(sourcePath: string, cache?: DevLockfileCache) {
+  for (const directory of workspaceDirectories(sourcePath)) {
+    const pending = cache?.get(directory) ?? readLockfileManager(directory)
+    cache?.set(directory, pending)
+    const manager = await pending
+    if (manager) return { root: directory, manager }
+  }
+  return { root: sourcePath, manager: 'npm' as const }
 }
 
 function hasScript(pkg: PackageJsonLike | null, name: string): boolean {
@@ -158,10 +186,10 @@ function resolveCommand(
  * manifest 仅用于 URL 回落，可省略（如仅执行构建时）。
  */
 export function resolveDevCommandPlan(
-  sourcePath: string, manifest?: Pick<PluginManifest, 'development'>, pkg: PackageJsonLike | null = readPackageJson(sourcePath)
+  sourcePath: string, manifest?: Pick<PluginManifest, 'development'>, pkg: PackageJsonLike | null = readPackageJson(sourcePath),
+  detected: DevPackageManager = detectPackageManager(sourcePath)
 ): DevCommandPlan {
   const enest = readEnestConfig(pkg ?? {})
-  const detected = detectPackageManager(sourcePath)
   const devUrl = normalizePluginDevUrl(enest.dev?.url ?? manifest?.development?.main)
   const start = resolveCommand(enest.dev, pkg, detected, DEV_SCRIPT_FALLBACKS)
   const build = resolveCommand(enest.build, pkg, detected, BUILD_SCRIPT_FALLBACKS)

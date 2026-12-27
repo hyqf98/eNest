@@ -608,7 +608,7 @@ export interface EnestHomeApi extends WorkspaceCatalogReader {
     action(request: HomeAction): Promise<HomeActionResponse>;
     /** 请求宿主展开安装管理面板；面板内容由宿主持有，首页不读安装记录。 */
     openInstallPanel?(): void;
-    /** classic 模式首页自绘 Tab 条：启动/重载时主动拉一次当前投影。 */
+    /** 启动或重载时读取宿主的插件会话，后续变化通过 onTabs 下发。 */
     getTabs(): Promise<HomeTabsSnapshot>;
     onTabs(listener: (payload: HomeTabsSnapshot) => void): () => void;
     onAppearance(listener: (payload: HomeAppearanceSnapshot) => void): () => void;
@@ -1690,11 +1690,7 @@ export type HomeAction = {
     type: 'setHomeVisible';
     visible: boolean;
 }
-/**
- * 首页自绘 Tab 条的动作。首页铺满整窗、盖住主壳标题栏，classic 模式下主壳
- * 那排 Tab 在首页不可见，所以首页自己画一条并回传这三类语义。
- * 与 orb/classic chrome 的表现一致：切换、关闭、回首页。
- */
+/** 首页按会话快照中的标签标识请求宿主切回或关闭插件。 */
  | {
     type: 'tabActivate';
     tabId: string;
@@ -1772,13 +1768,7 @@ export type HomeCommand = {
     error?: string;
 };
 
-/**
- * 首页顶部 Tab 条的投影。
- *
- * 首页是铺满整窗的原生视图，会把主壳 DOM 标题栏整个盖住，所以 classic 模式下
- * 主壳那排 Tab 在首页看不见。要么把首页顶部切掉 36px（会露出接缝），
- * 要么由首页自己画一条——这里选后者，数据与 orb/classic chrome 同源。
- */
+/** 两种导航共用的只读会话快照。默认首页据此显示已打开状态和切回操作。 */
 export interface HomeTabsSnapshot {
     tabStyle: 'classic' | 'orb';
     view: 'home' | 'plugin' | 'settings';
@@ -2277,9 +2267,8 @@ export interface AppearanceComponents {
 
 export interface AppearanceLayout {
     /**
-     * 主题自定义的布局标识，透传给首页面快照（`data-appearance-layout` 与
-     * `homeAppearanceSnapshot.layout`）。壳不解释它的含义，只负责搬运：
-     * 内置默认 Workspace 不读它，第三方 `home` 提供者可以用它切换自己的版式。
+     * 主题的首页布局标识，经 `data-appearance-layout` 和首页外观快照透传。
+     * 主题可用 select 字段绑定 variant，具体版式由各自的首页实现。
      */
     variant: string;
     tabStyle?: TabStyle;
@@ -3236,7 +3225,7 @@ export interface HomeCatalogItem {
 /**
  * 主题包只声明控件呈现偏好；具体交互与样式由宿主负责，不支持时回退到标准控件。
  */
-export type ThemeSettingPresentation = 'segmented' | 'cards' | 'slider-cluster';
+export type ThemeSettingPresentation = 'segmented' | 'cards' | 'dropdown' | 'slider-cluster' | 'transparency';
 
 export interface ThemeSettingsField {
     key: string;
@@ -3397,7 +3386,7 @@ export interface McpContentAnnotations {
     lastModified?: string;
 }
 
-export type ThemeLayoutKey = 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'marketCardOpacity' | 'downloadOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey;
+export type ThemeLayoutKey = 'variant' | 'density' | 'gap' | 'sidebarWidth' | 'contentWidth' | 'columns' | 'tabStyle' | 'cardOpacity' | 'marketCardOpacity' | 'downloadOpacity' | 'settingsTransition' | 'detailTransition' | ThemeTabStripKey | ThemeOrbKey;
 
 export type ThemeBackgroundKey = 'texture' | 'intensity' | 'speed' | 'direction' | 'effect' | 'media' | 'warmth' | 'grain' | 'scale' | 'wash' | 'kind' | 'palette' | 'color' | 'opacity' | 'fit';
 

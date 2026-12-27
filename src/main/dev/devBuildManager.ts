@@ -1,9 +1,8 @@
 /**
- * devBuildManager — 开发态首次加载缺构建产物时，按 package.json 解析出的构建命令补齐一次。
- * 只有后端/后台入口必须来自编译产物；纯前端仍由 dev server 或源码静态预览负责。
- * 失败只记录并继续打开，后端调用仍会给出可执行错误。
+ * 开发服务可用时按需补齐后端和后台入口。离线预览缺少匹配的整包时，必须执行完整构建。
+ * 同一源码的并发请求由 devPluginRuntime 合并，构建和服务启动共用它的取消信号。
  */
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { registerPluginProcess } from '@main/plugin/pluginOwnedProcesses'
@@ -15,7 +14,6 @@ import { buildSpawnCandidates, killTree, pipeOutput, spawnCommand } from './devS
 
 /** 新机器冷装依赖后再构建可能较慢；超时只放弃本次构建。 */
 const BUILD_TIMEOUT_MS = 10 * 60_000
-const pending = new Map<string, Promise<boolean>>()
 
 export interface DevBuildTarget {
   id: string
@@ -29,6 +27,8 @@ export interface DevBuildOptions {
   signal?: AbortSignal
   isCurrent?: () => boolean
   reason?: string
+  /** 整包校验失败的原因。此时只编译后端无法修复前端入口或发布清单。 */
+  fullBuildReason?: string
 }
 
 function emit(pluginId: string, level: 'info' | 'warn', message: string): void {
@@ -41,8 +41,14 @@ function requiredEntries(manifest: PluginManifest): string[] {
     .filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
 }
 
-function missingDevBuild(target: DevBuildTarget): boolean {
-  return requiredEntries(target.manifest).some(entry => !existsSync(join(target.outputPath, entry)))
+/** 入口缺失时需要整包构建，纯前端没有需要比对的产物。 */
+async function oldestOutputTime(target: DevBuildTarget): Promise<number | null> {
+  let oldest = Number.POSITIVE_INFINITY
+  for (const entry of requiredEntries(target.manifest)) {
+    try { oldest = Math.min(oldest, (await stat(join(target.outputPath, entry))).mtimeMs) }
+    catch { return null }
+  }
+  return oldest
 }
 
 /**
@@ -58,89 +64,67 @@ function missingDevBuild(target: DevBuildTarget): boolean {
  */
 const STALE_SCAN_MAX_FILES = 4000
 const STALE_SCAN_MAX_DEPTH = 12
+const STALE_SCAN_BATCH_SIZE = 16
 const SOURCE_FILE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs|json)$/
 
-function latestSourceMtime(root: string): number {
-  let latest = 0
+/** 限量异步读取时间戳，遇到第一批过期文件就返回，避免打开小窗时主进程同步扫描整个插件。 */
+async function hasNewerSource(target: DevBuildTarget, oldest: number, options: DevBuildOptions): Promise<boolean> {
+  // 同一批构建产物与源码可能相差不到一个文件系统刻度，保留原来的 1 秒余量。
+  const threshold = oldest + 1000
+  const files: string[] = []
   let visited = 0
-  const walk = (directory: string, depth: number): void => {
-    if (depth > STALE_SCAN_MAX_DEPTH || visited > STALE_SCAN_MAX_FILES) return
-    let entries: import('node:fs').Dirent[]
-    try { entries = readdirSync(directory, { withFileTypes: true }) } catch { return }
+  const checkBatch = async () => {
+    const results = await Promise.all(files.splice(0).map(path =>
+      stat(path).then(info => info.mtimeMs > threshold, () => false)
+    ))
+    return results.includes(true)
+  }
+  const walk = async (directory: string, depth: number): Promise<boolean> => {
+    if (depth > STALE_SCAN_MAX_DEPTH || visited >= STALE_SCAN_MAX_FILES || options.signal?.aborted) return false
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
     for (const entry of entries) {
-      if (++visited > STALE_SCAN_MAX_FILES) return
+      if (++visited > STALE_SCAN_MAX_FILES || options.signal?.aborted) return false
       const path = join(directory, entry.name)
       if (entry.isDirectory()) {
         // 依赖、产物与缓存目录不是源码
-        if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'out' || entry.name.startsWith('.')) continue
-        walk(path, depth + 1)
+        if (path === target.outputPath || entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'out' || entry.name.startsWith('.')) continue
+        if (await walk(path, depth + 1)) return true
       } else if (SOURCE_FILE.test(entry.name)) {
-        try {
-          const at = statSync(path).mtimeMs
-          if (at > latest) latest = at
-        } catch { /* 扫描期间被删掉，忽略 */ }
+        files.push(path)
+        if (files.length >= STALE_SCAN_BATCH_SIZE && await checkBatch()) return true
       }
     }
+    return false
   }
-  walk(root, 0)
-  return latest
+  if (await walk(target.sourcePath, 0)) return true
+  return !options.signal?.aborted && files.length > 0 && await checkBatch()
 }
 
-/**
- * 产物是否比后端源码旧。true 表示需要重新构建。
- * 纯前端插件（没有后端/后台入口）永远返回 false，不受此逻辑影响。
- */
-function staleDevBuild(target: DevBuildTarget): boolean {
-  const entries = requiredEntries(target.manifest)
-  if (!entries.length) return false
-  // 产物缺失由 missingDevBuild 负责；这里只判断「存在但过期」
-  let oldestOutput = Number.POSITIVE_INFINITY
-  for (const entry of entries) {
-    try { oldestOutput = Math.min(oldestOutput, statSync(join(target.outputPath, entry)).mtimeMs) }
-    catch { return false }
-  }
-  if (!Number.isFinite(oldestOutput)) return false
-  // 留 1 秒余量：同一次构建里产物与源码的时间戳可能相差不到一个文件系统刻度
-  return latestSourceMtime(target.sourcePath) > oldestOutput + 1000
-}
-
-/** Single-flight per plugin; resolves false instead of rejecting so opening never fails on a build. */
-export function ensureDevBuild(target: DevBuildTarget, options: DevBuildOptions = {}): Promise<boolean> {
-  if (!requiredEntries(target.manifest).length) return Promise.resolve(true)
-  const running = pending.get(target.id)
-  if (running) return running
-  const missing = missingDevBuild(target)
-  // 产物存在但比源码旧：不重建的话，重载插件会重启进程却仍旧加载旧代码
-  const stale = !missing && staleDevBuild(target)
-  if (!missing && !stale) return Promise.resolve(true)
-  // 产物过期时优先用「只构建后端」的命令：完整构建还要打包前端并过市场素材校验，
-  // 一处与后端无关的不合规就会让整条构建失败，把后端改动一起拖下水。
-  const build = (stale ? target.plan.backend : undefined) ?? target.plan.build
+/** 让入口解析器区分复用、重建和失败，写过产物后必须重新校验离线预览。 */
+export async function ensureDevBuild(target: DevBuildTarget, options: DevBuildOptions): Promise<'skipped' | 'built' | 'failed'> {
+  const oldest = options.fullBuildReason ? null : await oldestOutputTime(target)
+  const missing = oldest === null
+  const stale = !missing && Number.isFinite(oldest) && await hasNewerSource(target, oldest, options)
+  if (!missing && !stale) return 'skipped'
+  const build = stale ? target.plan.backend ?? target.plan.build : target.plan.build
   if (!build) {
-    emit(target.id, 'warn', '缺少构建产物，但 package.json 未声明构建命令；请在插件目录构建后重载')
-    return Promise.resolve(false)
+    emit(target.id, 'warn', '需要构建插件，请在 package.json 声明构建命令后重载')
+    return 'failed'
   }
-  const operation = runBuild(target, build, options).finally(() => {
-    if (pending.get(target.id) === operation) pending.delete(target.id)
-  })
-  pending.set(target.id, operation)
-  return operation
+  if (options.signal?.aborted || options.isCurrent?.() === false) return 'failed'
+  const why = options.fullBuildReason ?? (missing ? '缺少构建产物' : '后端源码已更新')
+  return await runBuild(target, build, why, options) ? 'built' : 'failed'
 }
 
-async function runBuild(target: DevBuildTarget, build: DevCommandSpec, options: DevBuildOptions): Promise<boolean> {
+async function runBuild(target: DevBuildTarget, build: DevCommandSpec, why: string, options: DevBuildOptions): Promise<boolean> {
   const scope = getRuntimeScope(target.id)
-  const controller = new AbortController()
-  const abort = () => controller.abort()
-  options.signal?.addEventListener('abort', abort, { once: true })
   const reason = /^[a-z0-9_.-]{1,64}$/i.test(options.reason ?? '') ? options.reason! : 'open'
-  const why = missingDevBuild(target) ? '缺少构建产物' : '后端源码已更新，产物需要重建'
   logInfo('dev', `${target.id}: build start reason=${reason} command=${build.label}`)
   emit(target.id, 'info', `${why}，正在运行 ${build.label} …`)
-  let timer: NodeJS.Timeout | undefined
   try {
-    const child = await spawnCommand(target.sourcePath, buildSpawnCandidates(build, []), { ...process.env },
+    const child = await spawnCommand(target.sourcePath, buildSpawnCandidates(build, []), { ...process.env, ...build.env },
       warn => emit(target.id, 'warn', warn), {
-        signal: controller.signal,
+        signal: options.signal,
         onChild: child => {
           const unregister = registerPluginProcess({
             pluginId: target.id, generation: scope?.owner.generation, kind: 'development',
@@ -150,28 +134,31 @@ async function runBuild(target: DevBuildTarget, build: DevCommandSpec, options: 
         }
       })
     if (!child) {
-      emit(target.id, 'warn', '构建命令未能启动；请在插件目录手动构建后重载')
+      if (!options.signal?.aborted) emit(target.id, 'warn', '构建命令未能启动，请检查插件的构建命令和本机环境后重试')
       return false
     }
     pipeOutput(child, (level, text) => emit(target.id, level, text))
-    timer = setTimeout(() => killTree(child), BUILD_TIMEOUT_MS)
+    // spawnCommand 只负责创建阶段。子进程启动后，取消仍要终止本次构建并等它退出。
+    const abort = () => killTree(child)
+    const timer = setTimeout(abort, BUILD_TIMEOUT_MS)
     timer.unref()
+    options.signal?.addEventListener('abort', abort, { once: true })
+    if (options.signal?.aborted) abort()
     const code = await new Promise<number | null>(resolve => child.once('close', () => resolve(child.exitCode)))
-    if (options.isCurrent?.() === false) return false
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', abort)
+    if (options.signal?.aborted || options.isCurrent?.() === false) return false
     if (code !== 0) {
       logWarn('dev', `${target.id}: build failed code=${code}`)
-      emit(target.id, 'warn', `构建失败（退出码 ${code ?? 'unknown'}）；插件仍可打开，后端调用会提示缺失产物`)
+      emit(target.id, 'warn', `构建失败（退出码 ${code ?? 'unknown'}），请检查上方的构建输出后重试`)
       return false
     }
-    const ready = !missingDevBuild(target)
+    const ready = await oldestOutputTime(target) !== null
     emit(target.id, ready ? 'info' : 'warn', ready ? '构建完成' : '构建命令已结束，但声明的产物仍缺失')
     return ready
   } catch (error) {
     logWarn('dev', `${target.id}: build error ${error instanceof Error ? error.message : String(error)}`)
     emit(target.id, 'warn', `构建失败：${error instanceof Error ? error.message : String(error)}`)
     return false
-  } finally {
-    if (timer) clearTimeout(timer)
-    options.signal?.removeEventListener('abort', abort)
   }
 }

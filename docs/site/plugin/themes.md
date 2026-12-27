@@ -5,8 +5,9 @@
 ## 宿主与主题的边界
 
 - 宿主提供主题选择、浅色/深色/跟随系统、恢复默认、持久化、资源导入、校验和跨窗口同步。
-- 「设置 → 主题」上方的「主题配置」用于切换已安装主题、调整[背景透明度](#背景透明度)和设置标签栏。下方的「主题参数」按当前主题的 `settings.groups[].fields` 渲染。切换主题后，参数随主题更换，标题栏、设置卡片、首页插件卡片和下载管理的透明度偏好保留。
-- 宿主管理会话、窗口几何、受控动作与安全入口。主题可通过 [chrome](chrome.md) 标准替换允许的导航呈现。顶部标签与悬浮圆轨按用户选择互斥显示。主题参数建议分为 4–6 组，同类数值微调（圆角、间距、通知尺寸）放在同一组，宿主会把同组连续滑杆合并成一个紧凑调节块。
+- 「设置 → 主题」上方的「主题配置」用于选择深浅模式、切换已安装主题。下方的「主题参数」显示当前主题名，按该主题的 `settings.groups[].fields` 展示可调项。
+- 各主题分别保存首页布局、标签栏和透明度等设置。切回某个主题时恢复之前的选择。重置参数会将当前主题的所有设置恢复为默认值，包括导航和透明度。
+- 宿主管理会话、窗口几何、受控动作与安全入口。主题可通过 [chrome](chrome.md) 标准替换允许的导航呈现。
 - 字段类型决定默认表单控件，`binding` 决定语义目标。宿主不按主题 ID 写 `if/switch`，也不将主题脚本或 CSS 选择器注入可信表单；需要不同设置 DOM 时使用可选的隔离 `settingsPage`。
 - 字体导入属于 `font` 字段；图片/视频导入属于 `media` 字段。只有声明了字段才显示对应控件。
 - 启动画面仍由同一主题 Profile 管理；默认主题恢复品牌背景、主题底色、自定义图片和透明度，不再读取另一套可写的通用外观设置。
@@ -28,9 +29,12 @@
 
 `src/shared/theme/defaultTheme/package.ts` 使用标准 `contributes.themePacks / homePages` 同时声明默认主题与配套 Workspace，并受公共 manifest 类型和 canonical schema 约束；`builtinThemes.ts` 只把该声明提供给注册表。内置包由宿主编译和加载，不在插件仓发布，也不从可写的 `themes/registry.json` 读取；该文件只保存第三方主题注册数据。随宿主编译的 UI 位于 `src/renderer/themes/default/`：Workspace 通过独立 `home.html` 和受限 `enestWorkspace` 运行，Quick 通过同一可切换提供者契约接入，设置呈现位于 `settings/` 并使用可信默认适配器。这个源码内置适配器不向第三方页面开放主壳 `shellApi`。内置包是安装包内的保底主题贡献，不是需要用户安装或授权的业务插件，也不需要改动现有业务插件。
 
-- 布局恢复原插件市场、搜索、精选轮播、分类目录、已安装卡片、来源卡片展开详情和顶部 Tab 设置页；卡片与详情继续使用原 GSAP 动画。
-- 默认氛围配色为「随主题」（`theme`）。默认主题另通过 `palettes` 声明「晴雾」（`daymist`）。所有主题均可使用宿主的 `theme / dawn / mint / linen / peach / ocean / forest / ink` 共 8 种色板，见[自定义氛围配色](#自定义氛围配色)。
-- `background.kind` 可选无、渐变、纯色、图片、视频。选择图片或视频时，当前动效暂停生效，保存的动效选择不变；切回其它背景类型后恢复。媒体填充方式 `fit` 为 `cover / contain`。
+「设置 → 主题 → 主题参数」中，默认主题依次显示「首页与导航」「背景与配色」「背景透明度」「过渡与启动」「字体与字号」「尺寸与间距」「通知样式」。「背景类型」紧跟在「背景与配色」标题后，「插件详情弹出」紧跟在「过渡与启动」标题后，均用下拉框选择。
+
+- 「首页与导航 → 首页布局」提供空间悬浮桌面（`default`，默认）、立体玩具桌面（`toy`）和沉浸大屏（`cinema`）。还没安装插件时，首屏展示「推荐插件」。安装后在「我的插件」中管理。上下滚动或点右侧圆点可以在首屏和插件市场之间切换。切换背景动效时，首页沿用当前布局及其视差效果。见[默认首页布局](home.md#默认首页布局)。
+- 默认配色为「暖色玻璃」（`macos-warm`）。默认主题通过 `palettes` 声明自己的配色，所有主题均可使用宿主的 `theme / dawn / mint / linen / peach / ocean / forest / ink` 共 8 种色板。见[自定义氛围配色](#自定义氛围配色)。
+- 「尺寸与间距 → 市场最多列数」绑定 `layout.columns`，范围为 1–6，默认值为 6。用户保存的列数优先。实际列数随窗口宽度和当前布局可用空间调整。
+- 「背景与配色 → 背景类型」提供无、渐变氛围、图片和视频。`background.kind` 另支持纯色（`color`）。选取图片或视频会切换背景类型并暂停画景。用户可以直接替换文件，切回渐变或无背景后恢复之前的画景。此时移除暂存的文件只清除文件引用。媒体填充方式 `fit` 为 `cover / contain`。
 - `fonts.latin / cjk` 使用中英双槽，单独修改一槽时保留另一槽的主题默认字体；英文预设不夹带中文兜底。支持字体导入、删除和 0.9–1.3 字号比例；宿主固定字号通过 `--appearance-font-scale` 跟随比例，Quick 使用根字号对应的 rem，均不缩放窗口几何；普通插件仍使用 13px 基准。
 - `splash.type` 支持 `brand`（品牌）、`none`（主题底色）、`image`（自定义图片）及 `paper`（纸页描线）。`paper` 是宿主提供的声明式预设，使用当前主题的颜色和标题字体，播放纸页、索引彩条和铅笔描线动画；无需也不允许主题脚本接管启动门禁。其它预设继续沿用统一背景动效编排；关闭动效后，显式启动图片优先于静态氛围色。所有预设都在首页 ready 与路由 ACK 完成后才交接，尊重系统减少动态效果；设置页可重播预览，预览期间隐藏原生 Workspace 和全局导航浮层。
 - `splash.choreography` 让主题调整开屏的编排，不改渲染器、也不加载外部页面：`markStyle`（`inherit / fold / aurora / orbit / ripple / tunnel / none`，`inherit` 表示沿用背景效果声明的 logoStyle）、`exitStyle`（`fade` 退场淡出、`wipe` 向下擦出、`scale` 轻微缩小后淡出）、`subtitle`（标题下一行说明，≤40 字，缺省显示内置文案）、`tempo`（整段编排时长倍率，0.6–1.6，缺省 1）。开屏是启动第一屏，因此不允许声明 HTML 入口：额外加载会让首屏变慢，风险直接转成白屏。`choreography` 是整块对象，不能作为主题设置的 `binding` 目标。
@@ -41,19 +45,21 @@ Quick 小窗使用同一 `appearance-changed` 权威快照，隐藏时仍接收�
 
 ### 画景与配色
 
-新装或恢复默认主题的设置后，动画强度为低，背景动效关闭，保留静态渐变。低档不播放开屏动画，首页精选内容不自动轮播，仍可手动切换。中、高档可播放开屏动画。所有档位都要等首页就绪、确认路由并完成绘制检查后才交接。
+新装或恢复默认主题设置后，动画强度为低，背景动效关闭，保留静态渐变。低档使用静态开屏，暂停首页持续动画，可手动切换插件与翻页。中、高档开启开屏动画和首页视差。所有档位都要等首页就绪、确认路由并完成绘制检查后才交接。
 
-在「设置 → 主题 → 背景动效」选择画景，在「布局与动画」把动画强度设为中或高即可播放。画景素材随宿主提供，可离线使用。低动画档、系统减少动态效果或关闭持续动画时保留静态画面和对应配色。
+在「主题参数 → 背景与配色 → 背景动效」选择画景，再把「首页与导航 → 动画强度」设为中或高即可播放。画景素材随宿主提供，可离线使用。低动画档、系统减少动态效果或关闭持续动画时保留静态画面和对应配色。
+
+3 种首页布局共用「画景速度」滑杆，对应 `background.speed`，范围为 0.25–2，默认值为 1。向右拖动可加快画景。可随时预设速度，画景在中档或高档播放时生效。首页视差由动画强度控制。
 
 | 动效 | 画面 | 默认主题的强调色（浅色 / 深色） |
 | --- | --- | --- |
 | 烟江行舟 `ink-ferry` | 远山、行舟与落篙时泛起的水圈 | `#122420` / `#e8f3ed` |
-| 清明上河图 `qingming-bridge` | 燕子飞过虹桥，汴河货船轻摇，两岸亮起灯火 | `#80501f` / `#e7b46e` |
-| 青瓦听雨 `rainy-alley` | 红伞映在湿润的石板上，细雨从檐下滴落，乌篷船驶过石桥 | `#116b69` / `#7dd9c5` |
+| 清明上河图 `qingming-bridge` | 燕子飞过虹桥，汴河货船轻摇，两岸亮起灯火 | `#795a37` / `#d7b483` |
+| 青瓦听雨 `rainy-alley` | 红伞映在湿润的石板上，细雨从檐下滴落，乌篷船驶过石桥 | `#356966` / `#90c9bb` |
 | 晴空海岸 `summer-coast` | 双色流星划过云峰，海鸟滑翔，近浪和远浪交错推进 | `#095ca7` / `#93d2ff` |
-| 云海鲸歌 `cloud-whale` | 云鲸摆尾穿过浮岛上空，远处的灯塔与鲸背星纹相映 | `#4a4c97` / `#d6b7fd` |
-| 星环彼岸 `ring-horizon` | 碎冰沿星环移动，飞船从日冕下方掠过 | `#254d8c` / `#efbe73` |
-| 萤火之森 `firefly-forest` | 白鹿与水中倒影一同转头，萤火和蝴蝶在林间飞舞 | `#455d28` / `#9ddbac` |
+| 云海鲸歌 `cloud-whale` | 云鲸摆尾穿过浮岛上空，远处的灯塔与鲸背星纹相映 | `#585987` / `#c6b6e5` |
+| 星环彼岸 `ring-horizon` | 碎冰沿星环移动，飞船从日冕下方掠过 | `#405b80` / `#d8b888` |
+| 萤火之森 `firefly-forest` | 白鹿与水中倒影一同转头，萤火和蝴蝶在林间飞舞 | `#506542` / `#a4c9a9` |
 
 默认主题按以下顺序取色。同一颜色有多个来源时，右侧优先：
 
@@ -208,7 +214,7 @@ const light = {
   fonts: { body: '"Avenir Next", "PingFang SC", sans-serif', heading: 'Georgia, "Songti SC", serif', mono: '"SF Mono", monospace', scale: 1 },
   components: { controlRadius: 8, cardRadius: 14, panelRadius: 18, borderWidth: 1 },
   background: { media: null, effect: 'none', texture: 'none', intensity: 0.3, speed: 0.5, direction: 30 },
-  layout: { variant: 'studio', tabStyle: 'classic', tabOpacity: 1, tabAutoHide: false, density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1040, columns: 3 },
+  layout: { variant: 'default', tabStyle: 'classic', tabOpacity: 1, tabAutoHide: false, density: 1, gap: 16, sidebarWidth: 280, contentWidth: 1040, columns: 3 },
   notifications: { layout: 'card', accent: 'stripe', radius: 14, borderWidth: 1, density: 1, shadow: 'soft' },
   animation: 'medium'
 }
@@ -218,9 +224,11 @@ const dark = {
 }
 ```
 
-`layout.variant` 是主题/首页消费的语义标记，不是宿主内置样式枚举。自定义标记不会自动生成新布局，也不会被强制映射成某个官方主题。需要不同 DOM 结构时，提供自己的首页页面及 CSS；普通业务插件则通过通用布局变量和自身的区域适配处理，不能期待主题任意改写其业务 DOM。
+`layout.variant` 标识当前首页的布局，由首页提供者解释。使用默认首页时，可选择它支持的 3 种布局。提供自有首页时，可自行定义标识并实现相应布局。`home.variant` 用于匹配 `homePages[].variants` 声明的首页入口，两者用途独立。
 
 ### 声明配置字段
+
+把首页布局声明为 `select` 字段，绑定 `{ target: 'layout', key: 'variant' }`。选项值须以英文字母开头，仅包含英文字母、数字、下划线和连字符，最长 96 个字符。字段默认值和用户保存的值都必须在选项中。选中后，宿主按主题保存并通过外观快照同步到首页。
 
 ```ts
 const settings = {
@@ -228,6 +236,15 @@ const settings = {
   groups: [{
     id: 'workspace', title: '工作区',
     fields: [
+      {
+        key: 'homeLayout', label: '首页布局', type: 'select', presentation: 'cards',
+        default: light.layout.variant, binding: { target: 'layout', key: 'variant' },
+        options: [
+          { label: '空间悬浮桌面', value: 'default' },
+          { label: '立体玩具桌面', value: 'toy' },
+          { label: '沉浸大屏', value: 'cinema' }
+        ]
+      },
       { key: 'accent', label: '强调色', type: 'token', default: '#96613e', binding: { target: 'token', key: '--accent' } },
       { key: 'gap', label: '内容间距', type: 'slider', default: 16, min: 0, max: 32, step: 1, binding: { target: 'layout', key: 'gap' } },
       { key: 'tabs', label: '标签页样式', type: 'select', default: 'classic', options: [{ label: '顶部标签', value: 'classic' }, { label: '左侧圆轨', value: 'orb' }], binding: { target: 'layout', key: 'tabStyle' } },
@@ -290,7 +307,7 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 | binding.target | 允许的 key |
 | --- | --- |
 | `token` | `--bg`、`--surface`、`--surface-2`、`--surface-3`、`--text`、`--text-2`、`--text-3`、`--accent`、`--ok`、`--warning`、`--danger`、`--border`、`--border-strong`、`--link` |
-| `layout` | `density`、`gap`、`sidebarWidth`、`contentWidth`、`columns`、`tabStyle`、`tabOpacity`、`cardOpacity`、`marketCardOpacity`、`downloadOpacity`、`tabAutoHide`、`orbDock`、`settingsTransition`、`detailTransition` |
+| `layout` | `variant`、`density`、`gap`、`sidebarWidth`、`contentWidth`、`columns`、`tabStyle`、`tabOpacity`、`cardOpacity`、`marketCardOpacity`、`downloadOpacity`、`tabAutoHide`、`orbDock`、`settingsTransition`、`detailTransition` |
 | `component` | `controlRadius`、`cardRadius`、`panelRadius`、`borderWidth` |
 | `font` | `body`、`heading`、`mono`、`cjk`、`latin`、`scale` |
 | `background` | `texture`、`intensity`、`speed`、`direction`、`effect`、`media`、`warmth`、`grain`、`scale`、`wash`、`kind`、`palette`、`color`、`opacity`、`fit` |
@@ -298,7 +315,7 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 | `animation` | `level` |
 | `notification` | `layout`、`accent`、`radius`、`borderWidth`、`density`、`shadow` |
 
-`sidebarWidth` 以 `--appearance-sidebar-width` 下发并进入首页面快照，默认主题的目录页没有侧栏、不读它；第三方 `home` 提供者可以用它决定自己的侧栏宽度。`layout.variant` 是主题自定义的版式标识，宿主只负责透传（`data-appearance-layout` 与首页快照 `layout`），不解释含义。
+独立首页从 `snapshot.appearance.layout.variant` 读取当前布局。默认首页也将该值写入根元素的 `data-appearance-layout`。第三方首页可通过快照里的 `layout.sidebarWidth` 决定侧栏宽度。
 
 下表列出主要样式变量，透明度字段见[背景透明度](#背景透明度)。主题只声明字段，不向宿主注入样式选择器。
 
@@ -313,61 +330,93 @@ const pack = { /* … */ name: '工作室', nameEn: 'Studio' }
 | `components.borderWidth` | `--appearance-border-width` | 控件与卡片的描边宽度（设置页的输入框、日志面板等同样跟随） |
 | `layout.density` | `--appearance-density` | 目录页留白，以及设置页的控件高度、卡片内距、字段间距 |
 | `layout.gap` | `--appearance-gap` | 目录页与首页的栅格间距 |
-| `layout.contentWidth` / `columns` / `sidebarWidth` | `--appearance-content-width` / `--appearance-columns` / `--appearance-sidebar-width` | 目录页容器宽度、列数与侧栏宽度 |
+| `layout.contentWidth` / `columns` / `sidebarWidth` | `--appearance-content-width` / `--appearance-columns` / `--appearance-sidebar-width` | 目录页容器宽度、市场列数上限与侧栏宽度 |
 | `background.*` | `--appearance-bg-effect` / `-texture` / `-intensity` / `-speed` / `-duration` / `-direction` / `-warmth` / `-grain` / `-scale` / `-wash` | 背景层与背景动效 |
 | `notifications.*` | `--appearance-notification-radius` / `-border-width` / `-density` | 通知卡 |
 
 ### 背景透明度
 
-「设置 → 主题 → 背景透明度」的 4 个滑块向右增加透明度。档案、外观快照和样式变量存的都是**不透明度**，计算方式为 `1 − 透明度`。例如首页插件卡片的滑块显示 18%，对应 `marketCardOpacity: 0.82`。这些设置只改变底色，文字和图标保持清晰。
+默认主题在「设置 → 主题 → 主题参数 → 背景透明度」提供 4 个滑块。向右拖动会让底色更透明，文字和图标保持清晰。
+
+这 4 项都声明了 `presentation: 'transparency'`。字段的 `min`、`max`、`default` 以及档案、外观快照和样式变量均使用**不透明度**。表单按 `(1 − 不透明度) × 100%` 显示透明度。例如首页插件卡片的滑块显示 18%，对应 `marketCardOpacity: 0.82`。
 
 | 调整区域 | 布局字段 | 样式变量 | 不透明度范围（默认值） | 滑块范围（默认值） |
 | --- | --- | --- | --- | --- |
-| 标题栏 | `layout.tabOpacity` | `--appearance-tab-opacity` | 0–1（0） | 0%–100%（100%） |
-| 设置卡片及内部控件 | `layout.cardOpacity` | `--appearance-card-opacity` | 0–1（0.2） | 0%–100%（80%） |
 | 首页插件卡片 | `layout.marketCardOpacity` | `--market-card-opacity` | 0.6–1（0.82） | 0%–40%（18%） |
-| 右上角下载与安装管理入口及面板 | `layout.downloadOpacity` | `--download-opacity` | 0.8–1（0.92） | 0%–20%（8%） |
+| 设置卡片及内部控件 | `layout.cardOpacity` | `--appearance-card-opacity` | 0–1（0.2） | 0%–100%（80%） |
+| 标题栏 | `layout.tabOpacity` | `--appearance-tab-opacity` | 0–1（0） | 0%–100%（100%） |
+| 右上角下载与安装管理面板 | `layout.downloadOpacity` | `--download-opacity` | 0.8–1（0.92） | 0%–20%（8%） |
 
 首页插件卡片和下载管理不能完全透明。设置卡片内的下拉框、输入框和日志面板通过 `--settings-inset-surface` 等变量跟随 `cardOpacity`，不改变首页插件卡片或下载管理的透明度。系统要求减少透明度或增强对比度时，默认主题可改用实色，不改写保存值。
 
-4 项偏好分别保存在宿主默认主题档案中。拖动仅在当前页面预览；松开后宿主保存并向各窗口同步。保存失败时恢复宿主确认的值。第三方主题可以省略这些字段；声明同名布局绑定不能覆盖用户偏好，也不会在默认设置页生成第二组滑块。
+拖动滑块时，当前页面即时预览。宿主保存后向各窗口同步，保存失败时恢复上次确认的值。第三方主题可按需声明这些字段，沿用普通滑杆时直接显示不透明度。
 
-「主题参数」里的「背景不透明度」单独调整画景、氛围色或媒体本身。`background.opacity` 对应 `--appearance-bg-opacity`，范围为 0–1，默认主题取 0.85。这个滑块直接显示不透明度，调到 0 不会把卡片或下载管理一并隐藏。
+「背景与配色 → 背景不透明度」单独调整画景、氛围色或媒体本身。`background.opacity` 对应 `--appearance-bg-opacity`，范围为 0–1，默认主题取 0.85。这个滑块和「过渡与启动 → 启动图片不透明度」都直接显示不透明度。
 
 ### 导航与字段约束
 
 `layout.settingsTransition`（`slide / fade / none`）和 `layout.detailTransition`（`pop / card / fade / none`）是可选的呈现参数，可在 variant 中声明，也可绑定为 `select`。内置默认主题的两项均为 `none`，设置页、设置标签和插件详情直接切换。选择 `slide` 时从窗口右边缘逐渐显现设置，背景不随页面横移；切换标签时标题和标签栏保持原位，正文按标签顺序从对应方向交接。插件详情选择 `card` 时从触发卡片展开，无来源时改为轻弹。两种过渡中，[独立首页](home.md#首页外观快照)只收到 `layout.detailTransition`。这些值不改变路由、窗口或动画强度；默认主题在系统开启「减少动态效果」时直接切换。
 
-`layout.tabStyle / tabAutoHide` 保留兼容声明，但主窗实际值以宿主默认主题档案中用户保存的全局偏好为准，第三方主题不能覆盖。用户在「设置 → 主题 → 标签栏」选择顶部会话标签（`classic`）或悬浮圆轨（`orb`）。两者共享会话和设置入口，不同时显示。圆轨模式仍保留窗口控制与拖拽区。
+默认主题在「主题参数 → 首页与导航 → 标签栏样式」提供经典顶栏（`classic`）和悬浮圆轨（`orb`）。两者共享插件会话，圆轨模式仍保留窗口控制与拖拽区。当前主题可在 `variants` 中指定导航样式，也可绑定 `layout.tabStyle` 让用户选择。
+
+拖动圆轨把手会写入当前主题中绑定 `layout.orbDock` 的字段。该字段只接受 `left` 和 `right`。换边时，宿主会检查字段是否已声明、可见、可编辑，且允许目标方向。
 
 同一设置声明中，字段 `key` 和绑定目标都不能重复。最多 12 组，所有组共用 52 个字段的上限，每个 `select` 最多 12 项。`visibleWhen: { field, equals }` 只能引用已声明字段，不能使用表达式或循环依赖；引用与声明顺序无关，可以引用排在后面的字段。`help` 提供字段说明。
 
-`disabledWhen` 声明互斥：字段保持可见但不可编辑，已保存的值原样保留，条件解除后自动恢复。取值为单个条件或条件数组（1–8 条，任一成立即禁用），每条为 `{ field, equals, not? }`，`not: true` 表示取反。条件同样只能引用已声明字段，且不能引用自己。渲染层由命中的条件推导出提示文案（「与「X」不能同时设置；请先修改「X」」），主题不需要为互斥另写说明。例如让背景媒体与背景动效二选一：
+例如，默认主题根据 `tabStyle` 的值切换可见字段。选中经典顶栏时显示「自动隐藏标题栏」（`layout.tabAutoHide`），选中悬浮圆轨时显示「圆轨停靠」（`layout.orbDock`）。
+
+`disabledWhen` 让字段保持可见，条件满足时暂停编辑，并保留已保存的值。可声明单个条件或 1–8 条条件组成的数组，任一成立即禁用。每条条件为 `{ field, equals, not? }`，`not: true` 表示取反。条件只能引用其它已声明字段。下面的示例允许随时选择媒体，使用图片或视频背景时禁用画景和速度，关闭画景时禁用速度。
 
 ```js
-// 媒体字段：动效不是「关闭」时禁用
-{ key: 'media', /* … */ disabledWhen: { field: 'backgroundEffect', equals: 'none', not: true } }
-// 动效字段：背景类型是图片或视频时禁用
-{ key: 'backgroundEffect', /* … */ disabledWhen: [{ field: 'backgroundType', equals: 'image' }, { field: 'backgroundType', equals: 'video' }] }
+const mediaBackground = [
+  { field: 'backgroundType', equals: 'image' },
+  { field: 'backgroundType', equals: 'video' }
+]
+const fields = [
+  {
+    key: 'backgroundType', label: '背景类型', type: 'select', presentation: 'dropdown', default: 'gradient',
+    binding: { target: 'background', key: 'kind' },
+    options: [
+      { label: '无', value: 'none' }, { label: '渐变', value: 'gradient' },
+      { label: '图片', value: 'image' }, { label: '视频', value: 'video' }
+    ]
+  },
+  {
+    key: 'media', label: '背景图片或视频', type: 'media', default: null,
+    binding: { target: 'background', key: 'media' }
+  },
+  {
+    key: 'backgroundEffect', label: '背景动效', type: 'select', default: 'none',
+    binding: { target: 'background', key: 'effect' }, disabledWhen: mediaBackground,
+    options: [{ label: '关闭', value: 'none' }, { label: '晴空海岸', value: 'summer-coast' }]
+  },
+  {
+    key: 'backgroundSpeed', label: '画景速度', type: 'slider', default: 1,
+    min: 0.25, max: 2, step: 0.05, binding: { target: 'background', key: 'speed' },
+    disabledWhen: [...mediaBackground, { field: 'backgroundEffect', equals: 'none' }]
+  }
+]
 ```
 
-`disabledWhen` 只约束表单。如果存量配置同时选了图片或视频和动效，宿主按 `background.kind` 解析，优先使用媒体。切回其它背景类型后恢复原动效。
+隔离设置页和圆轨拖动请求写入时，宿主会复核字段的可见性和禁用条件。如果存量配置同时选了图片或视频和动效，宿主按 `background.kind` 解析，优先使用媒体。切回其它背景类型后恢复原动效。
 
-默认表单中，参数卡片的渲染顺序就是分组和字段的声明顺序。全部为 `token` / `color` 的组渲染成色板网格；同一组内相邻的 `slider`（语义目标为 `layout`、`component`、`notification`）合并为一个紧凑调节块，因此把圆角、间距、通知尺寸这类微调排在一起即可获得两列布局，无需额外声明。氛围配色与背景动效按选项数分列，卡片高 100px、静态预览高 60px。预览不播放循环动画。窄屏保留最小可读宽度并允许组内横向滚动，不把名称挤成多行。隔离设置页面可用自己的布局呈现已发布描述符，不因此扩大字段范围。
+默认表单按声明顺序渲染分组和字段。全部为 `token` / `color` 的组显示色板网格。同组相邻的 `layout`、`component`、`notification` 滑杆合并为两列调节块。配色、画景和首页布局卡片按选项数分列，窄屏可横向滚动。首页布局卡片优先展示选项自带的 `preview`，缺省时使用静态布局示意。隔离设置页面可自行排列已发布的字段。
 
 ### 渲染提示与缩略图
 
 默认通用表单的 DOM、控件行为、焦点顺序、无障碍标签、动效档位、即时预览、保存与回滚由源码内置默认主题实现，主题包可提供两类声明数据：想用哪种控件形态，以及每个选项想显示什么缩略图。这些提示不能夹带 HTML、CSS、脚本或 CSS 选择器。需要完全不同的设置布局时声明隔离 `settingsPage`，不能注入或篡改可信原生表单。
 
-**字段级 `presentation`** 让主题表达控件形态偏好，未声明时由宿主推断：
+默认表单优先使用字段声明的 **`presentation`**。例如，显式指定 `dropdown` 时，即使选项带有缩略图，也使用下拉框。
 
 | 值 | 适用条件 | 呈现 |
 | --- | --- | --- |
 | `segmented` | `select`，选项 1–5 个 | 横向分段按钮 |
+| `dropdown` | `select`，选项至少 1 个 | 分组首个字段显式声明时，字段名和下拉框紧跟在分组标题后。其他位置使用普通下拉框 |
 | `cards` | `select`，选项至少 1 个 | 带缩略图的卡片网格 |
 | `slider-cluster` | `slider`，且 binding 有数值语义范围 | 与相邻同类滑杆合并成一个紧凑调节块 |
+| `transparency` | `slider`，仅限 `layout` 下的 `marketCardOpacity`、`cardOpacity`、`tabOpacity`、`downloadOpacity` | 将不透明度换算为[透明度百分比](#背景透明度) |
 
-值与字段类型或绑定不匹配时，注册阶段直接拒绝（`presentation does not fit this field`），不会出现声明了却渲染不出来的情况。
+值与字段类型或绑定不匹配时，注册失败并提示 `presentation does not fit this field`。
 
 **选项级 `preview`** 决定卡片缩略图，两种互斥形态：
 
@@ -383,7 +432,7 @@ options: [
 - 同一选项同时声明 `swatch` 和 `asset` 会被拒绝（`cannot mix swatch and asset`）。
 - 缩略图只对 `select` 字段有意义。`font` 字段永远渲染成下拉加字形预览，因此给字体选项声明 `preview` 会被拒绝（`preview is not rendered for font fields`），而不是静默丢弃。
 
-未声明 `presentation` 时，宿主按以下顺序推断：字段声明 > 选项是否自带 `preview` > 类型与绑定推断（`font` 走字体选择；`layout / component / notification` 的滑杆合并；`background.effect` 与 `background.palette` 走卡片；其余 `select` 在 5 项以内走分段）。内置默认主题依赖这套推断，第三方主题无需了解规则也能获得合理呈现。
+省略 `presentation` 时，默认表单将带有 `preview` 的选项、`background.effect` 和 `background.palette` 显示为卡片。其余 `select` 在 5 项以内使用分段按钮，超过 5 项使用下拉框。
 
 ### 自定义氛围配色
 

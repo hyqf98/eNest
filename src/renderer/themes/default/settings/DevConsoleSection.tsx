@@ -1,17 +1,18 @@
 /**
  * DevConsoleSection — 设置 → 开发者
- * 加载本地源码目录并直接打开插件 → 启动/停止调试 / 移除；开发中列表与运行日志。
+ * 登记本地源码，单独或批量启动调试；运行状态以宿主的窗口和标签快照为准。
  * DevTools 与重载走键盘快捷键（插件内/壳内 F12、⌘⌥I、⌘R），不再放按钮；
  * 热更新由壳子自动负责：优先拉起开发服务走框架 HMR，否则监听目录变更自动重载。
  * 列表标签显示后台自动识别结果（Vite / Next / Nuxt / webpack / 自定义命令 / 静态 HTML / 构建产物）。
  */
 import { useEffect, useState } from 'react'
-import { useShellStore } from '@renderer/stores/shellStore'
+import { isDebugRunning, useShellStore } from '@renderer/stores/shellStore'
 import { notify } from '@renderer/features/notification/notifyService'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { shellApi } from '@renderer/services/shellApi'
 import type { MissingDevPlugin } from '@shared/types/ipc/development'
 import { useI18n } from '@renderer/hooks/useI18n'
+import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { ExpandSearch } from '@renderer/components/ui/ExpandSearch'
 import { ExternalLinkIcon, PlayIcon, PlusIcon, StopIcon, Trash2Icon } from '@renderer/components/icons'
@@ -23,14 +24,15 @@ const shortId = (id: string) => id.slice(id.lastIndexOf('.') + 1) || id
 
 export function DevConsoleSection() {
   const loadDevPlugin = useShellStore((s) => s.loadDevPlugin)
-  const startDebugPlugin = useShellStore((s) => s.startDebugPlugin)
+  const startDebugPlugins = useShellStore((s) => s.startDebugPlugins)
+  const debugStarts = useShellStore((s) => s.debugStarts)
+  const otherDevPluginIds = useShellStore((s) => s.otherDevPluginIds)
   const stopDebugPlugin = useShellStore((s) => s.stopDebugPlugin)
   const removeDevPlugin = useShellStore((s) => s.removeDevPlugin)
   const openPlugin = useShellStore((s) => s.openPlugin)
   const plugins = useShellStore((s) => s.plugins)
   const tabs = useShellStore((s) => s.tabs)
   const [loading, setLoading] = useState(false)
-  const [debuggingId, setDebuggingId] = useState<string | null>(null)
   const [devQuery, setDevQuery] = useState('')
   // 登记还在但已无法加载的开发插件（目录被移走 / 清单读不出 / id 变了）：置灰展示，只允许移出
   const [missingPlugins, setMissingPlugins] = useState<MissingDevPlugin[]>([])
@@ -48,10 +50,11 @@ export function DevConsoleSection() {
   const devNeedle = devQuery.trim().toLowerCase()
   const matches = (name: string, id: string, path: string | undefined) => !devNeedle
     || name.toLowerCase().includes(devNeedle) || id.toLowerCase().includes(devNeedle) || (path ?? '').toLowerCase().includes(devNeedle)
-  const visibleDevPlugins = devPlugins.filter(p => matches(p.name, p.id, p.rootPath))
+  const visibleDevPlugins = devPlugins.filter(p => matches(p.name, p.id, p.sourcePath ?? p.rootPath))
   // 失效项排在正常插件之后：它们是待处理的问题，不该压在正在开发的插件上面
   const visibleMissing = missingPlugins.filter(m => matches(shortId(m.id), m.id, m.path))
-  const openIds = new Set(tabs.map((t) => t.pluginId))
+  const startable = visibleDevPlugins.filter(p => p.enabled !== false && !debugStarts.has(p.id)
+    && !isDebugRunning(p.id, tabs, otherDevPluginIds))
 
   const load = async () => {
     if (loading) return
@@ -66,20 +69,9 @@ export function DevConsoleSection() {
     }
   }
 
-  const handleStart = async (id: string) => {
-    setDebuggingId(id)
-    await startDebugPlugin(id)
-  }
-
-  const handleStop = async (id: string) => {
-    await stopDebugPlugin(id)
-    setDebuggingId((cur) => (cur === id ? null : cur))
-  }
-
   const handleRemove = async (id: string, name: string) => {
     if (!await confirmAction({ title: t('devConsole.remove'), message: t('devConsole.removeConfirm', { name }), confirmLabel: t('devConsole.remove') })) return
     await removeDevPlugin(id)
-    setDebuggingId((cur) => (cur === id ? null : cur))
   }
 
   /** 失效的开发插件没有视图、服务或监听可释放，移出只是去掉登记。 */
@@ -118,41 +110,45 @@ export function DevConsoleSection() {
       {/* 「开发者」与「开发中」并在同一张卡片里：加载入口与插件列表是一件事的两步，
           拆成两张卡会让中间隔一道卡间距和一条描边。 */}
       <div className="s-card dev-card">
-        {/* 标题行右端是两个图标：＋ 打开系统的目录选择来加载插件（路径只能来自系统选择器），
-            搜索从图标左侧展开、按名称 / 插件 ID / 本地路径查找。列表直接跟在标题下面，不再单独设小节标题。 */}
         <div className="dev-card-head">
-          <div>
-            <h2>{t('devConsole.title')}</h2>
-            <p className="hint">{t('devConsole.subtitle')}</p>
-          </div>
+          <h2>{t('devConsole.title')}</h2>
           <div className="dev-card-head-actions">
             {devPlugins.length > 0 || missingPlugins.length > 0 ? (
               <ExpandSearch value={devQuery} onChange={setDevQuery} width={220}
                 label={t('devConsole.searchPlaceholder')} clearLabel={t('common.clearSearch')} />
             ) : null}
             <IconButton side="left" label={t('devConsole.browse')} icon={<PlusIcon />} disabled={loading} aria-busy={loading} onClick={() => void load()} />
+            {devPlugins.length > 0 && (
+              <Button variant="primary" size="sm" disabled={!startable.length}
+                onClick={() => void startDebugPlugins(startable.map(plugin => plugin.id))}>
+                <PlayIcon size={14} />
+                {t(devNeedle ? 'devConsole.startMatches' : 'devConsole.startAll')}
+              </Button>
+            )}
           </div>
         </div>
+        <p className="hint">{t('devConsole.subtitle')}</p>
         {(devPlugins.length > 0 || missingPlugins.length > 0) && (
           <>
             {visibleDevPlugins.length === 0 && visibleMissing.length === 0 ? <p className="desc" role="status">{t('devConsole.searchEmpty')}</p> : (
               <div className="dev-plugin-list" data-scrollbar="auto-hide">
                 {visibleDevPlugins.map((p) => {
-                  const running = openIds.has(p.id)
-                  const isSelf = debuggingId === p.id || running
-                  const server = !!p.devUrl
+                  const running = isDebugRunning(p.id, tabs, otherDevPluginIds)
+                  const pending = debugStarts.get(p.id)
+                  const busy = !!pending || tabs.some(tab => tab.pluginId === p.id && tab.status === 'loading')
+                  const server = running && !!p.devUrl
                   const pendingServer = !server && p.devSource === true && !!p.devKind && p.devKind !== 'static'
+                  const kind = kindLabel(p.devKind, server, !server && p.devSource === false, pendingServer)
+                  const status = busy ? t(pending === 'queued' ? 'devConsole.queued' : 'devConsole.starting') : kind
                   return (
                     <SettingsPluginRow
                       key={p.id}
                       plugin={p}
-                      running={running}
-                      detail={`${p.rootPath ?? '—'}${p.devUrl ? ` · ${p.devUrl}` : ''}`}
+                      running={running && !busy}
+                      detail={`${p.rootPath ?? '—'}${server ? ` · ${p.devUrl}` : ''}`}
                       badges={
                         <>
-                          <span className="tag">
-                            {kindLabel(p.devKind, server, !server && p.devSource === false, pendingServer)}
-                          </span>
+                          <span className="tag">{p.enabled === false ? t('plugin.disabled') : status}</span>
                           {server && p.devCommand ? <code className="dev-command-tag">{p.devCommand}</code> : null}
                         </>
                       }
@@ -170,15 +166,16 @@ export function DevConsoleSection() {
                             <IconButton
                               label={t('devConsole.stop')}
                               icon={<StopIcon />}
-                              onClick={() => void handleStop(p.id)}
+                              onClick={() => void stopDebugPlugin(p.id)}
                             />
                           </>
                         ) : (
                           <IconButton
-                            label={t('devConsole.start')}
+                            label={busy ? status : t('devConsole.start')}
                             icon={<PlayIcon />}
-                            disabled={!!debuggingId && !isSelf}
-                            onClick={() => void handleStart(p.id)}
+                            disabled={busy || p.enabled === false}
+                            aria-busy={busy}
+                            onClick={() => void startDebugPlugins([p.id])}
                           />
                         )}
                         <IconButton
