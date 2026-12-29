@@ -13,14 +13,6 @@
   pointer-events: none;
   background: transparent;
 }
-.settings-surface-status {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  color: var(--text-2);
-  line-height: 1.6;
-}
 .settings-surface-error {
   position: absolute;
   right: 18px;

@@ -23,7 +23,8 @@ export function HomeRecovery({ failure, onRecovered }: HomeRecoveryProps) {
   const [retrying, setRetrying] = useState<HomeRetryTarget>()
   const [error, setError] = useState<string>()
   const retry = useRef<AbortController>()
-  const launching = useRef<string>()
+  const [launching, setLaunching] = useState<string>()
+  const tabs = useShellStore(s => s.tabs)
 
   useEffect(() => {
     let live = true
@@ -85,10 +86,10 @@ export function HomeRecovery({ failure, onRecovered }: HomeRecoveryProps) {
   const matches = available.filter(plugin => !search || [plugin.name, plugin.category, plugin.id, ...(plugin.tags ?? [])]
     .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(search)))
   const launch = async (id: string) => {
-    if (launching.current) return
-    launching.current = id
+    if (launching) return
+    setLaunching(id)
     try { await openPlugin(id) }
-    finally { launching.current = undefined }
+    finally { setLaunching(undefined) }
   }
 
   return <section className="home-recovery" aria-label="本地插件" data-empty={empty || undefined}>
@@ -120,12 +121,15 @@ export function HomeRecovery({ failure, onRecovered }: HomeRecoveryProps) {
       </div>
     </div>
     {matches.length > 0 ? <div className="home-recovery-list">
-      {matches.map(plugin => <Button key={plugin.id} onClick={() => void launch(plugin.id)} title={plugin.name}>
-        <PluginIcon src={plugin.icon} glyph={plugin.glyph} size={36} />
-        <span className="home-recovery-name">{plugin.name}</span>
-      </Button>)}
-    </div> : <p className="home-recovery-empty" role="status">{loading ? '正在读取已安装插件…'
-      : listFailed ? '无法读取本地插件，请重新加载 eNest。'
+      {matches.map(plugin => {
+        const busy = launching === plugin.id || tabs.some(tab => tab.pluginId === plugin.id && (tab.status === 'queued' || tab.status === 'loading'))
+        return <Button key={plugin.id} aria-busy={busy} onClick={() => void launch(plugin.id)} title={plugin.name}>
+          <PluginIcon className={busy ? 'enest-launching' : undefined} src={plugin.icon} glyph={plugin.glyph} size={36} />
+          <span className="home-recovery-name">{plugin.name}</span>
+        </Button>
+      })}
+    </div> : loading ? <p className="pk-loading-state" role="status">正在读取已安装插件…</p>
+      : <p className="home-recovery-empty" role="status">{listFailed ? '无法读取本地插件，请重新加载 eNest。'
       : available.length ? '没有匹配的插件，请换个关键词。' : '当前没有已启用的插件。可将本地 .enestplugin 插件包拖到这里安装。'}</p>}
   </section>
 }

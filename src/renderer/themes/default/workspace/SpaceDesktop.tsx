@@ -43,7 +43,8 @@ function SpaceSummary({ plugin }: { plugin: DesktopPlugin }) {
 
 function SpaceTile({ plugin, desk, index }: { plugin: DesktopPlugin; desk: DesktopProps; index: number }) {
   const big = index < 3
-  const label = pickLabel(plugin, desk) + ' ' + plugin.name
+  const action = pickLabel(plugin, desk)
+  const label = action + ' ' + plugin.name
   const version = plugin.version && 'v' + plugin.version
   const size = formatPluginPackageSize(plugin.packageSize)
   const changing = desk.editing && plugin.update && !plugin.busy
@@ -53,7 +54,7 @@ function SpaceTile({ plugin, desk, index }: { plugin: DesktopPlugin; desk: Deskt
   const tag = big && plugin.tags?.find(item => item !== plugin.category && item !== plugin.name)
   const meta = desk.editing ? [status, detail, plugin.author] : [status, tag || version]
   const signal = Boolean(plugin.status) || undefined
-  const tooltip = [label, plugin.summary, plugin.status, plugin.categoryLabel, release, size]
+  const tooltip = [label, plugin.summary, plugin.status !== action && plugin.status, plugin.categoryLabel, release, size]
     .filter(Boolean).join(' · ')
   return <article className={big ? 'space-item feature' : 'space-item small'} data-pick={plugin.id}
     data-enabled={plugin.enabled} data-motif={big ? plugin.illustration : undefined} data-plugin-card
@@ -63,10 +64,10 @@ function SpaceTile({ plugin, desk, index }: { plugin: DesktopPlugin; desk: Deskt
       {big && <span className="space-art"><SpaceArt plugin={plugin} /></span>}
       <span className="space-glint" />
     </div>
-    <button className="space-hit" type="button" disabled={plugin.busy} aria-label={label}
+    <button className="space-hit" type="button" disabled={plugin.busy} aria-busy={plugin.busy || plugin.launching} aria-label={label}
       title={tooltip} onClick={event => desk.onPick(plugin, event.currentTarget)}>
       <span className="space-label">
-        <span className="space-icon"><DesktopIcon plugin={plugin} /></span>
+        <span className="space-icon"><DesktopIcon plugin={plugin} launchTarget /></span>
         <span className="space-copy">
           <strong>{plugin.name}</strong>
           {big ? <small data-signal={signal}>{meta.filter(Boolean).join(' · ')}</small> : <SpaceSummary plugin={plugin} />}

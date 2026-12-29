@@ -1690,6 +1690,12 @@
         }
       }
     },
+    "loadingRunner": {
+      "enum": [
+        "sprout",
+        "courier"
+      ]
+    },
     "themeSettingsField": {
       "type": "object",
       "required": [
@@ -1787,6 +1793,44 @@
       },
       "additionalProperties": false,
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "binding": {
+                "properties": {
+                  "target": {
+                    "const": "animation"
+                  },
+                  "key": {
+                    "const": "runner"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "type": {
+                "const": "select"
+              },
+              "default": {
+                "$ref": "#/$defs/loadingRunner"
+              },
+              "options": {
+                "items": {
+                  "properties": {
+                    "value": {
+                      "$ref": "#/$defs/loadingRunner"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -2467,7 +2511,8 @@
             "properties": {
               "key": {
                 "enum": [
-                  "level"
+                  "level",
+                  "runner"
                 ]
               }
             }

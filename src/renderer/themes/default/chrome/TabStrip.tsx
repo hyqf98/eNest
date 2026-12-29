@@ -2,9 +2,9 @@
  * 经典标签栏呈现固定首页和宿主受控插件标签；激活、关闭和跨窗拖放均走宿主操作。
  * 惰性标签显示加载提示，崩溃标签显示标记与重试入口；显隐和透明度由标题栏外层统一处理。
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import gsap from 'gsap'
-import { useShellStore } from '@renderer/stores/shellStore'
+import { useShellStore, type ShellTab } from '@renderer/stores/shellStore'
 import { animateTabIn } from '@renderer/themes/default/motion/workspaceMotion'
 import { HouseIcon, RotateCwIcon, XIcon } from '@renderer/components/icons'
 import { PluginIcon } from '@renderer/components/PluginIcon'
@@ -37,7 +37,7 @@ export function TabStrip() {
     const scroller = root?.querySelector<HTMLElement>('.tab-strip-scroll')
     if (!root || !scroller) return
     const source = bindPluginDragSource(root, target => {
-      if (target.closest('.close')) return null
+      if (target.closest('.close, [aria-busy="true"]')) return null
       const element = target.closest<HTMLElement>('[data-plugin-id]')
       return element?.dataset.pluginId ? { element, pluginId: element.dataset.pluginId } : null
     })
@@ -48,16 +48,14 @@ export function TabStrip() {
     return () => { source(); target.dispose() }
   }, [])
 
-  // 仅在 tabs 增加时对新 Tab 播放入场动画，避免重渲染/关闭时误触发
+  // 批量登记和会话恢复直接呈现整排，避免逐项遍历标签并同时触发布局动画。
   useEffect(() => {
-    const ctx = gsap.context(() => {
-      for (const tab of tabs.filter(item => !previousIds.current.has(item.id))) {
-        const node = Array.from(stripRef.current?.querySelectorAll<HTMLElement>('[data-tab]') ?? [])
-          .find((item) => item.dataset.tab === tab.id)
-        animateTabIn(node ?? null)
-      }
-    }, stripRef)
+    const added = tabs.filter(item => !previousIds.current.has(item.id))
     previousIds.current = new Set(tabs.map(tab => tab.id))
+    if (added.length !== 1) return
+    const node = Array.from(stripRef.current?.querySelectorAll<HTMLElement>('[data-tab]') ?? [])
+      .find(item => item.dataset.tab === added[0].id)
+    const ctx = gsap.context(() => { animateTabIn(node ?? null) }, stripRef)
     return () => ctx.revert()
   }, [tabs])
 
@@ -68,62 +66,71 @@ export function TabStrip() {
           <HouseIcon size={13} strokeWidth={1.7} />
           首页
         </button>
-        {tabs.map((tab) => {
-          const active = tab.id === activeTabId && view === 'plugin'
-          // 崩溃态附加样式；惰性会话占位与普通 Tab 视觉一致，只靠 title 提示点击加载。
-          const stateClass = tab.crashed ? ' crashed' : ''
-          const hint = tab.lazy
-            ? `${tab.title} — 点击加载（上次会话，未启动）`
-            : tab.crashed
-              ? `${tab.title} — 已崩溃，点击重试`
-              : tab.title
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              data-tab={tab.id}
-              role="tab"
-              aria-selected={active}
-              data-plugin-id={tab.pluginId}
-              onAuxClick={event => { if (event.button === 1) void chrome.dispatch({ type: 'close', tabId: tab.id }) }}
-              title={hint}
-              className={`tab${active ? ' active' : ''}${stateClass}`}
-              onClick={() => void chrome.dispatch({ type: 'activate', tabId: tab.id })}
-            >
-              {tab.crashed ? (
-                <span className="crash-dot" aria-hidden="true" />
-              ) : (
-                <PluginIcon
-                  className="ico"
-                  src={tab.icon ?? undefined}
-                  glyph={tab.glyph}
-                  slot="tab"
-                  size={PLUGIN_ICON_DISPLAY_TAB}
-                  style={{ background: tab.color }}
-                />
-              )}
-              <span>{tab.title}</span>
-              {tab.badge && <span className="tab-badge" aria-label={`角标 ${tab.badge}`}>{tab.badge}</span>}
-              {tab.crashed && (
-                <span className="retry" aria-hidden="true">
-                  <RotateCwIcon size={10} strokeWidth={2.2} />
-                </span>
-              )}
-              <span
-                className="close"
-                title={`关闭 ${tab.title}`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void chrome.dispatch({ type: 'close', tabId: tab.id })
-                }}
-              >
-                <XIcon size={12} />
-              </span>
-            </button>
-          )
-        })}
+        {tabs.map(tab => (
+          <TabButton key={tab.id} tab={tab} active={tab.id === activeTabId && view === 'plugin'} chrome={chrome} />
+        ))}
       </div>
       <div className="titlebar-drag-fill" aria-hidden="true" />
     </div>
   )
 }
+
+/** 相邻两次快照保留未变标签的对象，切换只更新原选中项和新选中项。 */
+const TabButton = memo(function TabButton({ tab, active, chrome }: {
+  tab: ShellTab
+  active: boolean
+  chrome: ReturnType<typeof createDefaultChromeApi>
+}) {
+  // 崩溃态附加样式；惰性会话占位与普通 Tab 视觉一致，只靠 title 提示点击加载。
+  const stateClass = tab.crashed ? ' crashed' : ''
+  const busy = tab.status === 'queued' || tab.status === 'loading'
+  let hint = tab.title
+  if (tab.status === 'queued') hint += ' · 排队中，点击优先启动'
+  else if (tab.status === 'loading') hint += ' · 启动中'
+  else if (tab.lazy) hint += ' · 点击加载'
+  else if (tab.crashed) hint += ' · 已崩溃，点击重试'
+  return (
+    <button
+      type="button"
+      data-tab={tab.id}
+      role="tab"
+      aria-selected={active}
+      data-plugin-id={tab.pluginId}
+      aria-busy={busy}
+      onAuxClick={event => { if (event.button === 1) void chrome.dispatch({ type: 'close', tabId: tab.id }) }}
+      title={hint}
+      className={`tab${active ? ' active' : ''}${stateClass}`}
+      onClick={() => void chrome.dispatch({ type: 'activate', tabId: tab.id })}
+    >
+      {tab.crashed ? (
+        <span className="crash-dot" aria-hidden="true" />
+      ) : (
+        <PluginIcon
+          className={busy ? 'ico enest-launching' : 'ico'}
+          src={tab.icon ?? undefined}
+          glyph={tab.glyph}
+          slot="tab"
+          size={PLUGIN_ICON_DISPLAY_TAB}
+          style={{ background: tab.color }}
+        />
+      )}
+      <span>{tab.title}</span>
+      {tab.badge && <span className="tab-badge" aria-label={`角标 ${tab.badge}`}>{tab.badge}</span>}
+      {tab.crashed && (
+        <span className="retry" aria-hidden="true">
+          <RotateCwIcon size={10} strokeWidth={2.2} />
+        </span>
+      )}
+      <span
+        className="close"
+        title={`关闭 ${tab.title}`}
+        onClick={(e) => {
+          e.stopPropagation()
+          void chrome.dispatch({ type: 'close', tabId: tab.id })
+        }}
+      >
+        <XIcon size={12} />
+      </span>
+    </button>
+  )
+})

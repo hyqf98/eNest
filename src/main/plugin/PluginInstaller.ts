@@ -14,6 +14,8 @@ import { basename, dirname, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { extractPluginArchive, writePluginBuildRevision } from './pluginInstallTasks'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
+import type { DevCommandPlan } from '@shared/types/plugin/development'
+import { readDevSourcePlan, type DevLockfileCache } from '@main/dev/devCommandResolver'
 import { collectPluginActivationIssues, collectPluginFeatureIssues, collectPluginTrayIssues } from '@shared/plugin/commands'
 import { collectMcpToolDeclarationIssues } from '@shared/mcp/tools'
 import { marketImageSize, PLUGIN_ICON_MAX_BYTES, pluginIconIssues, pluginScreenshotIssues, type MarketAssetIssue } from '@shared/plugin/marketAssets'
@@ -117,7 +119,8 @@ export function collectManifestIssues(
 function validateManifest(
   value: unknown,
   appVersion: string,
-  source: boolean
+  source: boolean,
+  allowEmptyScreenshots = source
 ): string[] {
   const errors: string[] = []
   if (!value || typeof value !== 'object') {
@@ -201,7 +204,7 @@ function validateManifest(
   if (m.icon !== PLUGIN_ICON) pushError(errors, m.id, `icon 必须为 ${PLUGIN_ICON}`)
   const market = m.market as { readme?: unknown; screenshots?: unknown } | undefined
   if (market?.readme !== PLUGIN_README) pushError(errors, m.id, `market.readme 必须为 ${PLUGIN_README}`)
-  if (!Array.isArray(market?.screenshots) || (!source && !market.screenshots.length) || market.screenshots.length > 8) {
+  if (!Array.isArray(market?.screenshots) || (!allowEmptyScreenshots && !market.screenshots.length) || market.screenshots.length > 8) {
     pushError(errors, m.id, 'market.screenshots 必须为数组，发布时需要 1–8 张截图')
   } else for (const path of market.screenshots) {
     if (!isPluginAssetPath(path) || !path.startsWith(PLUGIN_SCREENSHOTS) || !/\.(png|webp|jpe?g)$/i.test(path)) {
@@ -250,16 +253,23 @@ export function engineSatisfies(appVersion: string, range: string): boolean {
 interface DirectoryOptions {
   source?: boolean
   metadataOnly?: boolean
-  /** 源码登记复用这次校验过的 package.json，避免在主线程重新同步读取。 */
-  onSourcePackage?: (pkg: Record<string, unknown>) => void
+  sourceUrl?: string
+  lockfiles?: DevLockfileCache
+  /** 源码登记和入口校验使用同一份开发命令。 */
+  onSourcePlan?: (plan: DevCommandPlan) => void
+  /** 仅本地构建调试可复用去掉 development 的源码清单，允许开发期尚未拍摄截图。 */
+  previewManifest?: PluginManifest
 }
 
-/** 从目录读取 plugin.json 并完整校验（收集全部错误后一次抛出），返回类型安全的 manifest */
-export async function installFromDirectory(dir: string, options: DirectoryOptions = {}): Promise<PluginManifest> {
+async function readDirectoryManifest(dir: string, previewManifest?: PluginManifest): Promise<unknown> {
   const manifestPath = join(dir, 'plugin.json')
   let raw: string
   try {
-    const info = await lstat(manifestPath)
+    const info = await lstat(manifestPath).catch((error: NodeJS.ErrnoException) => {
+      if (previewManifest && error.code === 'ENOENT') return null
+      throw error
+    })
+    if (!info) return previewManifest
     // 分开报错：权限不足、包格式不对、文件过大需要完全不同的排查方向。
     // 以前一律报「找不到 plugin.json」，用户去确认文件是否存在，方向就错了。
     if (!info.isFile()) throw new Error(`plugin.json 不是普通文件：${manifestPath}`)
@@ -272,12 +282,16 @@ export async function installFromDirectory(dir: string, options: DirectoryOption
     if (code === 'ENOENT') throw new Error(`plugin.json not found in ${dir}`)
     throw new Error(`读取 plugin.json 失败（${code ?? (error as Error).message}）：${manifestPath}`)
   }
-  let parsed: unknown
   try {
-    parsed = JSON.parse(raw)
+    return JSON.parse(raw)
   } catch {
     throw new Error('invalid plugin.json: not valid JSON')
   }
+}
+
+/** 从目录读取 plugin.json 并完整校验（收集全部错误后一次抛出），返回类型安全的 manifest */
+export async function installFromDirectory(dir: string, options: DirectoryOptions = {}): Promise<PluginManifest> {
+  let parsed = await readDirectoryManifest(dir, options.previewManifest)
   // 旧版清单里的 permissions 字段已被移除（权限改由宿主统一管理）。
   // 已安装的包要能继续用：扫盘时丢掉这个废弃字段并告警，不让整份清单校验失败。
   // 新安装的包仍然严格校验，带了就拒，避免新包继续沿用旧字段。
@@ -299,20 +313,32 @@ export async function installFromDirectory(dir: string, options: DirectoryOption
   }
   const { app } = await import('electron')
   const source = options.source === true
-  const errors = validateManifest(parsed, app.getVersion(), source)
+  const errors = validateManifest(parsed, app.getVersion(), source, source || !!options.previewManifest)
   if (errors.length > 0) {
     throw new Error(`invalid plugin.json:\n  - ${errors.join('\n  - ')}`)
   }
   const manifest = parsed as PluginManifest
+  const resolveFile = createPluginFileResolver(dir, source)
+  let requireEntry = true
   if (source) {
     if (basename(dir) !== manifest.id.split('.').pop()) throw new Error('源码目录名必须等于 plugin.json.id 的末段')
-    const packageFile = join(dir, 'package.json')
-    if ((await lstat(packageFile)).isSymbolicLink()) throw new Error('源码 package.json 不允许符号链接')
-    const pkg = JSON.parse(await readFile(packageFile, 'utf8')) as Record<string, unknown>
-    if (pkg.name !== manifest.id.split('.').pop() || pkg.version !== manifest.version || pkg.type !== 'module') throw new Error('package.json name（id 末段）/version/type 必须与插件工程契约一致')
-    options.onSourcePackage?.(pkg)
+    const plan = await readDevSourcePlan(dir, manifest, options.lockfiles)
+    if (options.sourceUrl !== undefined) {
+      plan.devUrl = normalizePluginDevUrl(options.sourceUrl)
+      delete plan.preview
+    } else if (!plan.devUrl && plan.build && !plan.preview) {
+      // 只有入口确实缺失时才能自动选择编译。已有的链接或无效文件仍由资源校验拒绝。
+      const entry = await lstat(join(dir, PLUGIN_ENTRY)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null
+        throw error
+      })
+      if (!entry) plan.preview = 'build'
+    }
+    if (plan.preview && plan.devUrl) throw new Error('请在开发服务地址和 dev.preview 构建预览中选择一种入口')
+    if (plan.preview && !plan.build) throw new Error('构建预览需要 build.command 或 package.json 构建脚本')
+    requireEntry = !plan.devUrl && !plan.preview
+    options.onSourcePlan?.(plan)
   }
-  const resolveFile = createPluginFileResolver(dir, source)
   const requireFile = async (path: string): Promise<string> => {
     const file = await resolveFile(path)
     if (!file) throw new Error(`插件资源缺失或越界: ${path}`)
@@ -322,7 +348,7 @@ export async function installFromDirectory(dir: string, options: DirectoryOption
   // 源码态只告警，开发中的素材不该让插件加载不了。
   const [assets] = await Promise.all([
     validateMarketAssets(manifest, requireFile),
-    source && manifest.development?.main ? undefined : requireFile(PLUGIN_ENTRY),
+    requireEntry ? requireFile(PLUGIN_ENTRY) : undefined,
     requireFile(manifest.market.readme),
     source ? undefined : validatePluginDistribution(dir)
   ])

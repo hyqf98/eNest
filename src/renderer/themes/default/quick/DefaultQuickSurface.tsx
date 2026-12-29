@@ -7,7 +7,6 @@ import { IS_MAC } from '@shared/platform'
 import { normalizeSearchText } from '@shared/input/search'
 import { useI18nStore } from '@renderer/i18n/locale'
 import { quickUpdateLabels } from '@renderer/i18n/quick'
-import { PluginIcon } from '@renderer/components/PluginIcon'
 import { Button } from '@renderer/components/ui/Button'
 import { FileMark, FileSearchResults, useFileResults } from '@renderer/themes/default/file-search/FileSearchResults'
 import { resolveFileSearchKey } from '@renderer/themes/default/file-search/fileSearchKeys'
@@ -25,6 +24,7 @@ import { useQuickContentMatches } from './useQuickContentMatches'
 import { defaultQuickPreferredKey, projectDefaultQuickUsage, type DefaultQuickOpened } from './usagePolicy'
 import type { DefaultQuickStateClient } from './usageState'
 import { useQuickUsage } from './useQuickUsage'
+import '@renderer/features/plugin-window/pluginLaunch.css'
 import './quick.css'
 
 export interface DefaultQuickSurfaceProps {
@@ -32,7 +32,6 @@ export interface DefaultQuickSurfaceProps {
   fileInput: string | null
   snapshot: QuickThemeSnapshot
   gripIcon?: string
-  openingItemId?: string
   active: boolean
   /** Compatibility policy for v1 themes which only replace presentation. */
   searchActive?: boolean
@@ -81,9 +80,8 @@ function ItemIcon({ item }: { item: QuickThemeItem }) {
 }
 
 function LaunchIcon({ opening, children }: { opening: boolean; children: ReactNode }) {
-  return <span className="quick-launch-icon" data-opening={opening || undefined} aria-hidden="true">
+  return <span className={opening ? 'quick-launch-icon enest-launching' : 'quick-launch-icon'} aria-hidden="true">
     {children}
-    {opening && <span className="quick-spinner quick-launch-ring" />}
   </span>
 }
 
@@ -93,7 +91,7 @@ function HighlightTitle({ text, query }: { text: string; query: string }) {
 }
 
 export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, DefaultQuickSurfaceProps>(function DefaultQuickSurface(
-  { snapshot, gripIcon, openingItemId, active, searchActive = active, catalogPending = false, retryRevision = 0, privateState, onAction, fileSearch, fileInput }, ref
+  { snapshot, gripIcon, active, searchActive = active, catalogPending = false, retryRevision = 0, privateState, onAction, fileSearch, fileInput }, ref
 ) {
   const rootRef = useRef<HTMLDivElement>(null), inputRef = useRef<HTMLInputElement>(null), panelRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null), marketRef = useRef<HTMLButtonElement>(null)
@@ -146,8 +144,10 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
   const { groups, visibleItems, overflowCount } = useMemo(() => getQuickSearchResults(allGroups, columns, searching, snapshot.expanded), [allGroups, columns, searching, snapshot.expanded])
   const index = quickSelectionIndex(visibleItems, snapshot.selectedId)
   const selected = visibleItems[index]
-  const openingItem = active && snapshot.busy && openingItemId ? visibleItems.find(item => item.id === openingItemId) : undefined
+  const openingItem = active && snapshot.busy && snapshot.openingItemId
+    ? visibleItems.find(item => item.id === snapshot.openingItemId) : undefined
   const busy = snapshot.loading || policyPending || content.pending
+  const showLoading = !displayError && !visibleItems.length && !files.items.length && (busy || files.pending)
   const showMarketEmpty = searching && !kind && showResults && !busy && !snapshot.composing && !displayError
     && !ranked.some(item => item.kind === 'app' || item.kind === 'plugin')
   // 搜索结果里已经出现「打开市场」入口时不再重复提示：空态按钮和结果项是同一个动作，
@@ -349,7 +349,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
             <span className="quick-search-leading" aria-hidden><SearchIcon size={19} /></span>
           </>}
           accessory={<>
-            {!plugin && <span className="quick-input-status">{busy && <span className="quick-spinner" aria-label="搜索中" />}</span>}
+            {!plugin && <span className="quick-input-status">{busy && !showLoading && <span className="enest-runner" role="status" aria-label={english ? 'Searching' : '搜索中'} />}</span>}
             <span className="quick-inline-tools">
               {plugin && <button className="quick-tool quick-pin" type="button" title={`移到主窗口（${modifier} Enter）`} aria-label="移到主窗口" onClick={() => void dispatch({ type: 'plugin-pin' })}>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M14 3h7v7m0-7-10 10" /><path d="M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5" /></svg>
@@ -375,8 +375,7 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
         </div></div>}
       </div>
       {displayError && <div className="quick-error" role="alert">{displayError}<button type="button" onClick={() => void dispatch({ type: 'retry' })}>重试</button></div>}
-      {plugin?.loading && !displayError && <div className="quick-plugin-loading" role="status">
-        <LaunchIcon opening><PluginIcon slot="tab" size={44} src={gripIcon} fallbackSrc={plugin.icon} glyph={plugin.glyph || Array.from(plugin.title)[0] || '⌥'} /></LaunchIcon>
+      {plugin?.loading && !displayError && <div className="quick-plugin-loading pk-loading-state is-plugin-launch" role="status">
         <span>{english ? `Opening ${plugin.title}…` : `正在启动 ${plugin.title}…`}</span>
       </div>}
       {showResults && <span className="sr-only" role="status">{openingItem && (english ? `Opening ${openingItem.title}…` : `正在打开 ${openingItem.title}…`)}</span>}
@@ -406,9 +405,11 @@ export const DefaultQuickSurface = forwardRef<DefaultQuickSurfaceHandle, Default
             void dispatch({ type: 'expand', expanded: !snapshot.expanded }); focus()
           }}>{snapshot.expanded ? '收起' : `更多 ${overflowCount}`}</Button></div>}
         {showMarketSuggestion && <div className="quick-empty"><span role="status">没有找到插件或本机应用，可以到插件市场找找</span><Button ref={marketRef} className="quick-empty-market" variant="ghost" size="sm" disabled={snapshot.busy} onClick={() => void dispatch({ type: 'open-market' })}>去插件市场</Button></div>}
-        {files.pending && !visibleItems.length && !busy && <div className="quick-empty" role="status">{english ? 'Looking up file names…' : '正在查找文件名…'}</div>}
-        {!displayError && !showMarketEmpty && !visibleItems.length && !files.items.length && !files.pending && <div className="quick-empty"><span>{busy ? '正在查找应用与插件…' : searching ? '没有找到匹配项' : '暂时没有常用应用或插件'}</span><small>{busy ? '正在补齐搜索结果，请稍候' : searching ? '试试应用名称、插件名或指令关键词' : '搜索并打开后会显示在这里'}</small>
-          {!busy && <button type="button" onClick={() => void dispatch({ type: 'refresh-apps' })}>重新扫描应用</button>}</div>}
+        {showLoading && <div className="quick-empty pk-loading-state" role="status">
+          {busy ? (english ? 'Searching apps and plugins…' : '正在查找应用与插件…') : (english ? 'Looking up file names…' : '正在查找文件名…')}
+        </div>}
+        {!displayError && !showLoading && !showMarketEmpty && !visibleItems.length && !files.items.length && <div className="quick-empty"><span>{searching ? '没有找到匹配项' : '暂时没有常用应用或插件'}</span><small>{searching ? '试试应用名称、插件名或指令关键词' : '搜索并打开后会显示在这里'}</small>
+          <button type="button" onClick={() => void dispatch({ type: 'refresh-apps' })}>重新扫描应用</button></div>}
       </div>}
       {nameTip && !snapshot.busy && !plugin && <div className="quick-name-tip" ref={tipRef} role="tooltip">{nameTip.title}</div>}
     </div>

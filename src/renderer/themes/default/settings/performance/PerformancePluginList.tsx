@@ -5,7 +5,8 @@ import { IconButton } from '@renderer/components/ui/IconButton'
 import { Input } from '@renderer/components/ui/Input'
 import { Select } from '@renderer/components/ui/Select'
 import { Switch } from '@renderer/components/ui/Switch'
-import { ChevronUpIcon, HouseIcon, MonitorPlayIcon, RotateCwIcon, SettingsIcon, XIcon } from '@renderer/components/icons'
+import { ActivityIcon, ChevronUpIcon, HouseIcon, MonitorPlayIcon, RotateCwIcon, SettingsIcon, XIcon } from '@renderer/components/icons'
+import { SettingsEmpty } from '@renderer/themes/default/settings/SettingsFields'
 import { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useShellStore } from '@renderer/stores/shellStore'
@@ -25,7 +26,7 @@ type Panel = 'none' | 'settings' | 'capture'
 /** 与顶部占用最高的插件卡采用同一口径。缺测时只给出已知下限，完全缺测显示占位符。 */
 function pluginUsage(row: PerformancePluginRow, cores: number | null) {
   const partial = row.memoryBytes === null || row.sharedMemoryBytes === null || row.unmeasuredProcessCount > 0
-  const measured = (row.memoryBytes ?? 0) + (row.sharedMemoryBytes ?? 0)
+  const measured = row.attributedMemoryBytes ?? ((row.memoryBytes ?? 0) + (row.sharedMemoryBytes ?? 0))
   const memory = partial && !measured ? null : measured
   const cpu = row.cpuOneCorePercent !== null && cores !== null && cores > 0 ? Math.min(1, row.cpuOneCorePercent / 100 / cores) : null
   return { row, memory, cpu, partial }
@@ -135,19 +136,17 @@ export function PerformancePluginList({ frame, previous, focusPluginId, focusReq
           <IconButton label={t('settings.performanceTab.monitorSettings')} icon={<SettingsIcon />} onClick={() => togglePanel('settings')} />
         </div>
       </div>
-      <p className="perf-plugins-summary">
-        {frame ? <>
-          <span>{t('settings.performanceTab.appTotal', { memory: memory(appMemoryBytes), cpu: format.percent(frame.detail.logicalCpuCount ? frame.cards.appCpu.ratio : null) })}</span>
-          <span>{t('settings.performanceTab.runningCount', { count: String(running.length) })}</span>
-          <span>{t('settings.performanceTab.hostTotal', { memory: memory(frame.hostMemoryBytes) })}</span>
-        </> : <span className="perf-paused">{t('common.loading')}</span>}
-      </p>
+      {frame && <p className="perf-plugins-summary">
+        <span>{t('settings.performanceTab.appTotal', { memory: memory(appMemoryBytes), cpu: format.percent(frame.detail.logicalCpuCount ? frame.cards.appCpu.ratio : null) })}</span>
+        <span>{t('settings.performanceTab.runningCount', { count: String(running.length) })}</span>
+        <span>{t('settings.performanceTab.hostTotal', { memory: memory(frame.hostMemoryBytes) })}</span>
+      </p>}
       {running.some(row => row.sharedMemoryBytes) && <p className="perf-shared-note">{t('settings.performanceTab.sharedNote')}</p>}
       {panel === 'settings' && <MemoryMonitorSettings onClose={() => setPanel('none')} />}
       {/* 采集面板只隐藏不卸载：录制中它的轮询要继续，标题栏图标才跟得上；空闲时它不轮询，不花钱。 */}
       <div hidden={panel !== 'capture'}><PerformanceCapturePanel onRecordingChange={setCaptureActive} /></div>
 
-      {frame && running.length === 0 && <p className="perf-empty" role="status">{t('settings.performanceTab.noPlugins')}</p>}
+      {frame && running.length === 0 && <SettingsEmpty icon={<ActivityIcon />} title={t('settings.performanceTab.noPlugins')} />}
       {running.length > 0 && (
         <>
           <div className="perf-plugin-columns" aria-hidden="true">
@@ -324,11 +323,11 @@ function MemoryMonitorSettings({ onClose }: { onClose: () => void }) {
 
   return <div className="perf-monitor-settings" role="region" aria-label={t('settings.performanceTab.monitorSettings')}>
     <div className="perf-monitor-settings-head">
-      <h3>{t('settings.performanceTab.monitorSettings')}</h3>
+      <h3>{t('settings.performanceTab.monitorSettings')} {monitor && (loading || saving) && <span className="enest-runner" aria-hidden="true" />}</h3>
       <IconButton label={t('settings.performanceTab.closePanel')} icon={<XIcon />} onClick={onClose} />
     </div>
     {monitor ? (
-      <div aria-busy={saving}>
+      <div aria-busy={loading || saving}>
         <div className="field">
           <div>
             <div className="label" id="perf-memory-enabled-label">{t('settings.pluginMemory.enabled')}</div>
@@ -369,7 +368,7 @@ function MemoryMonitorSettings({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
-    ) : loading ? <p className="desc" role="status">{t('common.loading')}</p> : null}
+    ) : loading ? <div className="pk-loading-state" role="status">{t('common.loading')}</div> : null}
     {error && (
       <div className="plugin-memory-error" role="alert">
         <span>{error}</span>

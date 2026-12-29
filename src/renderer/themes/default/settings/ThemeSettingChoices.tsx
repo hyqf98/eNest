@@ -123,11 +123,12 @@ interface Props {
   /** Active pack declarations, so custom atmosphere presets can render their swatch. */
   palettes?: ReadonlyArray<ThemeBackgroundPaletteDeclaration>
   layoutVariants?: boolean
+  runnerVariants?: boolean
   disabled?: boolean
   onChange: (value: string | number | boolean | null) => void
 }
 
-export function ThemeSettingChoices({ label, presentation, options, value, palettes, layoutVariants, disabled, onChange }: Props) {
+export function ThemeSettingChoices({ label, presentation, options, value, palettes, layoutVariants, runnerVariants, disabled, onChange }: Props) {
   const { locale } = useI18n()
   const selected = options.findIndex(option => option.value === value)
   if (presentation !== 'cards') {
@@ -144,8 +145,8 @@ export function ThemeSettingChoices({ label, presentation, options, value, palet
     return <Segmented {...choices} className={`theme-setting-segmented${options.length > 3 ? ' theme-setting-segmented-many' : ''}`} />
   }
   // 整组都是渐变缩略图时沿用配色卡的网格与样式；否则按效果卡呈现。纯粹由数据推导，不读主题 ID。
-  const gradientCards = !layoutVariants && options.every(option => option.preview?.kind === 'swatch' || (option.preview === undefined && Boolean(paletteById(option.value, palettes))))
-  const gridClass = gradientCards ? 'theme-gradient-grid' : 'bg-effect-grid'
+  const gradientCards = !layoutVariants && !runnerVariants && options.every(option => option.preview?.kind === 'swatch' || (option.preview === undefined && Boolean(paletteById(option.value, palettes))))
+  const gridClass = runnerVariants ? 'bg-effect-grid theme-runner-grid' : gradientCards ? 'theme-gradient-grid' : 'bg-effect-grid'
   const cardClass = gradientCards ? 'theme-gradient-card' : 'bg-effect-card'
   // 列数取能整除选项数的一行布局，避免末行只剩一两个卡片、右侧留大片空白。
   const columns = choiceColumns(options.length)
@@ -155,9 +156,11 @@ export function ThemeSettingChoices({ label, presentation, options, value, palet
       const optionLabel = themeOptionLabel(option, locale)
       return (
         <Button key={index} disabled={disabled} className={cardClass + (option.value === value ? ' active' : '')} aria-pressed={option.value === value} onClick={() => onChange(option.value)}>
-          {layoutVariants && !option.preview
-            ? <LayoutThumbnail variant={String(option.value)} />
-            : <OptionThumbnail option={option} palettes={palettes} gradientCards={gradientCards} />}
+          {runnerVariants
+            ? <span className="enest-runner" data-runner={String(option.value)} aria-hidden="true" />
+            : layoutVariants && !option.preview
+              ? <LayoutThumbnail variant={String(option.value)} />
+              : <OptionThumbnail option={option} palettes={palettes} gradientCards={gradientCards} />}
           <span className="bg-effect-name"><span className="bg-effect-label" title={optionLabel}>{optionLabel}</span><span className="bg-effect-check" aria-hidden="true">✓</span></span>
         </Button>
       )

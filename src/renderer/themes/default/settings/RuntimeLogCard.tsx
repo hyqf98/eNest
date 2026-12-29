@@ -3,14 +3,15 @@
  * 可打开日志文件夹、清空、导出诊断包。数据来自主进程的内存缓冲（最近 500 条）。
  * 新日志经订阅推送；卡片卸载即退订，不在后台空跑。
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { LOG_VISIBLE_LINES_MAX, LOG_VISIBLE_LINES_OPTIONS, type LogExportPreview, type LogKind, type LogLevel, type LogRecord } from '@shared/types/logging'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { notify } from '@renderer/features/notification/notifyService'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
-import { CopyIcon, FolderOpenIcon, Trash2Icon, DownloadIcon, XIcon } from '@renderer/components/icons'
+import { CopyIcon, FolderOpenIcon, TerminalIcon, Trash2Icon, DownloadIcon, XIcon } from '@renderer/components/icons'
+import { SettingsEmpty } from './SettingsFields'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Select } from '@renderer/components/ui/Select'
 import { Input } from '@renderer/components/ui/Input'
@@ -21,6 +22,7 @@ import './runtimeLog.css'
 const FALLBACK_LINES = 500
 /** 距底部不超过这个距离时视为「停在底部」，新日志到达才自动跟随。 */
 const FOLLOW_THRESHOLD_PX = 24
+const LOG_BATCH_MS = 100
 const LEVEL_ORDER: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 }
 const KINDS: LogKind[] = ['runtime', 'plugin', 'performance', 'crash']
 const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error']
@@ -28,9 +30,18 @@ const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error']
 function formatBytes(bytes: number): string {
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MiB` : `${Math.max(1, Math.round(bytes / 1024))} KiB`
 }
-function formatTime(time: number): string {
-  return new Date(time).toLocaleTimeString(undefined, { hour12: false })
-}
+
+// 追加新记录或改变选中状态时，旧行的时间与正文无需再次格式化。
+const clockFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium', hour12: false })
+const LogContents = memo(function LogContents({ record, kind }: { record: LogRecord; kind: string }) {
+  return <>
+    <span className="runtime-log-time">{clockFormat.format(record.time)}</span>
+    <span className="runtime-log-level">{record.level.toUpperCase()}</span>
+    <span className="runtime-log-kind">{kind}</span>
+    <span className="runtime-log-source">{record.pluginId ? `${record.pluginId} · ` : ''}{record.source}</span>
+    <span className="runtime-log-message">{record.message}</span>
+  </>
+})
 
 /**
  * 复制到剪贴板的一行：带上完整日期和秒，和界面上只显示时间不同。
@@ -56,9 +67,17 @@ function accepts(record: LogRecord, kind: LogKind | '', minLevel: LogLevel | '',
   return true
 }
 
-export function RuntimeLogCard() {
+/** 推送可能早于首次读取的回包，按主进程序号跳过快照已经包含的记录。 */
+function appendRecords(current: LogRecord[], incoming: LogRecord[], limit: number): LogRecord[] {
+  const last = current.at(-1)?.seq ?? -1
+  const fresh = incoming.filter(record => record.seq > last)
+  return fresh.length ? current.concat(fresh).slice(-limit) : current
+}
+
+export const RuntimeLogCard = memo(function RuntimeLogCard() {
   const { t } = useI18n()
   const [records, setRecords] = useState<LogRecord[]>([])
+  const [initialRead, setInitialRead] = useState(true)
   const [kind, setKind] = useState<LogKind | ''>('')
   const [minLevel, setMinLevel] = useState<LogLevel | ''>('')
   const [search, setSearch] = useState('')
@@ -94,11 +113,11 @@ export function RuntimeLogCard() {
   const menuRef = useRef<HTMLDivElement>(null)
   const followRef = useRef(follow)
   followRef.current = follow
-  const subscribe = shellApi.onLogRecord
+  const refreshRecords = useRef<(() => void) | null>(null)
 
   // 滚进视口且页面未被隐藏才算可见；滚出去或切到后台时停止订阅，不在后台空跑。
   useEffect(() => {
-    let inView = false
+    let inView = typeof IntersectionObserver === 'undefined'
     const update = () => setVisible(document.visibilityState !== 'hidden' && inView)
     const element = cardRef.current
     const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
@@ -115,29 +134,65 @@ export function RuntimeLogCard() {
   // 不可见时不订阅、不读取：设置页切走后不再接收推送。
   useEffect(() => {
     if (!visible) return
+    let current = true
     // 日志目录随数据根变化，每次进入卡片时重新取，打开文件夹才不会开到旧位置。
-    void shellApi.getPaths?.().then(paths => setLogsDir(paths.logs)).catch(() => {})
+    void shellApi.getPaths?.().then(paths => { if (current) setLogsDir(paths.logs) }).catch(() => {})
     // 行数上限每次进入时从设置读一次：用户可能在通用页改过，或另一处已改。
     void shellApi.getSettings?.('general').then(settings => {
       const logging = settings?.general?.logging
-      if (!logging) return
+      if (!current || !logging) return
       if (typeof logging.retentionDays === 'number') retentionRef.current = logging.retentionDays
       if (typeof logging.visibleLines === 'number' && logging.visibleLines > 0) {
         setLines(logging.visibleLines)
         setLinesDraft(String(logging.visibleLines))
       }
     }).catch(() => {})
-    if (!subscribe) return
-    // 推送来了只追加，超出上限由下面的 effect 统一裁剪。
-    const off = subscribe(record => { setRecords(current => [...current, record]) })
-    return off
-  }, [visible, subscribe])
+    return () => { current = false }
+  }, [visible])
 
-  // 读取与推送都按当前行数上限截断，改小后立刻生效。
+  // 先订阅再读取。隐藏、换行数或清空时废弃旧回包与计时器，重新从宿主快照接续。
   useEffect(() => {
     setRecords(current => current.length > lines ? current.slice(-lines) : current)
     if (!visible) return
-    void shellApi.readLogs?.({ limit: lines }).then(next => setRecords(next.slice(-lines))).catch(() => {})
+    let revision = 0
+    let reading = true
+    let pending: LogRecord[] = []
+    let timer: number | undefined
+    const commit = () => {
+      timer = undefined
+      const batch = pending
+      pending = []
+      if (batch.length) setRecords(current => appendRecords(current, batch, lines))
+    }
+    const off = shellApi.onLogRecord?.(record => {
+      pending.push(record)
+      if (pending.length >= lines * 2) pending = pending.slice(-lines)
+      if (!reading && timer === undefined) timer = window.setTimeout(commit, LOG_BATCH_MS)
+    })
+    const refresh = () => {
+      const request = ++revision
+      window.clearTimeout(timer)
+      timer = undefined
+      pending = []
+      reading = true
+      void shellApi.readLogs({ limit: lines }).then(snapshot => {
+        if (request === revision) setRecords(snapshot.slice(-lines))
+      }).catch(() => {}).finally(() => {
+        if (request !== revision) return
+        reading = false
+        setInitialRead(false)
+        commit()
+      })
+    }
+    refreshRecords.current = refresh
+    refresh()
+    return () => {
+      revision++
+      window.clearTimeout(timer)
+      pending = []
+      refreshRecords.current = null
+      off?.()
+    }
   }, [lines, visible])
 
   // 行数菜单：点菜单外部或按 Esc 关闭，避免浮层留在屏幕上。
@@ -402,6 +457,7 @@ export function RuntimeLogCard() {
     try {
       const result = await shellApi.clearLogs()
       setRecords([])
+      refreshRecords.current?.()
       notify.success(t('devConsole.log.cleared', { count: String(result.removedFiles) }))
     } catch (error) { notify.error(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(null) }
@@ -427,12 +483,9 @@ export function RuntimeLogCard() {
     finally { setBusy(null) }
   }
 
-  return <div ref={cardRef} className="s-card runtime-log" data-testid="runtime-log">
+  return <div ref={cardRef} className="s-card dev-card runtime-log" data-testid="runtime-log">
     <div className="dev-card-head">
-      <div>
-        <h2>{t('devConsole.log.title')}</h2>
-        <p className="hint">{t('devConsole.log.hint')}</p>
-      </div>
+      <h2>{t('devConsole.log.title')}</h2>
       <div className="dev-card-head-actions">
         {isMockShell && <span className="tag">预览</span>}
         {/* 有选中时把「复制全部」换成「复制选中 N 条」，避免两个复制按钮同时占位。 */}
@@ -448,11 +501,12 @@ export function RuntimeLogCard() {
           <IconButton label={t('devConsole.log.copyAll')} icon={<CopyIcon />} disabled={!rows.length} onClick={() => void copyAll()} />
         )}
         <IconButton label={t('devConsole.log.openFolder')} icon={<FolderOpenIcon />} disabled={!logsDir} onClick={() => void openFolder()} />
-        <IconButton label={t('devConsole.log.export')} icon={<DownloadIcon />} disabled={busy !== null} aria-busy={busy === 'preview'} onClick={() => void startExport()} />
-        <IconButton tone="danger" label={t('devConsole.log.clear')} icon={<Trash2Icon />} disabled={busy !== null} onClick={() => void clear()} />
+        <IconButton label={t(busy === 'preview' ? 'devConsole.log.loading' : 'devConsole.log.export')} icon={<DownloadIcon />} disabled={busy !== null} aria-busy={busy === 'preview'} onClick={() => void startExport()} />
+        <IconButton tone="danger" label={t('devConsole.log.clear')} icon={<Trash2Icon />} disabled={busy !== null} aria-busy={busy === 'clear'} onClick={() => void clear()} />
       </div>
     </div>
 
+    <p className="hint">{t('devConsole.log.hint')}</p>
     <div className="runtime-log-filters">
       {/* 三个筛选与行数都用项目控件：原生 select 在 macOS 上高度与边框由系统决定，
           和旁边的输入框对不齐；统一走 Select / Input 后高度一致。 */}
@@ -525,7 +579,9 @@ export function RuntimeLogCard() {
 
     <div className="runtime-log-view" ref={scrollRef} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions" tabIndex={0}>
       {rows.length === 0
-        ? <p className="runtime-log-empty">{t('devConsole.log.empty')}</p>
+        ? initialRead
+          ? <div className="pk-loading-state" role="status">{t('common.loading')}</div>
+          : <SettingsEmpty icon={<TerminalIcon />} title={t('devConsole.log.empty')} />
         : rows.map(record => {
             const isSelected = selected.has(record.seq)
             return <div key={record.seq} className={`runtime-log-row${isSelected ? ' is-selected' : ''}`} data-level={record.level} data-kind={record.kind}
@@ -538,11 +594,7 @@ export function RuntimeLogCard() {
                 if (!isSelected) setSelected(new Set([record.seq]))
                 openRowMenu(event, record)
               }}>
-              <span className="runtime-log-time">{formatTime(record.time)}</span>
-              <span className="runtime-log-level">{record.level.toUpperCase()}</span>
-              <span className="runtime-log-kind">{t(`devConsole.log.kind.${record.kind}`)}</span>
-              <span className="runtime-log-source">{record.pluginId ? `${record.pluginId} · ` : ''}{record.source}</span>
-              <span className="runtime-log-message">{record.message}</span>
+              <LogContents record={record} kind={t(`devConsole.log.kind.${record.kind}`)} />
             </div>
           })}
     </div>
@@ -571,7 +623,6 @@ export function RuntimeLogCard() {
       document.body
     )}
 
-    {busy === 'preview' && <p className="desc" role="status">{t('devConsole.log.loading')}</p>}
     {previewError && <p className="plugin-memory-error" role="alert">{previewError}</p>}
 
     {preview && <div className="runtime-log-preview" role="region" aria-label={t('devConsole.log.previewTitle')}>
@@ -608,9 +659,10 @@ export function RuntimeLogCard() {
       <div className="runtime-log-preview-actions">
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy !== null} onClick={() => setPreview(null)}>{t('devConsole.log.previewCancel')}</button>
         <button type="button" className="btn btn-primary btn-sm" disabled={busy !== null} aria-busy={busy === 'export'} onClick={() => void confirmExport()}>
+          {busy === 'export' && <span className="enest-runner" aria-hidden="true" />}
           {t('devConsole.log.previewConfirm')}
         </button>
       </div>
     </div>}
   </div>
-}
+})

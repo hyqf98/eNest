@@ -52,6 +52,15 @@ function sumKnown(processes: PluginMemoryProcess[]): number | null {
   return processes.some(item => item.memoryBytes === null) ? null : processes.reduce((sum, item) => sum + item.memoryBytes!, 0)
 }
 
+/** 共享开发进程仍显示在明细和应用总量中，不能把整组开销记在每个插件名下。 */
+export function countsTowardPlugin(item: PluginMemoryProcess): boolean {
+  return item.kind !== 'development' || !item.shared
+}
+
+export function measuredPluginMemory(processes: PluginMemoryProcess[]): number {
+  return processes.reduce((total, item) => total + (countsTowardPlugin(item) ? item.memoryBytes ?? 0 : 0), 0)
+}
+
 /**
  * 内存条目显示名。内置首页的归属标识是 `enest.builtin`，它不是已安装插件，
  * `pluginRegistry.get()` 查不到，直接回退成 id 会让界面出现一串西文标识。
@@ -112,9 +121,10 @@ function alertCandidates(candidates: AlertCandidate[], now: number): void {
   let body: string
   if (candidates.length === 1) {
     const { entry, measured } = candidates[0]
-    const developmentBytes = entry.processes.reduce((total, item) => total + (item.kind === 'development' ? item.memoryBytes ?? 0 : 0), 0)
+    const developmentBytes = measuredPluginMemory(entry.processes.filter(item => item.kind === 'development'))
     const development = developmentBytes ? (en ? `, including ${formatAmount(developmentBytes)} for the development server` : `，其中开发服务占 ${formatAmount(developmentBytes)}`) : ''
-    const shared = entry.sharedMemoryBytes ? (en ? ' (includes a shared process; attribution is not exclusive)' : '（含共享进程，不能全部归属于该插件）') : ''
+    const includesShared = entry.processes.some(item => item.shared && countsTowardPlugin(item) && item.memoryBytes)
+    const shared = includesShared ? (en ? ' (includes a shared process; attribution is not exclusive)' : '（含共享进程，不能全部归属于该插件）') : ''
     const action = entry.canClose ? (en ? 'close the plugin to release its resources.' : '关闭插件释放资源。')
       : (en ? 'switch themes to release its workspace.' : '切换主题释放首页资源。')
     body = en ? `${entry.name} is using ${formatAmount(measured)}${development}${shared}. Open Settings > Performance to inspect it, or ${action}`
@@ -131,7 +141,7 @@ function alertCandidates(candidates: AlertCandidate[], now: number): void {
         : `${names} 内存占用异常，最高 ${top}。可到“设置 → 性能”查看详情并关闭插件释放资源。`)
   }
   for (const { entry, measured } of candidates) {
-    const largest = [...entry.processes].sort((left, right) => (right.memoryBytes ?? 0) - (left.memoryBytes ?? 0)).slice(0, 12)
+    const largest = entry.processes.filter(countsTowardPlugin).sort((left, right) => (right.memoryBytes ?? 0) - (left.memoryBytes ?? 0)).slice(0, 12)
     const details = largest.map(item => `${item.pid}:${item.kind}:${item.metric}:${item.memoryBytes ?? 'unknown'}${item.shared ? ':shared' : ''}`)
     logWarn('plugin-memory', `${entry.pluginId}: ${formatAmount(measured)}, ${entry.alert}, processes=${entry.processCount}, largest=${details.join(',')}`)
   }
@@ -173,26 +183,25 @@ async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<numb
   }
   for (const [pid, tracked] of trackedDescendants) {
     const current = byPid.get(pid)
-    if (!current?.startedAt || current.startedAt !== tracked.startedAt) {
-      trackedDescendants.delete(pid)
-      continue
-    }
-    if (!roots.get(pid)?.length) roots.set(pid, tracked.owners)
+    if (!current?.startedAt || current.startedAt !== tracked.startedAt) trackedDescendants.delete(pid)
   }
   const ownershipFor = (pid: number): Ownership[] => {
     let current = pid
+    let previousOwners: Ownership[] | undefined
     const visited = new Set<number>()
     while (current > 0 && !visited.has(current)) {
       visited.add(current)
       const owners = roots.get(current)
       if (owners?.length) return owners
-      if (current === process.pid) return []
+      // 工作区成员随时可以加入或离开，优先沿父链取本轮归属，只有父链断开才用历史记录。
+      previousOwners ??= trackedDescendants.get(current)?.owners
+      if (current === process.pid) break
       const child = byPid.get(current)
       const parent = child && byPid.get(child.parentPid)
-      if (child?.startedAt && parent?.startedAt && child.startedAt < parent.startedAt) return []
+      if (child?.startedAt && parent?.startedAt && child.startedAt < parent.startedAt) break
       current = child?.parentPid ?? 0
     }
-    return []
+    return previousOwners ?? []
   }
   const hostSharedPids = new Set<number>()
   const pluginContents = new Set(runtimeOwners.map(owner => owner.wcId))
@@ -241,10 +250,10 @@ async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<numb
     const record: History = old?.signature === signature ? old : {
       signature, peak: old?.peak ?? 0, firstHighAt: old?.firstHighAt ?? 0, lastAlert: old?.lastAlert ?? 0, lastAlertBytes: old?.lastAlertBytes ?? 0, level: old?.level ?? 'normal'
     }
-    const measured = owned.reduce((total, item) => total + (item.memoryBytes ?? 0), 0)
+    const measured = measuredPluginMemory(owned)
     const threshold = settings.warningThresholdMiB * MiB
     const alertLevel = measured >= Math.max(threshold * 2, 1024 * MiB) ? 'critical' as const
-      : measured >= threshold ? 'warning' as const : owned.some(item => item.memoryBytes === null) ? 'unavailable' as const : 'normal' as const
+      : measured >= threshold ? 'warning' as const : owned.some(item => countsTowardPlugin(item) && item.memoryBytes === null) ? 'unavailable' as const : 'normal' as const
     record.peak = Math.max(record.peak, measured)
     record.firstHighAt = alertLevel === 'warning' || alertLevel === 'critical' ? record.firstHighAt || now : 0
     if (alertLevel === 'normal') record.level = 'normal'
@@ -255,7 +264,7 @@ async function collect(sampleEpoch: number, diagnostic: boolean, roots: Map<numb
     if (settings.enabled && settings.alertsEnabled && shouldAlert(entry, record, measured, now)) alertQueue.push({ entry, record, measured })
     history.set(pluginId, record)
     return entry
-  }).sort((left, right) => (right.memoryBytes ?? 0) + (right.sharedMemoryBytes ?? 0) - (left.memoryBytes ?? 0) - (left.sharedMemoryBytes ?? 0) || left.name.localeCompare(right.name))
+  }).sort((left, right) => measuredPluginMemory(right.processes) - measuredPluginMemory(left.processes) || left.name.localeCompare(right.name))
   if (alertQueue.length) alertCandidates(alertQueue, now)
   for (const id of history.keys()) if (!ids.has(id)) history.delete(id)
   snapshot = { sampledAt: now, intervalMs: INTERVAL_MS, settings, totalMemoryBytes: sumKnown(processes.filter(item => item.pluginIds.length > 0)),

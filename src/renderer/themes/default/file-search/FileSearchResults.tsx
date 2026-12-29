@@ -57,6 +57,7 @@ export function FileSearchResults({ files, more, selected, onOpen, onSelect, exc
   const english = useI18nStore(state => state.locale === 'en-US')
   const source = files.result?.provider, unavailable = files.result?.status === 'unavailable'
   if (!files.active || !exclusive && !files.items.length && !unavailable) return null
+  if (files.pending) return <div className="pk-loading-state" role="status">{english ? 'Looking up file names…' : '正在查找文件名…'}</div>
   return <section className="file-search-group" aria-label={english ? 'Files' : '文件'} aria-busy={files.pending}>
     <header><strong>{english ? 'Files' : '文件'}</strong><small>{source === 'selected-folders' ? english ? 'Selected folders' : '备用目录' : source}</small>
       {more && !unavailable && <Button variant="ghost" size="sm" onClick={more}>{files.result?.more ? english ? 'More files' : '更多文件' : english ? 'Files only' : '仅看文件'} ›</Button>}
@@ -67,6 +68,6 @@ export function FileSearchResults({ files, more, selected, onOpen, onSelect, exc
       </button>
       <button type="button" className="file-search-reveal" disabled={files.busy} aria-label={`${english ? 'Reveal' : '定位'} ${item.name}`} onClick={() => void files.activate(item.id, 'reveal')}>{english ? 'Reveal' : '定位'}</button>
     </div>)}
-    {(!files.items.length || files.error || files.result?.limited) && <p role="status">{files.error ? english ? 'This result changed or could not be opened. Search again.' : '文件可能已变更或无法打开，请重新搜索。' : unavailable ? english ? 'File index unavailable. Choose a fallback folder in General settings.' : '文件索引不可用，可在通用设置中选择备用目录。' : files.pending ? english ? 'Looking up file names…' : '正在查找文件名…' : files.result?.limited ? english ? 'Showing a bounded snapshot of selected folders.' : '仅显示备用目录限额内的结果。' : english ? 'No matching files.' : '没有匹配的文件。'}</p>}
+    {(!files.items.length || files.error || files.result?.limited) && <p role="status">{files.error ? english ? 'This result changed or could not be opened. Search again.' : '文件可能已变更或无法打开，请重新搜索。' : unavailable ? english ? 'File index unavailable. Choose a fallback folder in General settings.' : '文件索引不可用，可在通用设置中选择备用目录。' : files.result?.limited ? english ? 'Showing a bounded snapshot of selected folders.' : '仅显示备用目录限额内的结果。' : english ? 'No matching files.' : '没有匹配的文件。'}</p>}
   </section>
 }

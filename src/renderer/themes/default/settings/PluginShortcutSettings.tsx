@@ -17,7 +17,8 @@ import { Segmented } from '@renderer/components/ui/Segmented'
 import { ExpandSearch } from '@renderer/components/ui/ExpandSearch'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@renderer/components/ui/DropdownMenu'
-import { PencilIcon, PlusIcon, RotateCwIcon, Trash2Icon, XIcon, CheckIcon } from '@renderer/components/icons'
+import { KeyboardIcon, PencilIcon, PlusIcon, RotateCwIcon, SearchIcon, Trash2Icon, XIcon, CheckIcon } from '@renderer/components/icons'
+import { SettingsEmpty } from './SettingsFields'
 
 /**
  * 页面只回传可编辑的绑定字段；授权、声明归属、入口及采集方式均由宿主管理。
@@ -165,7 +166,8 @@ export function PluginShortcutSettings() {
           : !state?.direct && <span className="shortcut-binding-mode">{mode === 'quick' ? t('settings.pluginShortcut.modeQuick') : t('settings.pluginShortcut.modeShell')}</span>}
       </div>
       {!chooseMode && <div className="shortcut-binding-state" data-status={state?.status ?? 'checking'}>
-        <span>{state ? statusLabels[state.status] : t('settings.pluginShortcut.statusChecking')}</span>
+        {state ? <span>{statusLabels[state.status]}</span>
+          : <span className="pk-loading-state is-compact" role="status">{t('settings.pluginShortcut.statusChecking')}</span>}
         {state?.error && <small title={state.error}>{state.error}</small>}
       </div>}
     </div>
@@ -185,7 +187,7 @@ export function PluginShortcutSettings() {
           <IconButton label={t('settings.pluginShortcut.editorCancel')} icon={<XIcon />} disabled={!!busyId}
             onClick={() => { setDraft(null); setDraftError('') }} />
           <IconButton className="shortcut-save-btn" label={busyId ? t('settings.pluginShortcut.editorSaving') : t('settings.pluginShortcut.editorSave')}
-            icon={<CheckIcon />} disabled={!!busyId || recording || !draft.pluginId || !canSaveDraft}
+            icon={<CheckIcon />} aria-busy={!!busyId} disabled={!!busyId || recording || !draft.pluginId || !canSaveDraft}
             onClick={saveDraft} />
         </span>
       </div>
@@ -271,7 +273,7 @@ export function PluginShortcutSettings() {
       <IconButton label={t('settings.pluginShortcut.cancelLocate')} icon={<XIcon />} onClick={() => setFilter(null)} /></div>}
     {error && <p className="shortcut-error shortcut-refresh" role="alert">{error}
       <IconButton label={t('settings.pluginShortcut.refreshState')} icon={<RotateCwIcon />} disabled={!!busyId} onClick={() => void refresh()} /></p>}
-    {loading ? <p className="shortcut-empty" role="status">{t('settings.pluginShortcut.loading')}</p> : <>
+    {loading ? <div className="pk-loading-state" role="status">{t('settings.pluginShortcut.loading')}</div> : <>
       {groups.length ? <div className="shortcut-plugin-groups" data-scrollbar="auto-hide">
       {groups.map(({ id, plugin, bindings, runtime }) => {
         return <section key={id} className={`shortcut-plugin-group${filter === id ? ' is-located' : ''}`} data-plugin-id={id}
@@ -311,7 +313,7 @@ export function PluginShortcutSettings() {
         : needle
           ? [t('settings.pluginShortcut.emptySearchTitle'), t('settings.pluginShortcut.emptySearchDesc')]
           : [t('settings.pluginShortcut.emptyTitle'), t('settings.pluginShortcut.emptyDesc')]
-      return <div className="shortcut-empty"><strong>{title}</strong><p>{desc}</p></div>
+      return <SettingsEmpty icon={needle ? <SearchIcon /> : <KeyboardIcon />} title={title} hint={desc} />
     })()}
     </>}
   </section>

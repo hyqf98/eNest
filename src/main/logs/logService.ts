@@ -9,6 +9,7 @@ import { applyLineLimit, applyRetention, clipMessage, getLogsDir as storeDir, in
 import type { LogEntry, LogKind, LogLevel, LogRecord } from '@shared/types/logging'
 
 export type { LogLevel }
+export { flushLogs, flushLogsSync } from './logStore'
 
 /** 这些分类名属于性能数据，而不是普通运行日志。 */
 const PERFORMANCE_SOURCES = new Set(['performance-capture', 'plugin-memory'])
@@ -32,7 +33,7 @@ export function writeLog(entry: LogEntry): void {
       message: clipMessage(String(entry.message)), pid: process.pid,
       ...(entry.pluginId ? { pluginId: entry.pluginId } : {})
     }
-    writeRecord(record)
+    writeRecord(record, record.kind === 'crash' || record.level === 'error' ? 'immediate' : 'buffered')
   } catch { /* 日志不能拖垮业务 */ }
 }
 

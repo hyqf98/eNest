@@ -24,6 +24,7 @@ export function QuickSettingsSection() {
   const request = useRef(0)
   const refresh = useCallback(async (clearError = false) => {
     const revision = ++request.current
+    if (clearError) { setLoading(true); setError('') }
     try {
       if (!shellApi.quickGetConfig) throw new Error(t('settings.quickHotkey.unsupported'))
       const next = await shellApi.quickGetConfig()
@@ -78,12 +79,13 @@ export function QuickSettingsSection() {
         <div className="quick-section-head">
           <h2>{t('settings.quickHotkey.title')}</h2>
           <span className="quick-section-spacer" aria-hidden="true" />
+          {config && (saving || loading) && <span className="enest-runner" aria-hidden="true" />}
           {config && <Switch className="switch quick-section-switch" checked={config.enabled} aria-label={t('settings.quickHotkey.enable')} disabled={saving}
             onCheckedChange={() => void apply(!config.enabled, config.hotkeys, config.activeHotkey ?? '')} />}
           {config && <IconButton className="quick-reset-btn" label={t('settings.quickHotkey.resetTitle')} icon={<RotateCcwIcon />} disabled={saving}
             onClick={() => void apply(config.enabled, [...QUICK_PRESET_HOTKEYS], QUICK_PRESET_HOTKEYS[0], undefined, false, true)} />}
         </div>
-        {loading ? <p className="hint" role="status">{t('settings.quickHotkey.loading')}</p> : config && <>
+        {loading && !config ? <div className="pk-loading-state" role="status">{t('settings.quickHotkey.loading')}</div> : config && <>
           <div className="quick-hotkey-block">
             <HotkeyPresetCards hotkeys={config.hotkeys} activeHotkey={config.activeHotkey ?? ''}
               registered={config.registered ?? []} forced={config.forced ?? []} disabled={saving} enabled={config.enabled}

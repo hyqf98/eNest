@@ -9,13 +9,18 @@ function within(root: string, path: string): boolean {
   return rel !== '..' && !rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) && !isAbsolute(rel)
 }
 
-function mapPluginFile(path: string, source: boolean): string | null {
-  if (!isPluginAssetPath(path)) return null
-  if (source) {
-    if (path.startsWith('assets/')) return `public/${path}`
-    else if (path !== 'index.html' && !path.startsWith('src/')) return null
-  } else if (path !== 'index.html' && !path.startsWith('assets/')) return null
-  return path
+/** 一次挂载只选一个公开资源目录。目录缺失才用根 assets，单个文件缺失或链接不会跨目录重试。 */
+async function sourceAssetPrefix(root: string): Promise<string> {
+  try {
+    const directory = resolve(root, 'public')
+    if (!(await lstat(directory)).isDirectory() || !(await lstat(resolve(directory, 'assets'))).isDirectory()) {
+      throw new Error('public/assets 必须是普通目录')
+    }
+    return 'public/'
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''
+    throw error
+  }
 }
 
 export interface ResolvedPluginFile { path: string; info: Stats }
@@ -23,11 +28,14 @@ export interface ResolvedPluginFile { path: string; info: Stats }
 /** 同一资源请求复用最后一次文件校验的结果；跨请求只复用挂载根，不缓存文件状态。 */
 export function createPluginAssetResolver(root: string, source = false) {
   let rootPath: Promise<string> | undefined
+  let prefix: Promise<string> | undefined
   return async (path: string): Promise<ResolvedPluginFile | null> => {
-    const mapped = mapPluginFile(path, source)
-    if (!mapped) return null
+    if (!isPluginAssetPath(path)) return null
+    const asset = path.startsWith('assets/')
+    if (path !== 'index.html' && !asset && !(source && path.startsWith('src/'))) return null
     try {
       const canonicalRoot = await (rootPath ??= realpath(root))
+      const mapped = source && asset ? (await (prefix ??= sourceAssetPrefix(canonicalRoot))) + path : path
       let partPath = canonicalRoot
       for (const part of mapped.split('/')) {
         partPath = resolve(partPath, part)

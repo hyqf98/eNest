@@ -12,7 +12,7 @@ import { enqueueInstall, enqueueInstallFromUrl, getInstallQueueState } from '@ma
 import { uninstallPlugin } from '@main/plugin/PluginUninstaller'
 import { cancelPluginDeadlineTasks } from '@main/timer/deadlineTaskService'
 import { refreshPluginBackgrounds, stopPluginBackground } from '@main/plugin/pluginBackgroundRuntime'
-import { setPluginLaunch, releasePluginLaunchHotkey, clearPluginLaunch, applyPluginLaunchHotkeys } from '@main/hotkey/pluginLaunchHotkeys'
+import { setPluginLaunch, releasePluginLaunchHotkey, applyPluginLaunchHotkeys } from '@main/hotkey/pluginLaunchHotkeys'
 
 /** Details are version-matched package resources, including source-preview's fixed mapping. */
 async function readPluginReadme(pluginId: string): Promise<string> {
@@ -34,21 +34,13 @@ export function registerShellCatalogHandlers(): void {
   handleShellIpc(IpcChannels.ShellGetPlugins, () => pluginRegistry.list())
   handleShellIpc(IpcChannels.ShellGetMarketStatus, (_event, refresh?: boolean) => pluginRegistry.getMarketStatus(refresh === true))
 
-  /**
-   * shell:uninstall-plugin — 完整卸载：关 Tab → 清 partition storage →
-   * 删插件目录与 storage JSON → 重扫注册表。结果经 uninstall-result 事件推送。
-   */
+  /** 由卸载器统一回收快捷键和后台订阅，页面调用和首页调用接收同一结果。 */
   handleShellIpc(IpcChannels.ShellUninstallPlugin, async (_e, pluginId: string) => {
     try {
       const id = String(pluginId ?? '').trim()
       if (!id) return { ok: false, error: 'plugin id required' }
       logInfo('ipc', `shell:uninstall-plugin ${id}`)
-      const result = await uninstallPlugin(id)
-      // A failed uninstall must retain the user's bindings and preferences.
-      if (result.ok) await clearPluginLaunch(id)
-      // Refresh declarative background subscriptions after installed state changes.
-      refreshPluginBackgrounds()
-      return result.ok ? { ok: true } : { ok: false, error: result.error }
+      return await uninstallPlugin(id)
     } catch (err) {
       logWarn('ipc', `shell:uninstall-plugin failed: ${(err as Error).message}`)
       return { ok: false, error: (err as Error).message }

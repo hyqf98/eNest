@@ -69,7 +69,8 @@ import type { WebContentsView, WebContents } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import { type PluginEventPayload } from '@shared/types/ipc/pluginEvents'
 import { type PluginSaveSummary } from '@shared/types/ipc/pluginSave'
-import { type ShellEventPayload } from '@shared/types/ipc/shellEvents'
+import type { HomeTabsSnapshot } from '@shared/types/home'
+import type { PluginTabStatus, ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import type { ShellSaveReason } from '@shared/types/notice'
 import { pluginProtocolUrl, toTabId, toPluginId } from '@shared/plugin/identity'
 import { pluginChromeBarHeight } from '@shared/window/chrome'
@@ -107,7 +108,7 @@ import {
   setQuickPluginSummonHook
 } from '@main/window/createQuickWindow'
 import { raiseOrbRailViews } from '@main/window/orbRailViews'
-import { logInfo, logWarn } from '@main/logs/logService'
+import { logInfo, logWarn, writeLog } from '@main/logs/logService'
 import {
   clearPluginSession,
   releaseSessionMemory,
@@ -135,7 +136,9 @@ import { appearanceService } from '@main/theme/appearanceService'
 import type { DetachedPluginState, PluginPlacement, PluginPlacementKind } from '@shared/types/plugin-window'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { stopDevServer, stopDevServerAndWait } from '@main/dev/devServerManager'
-import { cancelDevPluginPreparation, getDevPluginSource } from '@main/dev/devPluginRuntime'
+import { cancelDevPluginPreparation, getDevPluginSource, type DevSourceRegistration } from '@main/dev/devPluginRuntime'
+import { DevDebugQueue } from '@main/dev/devDebugQueue'
+import type { DevDebugStartResult } from '@shared/types/plugin/development'
 import { stopPluginProcesses } from '@main/plugin/pluginOwnedProcesses'
 import { PluginWindowSession } from '@main/plugin/pluginWindowSession'
 import {
@@ -163,6 +166,8 @@ export type PluginContainer = PluginLaunchTarget
 
 interface PluginOpenOptions {
   container?: PluginContainer
+  /** 让发起方取消仍在等待的开发服务和构建，代次有效性另由 guard 复核。 */
+  signal?: AbortSignal
   /** Explicit layout for the chosen native container; used by resolved launches and reloads. */
   layoutMode?: PluginLaunchMode
   guard?: () => boolean
@@ -264,6 +269,13 @@ export class PluginHost {
   /** Runtime presentation survives suspend and container migration, but not final close. */
   private tabPresentation = new Map<string, { title?: string; glyph?: string; badge?: string }>()
   private tabRevision = 0
+  /** 仅向已随完整快照发布的同代页面发送选中项增量。 */
+  private publishedReadyTabs = new WeakSet<PluginEntry>()
+  private debugTabTimer?: NodeJS.Timeout
+  private debugStarts = new DevDebugQueue(() => {
+    // 同一批登记在一帧内合成一份标签快照。任意即时快照都已涵盖这些变化。
+    this.debugTabTimer ??= setTimeout(() => this.publishTabs(), 16)
+  })
   private entries = new Map<string, PluginEntry>()
   private get closingEntries() { return this.retirement.closingEntries }
   /** Covers resources created before a View exists and retained after its destruction. */
@@ -532,7 +544,7 @@ export class PluginHost {
   /** Source refreshes wait for transport selection and instance teardown to settle. */
   getPluginTransitionTask(pluginId: string): Promise<unknown> | null {
     const id = toPluginId(pluginId)
-    return this.reloading.get(id)?.promise ?? this.closing.get(id) ?? this.opening.get(id)?.promise ?? null
+    return this.debugStarts.pending(id) ?? this.reloading.get(id)?.promise ?? this.closing.get(id) ?? this.opening.get(id)?.promise ?? null
   }
 
   setInputContext(pluginId: string, context: PluginInputContext): void {
@@ -624,9 +636,9 @@ export class PluginHost {
    * orbRailState——那条链路要走一次 renderer 往返，首屏时首页还拿不到数据，
    * 表现为"进设置再回首页才显示"。这里读宿主实时状态，没有时序空窗。
    */
-  listTabs(): Array<{ id: string; title: string; color: string; glyph: string; icon?: string | null; badge?: string; lazy?: boolean }> {
+  listTabs(): HomeTabsSnapshot['tabs'] {
     return [...this.logicalTabs].map(([pluginId, tab]) => {
-      const summary = pluginRegistry.get(pluginId), presentation = this.tabPresentation.get(pluginId)
+      const summary = pluginRegistry.getTabAppearance(pluginId), presentation = this.tabPresentation.get(pluginId)
       /*
        * icon 的回退链与主壳 store 保持一致，否则首页自绘 Tab 条会退成字形：
        *   插件自改 glyph → 不显示图标（避免图标和字形叠加）
@@ -642,8 +654,9 @@ export class PluginHost {
         glyph: presentation?.glyph ?? summary?.glyph ?? '⌥',
         icon: declaredIcon ?? null,
         badge: presentation?.badge || undefined,
+        status: this.tabStatus(pluginId),
         // 恢复出来的 shell 占位：有逻辑 Tab 但没有活运行时，首次点击才加载。
-        lazy: !this.entries.has(pluginId) && !this.hibernated.has(pluginId) && !this.opening.has(pluginId)
+        lazy: !this.entries.has(pluginId) && !this.hibernated.has(pluginId) && !this.opening.has(pluginId) && !this.debugStarts.status(pluginId)
       }
     })
   }
@@ -659,7 +672,7 @@ export class PluginHost {
       coldShellTabs: [...this.logicalTabs.keys()].filter(pluginId =>
         this.getPlacement(pluginId).kind === 'shell' && this.getState(pluginId) === 'installed'
         && !this.entries.has(pluginId) && !this.hibernated.has(pluginId) && !this.opening.has(pluginId)
-        && !this.isClosing(pluginId)
+        && !this.isClosing(pluginId) && !this.debugStarts.status(pluginId)
         && !this.reloading.has(pluginId) && !this.transfers.has(pluginId)
       ).length,
       lazyDetached: this.lazyDetached.size,
@@ -757,7 +770,7 @@ export class PluginHost {
         const running = this.getMcpRuntime(pluginId)
         if (running) return running
       }
-      await this.openPlugin(pluginId, undefined, { activationContext: context, guard: current })
+      await this.openPlugin(pluginId, undefined, { activationContext: context, guard: current, signal })
       const runtime = this.getMcpRuntime(pluginId)
       if (!current() || !runtime) throw new Error('Plugin activation retired during startup')
       return runtime
@@ -786,6 +799,7 @@ export class PluginHost {
 
   async closePresentation(tabId: string, preserveSharedResources = false): Promise<void> {
     const pluginId = toPluginId(tabId), entry = this.entries.get(pluginId)
+    this.debugStarts.cancel(pluginId)
     if (!entry || this.residentLeases.get(pluginId)?.scope !== entry.scope) return this.closePlugin(tabId, 'tab-close', false, preserveSharedResources)
     const wasActive = this.activeTabId === pluginId
     const next = [...this.logicalTabs.keys()].find(id => id !== pluginId)
@@ -1073,9 +1087,87 @@ export class PluginHost {
     this.restoringDetached.cancel(pluginId)
   }
 
+  /** 调试排队时先登记可点击的标签。独立窗口、隐藏任务仍按原来的呈现步骤接入。 */
+  async queueDebugTab(id: string, start: (signal: AbortSignal) => Promise<void>): Promise<DevDebugStartResult> {
+    const pending = this.debugStarts.pending(id)
+    if (pending) return pending
+    const registration = getDevPluginSource(id)
+    if (this.shuttingDown || !registration || this.barriers.has(id) || !isEnabledSync(id)) throw new Error('开发插件已停用或正在退出')
+    const running = this.entries.get(id)
+    if (running && !running.presentationPending && !running.scope.isClosing && this.tabStatus(id) === 'ready') return 'ready'
+    const canStage = !this.logicalTabs.has(id) && !this.entries.has(id) && !this.opening.has(id)
+      && !this.isClosing(id) && !this.restoringDetached.has(id) && this.getPlacement(id).kind === 'shell'
+    const staged = canStage ? { title: registration.source.manifest.name, tabSessionId: randomUUID() } : undefined
+    if (staged) this.logicalTabs.set(id, staged)
+    const closeRevision = this.closeRevisions.get(id)
+    try {
+      return await this.debugStarts.enqueue(id, async signal => {
+        // 等待期间其他入口可能已呈现同一实例，此时只等该页面就绪。
+        const existing = this.entries.get(id)
+        if (!existing || existing.presentationPending || existing.scope.isClosing) await start(signal)
+        if (signal.aborted) return
+        const entry = this.entries.get(id)
+        if (!entry || entry.presentationPending || entry.scope.isClosing) throw new Error('调试窗口未能加载，请重新启动')
+        if (this.getState(id) !== 'opening') return
+        try {
+          await this.debugStarts.waitForPage(id)
+        } catch (error) {
+          // 超时只清理仍在等首屏的这一代。崩溃回调已移除实例，关闭和重开也不能误伤。
+          if (!signal.aborted && this.entries.get(id) === entry && this.getState(id) === 'opening') {
+            this.handleRenderProcessGone(id, (error as Error).message)
+          }
+          throw error
+        }
+      })
+    } catch (error) {
+      // 准备失败只撤回本次占位，保留原有会话、崩溃重试入口和其他窗口。
+      const entry = this.entries.get(id)
+      if (staged && this.logicalTabs.get(id) === staged && (!entry || entry.presentationPending) && this.getState(id) !== 'crash') {
+        this.logicalTabs.delete(id)
+        // prepare-view 失败时隐藏页面可能已经创建。常驻、命令和窗口迁移接管的页面仍归接管方。
+        if (entry && this.getPlacement(id).kind === 'shell' && !this.transfers.has(id) && !entry.dirty
+          && !getHostRpcCount(entry.scope) && !hasNonInteractiveLease(entry.scope)
+          && !this.residentLeases.has(id) && !this.mcpBackgroundPlugins.has(id) && !hasPluginActivity(id) && !entry.scope.activityCount) {
+          const shared = !!registration.source.manifest.contributes?.homePages?.length
+          await this.closePlugin(id, 'tab-close', false, shared).catch(reason => logWarn('dev', String(reason)))
+        }
+      }
+      if (this.closeRevisions.get(id) === closeRevision && this.activeTabId === id && this.getState(id) !== 'crash'
+        && (!entry || entry.presentationPending)) this.activeTabId = null
+      throw error
+    } finally {
+      if (this.closeRevisions.get(id) === closeRevision && !this.shuttingDown) {
+        const entry = this.entries.get(id)
+        if (this.isShellActive(id) && entry && !entry.presentationPending && this.getState(id) === 'background') {
+          this.activatePlugin(id, undefined, true)
+        } else this.publishTabs()
+      }
+    }
+  }
+
+  private tabStatus(id: string): PluginTabStatus {
+    const debug = this.debugStarts.status(id)
+    if (debug) return debug
+    // 热重载会先释放旧视图再加载新页面，保留的标签在两代之间仍在启动。
+    if (this.reloading.has(id) || this.opening.has(id)) return 'loading'
+    const state = this.getState(id)
+    if (state === 'crash') return 'error'
+    if (this.hibernated.has(id) || !this.entries.has(id)) return 'hibernated'
+    return state === 'opening' ? 'loading' : 'ready'
+  }
+
   private publishTabs(): void {
-    for (const [id, tab] of this.logicalTabs) this.windowSession.retain(id, this.tabPresentation.get(id)?.title ?? tab.title)
+    clearTimeout(this.debugTabTimer)
+    this.debugTabTimer = undefined
+    if (this.shuttingDown) return
+    const otherDevPlugins: Array<{ pluginId: string; status: PluginTabStatus }> = []
+    for (const [id, tab] of this.logicalTabs) {
+      if (!this.debugStarts.status(id)) this.windowSession.retain(id, this.tabPresentation.get(id)?.title ?? tab.title)
+    }
     for (const [id, placement] of this.placements) {
+      if (!this.logicalTabs.has(id) && !this.entries.get(id)?.presentationPending && getDevPluginSource(id)) {
+        otherDevPlugins.push({ pluginId: id, status: this.tabStatus(id) })
+      }
       if (placement.kind !== 'detached') continue
       const state = this.getDetachedState(id)
       if (state) {
@@ -1090,17 +1182,25 @@ export class PluginHost {
         }
       }
     }
+    // 旧视图清理中或仍有隐藏任务时没有可用的主窗标签，开发者页仍要提供停止入口。
+    for (const [id, status] of this.debugStarts.statuses()) {
+      if (!this.logicalTabs.has(id) && (!this.placements.has(id) || this.entries.get(id)?.presentationPending)) {
+        otherDevPlugins.push({ pluginId: id, status })
+      }
+    }
+    this.publishedReadyTabs = new WeakSet()
     sendShellEvent({ type: 'plugin-tabs', revision: ++this.tabRevision,
       activeTabId: this.activeTabId ? toTabId(this.activeTabId) : null,
-      otherDevPluginIds: [...this.entries].flatMap(([id, entry]) =>
-        !this.logicalTabs.has(id) && !entry.presentationPending && getDevPluginSource(id) ? [id] : []),
+      otherDevPlugins,
       tabs: [...this.logicalTabs].map(([id, tab]) => {
-        const summary = pluginRegistry.get(id), presentation = this.tabPresentation.get(id)
+        const summary = pluginRegistry.getTabAppearance(id), presentation = this.tabPresentation.get(id)
+        const status = this.tabStatus(id), entry = this.entries.get(id)
+        if (entry && status === 'ready') this.publishedReadyTabs.add(entry)
         return { id: toTabId(id), title: presentation?.title ?? tab.title,
           icon: presentation?.glyph ? null : summary?.icon,
           glyph: presentation?.glyph ?? summary?.glyph ?? '⌥', color: summary?.color,
           badge: presentation?.badge ?? '',
-          status: this.getState(id) === 'crash' ? 'error' : this.hibernated.has(id) || !this.entries.has(id) && !this.opening.has(id) ? 'hibernated' : this.getState(id) === 'opening' || this.opening.has(id) ? 'loading' : 'ready' }
+          status }
       }) })
   }
 
@@ -1108,6 +1208,7 @@ export class PluginHost {
     const entry = this.entries.get(pluginId)
     if (!entry || entry.scope.isClosing) return false
     const previous = this.tabPresentation.get(pluginId), next = { ...previous, ...patch }
+    if (previous?.title === next.title && previous?.glyph === next.glyph && previous?.badge === next.badge) return true
     this.tabPresentation.set(pluginId, next)
     if (this.quickSession.retains(pluginId) && (previous?.title !== next.title || previous?.glyph !== next.glyph)) this.publishQuickPresentation(pluginId)
     this.publishTabs()
@@ -1165,6 +1266,8 @@ export class PluginHost {
         await operation.releasePreparedServer().catch(error => logWarn('dev', '启动取消后清理开发服务失败：' + String(error)))
       }
       if (this.opening.get(pluginId) === operation) this.opening.delete(pluginId)
+      // 调试队列统一发布首屏就绪或失败的结果，创建过程仍属于 loading。
+      if (this.debugStarts.status(pluginId) === 'loading' && this.logicalTabs.has(pluginId)) return
       // 新小窗或隐藏命令尚未提交，不会改变主窗标签、独立窗或运行中的开发插件列表。
       if (operation.entry?.presentationPending && !this.logicalTabs.has(pluginId) && this.getPlacement(pluginId).kind !== 'detached') return
       this.publishTabs()
@@ -1262,10 +1365,13 @@ export class PluginHost {
     if (summary.dev) {
       try {
         const { prepareDevPluginRuntime } = await import('@main/dev/DevConsole')
-        const reason = indexOnly ? 'index-sync' : opts?.activationContext ? 'activation' : opts?.backgroundExecution ? 'mcp' : opts?.container === 'quick' ? 'quick' : 'open'
+        // 开发者显式启动也可能经 prepare-view 创建页面，重试时须重新核验上次失联的服务。
+        const preparingDebug = opts?.activationContext === 'command' && this.debugStarts.status(pluginId) === 'loading'
+        const reason = indexOnly ? 'index-sync' : opts?.activationContext && !preparingDebug ? 'activation'
+          : opts?.backgroundExecution ? 'mcp' : opts?.container === 'quick' ? 'quick' : 'open'
         const onStarted = operation && (indexOnly || quick)
           ? (release: () => Promise<void>) => { operation.releasePreparedServer = release } : undefined
-        summary = await prepareDevPluginRuntime(pluginId, currentOpening, reason, onStarted, quick?.signal)
+        summary = await prepareDevPluginRuntime(pluginId, currentOpening, reason, onStarted, quick?.signal ?? opts?.signal)
       } catch (error) {
         if (!quick && !currentOpening() && !operation?.preserveDevServer) stopDevServer(pluginId)
         throw error
@@ -1357,9 +1463,11 @@ export class PluginHost {
         this.scheduleHibernate(pluginId)
       }
       sendShellEvent({ type: 'plugin-ready', pluginId, generation: entry.generation })
-      if (summary.dev) sendShellEvent({ type: 'plugin-log', pluginId, level: 'info', message: `启动完成：${summary.devUrl ?? rootPath}` })
-      // 小窗已有独立的就绪通知。只有主窗和独立窗需要在加载完成时更新标签状态。
-      if (this.logicalTabs.has(pluginId) || this.getPlacement(pluginId).kind === 'detached') this.publishTabs()
+      this.debugStarts.pageFinished(pluginId)
+      if (summary.dev) writeLog({ kind: 'runtime', source: 'dev', pluginId, level: 'info', message: `启动完成：${summary.devUrl ?? rootPath}` })
+      // 开发者页还跟踪已经移到小窗或悬浮窗的调试实例，隐藏激活不向它暴露。
+      if (!this.debugStarts.status(pluginId) && (this.logicalTabs.has(pluginId) || this.getPlacement(pluginId).kind === 'detached'
+        || summary.dev && !entry.presentationPending)) this.publishTabs()
       this.enforceAliveLimit()
 
     })
@@ -1483,6 +1591,7 @@ export class PluginHost {
    */
   closePlugin(tabId: string, reason: PluginCloseReason = 'tab-close', preserveSession = false, preserveSharedResources = false): Promise<void> {
     const pluginId = toPluginId(tabId)
+    if (!preserveSession) this.debugStarts.cancel(pluginId)
     const replacing = reason === 'update'
     if (!preserveSharedResources) cancelDevPluginPreparation(pluginId)
     const resourceOwner = this.ensureResourceOwner(pluginId)
@@ -1563,7 +1672,8 @@ export class PluginHost {
       sendShellEvent({ type: 'quick-plugin-mode', mode: null })
     }
     const wasActive = this.activeTabId === pluginId
-    if (wasActive && !replacing) this.activeTabId = null
+    // 原地重载期间保留选中项。用户随后选中其他标签时，新页面就绪只会留在后台。
+    if (wasActive && !replacing && !this.reloading.has(pluginId)) this.activeTabId = null
     this.applyTransition(pluginId, 'close', reason)
     if (!preserveSession) sendShellEvent({ type: 'tab-closed', tabId: toTabId(pluginId) })
     this.publishTabs()
@@ -1646,18 +1756,45 @@ export class PluginHost {
     } catch (error) { release(); throw error }
   }
 
-  /** 关闭后接班的候选：仅 shell 容器插件（quick 容器的归 quickPluginId 管，不抢主窗激活） */
+  /** 只有主窗的上一页可能需要退场。独立窗、小窗和悬浮窗各自管理可见性。 */
+  private selectShellTab(pluginId: string): void {
+    const previous = this.activeTabId
+    this.activeTabId = pluginId
+    if (!previous || previous === pluginId || this.getPlacement(previous).kind !== 'shell') return
+    const entry = this.entries.get(previous)
+    if (!entry) return
+    const state = this.getState(previous)
+    if (state === 'active') this.sendToPlugin(entry.view.webContents, { event: 'out', isKill: false })
+    entry.view.setVisible(false)
+    if (state === 'active' || state === 'ready') this.applyTransition(previous, 'deactivate')
+    this.scheduleHibernate(previous)
+  }
+
+  /** 首页和设置页打开同一调试标签时，复用已有的准备任务和进入事件。 */
+  selectPendingDebugTab(pluginId: string): boolean {
+    if (!this.debugStarts.status(pluginId) || !this.logicalTabs.has(pluginId) || this.shuttingDown
+      || this.barriers.has(pluginId) || !isEnabledSync(pluginId) || this.getPlacement(pluginId).kind !== 'shell') return false
+    this.activatePlugin(pluginId, undefined, true)
+    return true
+  }
+
   /**
    * 激活指定插件（仅 shell 容器语义）：仅显示目标 view，其余隐藏，
    * 并按该插件 chrome 模式更新布局。休眠插件先唤醒重建（openPlugin 冷启动）。
    * 对已加载的插件发送 out（旧 active）/ enter（新 active）对，便于 pause/resume。
-   * quick 容器的插件不参与本循环（由 quickPluginId 单独管理可见性），
-   * 但 quick 当前挂载的 mini 插件会收到 out（退居 quick 后台）。
    * z-order 优化：activate 不再重复 addChildView + raiseOrbRailViews（由 openPlugin
    * 新增 view 时执行一次）；这里只 setVisible + setBounds，避免每次切换 Tab 重排。
    */
   activatePlugin(tabId: string, enter?: PluginEnterPayload, trustedUserNavigation = false): void {
     const pluginId = toPluginId(tabId)
+    // 加载中的调试页沿用同一个启动请求。切去其他页面后，原请求只能在后台完成。
+    if (this.debugStarts.status(pluginId) && this.logicalTabs.has(pluginId) && this.getPlacement(pluginId).kind === 'shell') {
+      this.debugStarts.prioritize(pluginId)
+      this.selectShellTab(pluginId)
+      if (enter) this.pendingEnter.set(pluginId, enter)
+      this.publishTabs()
+      return
+    }
     if (trustedUserNavigation) this.acceptTrustedNavigation(pluginId)
     const entry = this.entries.get(pluginId)
     if (!entry) {
@@ -1665,12 +1802,22 @@ export class PluginHost {
         void this.activateDetachedPlugin(pluginId).catch(error => logWarn('window', String(error)))
         return
       }
-      // 唤醒路径：activate 拦截休眠插件 → openPlugin 重建（fire-and-forget，错误走 plugin-error）
-      if (this.logicalTabs.has(pluginId) && !this.barriers.has(pluginId)) {
+      // 立即选中休眠标签，完成后由就绪回调按当时的选择决定是否展示，慢加载不能抢回焦点。
+      const tab = this.logicalTabs.get(pluginId)
+      if (tab && !this.barriers.has(pluginId)) {
+        this.selectShellTab(pluginId)
+        if (this.opening.has(pluginId) || this.reloading.has(pluginId)) {
+          if (enter) this.pendingEnter.set(pluginId, enter)
+          this.publishTabs()
+          return
+        }
         logInfo('lifecycle', `${pluginId}: hibernated, wake on activate`)
-        void this.openPlugin(pluginId, enter, { trustedUserNavigation }).catch((err: Error) => {
+        void this.openPlugin(pluginId, enter, { trustedUserNavigation, backgroundTab: true,
+          guard: () => this.logicalTabs.get(pluginId) === tab && this.getPlacement(pluginId).kind === 'shell' }).catch((err: Error) => {
+          if (this.logicalTabs.get(pluginId) !== tab) return
           sendShellEvent({ type: 'plugin-error', pluginId, message: err.message })
         })
+        this.publishTabs()
       }
       return
     }
@@ -1684,36 +1831,9 @@ export class PluginHost {
     this.clearHibernateTimer(pluginId)
     entry.lastActivatedAt = Date.now()
 
-    // 旧 active 退后台：先 out 再隐藏；进入 background 后启动空闲休眠计时。
-    // 状态已非 active（如 hideAllViews 已置 background）时跳过重复 out，仅刷新计时
-    const prevId = this.activeTabId
-    this.activeTabId = pluginId
-    if (prevId && prevId !== pluginId) {
-      const prev = this.entries.get(prevId)
-      if (prev && this.getState(prevId) === 'active') {
-        this.sendToPlugin(prev.view.webContents, { event: 'out', isKill: false })
-      }
-      if (this.getState(prevId) === 'active' || this.getState(prevId) === 'ready') this.applyTransition(prevId, 'deactivate')
-      this.scheduleHibernate(prevId)
-    }
-
-    for (const [id, e] of this.entries) {
-      const placement = this.getPlacement(id)
-      // quick 容器 view 的可见性由 quickPluginId 管理（quick 挂载不受主窗 Tab 切换影响）
-      if (placement.kind === 'detached' || placement.kind === 'float') continue
-      if (placement.kind === 'quick') {
-        e.view.setVisible(id === this.quickPluginId && this.getState(id) !== 'opening')
-        continue
-      }
-      e.view.setVisible(this.shellVisible && id === pluginId && this.getState(id) !== 'opening')
-    }
-
-    if (this.getPlacement(pluginId).kind === 'shell') {
-      const win = getMainWindow()
-      if (win) {
-        entry.view.setBounds(getPluginContentBounds(pluginChromeBarHeight(entry.ui.chrome)))
-      }
-    }
+    this.selectShellTab(pluginId)
+    if (getMainWindow()) entry.view.setBounds(getPluginContentBounds(pluginChromeBarHeight(entry.ui.chrome)))
+    entry.view.setVisible(this.shellVisible && this.getState(pluginId) !== 'opening')
 
     // 新 enter 载荷覆盖 pending（显式带 code/payload 时）
     if (enter && (enter.code !== undefined || enter.payload !== undefined)) {
@@ -1730,22 +1850,19 @@ export class PluginHost {
       }
     }
 
-    sendShellEvent({ type: 'plugin-active', tabId: toTabId(pluginId) })
-    this.publishTabs()
+    if (activatingPlacement.kind === 'shell' && this.publishedReadyTabs.has(entry) && this.tabStatus(pluginId) === 'ready') {
+      sendShellEvent({ type: 'plugin-active', tabId: toTabId(pluginId), revision: ++this.tabRevision })
+    } else this.publishTabs()
   }
 
   /** 窗口 resize：按容器分流布局（shell 走主窗 bounds；quick 走 quick bounds） */
   layoutAll(): void {
-    for (const entry of this.entries.values()) {
-      const placement = this.getPlacement(entry.pluginId)
-      if (placement.kind === 'detached' || placement.kind === 'float') continue
-      if (entry.pluginId !== this.activeTabId && entry.pluginId !== this.quickPluginId) continue
-      if (placement.kind === 'quick') {
-        entry.view.setBounds(getQuickPluginBounds())
-      } else {
-        entry.view.setBounds(getPluginContentBounds(pluginChromeBarHeight(entry.ui.chrome)))
-      }
+    const active = this.activeTabId && this.entries.get(this.activeTabId)
+    if (active && this.getPlacement(active.pluginId).kind === 'shell') {
+      active.view.setBounds(getPluginContentBounds(pluginChromeBarHeight(active.ui.chrome)))
     }
+    const quick = this.quickPluginId && this.entries.get(this.quickPluginId)
+    if (quick && this.getPlacement(quick.pluginId).kind === 'quick') quick.view.setBounds(getQuickPluginBounds())
   }
 
   /**
@@ -1779,8 +1896,21 @@ export class PluginHost {
     this.publishTabs()
   }
 
-  reloadPlugin(tabId: string): void {
+  reloadPlugin(tabId: string, preparedSource?: DevSourceRegistration): void {
     const pluginId = toPluginId(tabId)
+    if (preparedSource && getDevPluginSource(pluginId) !== preparedSource) return
+    const debug = this.debugStarts.pending(pluginId)
+    if (debug) {
+      this.debugStarts.prioritize(pluginId)
+      const revision = this.closeRevisions.get(pluginId)
+      void debug.then(result => {
+        if (result === 'cancelled') return
+        const entry = this.entries.get(pluginId)
+        if (this.closeRevisions.get(pluginId) === revision && entry && !entry.presentationPending
+          && !this.reloading.has(pluginId) && !this.shuttingDown) this.reloadPlugin(pluginId, preparedSource)
+      }).catch(() => undefined)
+      return
+    }
     const previous = this.reloading.get(pluginId)
     if (previous) previous.cancelled = true
     const operation = { cancelled: false, promise: Promise.resolve() }
@@ -1796,7 +1926,7 @@ export class PluginHost {
     closeStaleAuxiliaryWindows(pluginId)
     // 上一代打开的登录窗口同理：它的结果只属于旧实例，留着只会让用户白登录一次
     closeWebLoginWindows(pluginId)
-    const prepare = summary?.dev && summary.sourcePath
+    const prepare = summary?.dev && summary.sourcePath && !preparedSource
       ? import('@main/dev/DevConsole').then(module => module.prepareDevPluginReload(summary,
         () => !operation.cancelled && !this.shuttingDown && !this.barriers.has(pluginId) && isEnabledSync(pluginId)))
       : null
@@ -1813,16 +1943,24 @@ export class PluginHost {
       await clearCompiledCache(pluginId)
       if (!current()) return
       if (this.reloading.get(pluginId) === operation) this.reloading.delete(pluginId)
-      await this.openPlugin(pluginId, undefined, { container: reloadPlacement.kind === 'quick' ? 'quick' : 'shell', layoutMode, guard: current })
+      await this.openPlugin(pluginId, undefined, { container: reloadPlacement.kind === 'quick' ? 'quick' : 'shell',
+        backgroundTab: reloadPlacement.kind === 'shell' && this.logicalTabs.has(pluginId), layoutMode, guard: current })
     }).finally(() => {
-      if (this.reloading.get(pluginId) === operation) this.reloading.delete(pluginId)
+      // 正常重开由 openPlugin 发布快照；准备失败或中途取消时要清掉换代中的加载状态。
+      if (this.reloading.get(pluginId) !== operation) return
+      this.reloading.delete(pluginId)
+      this.publishTabs()
     })
     void operation.promise.catch((err: Error) => sendShellEvent({ type: 'plugin-error', pluginId, message: err.message }))
   }
 
   async openDevTools(tabId: string, mode: 'detach' | 'right' = 'detach'): Promise<void> {
     const pluginId = toPluginId(tabId)
-    if (!this.entries.has(pluginId)) await this.openPlugin(pluginId)
+    const pending = this.debugStarts.pending(pluginId)
+    if (pending) {
+      this.debugStarts.prioritize(pluginId)
+      if (await pending === 'cancelled') return
+    } else if (!this.entries.has(pluginId)) await this.openPlugin(pluginId)
     const entry = this.entries.get(pluginId)
     if (!entry || entry.scope.isClosing || entry.view.webContents.isDestroyed()) throw new Error('插件尚未启动，请重试')
     entry.view.webContents.openDevTools({ mode, activate: true })
@@ -2215,6 +2353,12 @@ export class PluginHost {
       }
     }
     check()
+    const debug = this.debugStarts.pending(pluginId)
+    if (debug && trustedNavigation) {
+      this.debugStarts.prioritize(pluginId)
+      if (await debug === 'cancelled') throw new Error('plugin launch cancelled')
+      check()
+    }
     const reloading = this.reloading.get(pluginId)
     if (reloading) {
       await reloading.promise
@@ -2598,6 +2742,9 @@ export class PluginHost {
       rememberQuickEnterInput(pluginId, entry.generation, this.isQuickInputOwner(pluginId) ? pending?.input : undefined)
     }
     this.enterSent.add(pluginId)
+    // 排队项在页面就绪前没有恢复记录。被选中的新页面首次进入时先登记，再记下焦点。
+    const tab = isFirst && this.logicalTabs.get(pluginId)
+    if (tab) this.windowSession.retain(pluginId, this.tabPresentation.get(pluginId)?.title ?? tab.title)
     this.windowSession.focus(pluginId)
     this.sendToPlugin(entry.view.webContents, message)
     if (this.getState(pluginId) !== 'active') this.applyTransition(pluginId, 'activate')
@@ -2737,20 +2884,20 @@ export class PluginHost {
    * 把最久未激活的 background 插件立即休眠；active、quick 挂载中与 dev 白名单除外。
    */
   private enforceAliveLimit(): void {
-    const candidates = [...this.entries.values()]
+    if (this.entries.size <= PLUGIN_ALIVE_LIMIT) return
+    // 调试页单独保活。正在保存快照的页面只扣一次，摘除后不再占用名额。
+    const resident = [...this.entries.values()].filter(entry => !this.isDevPlugin(entry.pluginId) && !this.suspending.has(entry.pluginId))
+    const excess = resident.length - PLUGIN_ALIVE_LIMIT
+    if (excess <= 0) return
+    const candidates = resident
       .filter(
         (e) =>
           !this.isPresented(e.pluginId) && !this.quickSession.retains(e.pluginId) && !this.transfers.has(e.pluginId) &&
           this.getState(e.pluginId) === 'background' &&
-          !hasPluginActivity(e.pluginId) && !e.scope.activityCount &&
-          !this.isDevPlugin(e.pluginId)
+          !hasPluginActivity(e.pluginId) && !e.scope.activityCount
       )
       .sort((a, b) => a.lastActivatedAt - b.lastActivatedAt)
-    // A checkpoint removes its entry before native/resource disposal finishes. Count only
-    // suspensions whose entries are still resident, otherwise the same victim is subtracted twice.
-    const pendingResident = [...this.suspending.keys()].filter((id) => this.entries.has(id)).length
-    const excess = Math.max(0, this.entries.size - PLUGIN_ALIVE_LIMIT - pendingResident)
-    for (const victim of candidates.filter((entry) => !this.suspending.has(entry.pluginId)).slice(0, excess)) this.hibernatePlugin(victim.pluginId)
+    for (const victim of candidates.slice(0, excess)) this.hibernatePlugin(victim.pluginId)
   }
 
   /**
@@ -2768,6 +2915,7 @@ export class PluginHost {
     stopDevWatch(pluginId)
     entry.scope.markClosing()
     this.states.set(pluginId, 'crash')
+    this.debugStarts.pageFinished(pluginId, new Error(reason))
     sendShellEvent({ type: 'plugin-error', pluginId, message: reason })
     this.publishTabs()
     const cleanup = this.disposeEntry(entry).then(() => {

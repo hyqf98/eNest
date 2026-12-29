@@ -210,8 +210,8 @@ export function registerShellSettingsHandlers(): void {
 
   /** pluginId 省略即「一键清理」全部插件 */
   handleShellIpc(IpcChannels.ShellClearPluginData, async (_e, pluginId?: string) => {
-    if (pluginId != null && pluginId !== '' && !isPackageId(pluginId)) throw new Error('Invalid plugin identifier')
-    return clearPluginDataFor(pluginId || undefined)
+    if (pluginId !== undefined && !isPackageId(pluginId)) throw new Error('Invalid plugin identifier')
+    return clearPluginDataFor(pluginId)
   })
 
   handleShellIpc(IpcChannels.ShellClearOrphanData, () => clearOrphanData())

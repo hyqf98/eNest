@@ -1,5 +1,6 @@
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import type { AnimationLevel, TabStyle } from '@shared/types/appearanceRegistration'
+import type { PluginTabStatus } from './shellEvents'
 import type { ShellView } from '@shared/types/plugin/tabs'
 
 /** orb 状态快照（main → overlay）；主题、动画及账号由宿主补全。 */
@@ -29,6 +30,8 @@ export interface OrbRailState {
     glyph: string
     icon?: string | null
     badge?: string
+    /** 主壳标签的启动状态，随完整列表同步。 */
+    status?: PluginTabStatus
     lazy?: boolean
     crashed?: boolean
   }>
@@ -50,7 +53,9 @@ export interface OrbRailState {
 /** Renderer-owned projection; appearance and account data remain host-owned. */
 export type OrbRailProjection = Pick<OrbRailState, 'view' | 'tabStyle' | 'activeTabId' | 'tabs'>
 
-export type OrbRailSyncRequest = OrbRailProjection & {
+export type OrbRailSyncRequest = Omit<OrbRailProjection, 'tabs'> & {
+  /** 仅切换已打开的标签时省略，沿用上一次完整列表。首次同步、显隐切换、增删和重排均传完整列表。 */
+  tabs?: OrbRailProjection['tabs']
   /** Startup and previews may hide native chrome without changing the theme. */
   chromeVisible?: boolean
 }

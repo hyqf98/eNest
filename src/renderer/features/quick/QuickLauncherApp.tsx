@@ -706,6 +706,7 @@ export function QuickLauncherApp() {
   const snapshot = useMemo<QuickThemeSnapshot>(() => ({
     fileSearchEnabled: filesEnabled,
     version: 1, revision: ++snapshotRevision.current, query, filter, searching: Boolean(query.trim()), loading, busy: opening !== null, composing,
+    openingItemId: !pluginMode && opening?.itemId && items.some(item => item.id === opening.itemId) ? opening.itemId : undefined,
     error, items, catalog, catalogRevision: directory.revision, queryRevision: queryRevision.current, shown,
     opened: providerOpened && providerOpened.owner === themeConfig?.key ? providerOpened.receipt : null,
     selectedId, expanded, hiddenCount, emptyMarket, availableUpdateVersion,
@@ -720,7 +721,7 @@ export function QuickLauncherApp() {
     shown, providerOpened, themeConfig, selectedId, expanded, hiddenCount, emptyMarket, availableUpdateVersion, pluginMode, pluginIcon, pluginInput, inputContext, appearance, bounds, filesEnabled])
 
   return <QuickLauncherView root={root} nativeBar={nativeBar} defaultView={defaultView} remoteView={remoteView}
-    snapshot={snapshot} gripIcon={gripIcon} openingItemId={opening?.itemId} visible={visible} theme={themeConfig} themeReady={themeReady} customSearch={customSearch}
+    snapshot={snapshot} gripIcon={gripIcon} visible={visible} theme={themeConfig} themeReady={themeReady} customSearch={customSearch}
     catalogPending={catalogLoading} fileInput={fileInput} fileSurface={fileSurface} retryRevision={refresh} privateState={defaultPrivateState}
     action={action} onDetach={detachPlugin} onReady={ready => {
         if (!themeConfig || themeKey.current !== themeConfig.key) return

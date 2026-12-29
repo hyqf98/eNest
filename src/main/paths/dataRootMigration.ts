@@ -17,7 +17,7 @@ import { FIXED_DATA_ROOT_ERROR, getFixedDataRoot } from './dataProfile'
 import { getAppPaths, getAppPathsGeneration, retainAppPaths } from '@main/paths/pathsService'
 import { resolveLocalUserPath } from '@main/paths/userPath'
 import { reloadDeadlineTasks, shutdownDeadlineTasks } from '@main/timer/deadlineTaskService'
-import { resetLogsDir, logError, logInfo } from '@main/logs/logService'
+import { flushLogs, resetLogsDir, logError, logInfo } from '@main/logs/logService'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { stopPluginBackground, refreshPluginBackgrounds } from '@main/plugin/pluginBackgroundRuntime'
@@ -134,6 +134,7 @@ export async function migrateDataRoot(targetRoot: string): Promise<DataRootMigra
     // —— 复制到同级临时目录 ——
     staged = join(dirname(target), `.${basename(target)}.migrating-${process.pid}`)
     await fs.rm(staged, { recursive: true, force: true })
+    await flushLogs()
     const copied = await copyRoot(from, staged)
     if (generation !== getAppPathsGeneration()) throw new Error('迁移期间数据目录被更改')
 

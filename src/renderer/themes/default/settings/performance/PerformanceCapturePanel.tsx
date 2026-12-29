@@ -15,7 +15,8 @@ import type { PerformanceCaptureState } from '@shared/types/performanceCapture'
 export function PerformanceCapturePanel({ onRecordingChange }: { onRecordingChange?: (recording: boolean) => void }) {
   const { t, locale } = useI18n()
   const [state, setState] = useState<PerformanceCaptureState | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [operation, setOperation] = useState<'start' | 'stop' | 'export' | null>(null)
+  const busy = operation !== null
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const version = useRef(0)
@@ -53,7 +54,7 @@ export function PerformanceCapturePanel({ onRecordingChange }: { onRecordingChan
   const act = async (action: 'start' | 'stop' | 'export') => {
     if (busy) return
     version.current++
-    setBusy(true); setError(null); setNotice(null)
+    setOperation(action); setError(null); setNotice(null)
     try {
       if (action === 'export') {
         const result = await shellApi.exportPerformanceCapture(locale === 'en-US')
@@ -67,7 +68,7 @@ export function PerformanceCapturePanel({ onRecordingChange }: { onRecordingChan
       if (mounted.current) setError(reason instanceof Error ? reason.message : String(reason))
     } finally {
       version.current++
-      if (mounted.current) setBusy(false)
+      if (mounted.current) setOperation(null)
     }
   }
   const stopping = state?.status === 'stopping'
@@ -85,20 +86,24 @@ export function PerformanceCapturePanel({ onRecordingChange }: { onRecordingChan
   return <div className="perf-capture" aria-labelledby="perf-capture-title" aria-busy={busy}>
     <div className="perf-capture-heading">
       <h3 id="perf-capture-title">{t('settings.performance.title')}</h3>
-      <span className="plugin-memory-badge" role="status">{state ? labels[state.status] : t('settings.performance.loadingStatus')}</span>
+      {state && <span className="plugin-memory-badge" role="status">{labels[state.status]}</span>}
+      {!state && !error && <span className="pk-loading-state is-compact" role="status">{t('settings.performance.loadingStatus')}</span>}
     </div>
     <p className="desc">{t('settings.performance.desc')}</p>
     <div className="performance-capture-actions">
       <IconButton
         label={state?.sampleCount ? t('settings.performance.startNew') : t('settings.performance.start')}
         icon={<PlayIcon />}
+        aria-busy={operation === 'start'}
         disabled={busy || running || unavailable || !state}
         onClick={() => { void act('start') }}
       />
-      <IconButton label={t('settings.performance.stop')} icon={<StopIcon />} disabled={busy || state?.status !== 'running'} onClick={() => { void act('stop') }} />
+      <IconButton label={t('settings.performance.stop')} icon={<StopIcon />} disabled={busy || state?.status !== 'running'}
+        aria-busy={operation === 'stop' || (!busy && stopping)} onClick={() => { void act('stop') }} />
       <IconButton
         label={running ? t('settings.performance.stopAndExport') : t('settings.performance.export')}
         icon={<DownloadIcon />}
+        aria-busy={operation === 'export'}
         disabled={busy || stopping || !state?.sampleCount || unavailable}
         onClick={() => { void act('export') }}
       />

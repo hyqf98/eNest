@@ -4,6 +4,7 @@ import { type BackgroundConfig } from '@shared/types/appearanceRegistration'
 import type { HomeAppearanceSnapshot } from '@shared/types/home'
 import { publicAppearanceFonts, publicAppearanceMedia } from '@main/theme/appearanceResources'
 import { declaredPalettePaints } from '@shared/theme/appearance'
+import { resolveLoadingRunner } from '@shared/theme/animationLevel'
 import { layoutOpacityValue } from '@shared/theme/layoutOpacity'
 import { themePackRegistry } from '@main/theme/themePacks'
 
@@ -103,7 +104,8 @@ export function getHomeAppearanceSnapshot(candidate: ResolvedAppearance): HomeAp
       animation: {
         requested: candidate.animation.requested,
         effective: candidate.animation.effective,
-        continuous: candidate.animation.continuous
+        continuous: candidate.animation.continuous,
+        runner: resolveLoadingRunner(candidate.animation.runner)
       }
     }
   }

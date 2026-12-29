@@ -1,6 +1,7 @@
 /* 独立窗样式只管理拖区、标题控件和插件输入栏；内容占位与原生正文区的尺寸保持一致。 */
 @import '@renderer/styles/tokens.css';
 @import '@renderer/components/windowControls.css';
+@import './pluginLaunch.css';
 
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font, system-ui, sans-serif); font-size: var(--font-size-base, 14px); }
@@ -9,7 +10,7 @@ button { padding: 0; border: 0; background: transparent; cursor: pointer; -webki
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 [hidden] { display: none !important; }
 .background-effect.detached-background { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
-:root[data-status='ready'] body:has(> .detached-background)::after {
+:root:is([data-status='loading'], [data-status='ready']) body:has(> .detached-background)::after {
   content: '';
   position: fixed;
   inset: var(--titlebar-h) 0 0;
@@ -46,9 +47,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .detached-quick-bar input:disabled { opacity: .65; }
 .detached-quick-bar button { font-size: 10px; color: var(--text-3); border: 1px solid var(--border); border-radius: 5px; padding: 3px 5px; }
 .detached-quick-bar button:disabled { cursor: default; opacity: .5; }
-.detached-placeholder { position: absolute; inset: 36px 0 0; display: grid; place-items: center; padding: 24px; min-width: 0; overflow: auto; overscroll-behavior: contain; }
-.detached-loading { display: none; position: absolute; inset: 36px 0 0; place-items: center; color: var(--text-3); pointer-events: none; }
-:root[data-status='loading'] .detached-loading { display: grid; }
+.detached-placeholder { position: absolute; inset: var(--titlebar-h) 0 0; display: grid; place-items: center; padding: 24px; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+.detached-loading { position: absolute; inset: var(--titlebar-h) 0 0; z-index: 1; pointer-events: none; }
+:root[data-mode='quick'] .detached-loading { top: calc(var(--titlebar-h) + 64px); }
+:root:not([data-status='loading']) .detached-loading { display: none; }
 .detached-open { min-width: 0; max-width: 100%; min-height: 36px; padding: 8px 16px; border-radius: 7px; color: var(--text-2); background: var(--surface-2); font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
 .detached-open:hover, .detached-open:focus-visible { color: var(--accent); background: var(--accent-soft); }
 .detached-open:active { background: var(--surface-3, var(--surface-2)); }

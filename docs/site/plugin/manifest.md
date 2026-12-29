@@ -21,7 +21,7 @@ manifest 是插件身份、资源和能力的唯一声明。源码、发布构�
 | activation | 可选；`indexSync`、`resident` 等声明式激活与常驻策略，见 [launch 段](api.md) |
 | net | 可选；`allowInsecure: true` 时 `net.fetch` 允许明文 http://，缺省仅 https。`loginOrigins: string[]` 声明网页登录窗口允许加载的站点（https origin，不含路径，最多 16 个） |
 | engines.enest | 支持 `*`、精确版本、`^x.y.z`、`>=x.y.z` |
-| development.main | 仅源码开发使用的无凭据 HTTP(S) URL，发布时移除；优先级低于 package.json `enest.dev.url`，启动命令解析见[开发加载](debug.md) |
+| development.main | 仅源码开发使用的无凭据 HTTP(S) 地址，发布时移除。`package.json` 的 `enest.dev.url` 或独立工程 `enest.dev.json` 的 `dev.url` 优先。[开发加载](debug.md) |
 | window | 内容尺寸建议；宿主按可用屏幕区域限制，不是 CSS 固定尺寸 |
 | ui | chrome、themeAware、background、preferredColorScheme |
 | views | 可选；已适配的 Quick、主窗布局和回退默认值，见[布局与 UI](#小窗主窗与-ui) |
@@ -118,7 +118,7 @@ Quick 和首页从 `features[]` 读取静态功能。`code` 是执行和使用�
 
 ## 可选 Node 后端
 
-带后端的插件声明 `"backend": { "entry": "backend/index.cjs" }`，并设置 `"engines": { "enest": ">=0.0.1" }`。`main` 仍是浏览器页面 `index.html`。后端入口不是 preload，也不会通过页面资源协议暴露。该入口运行完整 Node.js 代码，不能按页面沙箱理解它的能力边界。源码入口和依赖收集配置放在 `package.json.enestBackend`，协议与示例见[插件本机后端](backend.md)。开发态后端只从产物目录（`enest.output`，缺省 `dist`）解析；首次打开或重载时入口缺失，宿主按 `package.json` 的构建命令自动构建一次，构建失败不阻止页面打开。
+带后端的插件声明 `"backend": { "entry": "backend/index.cjs" }`，并设置 `"engines": { "enest": ">=0.0.1" }`。`main` 仍是浏览器页面 `index.html`。后端入口不是 preload，也不会通过页面资源协议暴露。该入口运行完整 Node.js 代码，不能按页面沙箱理解它的能力边界。使用官方构建器时，源码入口和依赖收集配置放在 `package.json.enestBackend`。自定义工具负责准备后端和依赖。开发态后端从 `output` 指向的产物目录读取，缺省 `dist`。首次打开或重载时入口缺失，宿主按本地开发配置尝试构建。[插件本机后端](backend.md)
 
 ## 小窗、主窗与 UI
 

@@ -13,11 +13,12 @@
  * 被 PluginInstaller（写入）、PluginUninstaller（清理）、githubSyncService（读取）调用。
  */
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppPaths } from '@main/paths/pathsService'
 import { logWarn } from '@main/logs/logService'
 import type { PluginSourceInput, PluginSourceRecord } from '@shared/types/githubSync'
+import { writePluginMetadata } from './pluginStorageIO'
 
 /** 来源表：插件 id → 来源记录。只记录来源，不含业务数据。 */
 interface SourceFile {
@@ -94,7 +95,7 @@ async function load(): Promise<Map<string, PluginSourceRecord>> {
 async function persist(set: Map<string, PluginSourceRecord>): Promise<void> {
   const file = sourceFilePath()
   await mkdir(getAppPaths().plugins, { recursive: true })
-  await writeFile(file, JSON.stringify({ sources: Object.fromEntries(set) }, null, 2), 'utf-8')
+  await writePluginMetadata(file, { sources: Object.fromEntries(set) })
 }
 
 /**
@@ -128,10 +129,15 @@ export async function loadPluginSources(): Promise<void> {
 
 /** 卸载时清除该插件的来源记录。 */
 export async function clearPluginSource(id: string): Promise<void> {
-  const set = await load()
-  if (!set.delete(id)) return
-  writing = writing.then(() => persist(set)).catch(err => {
-    logWarn('plugin-source', `save sources.json failed: ${(err as Error).message}`)
+  const operation = writing.then(async () => {
+    const set = await load()
+    if (!set.has(id)) return
+    const next = new Map(set)
+    next.delete(id)
+    await persist(next)
+    set.delete(id)
   })
-  await writing
+  // 当前卸载必须收到失败原因，下一次操作仍然可以重试。
+  writing = operation.catch(() => {})
+  await operation
 }

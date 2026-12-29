@@ -196,9 +196,7 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
   ))
 
   const renderLoading = () => !displayed && (
-    <span className="product-image-loading" aria-hidden="true">
-      <span /><span /><span />
-    </span>
+    <span className="pk-loading-state is-overlay" aria-hidden="true" />
   )
 
   if (!source) return <DesktopCover plugin={plugin} />

@@ -183,6 +183,14 @@ async function expandWorkspace() {
 }
 ```
 
+### 加载与任务进度
+
+官方插件使用 `@enest/plugin-kit/style.css` 自带的加载样式。只需加载反馈的独立页面可单独导入 `@enest/plugin-kit/loading.css`，构建时保留相对引用的 `sprout.svg` 和 `runner.svg`。主题感知页面的根元素通过 `data-runner` 跟随加载角色，默认使用小黄人（`sprout`）。
+
+- 内容区等待时给容器设置实际可用高度，用 `<div class="pk-loading-state" role="status">正在加载…</div>` 居中显示跑步小人、进度条和文字。保留内容的刷新可用 `span.pk-loading-state.is-compact`，图标按钮可用 `span.enest-runner`。等待结束后切换到结果、空态或错误提示，移除加载节点。
+- 已知进度时给 `.enest-progress` 设置 `--enest-progress`（如 `42%`）、`role="progressbar"`、可读名称和对应的 `aria-valuenow`（如 `42`）。带文案的整页提示可用 `.pk-loading-state[data-determinate="true"]` 和相同的进度变量。暂停时给进度条设置 `data-paused="true"`。
+- 总量未知时直接使用默认的加载提示，或给 `.enest-progress` 设置 `data-indeterminate="true"`，省略百分比和 `aria-valuenow`。系统开启减少动态效果时使用静态提示。
+
 ### Quick 主题表面与搜索空态
 
 业务插件仍只渲染自己的内容区域。主题插件可在 `ThemePackV2.quick` 声明隔离的自绘搜索栏、结果和装饰页面，专用 API 是 `window.enestQuick`，不是普通插件 `enest.quickInput`，也没有完整 `shellApi`。原生宽高与业务视图边界归宿主；加载失败回退内置页面，详见[Quick 自绘页面 V1](themes.md#quick-自绘页面-v1)。

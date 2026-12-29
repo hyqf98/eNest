@@ -76,8 +76,9 @@
 }
 /* 页头只有标签栏，顶部不再放标题：标签栏是第一个元素，顶部只留与窗口边框的一点呼吸空间。 */
 .page-settings .settings-shell { max-width: 960px; padding-top: 16px; }
+/* 长短面板与搜索空列表切换时，滚动条两侧预留相同宽度，导航和内容保持居中。 */
+.page-settings { scrollbar-gutter: stable both-edges; }
 /* 主题页与系统页共用一条宿主导航。隔离页自己滚动，标签展开时向下挤出内容空间。 */
-.page-settings[data-has-theme-page] { scrollbar-gutter: stable both-edges; }
 .page-settings[data-has-theme-page] .settings-shell {
   width: 100%;
   max-width: 1160px;
@@ -222,11 +223,10 @@
 .page-settings .shortcut-recorder-input input,
 .page-settings .dev-plugin-item,
 .page-settings .mcp-endpoint,
-.page-settings .runtime-log-view,
+.page-settings .runtime-log-view:not(:has(> .settings-empty)),
 .page-settings .runtime-log-lines,
 .page-settings .runtime-log-preview,
 .page-settings .appearance-slider-cluster,
-.page-settings .appearance-empty,
 .page-settings .appearance-recovery,
 .page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn),
 .page-settings .hotkey-card,
@@ -259,6 +259,21 @@
 .page-settings .s-card { padding: calc(24px * var(--settings-density)); margin-bottom: calc(20px * var(--settings-density)); box-shadow: none; }
 .page-settings .s-card h2 { font-size: calc(16px * var(--appearance-font-scale, 1)); font-weight: 600; line-height: 1.5; margin: 0 0 calc(20px * var(--settings-density)); }
 .page-settings .s-card > .hint { margin-top: calc(-12px * var(--settings-density)); margin-bottom: calc(20px * var(--settings-density)); }
+.page-settings .settings-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 8px;
+  padding-block: clamp(12px, 3vh, 24px);
+  color: var(--text-2);
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: calc(13px * var(--appearance-font-scale, 1));
+  line-height: 1.55;
+}
+.page-settings .settings-empty > svg { width: 30px; height: 30px; stroke-width: 1.5; opacity: .72; }
+.page-settings .settings-empty p { margin: 4px 0 0; color: var(--text-3); font-size: .93em; }
 .page-settings :is(.hint, .desc) { color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; }
 .page-settings .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-control-width)); align-items: center; gap: calc(24px * var(--settings-density)); min-height: calc(68px * var(--settings-density)); padding: calc(16px * var(--settings-density)) 0; }
 /* 一行里并排多个控件（数据目录的路径 + 图标、代理的类型 + 地址 + 测试）

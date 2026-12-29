@@ -5,9 +5,9 @@
  * 无有效声明时不保存，避免悬空路由。系统默认应用的选择、探测和注册均经可信宿主桥接。
  */
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { PlusIcon, SettingsIcon } from '@renderer/components/icons'
+import { FolderOpenIcon, PlusIcon, SettingsIcon } from '@renderer/components/icons'
 import { useI18n } from '@renderer/hooks/useI18n'
-import { Card } from '@renderer/themes/default/settings/SettingsFields'
+import { Card, SettingsEmpty } from '@renderer/themes/default/settings/SettingsFields'
 import { DraftRow } from './OpenWithDraftRow'
 import { EntrySwitchList, MappedRow } from './OpenWithRows'
 import { copy, formatType } from './openWithModel'
@@ -29,13 +29,12 @@ export function DefaultAppsSection() {
         </span>
       }>
       {loading ? (
-        <p className="desc" role="status">{t('common.loading')}</p>
+        <div className="pk-loading-state" role="status">{t('common.loading')}</div>
       ) : !data ? (
         <p className="desc" role="alert">{error ?? t(copy + 'unavailable')}</p>
       ) : isEmpty ? (
-        <p className="desc">
-          {t(copy + 'emptyList', { count: String(declaredCount) })}
-        </p>
+        <SettingsEmpty icon={<FolderOpenIcon />} title={t(copy + 'emptyList')}
+          hint={t(copy + 'emptyListHint', { count: String(declaredCount) })} />
       ) : (
         <ul className="open-with-list">
           {mappedRows.map(row => (

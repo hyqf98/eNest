@@ -8,6 +8,7 @@ import type { WebContents } from 'electron'
 export type DevShortcutAction = 'devtools' | 'reload'
 
 export function devShortcutAction(input: {
+  type?: string
   key: string
   control: boolean
   meta: boolean
@@ -15,9 +16,11 @@ export function devShortcutAction(input: {
   shift: boolean
   isAutoRepeat: boolean
 }): DevShortcutAction | null {
+  // Electron 同一次按键会送来按下和松开两次事件。只处理首次按下。
+  if ((input.type !== undefined && input.type !== 'keyDown') || input.isAutoRepeat) return null
   const key = input.key.toLowerCase()
   if (key === 'f12' || (input.meta && input.alt && key === 'i') || (input.control && input.shift && key === 'i')) return 'devtools'
-  if ((input.meta || input.control) && key === 'r') return input.isAutoRepeat ? null : 'reload'
+  if ((input.meta || input.control) && key === 'r') return 'reload'
   return null
 }
 

@@ -1,5 +1,6 @@
-import type { AppearanceBackground, AppearanceColorMode, AppearanceFonts, AppearanceSplash, HomePageContribution, PluginDetailTransition, ThemeIdentity, ThemeNotificationStyle } from './appearance'
-import type { AnimationLevel, ThemeMode } from '@shared/types/appearanceRegistration'
+import type { AppearanceAnimation, AppearanceBackground, AppearanceColorMode, AppearanceFonts, AppearanceSplash, HomePageContribution, PluginDetailTransition, ThemeIdentity, ThemeNotificationStyle } from './appearance'
+import type { ThemeMode } from '@shared/types/appearanceRegistration'
+import type { PluginTabStatus } from '@shared/types/ipc/shellEvents'
 import type { WorkspacePage, WorkspaceRoute, WorkspaceNavigationAck } from './workspace'
 
 /**
@@ -31,7 +32,7 @@ export interface HomeResolvedAppearance {
     downloadOpacity?: number
     detailTransition?: PluginDetailTransition
   }
-  animation: { requested: AnimationLevel; effective: AnimationLevel; continuous: boolean }
+  animation: AppearanceAnimation
 }
 
 export interface HomeAppearanceSnapshot {
@@ -63,6 +64,8 @@ export interface HomeCatalogItem {
   category?: string
   author?: string
   version?: string
+  /** 当前市场快照中是否收录该插件，与是否已安装或加载开发版相互独立。旧宿主可省略。 */
+  inMarket?: boolean
   installed?: boolean
   enabled?: boolean
   icon?: string | null
@@ -275,6 +278,8 @@ export interface HomeTabsSnapshot {
     glyph: string
     icon?: string | null
     badge?: string
+    /** 与主窗标签同步的运行状态。旧版宿主可省略。 */
+    status?: PluginTabStatus
     lazy?: boolean
     crashed?: boolean
   }>

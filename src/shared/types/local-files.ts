@@ -44,8 +44,8 @@ export interface LocalDirectoryGrantState {
   active: boolean
 }
 
-/** 已授权目录的只读监听事件；不暴露绝对路径。
- *  非递归监听时 `relativePath` 是单个路径段；递归监听时是相对被监听目录的 `/` 分隔相对路径。 */
+/** 已授权目标的只读监听事件。文件事件的 `relativePath` 只含该文件名。
+ *  目录事件默认只含直接子项名，递归时是相对被监听目录的 `/` 分隔相对路径。 */
 export type LocalFileWatchEvent =
   | { watchId: string; kind: 'changed' | 'created' | 'removed' | 'overflow'; relativePath?: string }
   | { watchId: string; kind: 'closed'; reason: 'released' | 'changed' | 'closed' }

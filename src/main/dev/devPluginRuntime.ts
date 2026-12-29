@@ -5,6 +5,8 @@ import { resolveDevPluginEntry, type InspectedDevSource, type ResolvedDevEntry }
 export interface DevSourceRegistration {
   readonly source: InspectedDevSource
   readonly signature: string
+  /** 仅代表本次源码登记的构建预览，保存源码或重新登记后失效。 */
+  buildReady: boolean
 }
 interface Preparation {
   registration: DevSourceRegistration
@@ -27,7 +29,7 @@ export function registerDevPluginSource(source: InspectedDevSource, replace = fa
   const previous = registrations.get(source.manifest.id)
   if (!replace && previous?.signature === signature) return previous
   cancelDevPluginPreparation(source.manifest.id)
-  const registration = { source, signature }
+  const registration = { source, signature, buildReady: false }
   registrations.set(source.manifest.id, registration)
   return registration
 }
@@ -59,9 +61,14 @@ export function prepareRegisteredDevPlugin(pluginId: string, request: DevServerE
   const operation: Preparation = { registration, controller, isCurrent, promise: Promise.resolve(null as never) }
   operation.promise = Promise.resolve().then(async () => {
     if (!isCurrent()) throw cancelledError()
-    const { source } = registration
-    const resolved = await resolveDevPluginEntry(source.sourcePath, source.options, { ...request, signal, isCurrent, inspection: source })
+    const { source, buildReady } = registration
+    // 如果复核发现产物损坏且重建失败，重试必须重新编译，不能复用半成品。
+    registration.buildReady = false
+    const resolved = await resolveDevPluginEntry(source.sourcePath, source.options, {
+      ...request, signal, isCurrent, inspection: source, buildReady
+    })
     if (!isCurrent()) throw cancelledError()
+    registration.buildReady = resolved.devKind === 'build'
     return resolved
   }).finally(() => { if (preparing.get(pluginId) === operation) preparing.delete(pluginId) })
   preparing.set(pluginId, operation)

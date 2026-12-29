@@ -3,7 +3,8 @@
  * 写入由 logService 调用；读取、清空与导出扫描由设置页的日志通道调用。
  * 写失败只吞掉：日志不能拖垮业务。数据根由 pathsService 决定，迁移后调用 resetLogStore 跟随新根。
  */
-import { appendFileSync, closeSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { closeSync, constants, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, write, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { getAppPaths } from '@main/paths/pathsService'
 import { LOG_FILE_NAMES, LOG_KINDS, type LogDaySummary, type LogKind, type LogLevel, type LogQuery, type LogRecord } from '@shared/types/logging'
@@ -18,6 +19,10 @@ const MAX_MESSAGE_CHARS = 16 * 1024
 const DEFAULT_BUFFER_LIMIT = 500
 /** 文件行数达到上限的多少倍时触发裁剪；留出余量，避免每条都读写文件。 */
 const TRIM_TRIGGER_FACTOR = 1.5
+/** 各文件各自合并短时突发。磁盘积压时限制后续缓冲，避免日志挤占业务内存。 */
+const FLUSH_DELAY_MS = 50
+const BATCH_BYTES = 128 * 1024
+const MAX_WAITING_BYTES = 512 * 1024
 const DAY_DIR = /^\d{4}-\d{2}-\d{2}$/
 const LEGACY_FILE = /^(main|main\.\d{4}-\d{2}-\d{2}_\d{6}\.old)\.log$/
 const LEVEL_ORDER: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 }
@@ -30,7 +35,13 @@ export function localDay(timestamp: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-/** 每类文件当前打开的句柄与已写字节数。 */
+interface LogBatch {
+  data: Buffer
+  offset: number
+  lines: number
+}
+
+/** 字节和行数包含已排队的记录，切分判断不能只看磁盘上已经写完的部分。 */
 interface OpenFile {
   handle: ReturnType<typeof openSync>
   bytes: number
@@ -38,6 +49,10 @@ interface OpenFile {
   lines: number
   /** 上一次切分没能把当前文件改名；为真时本次不再重试，跨天后随句柄重建而消失。 */
   rotateFailed: boolean
+  pending: string[]
+  pendingBytes: number
+  active?: LogBatch
+  writing?: Promise<void>
 }
 let root = ''
 let currentDay = ''
@@ -46,22 +61,28 @@ let buffer: LogRecord[] = []
 let retentionDays = 7
 /** 界面显示行数，同时是内存缓冲与单个文件的行数上限。 */
 let bufferLimit = DEFAULT_BUFFER_LIMIT
+let lineLimitLoaded = false
 let sweptDay = ''
 const listeners = new Set<(record: LogRecord) => void>()
+let flushTimer: NodeJS.Timeout | undefined
 
 export function getLogsDir(): string {
-  if (!root) root = getAppPaths().logs
-  return root
+  return root || getAppPaths().logs
 }
 
 /** 初始化：定位目录并准备当天。不清理过期——保留天数要等设置加载后才知道，
     过早清理会按默认值误删用户想留更久的日志；清理由 applyRetention 在设置就绪后触发。 */
 export function initLogStore(): void {
+  const firstStart = !currentDay
+  const nextRoot = getAppPaths().logs
+  mkdirSync(nextRoot, { recursive: true })
   closeOpen()
-  root = getAppPaths().logs
-  mkdirSync(root, { recursive: true })
+  root = nextRoot
   currentDay = localDay(Date.now())
-  sweptDay = currentDay
+  // 设置加载前即使跨过午夜，也不能按默认天数清理历史文件。
+  sweptDay = firstStart ? '' : currentDay
+  // 获得单实例锁并确定数据目录后才开始写文件。换目录时不重复写入旧记录。
+  if (firstStart) for (const record of buffer) persistRecord(record, 'immediate')
 }
 
 /** 数据根迁移后重新定位；已打开的句柄指向旧目录，先关掉。此时设置已加载，顺手清一次过期。 */
@@ -73,6 +94,10 @@ export function resetLogStore(): void {
 /** 应用保留天数并清理过期。设置加载后与用户修改时各调用一次。 */
 export function applyRetention(days: number): void {
   retentionDays = Number.isFinite(days) && days > 0 ? Math.floor(days) : 7
+  // 启动日志先于设置加载。安装版读取设置后才能确定用户指定的日志目录。
+  if (root && root !== getAppPaths().logs) {
+    try { initLogStore() } catch { return /* 日志目录不可写时继续启动，避开旧目录的清理。 */ }
+  }
   sweepExpired()
   sweptDay = currentDay
 }
@@ -82,14 +107,109 @@ export function applyRetention(days: number): void {
 export function applyLineLimit(lines: number): void {
   const next = Number.isFinite(lines) && lines > 0 ? Math.floor(lines) : DEFAULT_BUFFER_LIMIT
   const shrank = next < bufferLimit
+  const firstLoad = !lineLimitLoaded
+  lineLimitLoaded = true
   bufferLimit = next
   if (buffer.length > bufferLimit) buffer.splice(0, buffer.length - bufferLimit)
   // 调小时现有文件也要跟着收，否则用户改成 200 行后旧文件仍是 5000 行。
-  if (shrank) for (const kind of LOG_KINDS) trimFile(kind, bufferLimit, true)
+  if (shrank || firstLoad) for (const kind of LOG_KINDS) trimFile(kind, bufferLimit, shrank)
+}
+
+function takeBatch(file: OpenFile): LogBatch {
+  const batch = { data: Buffer.from(file.pending.join('')), offset: file.bytes - file.pendingBytes, lines: file.pending.length }
+  file.pending = []
+  file.pendingBytes = 0
+  return batch
+}
+
+/** 短写只补余下的字节。持续失败时尽力退回完整行边界，给下一批重新使用这个位置。 */
+function finishBatchSync(file: OpenFile, batch: LogBatch, written = 0): boolean {
+  try {
+    while (written < batch.data.length) {
+      const count = writeSync(file.handle, batch.data, written, batch.data.length - written, batch.offset + written)
+      if (count === 0) throw new Error('日志文件无法继续写入')
+      written += count
+    }
+    return true
+  } catch {
+    // 原异步请求仍在途时由它的回调决定成败，提前截断或退回偏移会覆盖后续记录。
+    if (file.active === batch) return false
+    // 磁盘在一批中途写满时保留已写完的整行，仅撤销最后的半行和未写入部分。
+    const completeBytes = batch.data.subarray(0, written).lastIndexOf(10) + 1
+    try { ftruncateSync(file.handle, batch.offset + completeBytes) } catch { /* 磁盘不可写 */ }
+    file.bytes -= batch.data.length - completeBytes
+    file.lines -= batch.lines
+    for (let index = 0; index < completeBytes; index++) if (batch.data[index] === 10) file.lines++
+    return false
+  }
+}
+
+/** 每个文件最多一笔异步写。已被强退等同步路径接管的写入只负责通知句柄可关闭。 */
+async function flushFile(file: OpenFile): Promise<void> {
+  if (file.writing) await file.writing
+  if (file.writing) return file.writing
+  if (!file.pendingBytes) return
+  const batch = takeBatch(file)
+  file.active = batch
+  file.writing = new Promise<void>(resolve => {
+    const finish = (written: number) => {
+      if (file.active === batch) {
+        file.active = undefined
+        if (written < batch.data.length) finishBatchSync(file, batch, written)
+      }
+      resolve()
+    }
+    try {
+      write(file.handle, batch.data, 0, batch.data.length, batch.offset, (error, count) => finish(error ? 0 : count))
+    } catch { finish(0) }
+  }).finally(() => { file.writing = undefined })
+  await file.writing
+}
+
+/** 紧急写入不能等主线程回调。同一批固定写到同一偏移，迟到的完成事件不会二次追加。 */
+function flushFileSync(file: OpenFile): void {
+  if (file.active) {
+    if (!finishBatchSync(file, file.active)) {
+      // 磁盘写失败时按原有策略舍弃本次无法提交的记录，保持在途批次的偏移和队列上限。
+      file.bytes -= file.pendingBytes
+      file.lines -= file.pending.length
+      file.pending = []
+      file.pendingBytes = 0
+      return
+    }
+    file.active = undefined
+  }
+  if (file.pendingBytes) finishBatchSync(file, takeBatch(file))
+}
+
+/** 导出、迁移与正常退出等待调用前已入队的记录。 */
+export async function flushLogs(): Promise<void> {
+  clearTimeout(flushTimer)
+  flushTimer = undefined
+  await Promise.all(Object.values(open).map(flushFile))
+}
+
+/** 信号退出和无法继续等待的终止路径。 */
+export function flushLogsSync(): void {
+  clearTimeout(flushTimer)
+  flushTimer = undefined
+  for (const file of Object.values(open)) flushFileSync(file)
+}
+
+function closeFile(file: OpenFile): void {
+  flushFileSync(file)
+  // 接管失败也不能让旧回调在文件重新打开后再截断它。
+  file.active = undefined
+  const close = () => { try { closeSync(file.handle) } catch { /* 已关闭 */ } }
+  // 系统仍可能持有旧描述符。等写入回调后再关闭，避免新文件复用同一个编号。
+  if (file.writing) void file.writing.then(close)
+  else close()
 }
 
 function closeOpen(): void {
-  for (const file of Object.values(open)) if (file) { try { closeSync(file.handle) } catch { /* 已关闭 */ } }
+  clearTimeout(flushTimer)
+  flushTimer = undefined
+  for (const file of Object.values(open)) closeFile(file)
   open = {}
 }
 
@@ -98,18 +218,23 @@ function filePath(day: string, kind: LogKind, part: number): string {
   return part === 0 ? join(root, day, name) : join(root, day, name.replace(/\.log$/, `.${part}.log`))
 }
 
-/** 打开某类文件；已有文件按追加写续上，并记下当前大小与行数。 */
+/** 文件由宿主独占，按偏移续写。追加模式在部分平台会忽略指定偏移，导致强退时重复写入。 */
+function openHandle(path: string, knownLines?: number, rotateFailed = false): OpenFile {
+  const handle = openSync(path, constants.O_WRONLY | constants.O_CREAT)
+  try {
+    // 必须以实际打开的文件为准。取不到大小时放弃本次写入，避免从头覆盖已有记录。
+    const bytes = fstatSync(handle).size
+    const lines = knownLines ?? (bytes ? countFileLines(path) : 0)
+    return { handle, bytes, lines, rotateFailed, pending: [], pendingBytes: 0 }
+  } catch (error) {
+    closeSync(handle)
+    throw error
+  }
+}
+
 function openFile(day: string, kind: LogKind): void {
   mkdirSync(join(root, day), { recursive: true })
-  const path = filePath(day, kind, 0)
-  let bytes = 0
-  let lines = 0
-  try {
-    const stat = statSync(path)
-    bytes = stat.size
-    lines = countFileLines(path)
-  } catch { /* 新文件 */ }
-  open[kind] = { handle: openSync(path, 'a'), bytes, lines, rotateFailed: false }
+  open[kind] = openHandle(filePath(day, kind, 0))
 }
 
 /** 数一个文件有多少行（一行一条 JSON）。读不到就当 0，下次写入重新累计。 */
@@ -132,22 +257,31 @@ function trimFile(kind: LogKind, limit = bufferLimit, force = false): void {
   if (!current) return
   if (!force && current.lines <= limit * TRIM_TRIGGER_FACTOR) return
   const path = filePath(day, kind, 0)
-  try { closeSync(current.handle) } catch { /* 已关闭 */ }
+  closeFile(current)
   delete open[kind]
   try {
     const text = readFileSync(path, 'utf8')
     const rows = text.split('\n')
     if (rows.length && rows[rows.length - 1] === '') rows.pop()
     if (rows.length <= limit) {
-      open[kind] = { handle: openSync(path, 'a'), bytes: current.bytes, lines: rows.length, rotateFailed: current.rotateFailed }
+      open[kind] = openHandle(path, rows.length, current.rotateFailed)
       return
     }
     const kept = rows.slice(-limit)
     const content = kept.join('\n') + '\n'
-    writeFileSync(path, content)
-    open[kind] = { handle: openSync(path, 'a'), bytes: Buffer.byteLength(content), lines: kept.length, rotateFailed: current.rotateFailed }
+    // 旧描述符上的异步写可能尚未返回。换文件而非原地截断，旧写入碰不到裁剪后的内容。
+    const temporary = path + '.' + randomUUID() + '.tmp'
+    const temporaryHandle = openSync(temporary, 'wx', 0o600)
+    try {
+      try { writeFileSync(temporaryHandle, content) } finally { closeSync(temporaryHandle) }
+      renameSync(temporary, path)
+    } catch (error) {
+      try { unlinkSync(temporary) } catch { /* 未创建 */ }
+      throw error
+    }
+    open[kind] = openHandle(path, kept.length, current.rotateFailed)
   } catch {
-    try { open[kind] = { handle: openSync(path, 'a'), bytes: current.bytes, lines: current.lines, rotateFailed: current.rotateFailed } } catch { /* 下次写入时再开 */ }
+    try { open[kind] = openHandle(path, undefined, current.rotateFailed) } catch { /* 下次写入时再开 */ }
   }
 }
 
@@ -158,7 +292,7 @@ function trimFile(kind: LogKind, limit = bufferLimit, force = false): void {
 function rotateFile(kind: LogKind): void {
   const day = currentDay
   const current = open[kind]
-  if (current) { try { closeSync(current.handle) } catch { /* 已关闭 */ } }
+  if (current) closeFile(current)
   delete open[kind]
   // 最旧的一份直接丢弃，给后面的腾出序号。
   try { unlinkSync(filePath(day, kind, MAX_PARTS)) } catch { /* 还没有这一份 */ }
@@ -177,14 +311,18 @@ function rotateFile(kind: LogKind): void {
 function enterDay(day: string): void {
   closeOpen()
   currentDay = day
-  if (sweptDay !== day) { sweptDay = day; sweepExpired() }
+  if (sweptDay && sweptDay !== day) { sweptDay = day; sweepExpired() }
 }
 
-/** 写一条。先更新内存缓冲与订阅者，再落盘；两者互不影响。 */
-export function writeRecord(record: LogRecord): void {
+/** 内存与订阅即时更新。常规记录按类别合并，错误与崩溃直接提交。 */
+export function writeRecord(record: LogRecord, mode: 'immediate' | 'buffered' = 'immediate'): void {
   buffer.push(record)
   if (buffer.length > bufferLimit) buffer.splice(0, buffer.length - bufferLimit)
   for (const listener of listeners) { try { listener(record) } catch { /* 订阅方出错不影响写入 */ } }
+  if (currentDay) persistRecord(record, mode)
+}
+
+function persistRecord(record: LogRecord, mode: 'immediate' | 'buffered'): void {
   try {
     const line = JSON.stringify(record) + '\n'
     const bytes = Buffer.byteLength(line)
@@ -192,15 +330,22 @@ export function writeRecord(record: LogRecord): void {
     if (day !== currentDay) enterDay(day)
     if (!open[record.kind]) openFile(day, record.kind)
     const file = open[record.kind]!
-    // 行数到达阈值时裁掉最早的记录；先裁再写，保证文件不会长期超出上限。
-    if (file.lines + 1 > bufferLimit * TRIM_TRIGGER_FACTOR) trimFile(record.kind)
+    // 启动时先按实际行数续写。读到用户设置后再裁剪，避免用默认 500 行截断旧文件。
+    if (lineLimitLoaded && file.lines + 1 > bufferLimit * TRIM_TRIGGER_FACTOR) trimFile(record.kind)
     if (!open[record.kind]) openFile(day, record.kind)
     const target = open[record.kind]!
     if (!target.rotateFailed && target.bytes + bytes > MAX_FILE_BYTES) rotateFile(record.kind)
-    appendFileSync(open[record.kind]!.handle, line)
     const written = open[record.kind]!
+    written.pending.push(line)
+    written.pendingBytes += bytes
     written.bytes += bytes
     written.lines += 1
+    if (mode === 'immediate' || written.pendingBytes >= MAX_WAITING_BYTES) flushFileSync(written)
+    else if (written.pendingBytes >= BATCH_BYTES && !written.writing) void flushFile(written)
+    else if (!flushTimer) {
+      flushTimer = setTimeout(() => { void flushLogs() }, FLUSH_DELAY_MS)
+      flushTimer.unref()
+    }
   } catch { /* 写失败静默：日志不能拖垮业务 */ }
 }
 

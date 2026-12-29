@@ -72,6 +72,19 @@ function write(pluginId: string, record: IndexRecord): void {
   changed()
 }
 
+/** 清空插件数据时一并撤下搜索条目，防止旧文件路径和启动参数在重开后继续生效。 */
+export function clearLaunchIndex(pluginId: string): void {
+  kvStore.kvDelete(keyFor(pluginId))
+  if (!pluginRegistry.getManifest(pluginId)?.activation?.indexSync) {
+    if (records.delete(pluginId)) changed()
+    return
+  }
+  // 缺失记录会在解锁后立即唤醒插件重建索引。当前进程先使用空快照，卸载时随登记移除。
+  const revision = (records.get(pluginId)?.revision ?? 0) + 1
+  records.set(pluginId, { revision, dirty: false, buildRevision: pluginRegistry.getBuildRevision(pluginId), entries: [] })
+  changed()
+}
+
 /** Called at startup/registry changes, never once per keystroke. */
 export function initializeLaunchIndex(): void {
   if (!initialized) {

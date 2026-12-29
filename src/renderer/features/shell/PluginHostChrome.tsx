@@ -5,6 +5,7 @@
  */
 import { useShellStore } from '@renderer/stores/shellStore'
 import type { PluginChromeMode } from '@shared/types/plugin/presentation'
+import '@renderer/features/plugin-window/pluginLaunch.css'
 
 export function PluginHostChrome() {
   const tabs = useShellStore((s) => s.tabs)
@@ -61,15 +62,13 @@ export function PluginHostChrome() {
           </div>
         </div>
       )}
-      {!pluginReady && !pluginError && (
-        <div className="plugin-body plugin-launch-body">
-          <div className="plugin-launch-state" role="status" aria-live="polite">
-            <span className="plugin-launch-mark" aria-hidden="true">
-              <i /><i /><i />
-            </span>
-            <strong className="plugin-launch-title">{tab.title}</strong>
-            <span className="plugin-launch-caption">正在载入插件</span>
-          </div>
+      {!pluginError && (
+        <div className="plugin-host-spacer" data-background={plugin?.ui?.background} aria-hidden={pluginReady}>
+          {!pluginReady && (
+            <div key={tab.id} className="plugin-body pk-loading-state is-plugin-launch" role="status">
+              {tab.status === 'queued' ? `排队等待启动 ${tab.title}…` : `正在启动 ${tab.title}…`}
+            </div>
+          )}
         </div>
       )}
       {pluginError && (
@@ -88,9 +87,6 @@ export function PluginHostChrome() {
             )}
           </div>
         </div>
-      )}
-      {pluginReady && !pluginError && (
-        <div className="plugin-host-spacer" data-background={plugin?.ui?.background} aria-hidden="true" />
       )}
     </div>
   )

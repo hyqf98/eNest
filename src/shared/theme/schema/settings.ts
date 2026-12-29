@@ -1,6 +1,6 @@
 /** 主题设置只能绑定宿主预定义的外观语义；字段类型、默认值和控件提示须与目标约束一致。 */
 import type { ThemeBackgroundKey, ThemeColorToken, ThemeComponentKey, ThemeFieldCondition, ThemeFontKey, ThemeLayoutKey, ThemeNotificationKey, ThemeSettingBinding, ThemeSettingOptionPreview, ThemeSettingPresentation, ThemeSettingValue, ThemeSettingsField, ThemeSettingsSchema, ThemeSplashKey } from '@shared/types/appearance'
-import { isAnimationLevel } from '@shared/theme/animationLevel'
+import { isAnimationLevel, isLoadingRunner } from '@shared/theme/animationLevel'
 import { isLegacyBackgroundEffect } from '@shared/theme/backgroundEffects'
 import { backgroundPalette, isSafePalettePaint } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { isPluginAssetPath } from '@shared/plugin/contract'
@@ -30,7 +30,7 @@ function binding(value: unknown, path: string): ThemeSettingBinding {
     if (target === 'component') return { target, key: bag.key as ThemeComponentKey }
     return { target, key: bag.key as ThemeFontKey }
   }
-  if (target === 'animation' && bag.key === 'level') return { target, key: 'level' }
+  if (target === 'animation' && (bag.key === 'level' || bag.key === 'runner')) return { target, key: bag.key }
   // 设置绑定只接受标量键：choreography 是整块对象，不能当成一个可调字段暴露。
   if (target === 'splash' && bag.key !== 'choreography' && SPLASH_KEYS.has(String(bag.key))) return { target, key: bag.key as ThemeSplashKey }
   if (target === 'notification' && NOTIFICATION_KEYS.has(String(bag.key))) return { target, key: bag.key as ThemeNotificationKey }
@@ -72,7 +72,7 @@ function bindingMatchesField(field: ThemeSettingsField): boolean {
       (binding.target === 'layout' && field.binding.key === 'tabAutoHide')
   }
   if (field.type === 'select') {
-    if (binding.target === 'animation') return binding.key === 'level'
+    if (binding.target === 'animation') return true
     return (binding.target === 'layout' || binding.target === 'background' || binding.target === 'component' || binding.target === 'notification' || binding.target === 'splash') && bindingValueType(binding) !== 'media' && bindingValueType(binding) !== 'color'
   }
   if (field.type === 'font') return binding.target === 'font'
@@ -189,7 +189,7 @@ function semanticChoiceAllowed(binding: ThemeSettingBinding, value: unknown, pal
   if (binding.target === 'layout' && binding.key === 'orbDock') return value === 'left' || value === 'right'
   if (binding.target === 'layout' && binding.key === 'settingsTransition') return validSettingsTransition(value)
   if (binding.target === 'layout' && binding.key === 'detailTransition') return validDetailTransition(value)
-  if (binding.target === 'animation') return isAnimationLevel(value)
+  if (binding.target === 'animation') return binding.key === 'runner' ? isLoadingRunner(value) : isAnimationLevel(value)
   if (binding.target === 'splash' && binding.key === 'type') return SPLASH_TYPES.has(String(value))
   if (binding.target === 'background') {
     if (binding.key === 'kind') return BACKGROUND_KINDS.has(String(value))

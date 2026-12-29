@@ -108,7 +108,9 @@ export function registerShellAppearanceHandlers(): void {
       return true
     }
     if (!visible && homeSurfaceManager.isPresented) {
-      await flushShellPaint()
+      // 活动插件的原生正文已经可见，立即撤下首页，防止透明正文短暂透出旧图标。
+      const active = pluginHost.getActive()
+      if (!active || pluginHost.getState(active) !== 'active') await flushShellPaint()
       if (!current()) return
     }
     try {

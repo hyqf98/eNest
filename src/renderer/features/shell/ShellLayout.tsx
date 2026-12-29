@@ -152,7 +152,7 @@ export function ShellLayout({ onSettingsPainted, onSettingsExited, onHomeRecover
           onMotionComplete={onTitlebarMotionComplete}
         />
         <div className="stage" ref={stageRef}>
-          <Suspense fallback={<div className="page" role="status" aria-busy="true"><div className="empty">{t('common.loading')}</div></div>}>
+          <Suspense fallback={<div className="pk-loading-state is-overlay" role="status">{t('common.loading')}</div>}>
             {view === 'home' && homeFailure && <HomeRecovery failure={homeFailure} onRecovered={onHomeRecovered} />}
             {view === 'settings' && <SettingsSurfaceController onPainted={onSettingsPainted} />}
           </Suspense>

@@ -387,6 +387,16 @@ body {
   line-height: 1;
 }
 .orb-icon { object-fit: contain; }
+/* 启动环沿球面内缘旋转，外侧保留选中高光，角标仍在上层。 */
+.orb-tab .orb-launch-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  --launch-ring-inset: 0px;
+}
+.orb-launch-ring.enest-launching { box-shadow: inset 0 0 0 2.5px var(--orb-face-bg); }
+.orb-panel[inert] .orb-launch-ring::after { animation-play-state: paused; }
 .orb-icon[hidden], .orb-glyph[hidden], .orb-badge[hidden] { display: none; }
 .orb-badge {
   /* 焦点下方的图标露出下半圆，角标也放到下缘。焦点及上方的角标沿用上缘。 */

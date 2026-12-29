@@ -6,6 +6,7 @@ import { InstallDropOverlay } from './InstallDropOverlay'
 import { InstallProgressList, type InstallText } from './InstallProgressPanel'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import '@renderer/styles/tokens.css'
+import '@renderer/styles/loading.css'
 import './install.css'
 import '@renderer/styles/appearance.css'
 

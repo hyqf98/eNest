@@ -5,17 +5,20 @@
  * 热更新由壳子自动负责：优先拉起开发服务走框架 HMR，否则监听目录变更自动重载。
  * 列表标签显示后台自动识别结果（Vite / Next / Nuxt / webpack / 自定义命令 / 静态 HTML / 构建产物）。
  */
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { isDebugRunning, useShellStore } from '@renderer/stores/shellStore'
 import { notify } from '@renderer/features/notification/notifyService'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { shellApi } from '@renderer/services/shellApi'
+import type { PluginSummary } from '@shared/types/plugin/market'
+import type { PluginTabStatus } from '@shared/types/ipc/shellEvents'
 import type { MissingDevPlugin } from '@shared/types/ipc/development'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { ExpandSearch } from '@renderer/components/ui/ExpandSearch'
-import { ExternalLinkIcon, PlayIcon, PlusIcon, StopIcon, Trash2Icon } from '@renderer/components/icons'
+import { CodeIcon, ExternalLinkIcon, PlayIcon, PlusIcon, SearchIcon, StopIcon, Trash2Icon } from '@renderer/components/icons'
+import { SettingsEmpty } from './SettingsFields'
 import { SettingsPluginRow } from './SettingsPluginRow'
 import { RuntimeLogCard } from './RuntimeLogCard'
 
@@ -26,12 +29,10 @@ export function DevConsoleSection() {
   const loadDevPlugin = useShellStore((s) => s.loadDevPlugin)
   const startDebugPlugins = useShellStore((s) => s.startDebugPlugins)
   const debugStarts = useShellStore((s) => s.debugStarts)
-  const otherDevPluginIds = useShellStore((s) => s.otherDevPluginIds)
-  const stopDebugPlugin = useShellStore((s) => s.stopDebugPlugin)
+  const debugBatch = useShellStore((s) => s.debugBatch)
+  const debugStatuses = useShellStore((s) => s.debugStatuses)
   const removeDevPlugin = useShellStore((s) => s.removeDevPlugin)
-  const openPlugin = useShellStore((s) => s.openPlugin)
   const plugins = useShellStore((s) => s.plugins)
-  const tabs = useShellStore((s) => s.tabs)
   const [loading, setLoading] = useState(false)
   const [devQuery, setDevQuery] = useState('')
   // 登记还在但已无法加载的开发插件（目录被移走 / 清单读不出 / id 变了）：置灰展示，只允许移出
@@ -43,9 +44,10 @@ export function DevConsoleSection() {
     try { setMissingPlugins(await shellApi.listMissingDevPlugins?.() ?? []) }
     catch { setMissingPlugins([]) }
   }
-  useEffect(() => { void refreshMissing() }, [plugins])
-
   const devPlugins = plugins.filter((p) => p.dev === true)
+  // 端口和调试状态变化时不再逐一读取所有登记目录。
+  const sources = JSON.stringify(devPlugins.map(plugin => [plugin.id, plugin.sourcePath]))
+  useEffect(() => { void refreshMissing() }, [sources])
   // 搜索按名称 / 插件 ID / 本地路径匹配：路径片段常是找开发插件最快的入口。
   const devNeedle = devQuery.trim().toLowerCase()
   const matches = (name: string, id: string, path: string | undefined) => !devNeedle
@@ -54,7 +56,7 @@ export function DevConsoleSection() {
   // 失效项排在正常插件之后：它们是待处理的问题，不该压在正在开发的插件上面
   const visibleMissing = missingPlugins.filter(m => matches(shortId(m.id), m.id, m.path))
   const startable = visibleDevPlugins.filter(p => p.enabled !== false && !debugStarts.has(p.id)
-    && !isDebugRunning(p.id, tabs, otherDevPluginIds))
+    && !isDebugRunning(debugStatuses.get(p.id)))
 
   const load = async () => {
     if (loading) return
@@ -67,11 +69,6 @@ export function DevConsoleSection() {
     } finally {
       setLoading(false)
     }
-  }
-
-  const handleRemove = async (id: string, name: string) => {
-    if (!await confirmAction({ title: t('devConsole.remove'), message: t('devConsole.removeConfirm', { name }), confirmLabel: t('devConsole.remove') })) return
-    await removeDevPlugin(id)
   }
 
   /** 失效的开发插件没有视图、服务或监听可释放，移出只是去掉登记。 */
@@ -92,19 +89,6 @@ export function DevConsoleSection() {
     return t('devConsole.missingManifest')
   }
 
-  /** 区分尚未准备的开发服务、实际连接的服务、离线产物和静态源码。 */
-  const kindLabel = (kind: string | undefined, runningServer: boolean, builtPreview: boolean, pendingServer: boolean) => {
-    if (builtPreview) return t('devConsole.kindDist')
-    if (runningServer || pendingServer) {
-      const label = t(pendingServer ? 'devConsole.kindPending' : 'devConsole.kindServer')
-      if (kind === 'vite' || kind === 'next' || kind === 'nuxt' || kind === 'webpack' || kind === 'custom') {
-        return `${label} · ${t(`devConsole.kind.${kind}`)}`
-      }
-      return label
-    }
-    return t('devConsole.kindStatic')
-  }
-
   return (
     <>
       {/* 「开发者」与「开发中」并在同一张卡片里：加载入口与插件列表是一件事的两步，
@@ -118,76 +102,36 @@ export function DevConsoleSection() {
                 label={t('devConsole.searchPlaceholder')} clearLabel={t('common.clearSearch')} />
             ) : null}
             <IconButton side="left" label={t('devConsole.browse')} icon={<PlusIcon />} disabled={loading} aria-busy={loading} onClick={() => void load()} />
-            {devPlugins.length > 0 && (
-              <Button variant="primary" size="sm" disabled={!startable.length}
-                onClick={() => void startDebugPlugins(startable.map(plugin => plugin.id))}>
-                <PlayIcon size={14} />
-                {t(devNeedle ? 'devConsole.startMatches' : 'devConsole.startAll')}
+            {(devPlugins.length > 0 || debugBatch) && (
+              <Button variant="primary" size="sm" className="dev-start-batch"
+                disabled={!!debugBatch || !startable.length} aria-busy={!!debugBatch}
+                onClick={() => void startDebugPlugins(startable.map(plugin => plugin.id), 'batch')}>
+                {debugBatch ? (
+                  <>
+                    <span className="enest-runner" aria-hidden="true" />
+                    {t('devConsole.starting')}
+                    <span className="dev-start-progress">{debugBatch.done}/{debugBatch.total}</span>
+                  </>
+                ) : (
+                  <>
+                    <PlayIcon size={14} />
+                    {t(devNeedle ? 'devConsole.startMatches' : 'devConsole.startAll')}
+                  </>
+                )}
               </Button>
             )}
           </div>
         </div>
-        <p className="hint">{t('devConsole.subtitle')}</p>
-        {(devPlugins.length > 0 || missingPlugins.length > 0) && (
+        {devPlugins.length === 0 && missingPlugins.length === 0 ? (
+          <SettingsEmpty icon={<CodeIcon />} title={t('devConsole.empty')} hint={t('devConsole.subtitle')} />
+        ) : (
           <>
-            {visibleDevPlugins.length === 0 && visibleMissing.length === 0 ? <p className="desc" role="status">{t('devConsole.searchEmpty')}</p> : (
+            <p className="hint">{t('devConsole.subtitle')}</p>
+            {visibleDevPlugins.length === 0 && visibleMissing.length === 0 ? <SettingsEmpty icon={<SearchIcon />} title={t('devConsole.searchEmpty')} /> : (
               <div className="dev-plugin-list" data-scrollbar="auto-hide">
-                {visibleDevPlugins.map((p) => {
-                  const running = isDebugRunning(p.id, tabs, otherDevPluginIds)
-                  const pending = debugStarts.get(p.id)
-                  const busy = !!pending || tabs.some(tab => tab.pluginId === p.id && tab.status === 'loading')
-                  const server = running && !!p.devUrl
-                  const pendingServer = !server && p.devSource === true && !!p.devKind && p.devKind !== 'static'
-                  const kind = kindLabel(p.devKind, server, !server && p.devSource === false, pendingServer)
-                  const status = busy ? t(pending === 'queued' ? 'devConsole.queued' : 'devConsole.starting') : kind
-                  return (
-                    <SettingsPluginRow
-                      key={p.id}
-                      plugin={p}
-                      running={running && !busy}
-                      detail={`${p.rootPath ?? '—'}${server ? ` · ${p.devUrl}` : ''}`}
-                      badges={
-                        <>
-                          <span className="tag">{p.enabled === false ? t('plugin.disabled') : status}</span>
-                          {server && p.devCommand ? <code className="dev-command-tag">{p.devCommand}</code> : null}
-                        </>
-                      }
-                    >
-                      {/* 三个动作都用图标：文字按钮在重复列表里占宽且不齐，
-                          功能名走悬停提示，与设置页其它行保持一致。 */}
-                      <div className="dev-plugin-actions">
-                        {running ? (
-                          <>
-                            <IconButton
-                              label={t('devConsole.view')}
-                              icon={<ExternalLinkIcon />}
-                              onClick={() => void openPlugin(p.id)}
-                            />
-                            <IconButton
-                              label={t('devConsole.stop')}
-                              icon={<StopIcon />}
-                              onClick={() => void stopDebugPlugin(p.id)}
-                            />
-                          </>
-                        ) : (
-                          <IconButton
-                            label={busy ? status : t('devConsole.start')}
-                            icon={<PlayIcon />}
-                            disabled={busy || p.enabled === false}
-                            aria-busy={busy}
-                            onClick={() => void startDebugPlugins([p.id])}
-                          />
-                        )}
-                        <IconButton
-                          tone="danger"
-                          label={t('devConsole.remove')}
-                          icon={<Trash2Icon />}
-                          onClick={() => void handleRemove(p.id, p.name)}
-                        />
-                      </div>
-                    </SettingsPluginRow>
-                  )
-                })}
+                {visibleDevPlugins.map(plugin => (
+                  <DevPluginRow key={plugin.id} plugin={plugin} pageStatus={debugStatuses.get(plugin.id)} requested={debugStarts.has(plugin.id)} />
+                ))}
                 {visibleMissing.map((item) => (
                   <SettingsPluginRow
                     key={`missing:${item.id}`}
@@ -216,3 +160,89 @@ export function DevConsoleSection() {
     </>
   )
 }
+
+/** 同一批里只更新发生变化的行，避免每个进度消息都重建所有图标和提示。 */
+const DevPluginRow = memo(function DevPluginRow({ plugin, pageStatus, requested }: {
+  plugin: PluginSummary
+  pageStatus?: PluginTabStatus
+  requested: boolean
+}) {
+  const { t } = useI18n()
+  const { removeDevPlugin, startDebugPlugins, activateTab, openPlugin, stopDebugPlugin } = useShellStore.getState()
+  const handleRemove = async (id: string, name: string) => {
+    if (!await confirmAction({ title: t('devConsole.remove'), message: t('devConsole.removeConfirm', { name }), confirmLabel: t('devConsole.remove') })) return
+    await removeDevPlugin(id)
+  }
+
+  /** 区分尚未准备的开发服务、实际连接的服务、离线产物和静态源码。 */
+  const kindLabel = (kind: string | undefined, runningServer: boolean, builtPreview: boolean, pendingServer: boolean) => {
+    if (builtPreview || kind === 'build') return t('devConsole.kindDist')
+    if (runningServer || pendingServer) {
+      const label = t(pendingServer ? 'devConsole.kindPending' : 'devConsole.kindServer')
+      if (kind === 'vite' || kind === 'next' || kind === 'nuxt' || kind === 'webpack' || kind === 'custom') {
+        return `${label} · ${t(`devConsole.kind.${kind}`)}`
+      }
+      return label
+    }
+    return t('devConsole.kindStatic')
+  }
+
+  const running = isDebugRunning(pageStatus)
+  const queued = pageStatus === 'queued' || (requested && !running)
+  const busy = queued || pageStatus === 'loading'
+  const server = running && !queued && !!plugin.devUrl
+  const pendingServer = !server && plugin.devSource === true && !!plugin.devKind && plugin.devKind !== 'static'
+  const kind = kindLabel(plugin.devKind, server, !server && plugin.devSource === false, pendingServer)
+  const status = busy ? t(queued ? 'devConsole.queued' : 'devConsole.starting') : kind
+  return (
+    <SettingsPluginRow
+      plugin={plugin}
+      running={running && !busy}
+      detail={`${plugin.rootPath ?? '—'}${server ? ` · ${plugin.devUrl}` : ''}`}
+      badges={
+        <>
+          <span className="tag">{plugin.enabled === false ? t('plugin.disabled') : status}</span>
+          {(server || plugin.devKind === 'build') && plugin.devCommand ? <code className="dev-command-tag">{plugin.devCommand}</code> : null}
+        </>
+      }
+    >
+      {/* 三个动作都用图标：文字按钮在重复列表里占宽且不齐，
+          功能名走悬停提示，与设置页其它行保持一致。 */}
+      <div className="dev-plugin-actions">
+        {running ? (
+          <>
+            <IconButton
+              label={t('devConsole.view')}
+              icon={<ExternalLinkIcon />}
+              aria-busy={busy}
+              onClick={() => {
+                const tab = useShellStore.getState().tabs.find(item => item.pluginId === plugin.id)
+                if (tab) void activateTab(tab.id)
+                else void openPlugin(plugin.id)
+              }}
+            />
+            <IconButton
+              label={t('devConsole.stop')}
+              icon={<StopIcon />}
+              onClick={() => void stopDebugPlugin(plugin.id)}
+            />
+          </>
+        ) : (
+          <IconButton
+            label={busy ? status : t('devConsole.start')}
+            icon={<PlayIcon />}
+            disabled={busy || plugin.enabled === false}
+            aria-busy={busy}
+            onClick={() => void startDebugPlugins([plugin.id])}
+          />
+        )}
+        <IconButton
+          tone="danger"
+          label={t('devConsole.remove')}
+          icon={<Trash2Icon />}
+          onClick={() => void handleRemove(plugin.id, plugin.name)}
+        />
+      </div>
+    </SettingsPluginRow>
+  )
+})

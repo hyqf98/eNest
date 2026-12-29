@@ -22,7 +22,7 @@ import { pluginHost } from '@main/plugin/PluginHost'
 import { uninstallPlugin } from '@main/plugin/PluginUninstaller'
 import { cancelPluginDeadlineTasks } from '@main/timer/deadlineTaskService'
 import { cancelFileSearch } from '@main/launcher/fileSearchService'
-import { applyPluginLaunchHotkeys, clearPluginLaunch, releasePluginLaunchHotkey } from '@main/hotkey/pluginLaunchHotkeys'
+import { applyPluginLaunchHotkeys, releasePluginLaunchHotkey } from '@main/hotkey/pluginLaunchHotkeys'
 import { openNativeModal } from '@main/window/modalSurface'
 import { nextHomeDataRevision, catalogItems, declaredHomeCards, publicText, publicTags, safePublicIcon, safeColor, getHomeCatalog } from './homeCatalogService'
 
@@ -225,8 +225,8 @@ export async function searchHome(
   if (!current()) return { items: [], revision: nextHomeDataRevision() }
   const signature = `${directory.revision}:${pluginRegistry.getCatalogRevision()}`
   if (session.signature !== signature) {
-    const market = catalogItems()
-    const byId = new Map(market.map(item => [item.pluginId, item]))
+    const catalog = catalogItems()
+    const byId = new Map(catalog.map(item => [item.pluginId, item]))
     const previous = session.catalogEntries, entries: HomeSearchSession['catalogEntries'] = new Map()
     const publish = (key: string, command: SearchFlight['command']): string => {
       const signature = JSON.stringify(command), existing = previous.get(key)
@@ -246,7 +246,8 @@ export async function searchHome(
       items.push(publicSearchItem(command, publish(command.id, command), undefined, plugin))
       if (items.length === 65_536) break
     }
-    for (const item of market.slice(0, 4096)) items.push({
+    // 仅本地存在的插件仍可通过启动命令搜索，市场结果与浏览目录使用相同的收录范围。
+    for (const item of catalog.filter(item => item.inMarket).slice(0, 4096)) items.push({
       ...item, handle: publish(`market:${item.pluginId}`, { kind: 'market', pluginId: item.pluginId }),
       kind: 'market', title: item.name, subtitle: item.description,
       aliases: [item.name, item.pluginId, item.description, item.category, item.author, ...(item.tags ?? [])].filter((value): value is string => typeof value === 'string')
@@ -400,12 +401,8 @@ async function launchHomePlugin(pluginId: string, context: HomeActionContext, ca
   }
   const result = await launchPlugin({ pluginId, source: 'settings', mode: 'shell', guard,
     ...(declaration?.openCode ? { enter: { code: declaration.openCode } } : {}) })
-  if (result.ok) {
-    // Presentation may already hide this Workspace; never hide a replacement surface.
-    if (context.isCurrent() && result.presentation !== 'none' && result.presentation !== 'quick') context.setHomeVisible(false)
-    return publicHostResult(result)
-  }
-  return context.isCurrent() ? publicHostResult(result) : { ok: false, error: 'home surface retired' }
+  // 接受启动请求时，插件可能刚开始导航。首页由主壳按活动标签的实际状态交接。
+  return result.ok || context.isCurrent() ? publicHostResult(result) : { ok: false, error: 'home surface retired' }
 }
 
 export async function runHomeAction(action: HomeAction, context: HomeActionContext): Promise<HomeActionResponse> {
@@ -496,7 +493,9 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
       if (!summary?.installed) return { ok: false, error: 'plugin is not installed' }
       if (action.type === 'setPluginEnabled' && typeof action.enabled !== 'boolean') return { ok: false, error: 'enabled must be a boolean' }
       const label = action.type === 'updatePlugin' ? '更新' : action.type === 'uninstallPlugin' ? '卸载' : action.enabled ? '启用' : '停用'
-      if (!await confirmHomeAction(context, `${label}插件 ${summary.name}?`, `ID：${pluginId}${action.type === 'uninstallPlugin' ? '\n这将删除插件及其本地数据。' : ''}`, action.type === 'uninstallPlugin')) {
+      const uninstall = action.type === 'uninstallPlugin'
+      const detail = uninstall ? '\n将关闭插件及其服务，删除安装包、私有文件、密钥、设置、快捷键和网页登录数据。此操作无法撤销。' : ''
+      if (!await confirmHomeAction(context, `${label}插件 ${summary.name}？`, `ID：${pluginId}${detail}`, uninstall)) {
         return { ok: false, error: 'cancelled' }
       }
       if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
@@ -512,10 +511,7 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
         return { ok: true, job: { id: job.id, name: job.name } }
       }
       if (action.type === 'uninstallPlugin') {
-        const result = await uninstallPlugin(pluginId)
-        if (result.ok) await clearPluginLaunch(pluginId)
-        void refreshPluginBackgrounds()
-        return publicHostResult(result)
+        return publicHostResult(await uninstallPlugin(pluginId))
       }
       const release = !action.enabled ? pluginHost.blockPlugin(pluginId) : () => {}
       try {

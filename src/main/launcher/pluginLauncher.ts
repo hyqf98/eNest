@@ -139,6 +139,11 @@ function captureOriginalTarget(revision: number): Promise<void> {
 export function launchPlugin(request: PluginLaunchRequest): Promise<PluginLaunchResult> {
   if (!request.presentationOnly) {
     if (request.source === 'mcp') return Promise.resolve({ ok: false, error: 'MCP requires a validated feature dispatch' })
+    if (request.source === 'settings' && request.mode === 'shell' && !request.enter && request.guard?.() !== false
+      && pluginHost.selectPendingDebugTab(request.pluginId)) {
+      intentRevision++
+      return Promise.resolve({ ok: true, presentation: 'shell' })
+    }
     const manifest = pluginRegistry.getManifest(request.pluginId)
     const feature = manifest?.features?.find(feature => feature.code === request.enter?.code)
     if (manifest?.activation || feature?.activation) return (async () => {

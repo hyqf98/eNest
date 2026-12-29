@@ -6,7 +6,7 @@
  */
 import { app } from 'electron'
 import { cpus, homedir, release, totalmem } from 'node:os'
-import { mkdir, open, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { getPluginDiagnostics } from '@main/plugin/diagnostics/pluginDiagnostics'
 import { getPluginMemorySnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
@@ -14,7 +14,7 @@ import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { appearanceService } from '@main/theme/appearanceService'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { redactText } from './logRedact'
-import { listLogFiles } from './logStore'
+import { flushLogs, listLogFiles } from './logStore'
 import type { LogExportPreview, LogExportResult, LogSensitiveHit } from '@shared/types/logging'
 
 /** 预览凭据的有效期；超时后需要重新点一次导出。 */
@@ -63,32 +63,40 @@ export function defaultArchiveName(): string {
   return `${EXPORT_DIR_PREFIX}${timestamp()}.zip`
 }
 
-/** 读取一个日志文件用于导出：超过上限的只取末尾，并在开头注明。 */
-async function readForExport(path: string): Promise<string> {
-  const { size } = await stat(path)
-  if (size <= MAX_FILE_BYTES) return readFile(path, 'utf8')
+/** 裁剪、轮转会替换同名文件。大小和正文从同一个打开的文件读取，避免用旧大小定位新文件。 */
+async function readForExport(path: string): Promise<{ text: string; bytes: number }> {
   const handle = await open(path, 'r')
   try {
-    const tail = Buffer.alloc(MAX_FILE_BYTES)
-    await handle.read(tail, 0, MAX_FILE_BYTES, size - MAX_FILE_BYTES)
-    // 从第一个换行处开始，避免开头是半行。
-    const start = tail.indexOf(10)
-    return `[文件较大，只保留末尾 ${Math.round(MAX_FILE_BYTES / 1048576)} MiB]\n${tail.subarray(start + 1).toString('utf8')}`
+    const { size } = await handle.stat()
+    const offset = Math.max(0, size - MAX_FILE_BYTES)
+    const data = Buffer.alloc(size - offset)
+    let length = 0
+    while (length < data.length) {
+      const { bytesRead } = await handle.read(data, length, data.length - length, offset + length)
+      if (!bytesRead) break
+      length += bytesRead
+    }
+    if (!offset) return { text: data.toString('utf8', 0, length), bytes: size }
+    // 从第一个换行处开始，避免开头是半行；短读只导出实际收到的字节。
+    const start = data.subarray(0, length).indexOf(10) + 1
+    const text = `[文件较大，只保留末尾 ${Math.round(MAX_FILE_BYTES / 1048576)} MiB]\n${data.toString('utf8', start, length)}`
+    return { text, bytes: size }
   } finally { await handle.close() }
 }
 
 /** 扫描所有日志文件并生成预览：每个文件多少行、多大，以及命中的敏感内容在哪些行。
     异步逐个处理：保留期内可能有上百 MB 日志，同步读会卡住主进程。 */
 export async function previewExport(): Promise<LogExportPreview> {
+  await flushLogs()
   const files = listLogFiles()
   const sensitive: LogSensitiveHit[] = []
   const entries: LogExportPreview['files'] = []
   for (const { absolute, relative } of files) {
     try {
-      const text = await readForExport(absolute)
+      const { text, bytes } = await readForExport(absolute)
       const { hits } = redactText(text, homedir())
       for (const hit of hits.slice(0, MAX_HITS_PER_FILE)) sensitive.push({ file: relative, line: hit.line, kind: hit.kind })
-      entries.push({ path: relative, lines: text.split('\n').length, bytes: (await stat(absolute)).size })
+      entries.push({ path: relative, lines: text.split('\n').length, bytes })
     } catch { entries.push({ path: relative, lines: 0, bytes: 0 }) }
   }
   pending = { createdAt: Date.now(), files }
@@ -153,6 +161,8 @@ export async function performExport(token: number, archivePath: string): Promise
   if (!current || token !== previewSequence || current.createdAt + PREVIEW_TTL_MS < Date.now()) return { cancelled: true }
   pending = null
   const { default: AdmZip } = await import('adm-zip')
+  // 保存对话框期间仍可产生日志。重新提交已缓冲的行，导出范围仍以已预览的文件为准。
+  await flushLogs()
   const zip = new AdmZip()
   let count = 0
   let totalBytes = 0
@@ -165,7 +175,7 @@ export async function performExport(token: number, archivePath: string): Promise
     if (totalBytes >= MAX_TOTAL_BYTES) { truncated = true; break }
     try {
       // 包内按「logs/日期/文件名」还原层级，读的人能对上是哪一天的日志。
-      const text = redactText(await readForExport(absolute), homedir()).text
+      const text = redactText((await readForExport(absolute)).text, homedir()).text
       const buffer = Buffer.from(text, 'utf8')
       // 加入这个文件会超过总量上限时跳过它，并把后面的也一起停掉。
       if (totalBytes + buffer.length > MAX_TOTAL_BYTES) { truncated = true; break }

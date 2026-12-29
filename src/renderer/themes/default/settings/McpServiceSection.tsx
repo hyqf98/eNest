@@ -4,7 +4,7 @@
  * 仅壳视图可调用（原生 IPC 已校验 sender 角色）；mock 预览不轮询。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRightIcon, CopyIcon, RotateCwIcon } from '@renderer/components/icons'
+import { ChevronRightIcon, CopyIcon, PlugIcon, RotateCwIcon } from '@renderer/components/icons'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Switch } from '@renderer/components/ui/Switch'
 import { Input } from '@renderer/components/ui/Input'
@@ -16,6 +16,7 @@ import type { McpCatalogToolState, McpStatus } from '@shared/types/mcpSettings'
 import type { McpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import { SettingsPluginRow } from './SettingsPluginRow'
+import { SettingsEmpty } from './SettingsFields'
 
 const STATE_KEYS: Record<McpStatus['state'], { key: string; cls: string }> = {
   disabled: { key: 'settings.mcpState.disabled', cls: 'mcp-state-off' },
@@ -96,7 +97,8 @@ export function McpServiceSection() {
   const [status, setStatus] = useState<McpStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [portDraft, setPortDraft] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [operation, setOperation] = useState<'configure' | 'copy' | null>(null)
+  const busy = operation !== null
   const [tools, setTools] = useState<McpCatalogToolState[] | null>(null)
   const [toolSwitches, setToolSwitches] = useState<McpToolSwitchSettings>({})
   const [switchBusy, setSwitchBusy] = useState(false)
@@ -194,7 +196,7 @@ export function McpServiceSection() {
     if (busy || configuring.current) return
     configuring.current = true
     const current = ++revision.current
-    setBusy(true)
+    setOperation('configure')
     try {
       await statusRead.current
       if (!mounted.current || current !== revision.current) return
@@ -211,7 +213,7 @@ export function McpServiceSection() {
       }
     } finally {
       configuring.current = false
-      if (mounted.current && current === revision.current) setBusy(false)
+      if (mounted.current && current === revision.current) setOperation(null)
     }
   }
 
@@ -237,14 +239,14 @@ export function McpServiceSection() {
   }
 
   const handleCopyConnection = async () => {
-    setBusy(true)
+    setOperation('copy')
     try {
       await shellApi.copyMcpConnectionConfig()
       notify.success(t('settings.mcpState.connectionCopied'))
     } catch (error) {
       notify.error(error instanceof Error ? error.message : String(error))
     } finally {
-      setBusy(false)
+      setOperation(null)
     }
   }
 
@@ -324,9 +326,12 @@ export function McpServiceSection() {
               title={t('mcp.enable')}
             />
             {/* 关闭时不显示状态文字：开关本身已经说明服务没开，再挂一个「未启用」是重复。 */}
-            {stateMeta && status?.state !== 'disabled'
-              ? <span className={`mcp-state ${stateMeta.cls}`}>{t(stateMeta.key)}</span>
-              : null}
+            {(!status && !loadError) || operation === 'configure'
+              ? <span className="pk-loading-state is-compact" role="status">{t('common.loading')}</span>
+              : stateMeta && status?.state !== 'disabled' && <span className={`mcp-state ${stateMeta.cls}`} role="status">
+                  {status?.state === 'starting' && <span className="enest-runner" aria-hidden="true" />}
+                  {t(stateMeta.key)}
+                </span>}
           </div>
         </div>
 
@@ -354,8 +359,8 @@ export function McpServiceSection() {
               <p className="mcp-endpoint-hint">{t('mcp.portHint')}</p>
             </div>
             <div className="mcp-actions">
-              <IconButton label={t('mcp.copyConnection')} icon={<CopyIcon />} disabled={busy} onClick={() => void handleCopyConnection()} />
-              <IconButton label={t('mcp.refresh')} icon={<RotateCwIcon />} onClick={() => { void refresh(); setCatalogRefresh(value => value + 1) }} />
+              <IconButton label={t('mcp.copyConnection')} icon={<CopyIcon />} disabled={busy} aria-busy={operation === 'copy'} onClick={() => void handleCopyConnection()} />
+              <IconButton label={t('mcp.refresh')} icon={<RotateCwIcon />} disabled={toolsLoading} aria-busy={toolsLoading && tools !== null} onClick={() => { void refresh(); setCatalogRefresh(value => value + 1) }} />
             </div>
           </>
         ) : null}
@@ -370,8 +375,8 @@ export function McpServiceSection() {
           <div className="mcp-tools-block" aria-busy={toolsLoading}>
             <div className="dev-card-head">
               <h3 className="mcp-tools-title">{t('mcp.toolsTitle')}</h3>
-              {toolsLoading ? <span className="desc">{t('common.loading')}</span> : null}
             </div>
+            {tools === null && toolsLoading && <div className="pk-loading-state" role="status">{t('common.loading')}</div>}
             {toolsError ? <p className="mcp-error" role="alert">{toolsError}</p> : groupedTools.length > 0 ? (
               <div className="dev-plugin-list" data-scrollbar="auto-hide">
                 {groupedTools.map(group => (
@@ -385,7 +390,7 @@ export function McpServiceSection() {
                   />
                 ))}
               </div>
-            ) : tools !== null && !toolsLoading && <p className="desc" role="status">{t('mcp.toolsEmpty')}</p>}
+            ) : tools !== null && <SettingsEmpty icon={<PlugIcon />} title={t('mcp.toolsEmpty')} />}
           </div>
         )}
       </div>

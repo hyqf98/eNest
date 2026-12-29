@@ -53,6 +53,8 @@ export interface PerformancePluginRow {
   /** 独占内存，字节 */
   memoryBytes: number | null
   sharedMemoryBytes: number | null
+  /** 列表、排行和告警采用的已测内存下限。整组共享的开发服务仅计入应用总量。 */
+  attributedMemoryBytes?: number
   /** 单核口径的百分比，可以超过 100；进程累计时间读不到时为 null */
   cpuOneCorePercent: number | null
   processCount: number

@@ -67,8 +67,6 @@
 .perf-plugins-actions { display: flex; align-items: center; gap: 6px; }
 .perf-plugins-summary { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 12px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
 .perf-shared-note { margin: 0 0 10px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
-.perf-paused { color: var(--text-3); }
-.perf-empty { margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .perf-plugin-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 /* 一个条目 = 主行 + 可选的展开区。告警底色画在条目上，展开区和主行连成一块。 */
 .perf-plugin-item { min-width: 0; border-radius: var(--radius-sm); background: var(--perf-surface); }

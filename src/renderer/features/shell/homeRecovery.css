@@ -70,6 +70,7 @@
   border: 1px solid var(--border);
   font-weight: 550;
 }
+.home-recovery-list .plugin-icon.enest-launching { overflow: visible; --launch-ring-inset: -4px; }
 .home-recovery-list .btn:is(:hover, :focus-visible) { border-color: var(--accent); background: var(--accent-soft); }
 .home-recovery-name { white-space: normal; overflow-wrap: anywhere; }
 .home-recovery-empty { margin-top: 15vh; color: var(--text-2); text-align: center; }

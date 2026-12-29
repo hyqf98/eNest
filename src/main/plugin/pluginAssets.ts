@@ -1,9 +1,12 @@
 /** 管理插件私有图片及元数据的配额、读写和清理；旧 blob 路径仍共享同一所有者队列。 */
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import { constants, lstat, mkdir, open, readdir, realpath, rename, rm, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppPaths } from '@main/paths/pathsService'
+import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
+import { DATA_SUBDIR } from '@shared/shell/application'
+import { pluginPrivateNamespace } from './pluginPrivatePaths'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import type { PluginAsset, PluginAssetGetResult, PluginAssetMime, PluginAssetPutInput, PluginAssetPutResult, PluginBlob } from '@shared/types/storage'
 import { syncDirectory } from './pluginStorageIO'
@@ -73,7 +76,7 @@ async function directory(pluginId: string, legacy: boolean, create = false, scop
   scope && current(scope)
   const data = await realpath(getAppPaths().data)
   const base = join(data, legacy ? 'plugin-attachments' : 'plugin-assets')
-  const hash = createHash('sha256').update(pluginId).digest('hex')
+  const hash = pluginPrivateNamespace(pluginId)
   const paths = legacy ? [base, join(base, hash)] : [base, join(base, hash), join(base, hash, 'files')]
   for (const path of paths) {
     scope && current(scope)
@@ -332,10 +335,12 @@ export function clearPluginAssets(pluginId: string): Promise<void> {
   if (scope?.isCurrent() && !scope.signal.aborted) throw new Error('Close the plugin runtime before clearing private images')
   const task = (async () => {
     await queues.get(pluginId)?.tail.catch(() => {})
-    for (const legacy of [false, true]) {
-      const dir = await directory(pluginId, legacy)
-      if (dir) await rm(legacy ? dir : join(dir, '..'), { recursive: true, force: true })
-    }
+    // 即使 files 子目录已丢失，仍要清掉拥有者目录内的元数据和中断写入的临时文件。
+    const results = await Promise.allSettled(['plugin-assets', 'plugin-attachments'].map(async name => {
+      const dir = await existingOwnedDirectory(getAppPaths().root, DATA_SUBDIR, name, pluginPrivateNamespace(pluginId))
+      if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 3 })
+    }))
+    for (const result of results) if (result.status === 'rejected') throw result.reason
   })().finally(() => { clearing.delete(pluginId) })
   clearing.set(pluginId, task)
   return task

@@ -301,8 +301,9 @@ class AppearanceService {
     }
     const profile = patchThemeProfile(pack, current, patch)
     const isActiveProfile = patch.theme.source === settings.active.source && patch.theme.id === settings.active.id
-    const resetPerformanceLimit = isActiveProfile && Object.keys(patch.values ?? {}).some(key =>
-      pack.settings.groups.some(group => group.fields.some(field => field.key === key && field.binding.target === 'animation')))
+    // 仅主动设置动画强度时重新尝试该档位，切换加载角色沿用当前性能限制。
+    const resetPerformanceLimit = isActiveProfile && pack.settings.groups.some(group => group.fields.some(field =>
+      field.binding.target === 'animation' && field.binding.key === 'level' && Object.hasOwn(patch.values ?? {}, field.key)))
     const next: AppearanceSettings = {
       ...settings,
       revision: settings.revision + 1,

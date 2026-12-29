@@ -8,10 +8,11 @@
  * 关键依赖：pathsService、logService。
  */
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppPaths } from '@main/paths/pathsService'
 import { logWarn } from '@main/logs/logService'
+import { writePluginMetadata } from './pluginStorageIO'
 
 interface DisabledFile {
   disabled: string[]
@@ -44,10 +45,19 @@ async function load(): Promise<Set<string>> {
   return cache
 }
 
-async function persist(set: Set<string>): Promise<void> {
+let writing = Promise.resolve()
+
+/** 关闭插件和批量卸载可能同时更新同一文件。新快照写入成功后再发布到缓存。 */
+async function setDisabled(id: string, disabled: boolean): Promise<void> {
+  const set = await load()
+  if (set.has(id) === disabled) return
+  const next = new Set(set)
+  if (disabled) next.add(id)
+  else next.delete(id)
   const file = disabledFilePath()
   await mkdir(getAppPaths().plugins, { recursive: true })
-  await writeFile(file, JSON.stringify({ disabled: [...set] }, null, 2), 'utf-8')
+  await writePluginMetadata(file, { disabled: [...next] })
+  cache = next
 }
 
 /** 预热缓存（scan 启动时调用），返回禁用 id 快照 */
@@ -65,16 +75,12 @@ export function isEnabledSync(id: string): boolean {
 
 /** 写入启用状态并落盘 */
 export async function persistPluginEnabled(id: string, enabled: boolean): Promise<void> {
-  const set = await load()
-  if (enabled) set.delete(id)
-  else set.add(id)
-  await persist(set)
+  const operation = writing.then(() => setDisabled(id, !enabled))
+  writing = operation.catch(() => {})
+  await operation
 }
 
 /** 卸载时清除该 id 的禁用记录（避免重装后仍被禁用） */
-export async function clearPluginDisabled(id: string): Promise<void> {
-  const set = await load()
-  if (set.delete(id)) {
-    await persist(set)
-  }
+export function clearPluginDisabled(id: string): Promise<void> {
+  return persistPluginEnabled(id, true)
 }

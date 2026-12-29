@@ -2,15 +2,16 @@
  * 开发服务可用时按需补齐后端和后台入口。离线预览缺少匹配的整包时，必须执行完整构建。
  * 同一源码的并发请求由 devPluginRuntime 合并，构建和服务启动共用它的取消信号。
  */
-import { readdir, stat } from 'node:fs/promises'
-import { join } from 'node:path'
-import { logInfo, logWarn } from '@main/logs/logService'
+import { readFile, readdir, stat } from 'node:fs/promises'
+import { join, relative, sep } from 'node:path'
+import { logInfo, logWarn, writeLog } from '@main/logs/logService'
+import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
 import { registerPluginProcess } from '@main/plugin/pluginOwnedProcesses'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
-import { sendShellEvent } from '@main/window/createShellWindow'
 import type { DevCommandPlan, DevCommandSpec } from '@shared/types/plugin/development'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { buildSpawnCandidates, killTree, pipeOutput, spawnCommand } from './devSpawn'
+import { devOutputParts } from './devCommandResolver'
 
 /** 新机器冷装依赖后再构建可能较慢；超时只放弃本次构建。 */
 const BUILD_TIMEOUT_MS = 10 * 60_000
@@ -27,24 +28,26 @@ export interface DevBuildOptions {
   signal?: AbortSignal
   isCurrent?: () => boolean
   reason?: string
-  /** 整包校验失败的原因。此时只编译后端无法修复前端入口或发布清单。 */
+  /** 本次需要完整构建的原因，包括编译页面和修复缺失、过期的发布包。 */
   fullBuildReason?: string
+  /** 已连接的开发服务负责页面资源，构建命令可只准备本机后端。 */
+  liveFrontend?: boolean
 }
 
 function emit(pluginId: string, level: 'info' | 'warn', message: string): void {
-  sendShellEvent({ type: 'plugin-log', pluginId, level, message: message.slice(0, 2000) })
+  writeLog({ kind: 'runtime', level, source: 'dev-build', pluginId, message: message.slice(0, 2000) })
 }
 
-/** Only these declarations run from built output in development. */
-function requiredEntries(manifest: PluginManifest): string[] {
-  return [manifest.backend?.entry, manifest.background?.entry]
+/** 开发服务和纯静态入口只依赖编译后的后台文件。构建预览还必须实际产出页面。 */
+function requiredEntries({ manifest, plan }: DevBuildTarget): string[] {
+  return [plan.preview ? manifest.main : undefined, manifest.backend?.entry, manifest.background?.entry]
     .filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
 }
 
-/** 入口缺失时需要整包构建，纯前端没有需要比对的产物。 */
+/** 只核对实际依赖的运行入口。 */
 async function oldestOutputTime(target: DevBuildTarget): Promise<number | null> {
   let oldest = Number.POSITIVE_INFINITY
-  for (const entry of requiredEntries(target.manifest)) {
+  for (const entry of requiredEntries(target)) {
     try { oldest = Math.min(oldest, (await stat(join(target.outputPath, entry))).mtimeMs) }
     catch { return null }
   }
@@ -67,10 +70,23 @@ const STALE_SCAN_MAX_DEPTH = 12
 const STALE_SCAN_BATCH_SIZE = 16
 const SOURCE_FILE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs|json)$/
 
+/** 只采信与当前后端产物匹配的依赖清单。路径仅用于过滤遍历结果，不按清单访问文件。 */
+async function readBackendInputs(target: DevBuildTarget, oldest: number): Promise<Set<string> | undefined> {
+  const path = join(target.sourcePath, '.cache', 'enest-backend-inputs.json')
+  try {
+    if ((await stat(path)).size > 512 * 1024) return
+    const record = JSON.parse(await readFile(path, 'utf8'))
+    if (record.id !== target.id || record.entry !== target.manifest.backend?.entry || record.mtimeMs !== oldest
+      || !Array.isArray(record.inputs) || !record.inputs.every((file: unknown) => typeof file === 'string' && file.startsWith('src/'))) return
+    return new Set(record.inputs)
+  } catch { return undefined }
+}
+
 /** 限量异步读取时间戳，遇到第一批过期文件就返回，避免打开小窗时主进程同步扫描整个插件。 */
 async function hasNewerSource(target: DevBuildTarget, oldest: number, options: DevBuildOptions): Promise<boolean> {
-  // 同一批构建产物与源码可能相差不到一个文件系统刻度，保留原来的 1 秒余量。
-  const threshold = oldest + 1000
+  const inputs = options.liveFrontend && target.manifest.backend && !target.manifest.background
+    ? await readBackendInputs(target, oldest) : undefined
+  const threshold = inputs ? oldest : oldest + 1000
   const files: string[] = []
   let visited = 0
   const checkBatch = async () => {
@@ -89,7 +105,12 @@ async function hasNewerSource(target: DevBuildTarget, oldest: number, options: D
         // 依赖、产物与缓存目录不是源码
         if (path === target.outputPath || entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'out' || entry.name.startsWith('.')) continue
         if (await walk(path, depth + 1)) return true
-      } else if (SOURCE_FILE.test(entry.name)) {
+      } else {
+        const file = relative(target.sourcePath, path).split(sep).join('/')
+        // src 也可能包含后端导入的共享逻辑，不能整目录跳过。删除输入同样需要重建。
+        if (inputs && file.startsWith('src/')) {
+          if (!inputs.delete(file) && !file.endsWith('/tsconfig.json') && !file.endsWith('/package.json')) continue
+        } else if (!SOURCE_FILE.test(entry.name)) continue
         files.push(path)
         if (files.length >= STALE_SCAN_BATCH_SIZE && await checkBatch()) return true
       }
@@ -97,6 +118,7 @@ async function hasNewerSource(target: DevBuildTarget, oldest: number, options: D
     return false
   }
   if (await walk(target.sourcePath, 0)) return true
+  if (inputs?.size) return true
   return !options.signal?.aborted && files.length > 0 && await checkBatch()
 }
 
@@ -106,9 +128,11 @@ export async function ensureDevBuild(target: DevBuildTarget, options: DevBuildOp
   const missing = oldest === null
   const stale = !missing && Number.isFinite(oldest) && await hasNewerSource(target, oldest, options)
   if (!missing && !stale) return 'skipped'
-  const build = stale ? target.plan.backend ?? target.plan.build : target.plan.build
+  // 独立后端可以直接用自己的编译器补齐。需要整包或缺失后台页时仍用完整构建。
+  const backendOnly = !options.fullBuildReason && !!target.manifest.backend && !target.manifest.background
+  const build = stale || backendOnly ? target.plan.backend ?? target.plan.build : target.plan.build
   if (!build) {
-    emit(target.id, 'warn', '需要构建插件，请在 package.json 声明构建命令后重载')
+    emit(target.id, 'warn', '需要构建插件，请在 package.json 或独立工程的 enest.dev.json 声明构建命令后重载')
     return 'failed'
   }
   if (options.signal?.aborted || options.isCurrent?.() === false) return 'failed'
@@ -122,7 +146,14 @@ async function runBuild(target: DevBuildTarget, build: DevCommandSpec, why: stri
   logInfo('dev', `${target.id}: build start reason=${reason} command=${build.label}`)
   emit(target.id, 'info', `${why}，正在运行 ${build.label} …`)
   try {
-    const child = await spawnCommand(target.sourcePath, buildSpawnCandidates(build, []), { ...process.env, ...build.env },
+    const parts = devOutputParts(target.plan.output)
+    await existingOwnedDirectory(target.sourcePath, ...parts)
+    if (options.signal?.aborted || options.isCurrent?.() === false) return false
+    const env = { ...process.env, ...build.env }
+    if (options.liveFrontend && target.manifest.backend && !target.manifest.background) env.ENEST_DEV_BACKEND = target.id
+    else delete env.ENEST_DEV_BACKEND
+    let closed: Promise<number | null> | undefined
+    const child = await spawnCommand(target.sourcePath, buildSpawnCandidates(build, []), env,
       warn => emit(target.id, 'warn', warn), {
         signal: options.signal,
         onChild: child => {
@@ -130,10 +161,15 @@ async function runBuild(target: DevBuildTarget, build: DevCommandSpec, why: stri
             pluginId: target.id, generation: scope?.owner.generation, kind: 'development',
             getPid: () => child.pid, stop: () => killTree(child)
           })
-          child.once('close', () => unregister())
+          // 创建过程中也可能取消。旧进程真正退出后，下一次构建才能接管同一个产物目录。
+          closed = new Promise(resolve => child.once('close', () => {
+            unregister()
+            resolve(child.exitCode)
+          }))
         }
       })
     if (!child) {
+      await closed
       if (!options.signal?.aborted) emit(target.id, 'warn', '构建命令未能启动，请检查插件的构建命令和本机环境后重试')
       return false
     }
@@ -144,7 +180,7 @@ async function runBuild(target: DevBuildTarget, build: DevCommandSpec, why: stri
     timer.unref()
     options.signal?.addEventListener('abort', abort, { once: true })
     if (options.signal?.aborted) abort()
-    const code = await new Promise<number | null>(resolve => child.once('close', () => resolve(child.exitCode)))
+    const code = await closed
     clearTimeout(timer)
     options.signal?.removeEventListener('abort', abort)
     if (options.signal?.aborted || options.isCurrent?.() === false) return false
@@ -153,7 +189,7 @@ async function runBuild(target: DevBuildTarget, build: DevCommandSpec, why: stri
       emit(target.id, 'warn', `构建失败（退出码 ${code ?? 'unknown'}），请检查上方的构建输出后重试`)
       return false
     }
-    const ready = await oldestOutputTime(target) !== null
+    const ready = !!await existingOwnedDirectory(target.sourcePath, ...parts) && await oldestOutputTime(target) !== null
     emit(target.id, ready ? 'info' : 'warn', ready ? '构建完成' : '构建命令已结束，但声明的产物仍缺失')
     return ready
   } catch (error) {

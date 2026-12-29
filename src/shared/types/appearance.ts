@@ -42,6 +42,15 @@ export interface ThemeNotificationStyle {
 }
 export type ThemeNotificationKey = keyof ThemeNotificationStyle
 
+/** 页面加载与任务进度使用的角色标识。软件开屏由主题的 splash 配置控制。 */
+export type LoadingRunner = 'sprout' | 'courier'
+export interface AppearanceAnimation {
+  requested: AnimationLevel
+  effective: AnimationLevel
+  continuous: boolean
+  runner?: LoadingRunner
+}
+
 /** 绑定只能指向宿主定义的外观语义，不能携带 CSS 选择器或可执行表达式。 */
 export type ThemeSettingBinding =
   | { target: 'token'; key: ThemeColorToken }
@@ -51,7 +60,7 @@ export type ThemeSettingBinding =
   | { target: 'font'; key: ThemeFontKey }
   | { target: 'splash'; key: ThemeSplashKey }
   | { target: 'notification'; key: ThemeNotificationKey }
-  | { target: 'animation'; key: 'level' }
+  | { target: 'animation'; key: 'level' | 'runner' }
 
 /**
  * 主题包只声明控件呈现偏好；具体交互与样式由宿主负责，不支持时回退到标准控件。
@@ -306,7 +315,7 @@ export interface ResolvedAppearance {
   splash: AppearanceSplash
   layout: AppearanceLayout
   notifications: ThemeNotificationStyle
-  animation: { requested: AnimationLevel; effective: AnimationLevel; continuous: boolean }
+  animation: AppearanceAnimation
   home: ThemeHomeReference
   quick?: import('./quickTheme').ThemeQuickReference
   chrome?: import('./themeChrome').ThemeChromeReference

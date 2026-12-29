@@ -9,6 +9,20 @@ function inside(parent: string, path: string): boolean {
   return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
 
+/** 包和私有数据的递归回收都要避开已登记的开发目录，包括本次启动没能加载的源码。 */
+export async function assertNoDevSourceOverlap(candidates: string[], sources: string[]): Promise<void> {
+  if (!candidates.length) return
+  // 多个开发插件共享同一批校验。分批解析避免串行等待每个路径，也限制磁盘并发。
+  for (let index = 0; index < sources.length; index += 8) {
+    await Promise.all(sources.slice(index, index + 8).map(async path => {
+      const source = await realpath(path).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return path; throw error })
+      if (candidates.some(candidate => inside(candidate, source) || inside(source, candidate))) {
+        throw new Error('Plugin storage overlaps a development source directory')
+      }
+    }))
+  }
+}
+
 async function matchesPackage(directory: string, id: string, version: string): Promise<boolean> {
   const file = join(directory, 'plugin.json')
   try {
@@ -30,9 +44,6 @@ export async function ownedPackageVersion(plugins: string, id: string, version: 
     throw new Error('Installed package identity changed')
   }
   const candidate = directory ?? join(await realpath(plugins), id, version)
-  for (const path of sources) {
-    const source = await realpath(path).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return path; throw error })
-    if (inside(candidate, source) || inside(source, candidate)) throw new Error('Package overlaps a development source directory')
-  }
+  await assertNoDevSourceOverlap([candidate], sources)
   return directory
 }

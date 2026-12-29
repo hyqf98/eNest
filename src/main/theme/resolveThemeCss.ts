@@ -6,6 +6,7 @@
 import type { PluginPreferredColorScheme } from '@shared/types/plugin/presentation'
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import { appearanceStyleProperties } from '@shared/theme/appearance'
+import { resolveLoadingRunner } from '@shared/theme/animationLevel'
 import scrollbarCss from '@shared/theme/scrollbar.css?raw'
 import applyPluginTheme from '@renderer/features/plugin-window/applyPluginTheme.js?raw'
 import { settingsStore } from '@main/settings/SettingsStore'
@@ -62,6 +63,8 @@ export function themeTokensToCss(
 ): string {
   const lines = Object.entries(resolved.appearance ? appearanceStyleProperties(resolved.appearance, { baseFontSize: 13 }) : resolved.tokens).map(([k, v]) => `  ${k}: ${v};`)
   lines.push(`  color-scheme: ${resolved.mode};`)
+  // 仅首帧样式表使用本地角色变量，主题切换由 data-runner 覆盖。主题数据不能指定图片地址。
+  lines.push(`  --enest-runner-image: var(--enest-${resolveLoadingRunner(resolved.appearance?.animation.runner)});`)
   if (opts?.transparent) {
     lines.push('  background: transparent !important;')
   }
@@ -85,6 +88,7 @@ export function themeTokensToInjectScript(
   const fonts = (general.customFonts ?? []).filter(font => selected.has(font.family)).slice(0, 8).map(font => ({ family: font.family, fileName: font.fileName }))
   const payload = JSON.stringify({ mode: resolved.mode, tokens: appearance ? appearanceStyleProperties(appearance, { baseFontSize: 13 }) : resolved.tokens,
     themeId: appearance?.theme.id, layout: appearance?.layout.variant,
+    runner: resolveLoadingRunner(appearance?.animation.runner),
     transparent: Boolean(opts?.transparent), animationLevel: appearance?.animation.effective ?? general.animationLevel,
     font: appearance?.fonts.body ?? [general.fontFamilyEn, general.fontFamily].filter(Boolean).join(', '), fontScale: appearance?.fonts.scale ?? Math.max(.9, Math.min(1.3, Number(general.fontSizeScale) || 1)), fonts })
   const script = `(${applyPluginTheme})(${payload}, ${JSON.stringify(scrollbarCss)})`

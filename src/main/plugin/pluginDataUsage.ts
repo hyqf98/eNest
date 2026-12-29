@@ -1,7 +1,7 @@
 /**
  * pluginDataUsage — 按插件统计数据根下的磁盘占用。
  * 职责：列出已安装插件各自在数据根下占用的 插件数据 / 图片 / 文件 / 其他，
- *       以及对不上任何已安装插件的「未归属」目录（已卸载残留或插件自建目录）。
+ *       仅把宿主私有存储中未被登记的命名空间列为可清理的未归属目录。
  * 设计：
  *  - 标准存储目录名是插件 ID 的 sha256（见 pluginPrivatePaths / pluginAssets / pluginFileStreams），
  *    这里对已知 ID 预先算一张 hash → id 表反查，不读取目录内任何业务内容；
@@ -15,9 +15,12 @@ import { join, relative, sep } from 'node:path'
 import { DATA_SUBDIR, PLUGINS_DIR } from '@shared/shell/application'
 import { kvStore } from '@main/db/sqliteService'
 import { getAppPaths } from '@main/paths/pathsService'
+import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
+import { readDevPluginRecords } from '@main/dev/devPluginsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getPluginMemoryDiagnosticSnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
-import { pluginPrivateNamespace, PRIVATE_DOCUMENTS_DIR, PRIVATE_EXTENSIONS_DIR, LOCAL_INBOX_GRANTS_DIR, DIRECTORY_GRANTS_DIR } from '@main/plugin/pluginPrivatePaths'
+import { pluginPrivateNamespace, PRIVATE_DOCUMENTS_DIR, PRIVATE_EXTENSIONS_DIR, PRIVATE_BACKEND_DIR, LOCAL_INBOX_GRANTS_DIR, DIRECTORY_GRANTS_DIR } from './pluginPrivatePaths'
+import { isPackageId } from './packageIdentity'
 import type { OrphanDataItem, PluginDataCategory, PluginDataUsage, PluginDataUsageItem } from '@shared/types/appData'
 
 /** 递归统计的条目上限：超过即记为不可读，防止异常目录拖住主进程 */
@@ -27,19 +30,26 @@ export const ASSETS_DIR = 'plugin-assets'
 export const LEGACY_ASSETS_DIR = 'plugin-attachments'
 export const FILES_DIR = 'plugin-files'
 export const SECRETS_DIR = 'secrets'
-/** data/ 下由宿主自己管理、不归任何插件的目录 */
-const HOST_OWNED_DATA_DIRS = new Set([
-  PRIVATE_DOCUMENTS_DIR, ASSETS_DIR, LEGACY_ASSETS_DIR, FILES_DIR, SECRETS_DIR, LOCAL_INBOX_GRANTS_DIR, DIRECTORY_GRANTS_DIR,
-  'plugin-storage', 'clipboard-blobs', 'legacy-migrations',
-])
+export const PRIVATE_STORAGE_DIRS = [PRIVATE_DOCUMENTS_DIR, ASSETS_DIR, LEGACY_ASSETS_DIR, FILES_DIR] as const
 
-export function pluginStorageHash(pluginId: string): string {
-  return pluginPrivateNamespace(pluginId)
+/** 旧版 appDataPath 是共享目录。短名、前缀和同名目录都不能作为删除凭据。 */
+export function isStorageNamespace(name: string): boolean {
+  return /^[a-f0-9]{64}$/.test(name)
 }
 
-/** 插件 ID 末段，与磁盘上插件自建目录的常见命名一致（com.github.eNest.markdown → markdown） */
-export function pluginShortName(pluginId: string): string {
-  return pluginId.slice(pluginId.lastIndexOf('.') + 1) || pluginId
+/** 开发登记可能暂时失联，安装包也可能正等待修复。两者的数据都仍有归属。 */
+export async function reservedStorageNamespaces(): Promise<Set<string>> {
+  const { root } = getAppPaths()
+  const plugins = await existingOwnedDirectory(root, PLUGINS_DIR)
+  const ids = new Set<string>()
+  if (plugins) {
+    for (const entry of await fs.readdir(plugins, { withFileTypes: true })) {
+      if (isPackageId(entry.name) && !entry.isFile()) ids.add(entry.name)
+    }
+  }
+  for (const record of await readDevPluginRecords(true)) ids.add(record.id)
+  for (const item of pluginRegistry.getInstalledDescriptors()) ids.add(item.id)
+  return new Set([...ids].map(pluginPrivateNamespace))
 }
 
 interface Budget { left: number }
@@ -79,17 +89,27 @@ async function measure(path: string, label: string, budget: Budget, unreadable: 
   return { bytes: size.bytes, count: size.count }
 }
 
-/** 目录里直接放置的文件，不计子目录 */
-async function looseFiles(path: string, budget: Budget): Promise<PluginDataCategory> {
+/** 私有目录根部还会有配额和迁移记录。子目录由各自的统计入口负责。 */
+async function looseFiles(path: string, budget: Budget, unreadable: string[]): Promise<PluginDataCategory> {
   let handle: Awaited<ReturnType<typeof fs.opendir>>
-  try { handle = await fs.opendir(path) } catch { return { bytes: 0, count: 0 } }
+  try { handle = await fs.opendir(path) } catch { unreadable.push(toRelative(getAppPaths().root, path)); return { bytes: 0, count: 0 } }
   const result = { bytes: 0, count: 0 }
   for await (const entry of handle) {
-    if (budget.left-- <= 0) break
+    if (budget.left-- <= 0) { unreadable.push(toRelative(getAppPaths().root, path)); break }
     const info = await fs.lstat(join(path, entry.name)).catch(() => null)
     if (info?.isFile()) { result.bytes += info.size; result.count++ }
   }
   return result
+}
+
+async function fileUsage(path: string, unreadable: string[]): Promise<PluginDataCategory> {
+  try {
+    const info = await fs.lstat(path)
+    if (info.isFile()) return { bytes: info.size, count: 1 }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') unreadable.push(toRelative(getAppPaths().root, path))
+  }
+  return { bytes: 0, count: 0 }
 }
 
 function add(into: PluginDataCategory, extra: PluginDataCategory): void {
@@ -121,15 +141,18 @@ async function recordOrphan(path: string, root: string, budget: Budget, unreadab
  * 统计全部已安装插件的占用。目录条目数超限或读失败的条目记入 unreadable，
  * 其余照常返回，不因单个异常目录让整页失败。
  */
-export async function collectPluginDataUsage(): Promise<PluginDataUsage> {
+export async function collectPluginDataUsage(clearTargets?: ReadonlySet<string>): Promise<PluginDataUsage> {
   const paths = getAppPaths()
   const dataDir = paths.data
   const budget: Budget = { left: MAX_ENTRIES }
   const unreadable: string[] = []
   const orphans: OrphanDataItem[] = []
-  const descriptors = pluginRegistry.getInstalledDescriptors()
-  const byHash = new Map(descriptors.map(item => [pluginStorageHash(item.id), item.id]))
-  const shortNames = new Set(descriptors.map(item => pluginShortName(item.id)))
+  const descriptors = pluginRegistry.getInstalledDescriptors().filter(item => !clearTargets || clearTargets.has(item.id))
+  const byHash = new Map(descriptors.map(item => [pluginPrivateNamespace(item.id), item.id]))
+  const reserved = clearTargets ? null : await reservedStorageNamespaces().catch(() => {
+    unreadable.push(PLUGINS_DIR)
+    return null
+  })
   const { bytes: kvBytes, keys: kvKeys } = storageBytesByPlugin()
 
   const items = new Map<string, PluginDataUsageItem>(descriptors.map(item => [item.id, {
@@ -143,55 +166,58 @@ export async function collectPluginDataUsage(): Promise<PluginDataUsage> {
     running: false,
   }]))
 
-  // 标准 hash 目录：首层目录名反查归属，认不出的进未归属
-  for (const [dirName, kind] of [
-    [PRIVATE_DOCUMENTS_DIR, 'documents'],
-    [ASSETS_DIR, 'assets'],
-    [LEGACY_ASSETS_DIR, 'assets'],
-    [FILES_DIR, 'files'],
-  ] as const) {
-    const base = join(dataDir, dirName)
-    const names = await fs.readdir(base).catch(() => [] as string[])
+  // 统计与删除都从同一个数据根解析路径，拒绝中间目录被替换为链接。
+  for (const dirName of PRIVATE_STORAGE_DIRS) {
+    const label = `${DATA_SUBDIR}/${dirName}`
+    const base = await existingOwnedDirectory(paths.root, DATA_SUBDIR, dirName).catch(() => { unreadable.push(label); return null })
+    if (!base) continue
+    const names = clearTargets ? [...byHash.keys()] : await fs.readdir(base).catch(() => { unreadable.push(label); return [] })
     for (const name of names) {
+      if (!isStorageNamespace(name)) continue
       const path = join(base, name)
       const owner = byHash.get(name)
-      if (!owner) { await recordOrphan(path, dataDir, budget, unreadable, orphans); continue }
+      if (!owner) {
+        if (reserved && !reserved.has(name)) await recordOrphan(join(dataDir, dirName, name), paths.root, budget, unreadable, orphans)
+        continue
+      }
       if (!(await fs.lstat(path).catch(() => null))?.isDirectory()) continue
       const item = items.get(owner)!
-      if (kind === 'documents') {
-        add(item.data, await measure(join(path, 'documents'), `${dirName}/${name}/documents`, budget, unreadable))
-        add(item.images, await measure(join(path, 'blobs'), `${dirName}/${name}/blobs`, budget, unreadable))
-        add(item.data, await measure(join(path, PRIVATE_EXTENSIONS_DIR), `${dirName}/${name}/${PRIVATE_EXTENSIONS_DIR}`, budget, unreadable))
-        add(item.data, await looseFiles(path, budget))
-      } else if (kind === 'assets') add(item.images, await measure(path, `${dirName}/${name}`, budget, unreadable))
-      else add(item.files, await measure(path, `${dirName}/${name}`, budget, unreadable))
+      if (dirName === PRIVATE_DOCUMENTS_DIR) {
+        for (const kind of ['documents', 'blobs', PRIVATE_EXTENSIONS_DIR, PRIVATE_BACKEND_DIR]) {
+          const category = kind === 'blobs' ? item.images : item.data
+          add(category, await measure(join(path, kind), `${label}/${name}/${kind}`, budget, unreadable))
+        }
+        add(item.data, await looseFiles(path, budget, unreadable))
+      } else add(dirName === FILES_DIR ? item.files : item.images, await measure(path, `${label}/${name}`, budget, unreadable))
     }
   }
 
-  // 插件包本体
-  for (const item of items.values()) {
+  // 清理前估算可释放空间时跳过安装包、运行状态和无关插件。
+  if (!clearTargets) for (const item of items.values()) {
     const packageDir = join(paths.plugins, item.pluginId)
     const size = await measure(packageDir, `${PLUGINS_DIR}/${item.pluginId}`, budget, unreadable)
     item.packageBytes = size.bytes
     add(item.other, size)
   }
 
-  // 密钥 + 以插件短名自建的目录
-  for (const item of items.values()) {
-    add(item.other, await measure(join(dataDir, SECRETS_DIR, item.pluginId), `${SECRETS_DIR}/${item.pluginId}`, budget, unreadable))
-    const custom = join(dataDir, pluginShortName(item.pluginId))
-    add(item.other, await measure(custom, `${DATA_SUBDIR}/${pluginShortName(item.pluginId)}`, budget, unreadable))
+  // 授权只计入宿主保存的凭据，授权指向的用户文件始终在插件数据范围之外。
+  for (const name of [SECRETS_DIR, LOCAL_INBOX_GRANTS_DIR, DIRECTORY_GRANTS_DIR, 'plugin-storage']) {
+    const directory = await existingOwnedDirectory(paths.root, DATA_SUBDIR, name).catch(() => { unreadable.push(name); return null })
+    if (!directory) continue
+    for (const [hash, id] of byHash) {
+      const item = items.get(id)!
+      if (name === SECRETS_DIR) {
+        add(item.other, await measure(join(directory, id), `${DATA_SUBDIR}/${name}/${id}`, budget, unreadable))
+        continue
+      }
+      const files = name === 'plugin-storage' ? [`${id}.json`, `${id}.json.migrated`]
+        : name === DIRECTORY_GRANTS_DIR ? [hash, `${hash}.named`] : [hash]
+      for (const file of files) add(item.other, await fileUsage(join(directory, file), unreadable))
+    }
   }
 
-  // data/ 下既不归宿主、也认不出插件的一级目录 → 未归属
-  const entries = await fs.readdir(dataDir, { withFileTypes: true }).catch(() => [] as import('node:fs').Dirent[])
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith('.') || HOST_OWNED_DATA_DIRS.has(entry.name) || shortNames.has(entry.name)) continue
-    await recordOrphan(join(dataDir, entry.name), paths.root, budget, unreadable, orphans)
-  }
-
-  const memory = await getPluginMemoryDiagnosticSnapshot()
-  const live = new Map(memory.plugins.map(entry => [entry.pluginId, entry]))
+  const memory = clearTargets ? null : await getPluginMemoryDiagnosticSnapshot()
+  const live = new Map(memory?.plugins.map(entry => [entry.pluginId, entry]))
   for (const item of items.values()) {
     const bytes = kvBytes.get(item.pluginId) ?? 0
     item.data.bytes += bytes

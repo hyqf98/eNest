@@ -4,6 +4,7 @@ function applyPluginTheme(payload, scrollbarCss) {
     const root = document.documentElement
     root.dataset.theme = payload.mode
     root.dataset.anim = payload.animationLevel
+    root.dataset.runner = payload.runner
     if (payload.themeId) root.dataset.appearanceTheme = payload.themeId
     if (payload.layout) root.dataset.appearanceLayout = payload.layout
     root.style.colorScheme = payload.mode

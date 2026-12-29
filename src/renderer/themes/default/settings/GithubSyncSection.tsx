@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { RotateCwIcon, UnplugIcon } from '@renderer/components/icons'
+import { TaskProgress } from '@renderer/components/TaskProgress'
+import { DownloadCloudIcon, RotateCwIcon, UnplugIcon } from '@renderer/components/icons'
 import { Checkbox } from '@renderer/components/ui/Checkbox'
 import { Input } from '@renderer/components/ui/Input'
 import { Select } from '@renderer/components/ui/Select'
@@ -15,6 +16,7 @@ import { formatBytes } from '@shared/format/bytes'
 import { DEFAULT_SYNC_REPOSITORY, type GithubSyncState, type SyncConflict, type SyncDirection } from '@shared/types/githubSync'
 import type { PluginDataUsage } from '@shared/types/appData'
 import { SettingsPluginRow } from './SettingsPluginRow'
+import { SettingsEmpty } from './SettingsFields'
 import './githubSync.css'
 
 function message(error: unknown) { return String(error instanceof Error ? error.message : error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }
@@ -91,6 +93,9 @@ export function GithubSyncSection({ accountId, login }: { accountId?: number; lo
   // 恢复可以不依赖本机已装：云端有快照、本机没装的插件也能选，
   // 主进程会按快照记的来源先问要不要装，装完再恢复数据。
   const restorable = rows.filter(id => cloud.has(id) && chosen.has(id)), disabled = busy || loading || !!progress
+  const syncStatus = progress
+    ? label('progress', { current: progress.done + 1, total: progress.total, name: catalog.get(progress.pluginId)?.name || progress.pluginId })
+    : label('selected', { count: chosen.size })
   const transfer = (direction: SyncDirection, ids: string[], resolve?: SyncConflict) => void run(async () => {
     if (!accountId || !repository || !ids.length) return
     const confirmLabel = label(resolve ? direction === 'upload' ? 'keepLocal' : 'keepCloud' : direction)
@@ -146,8 +151,10 @@ export function GithubSyncSection({ accountId, login }: { accountId?: number; lo
         leading={<Checkbox aria-label={plugin?.name ?? id} disabled={disabled} checked={chosen.has(id)} onCheckedChange={value => choose(previous => { const next = new Set(previous); if (value === true) next.add(id); else next.delete(id); return next })} />}>
         <span className="sync-sizes"><span>{label('local')} {item ? formatBytes(Math.max(0, item.total - item.packageBytes), locale) : '—'}</span><small>{label('cloud')} {entry ? formatBytes(entry.bytes, locale) : '—'}</small></span>
       </SettingsPluginRow></li>
-    })}</ul> : <p role="status" className="sync-note">{loading ? t('common.loading') : label('empty')}</p>}
-    {repository && <div className="sync-actions"><span role="status">{progress ? label('progress', { current: progress.done + 1, total: progress.total, name: catalog.get(progress.pluginId)?.name || progress.pluginId }) : label('selected', { count: chosen.size })}</span>
+    })}</ul> : loading ? <p role="status" className="pk-loading-state">{t('common.loading')}</p>
+      : <SettingsEmpty icon={<DownloadCloudIcon />} title={label('empty')} />}
+    {repository && progress && <TaskProgress label={syncStatus} progress={progress.total > 0 ? progress.done / progress.total * 100 : undefined} />}
+    {repository && <div className="sync-actions"><span role="status">{syncStatus}</span>
       {progress && accountId && <Button variant="ghost" size="sm" onClick={() => void shellApi.cancelGithubSync(accountId, repository.id).catch(reason => setError(message(reason)))}>{label('cancelRemaining')}</Button>}
       <Button variant="ghost" disabled={disabled || !restorable.length || !!cloudError} onClick={() => transfer('restore', restorable)}>{label('restore')}</Button>
       <Button variant="primary" disabled={disabled || !selected.length || !!cloudError} onClick={() => transfer('upload', selected)}>{label('upload')}</Button></div>}

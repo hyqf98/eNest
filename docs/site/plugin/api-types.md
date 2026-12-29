@@ -519,8 +519,8 @@ export interface EnestPluginApi {
             identity: string;
         }[]): Promise<number[]>;
         /**
-         * 监听已授权目录的变化，最多 8 个/实例。默认只监听直接子项；
-         * `recursive: true` 时连同所有子目录一起监听，`relativePath` 变成 `/` 分隔的相对路径。
+         * 监听已授权文件或目录，每实例共 8 个。单文件只传 `handleId`，事件只报告该文件名，支持同名原子替换。
+         * 目录默认只监听直接子项，可用 `relativePath` 指定子目录。`recursive: true` 递归监听，每实例最多 4 个。
          */
         watch(input: {
             handleId: string;
@@ -733,6 +733,8 @@ export interface PluginBackendContext {
     protocolVersion: 1;
     pluginId: string;
     appDataPath: string;
+    /** 当前插件各实例和常驻服务共享的私有后端目录。旧宿主可能缺失。 */
+    pluginDataPath?: string;
     allowLegacyHomeMigration?: boolean;
     packagePath: string;
     appExecPath: string;
@@ -870,11 +872,7 @@ export interface ResolvedAppearance {
     splash: AppearanceSplash;
     layout: AppearanceLayout;
     notifications: ThemeNotificationStyle;
-    animation: {
-        requested: AnimationLevel;
-        effective: AnimationLevel;
-        continuous: boolean;
-    };
+    animation: AppearanceAnimation;
     home: ThemeHomeReference;
     quick?: ThemeQuickReference;
     chrome?: ThemeChromeReference;
@@ -1031,8 +1029,8 @@ export interface LocalDirectoryGrantState {
     active: boolean;
 }
 
-/** 已授权目录的只读监听事件；不暴露绝对路径。
- *  非递归监听时 `relativePath` 是单个路径段；递归监听时是相对被监听目录的 `/` 分隔相对路径。 */
+/** 已授权目标的只读监听事件。文件事件的 `relativePath` 只含该文件名。
+ *  目录事件默认只含直接子项名，递归时是相对被监听目录的 `/` 分隔相对路径。 */
 export type LocalFileWatchEvent = {
     watchId: string;
     kind: 'changed' | 'created' | 'removed' | 'overflow';
@@ -1780,6 +1778,8 @@ export interface HomeTabsSnapshot {
         glyph: string;
         icon?: string | null;
         badge?: string;
+        /** 与主窗标签同步的运行状态。旧版宿主可省略。 */
+        status?: PluginTabStatus;
         lazy?: boolean;
         crashed?: boolean;
     }>;
@@ -1807,6 +1807,8 @@ export interface QuickThemeSnapshot {
     searching: boolean;
     loading: boolean;
     busy: boolean;
+    /** 列表正在打开的当前条目，仅用于显示启动反馈。焦点可能在另一项。 */
+    openingItemId?: string;
     composing: boolean;
     error: string | null;
     items: QuickThemeItem[];
@@ -2248,6 +2250,13 @@ export interface ThemeNotificationStyle {
     shadow: 'none' | 'soft' | 'raised';
 }
 
+export interface AppearanceAnimation {
+    requested: AnimationLevel;
+    effective: AnimationLevel;
+    continuous: boolean;
+    runner?: LoadingRunner;
+}
+
 export interface AppearanceFonts {
     body: string;
     heading: string;
@@ -2333,9 +2342,6 @@ export interface AppearanceDiagnostic {
 
 /** 主题模式：浅色 / 深色 / 跟随系统 */
 export type ThemeMode = 'light' | 'dark' | 'system';
-
-/** 动画效果强度：low 静态开屏（内置主题默认） / medium 标准动效 / high 加强动效 */
-export type AnimationLevel = 'low' | 'medium' | 'high';
 
 /** 辅助窗口加载不可信的插件包内资源，不因此获得完整插件 API。 */
 export interface AuxiliaryOpen {
@@ -2750,11 +2756,7 @@ export interface HomeResolvedAppearance {
         downloadOpacity?: number;
         detailTransition?: PluginDetailTransition;
     };
-    animation: {
-        requested: AnimationLevel;
-        effective: AnimationLevel;
-        continuous: boolean;
-    };
+    animation: AppearanceAnimation;
 }
 
 export interface HomeSearchEntry {
@@ -2859,6 +2861,9 @@ export interface QuickImageContext {
  */
 export type WorkspacePage = 'catalog' | 'detail';
 
+/** 主窗标签和其他窗口共用同一组页面加载状态。 */
+export type PluginTabStatus = 'queued' | 'loading' | 'ready' | 'error' | 'hibernated';
+
 /**
  * shared/types/quick — 快捷启动（Quick Launcher）跨进程类型
  * 职责：定义命令项、本地应用、热键配置与搜索/打开请求体。
@@ -2920,6 +2925,9 @@ export type ShellView = 'home' | 'settings' | 'plugin';
 
 /** Tab 呈现方式：classic 顶栏条 / orb 左侧悬浮圆形轨道 */
 export type TabStyle = 'classic' | 'orb';
+
+/** 动画效果强度：low 静态开屏（内置主题默认） / medium 标准动效 / high 加强动效 */
+export type AnimationLevel = 'low' | 'medium' | 'high';
 
 export type ThemeChromePart = 'classic' | 'rail' | 'dock';
 
@@ -2998,6 +3006,9 @@ export interface ThemeSettingsGroup {
 }
 
 export type ThemeColorToken = '--bg' | '--surface' | '--surface-2' | '--surface-3' | '--text' | '--text-2' | '--text-3' | '--accent' | '--ok' | '--warning' | '--danger' | '--border' | '--border-strong' | '--link';
+
+/** 页面加载与任务进度使用的角色标识。软件开屏由主题的 splash 配置控制。 */
+export type LoadingRunner = 'sprout' | 'courier';
 
 export type SettingsPageTransition = 'slide' | 'fade' | 'none';
 
@@ -3207,6 +3218,8 @@ export interface HomeCatalogItem {
     category?: string;
     author?: string;
     version?: string;
+    /** 当前市场快照中是否收录该插件，与是否已安装或加载开发版相互独立。旧宿主可省略。 */
+    inMarket?: boolean;
     installed?: boolean;
     enabled?: boolean;
     icon?: string | null;
@@ -3359,7 +3372,7 @@ export type ThemeSettingBinding = {
     key: ThemeNotificationKey;
 } | {
     target: 'animation';
-    key: 'level';
+    key: 'level' | 'runner';
 };
 
 export interface ThemeSettingOption {

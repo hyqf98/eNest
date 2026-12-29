@@ -2,7 +2,7 @@ import type { PluginShortcutInput, PluginShortcutsSnapshot, PluginShortcutMutati
 import type { AccountState, AccountLoginResult } from '@shared/types/account'
 import type { GithubSyncState, SyncReport, SyncTransfer } from '@shared/types/githubSync'
 import type { AppPaths } from '@shared/types/appData'
-import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
+import type { DevDebugStartResult, DevPluginLoadOptions } from '@shared/types/plugin/development'
 import type { GeneralSettings } from '@shared/types/generalSettings'
 import type { MarketInstallResult } from '@shared/types/plugin/marketInstall'
 import type { PluginMarketStatus, PluginSummary } from '@shared/types/plugin/market'
@@ -80,7 +80,7 @@ export interface ShellApi {
   writeShellLog?(level: LogLevel, message: string): void
   restoreTabs(ids: string[]): Promise<void>
   /** enter.code 透传给插件。debug 仅供可信开发者页在后台启动已登记的源码插件。 */
-  openPlugin(id: string, enter?: { code?: string; payload?: unknown }, intent?: 'debug'): Promise<void>
+  openPlugin(id: string, enter?: { code?: string; payload?: unknown }, intent?: 'debug'): Promise<void | DevDebugStartResult>
   closePlugin(tabId: string): Promise<void>
   stopPluginResources(pluginId: string): Promise<void>
   activatePlugin(tabId: string): Promise<void>

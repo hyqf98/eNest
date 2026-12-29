@@ -66,7 +66,7 @@ resolve({ ok: true, data })
 
 **能力按是否打断用户分类**：会弹系统窗口、抢焦点的操作（文件选择与保存、拖入确认、外部浏览器、网页登录、回贴、置顶与悬浮、辅助窗口、呼出小窗、启动栏、打开宿主设置、结束进程）只在用户亲手点击时执行；后台运行和 MCP 调用返回 `interaction-required`。不弹窗口的能力（截图、录屏、剪贴板读写、联网、通知、存储、设置、热键、贡献点、密钥库）在任何运行方式下都可用。宿主不会弹插件的权限询问框，设置页也没有插件权限页；插件清单不声明权限。操作系统层的授权由宿主统一处理，见 [系统能力与系统权限](permissions.md)。
 
-?> **开发态差异**：开发者控制台只有开发模式，壳按 `package.json` 自动识别源码形态（框架 HMR / 静态源码 / 离线产物预览），没有 dev/prod 切换。连接开发服务时放宽 script CSP 并放行该 origin 的 HMR WebSocket；静态源码或按产物目录预览时使用与正式安装一致的生产 CSP 与标准产物路径。开发服务下可用的内联脚本等宽松行为，只有在按产物目录预览（或解包 `.enestplugin`）时才会被生产 CSP 拒绝，从而暴露问题。声明 `backend` 或 `background` 的插件，首次打开或重载时若产物入口缺失，壳会按 `package.json` 的构建命令自动构建一次；构建失败不阻止页面打开，`backend.call` / `background.call` 返回缺失产物与构建命令。启动命令解析与自动识别见[开发加载](debug.md)。
+?> **开发态差异**。开发者页支持静态源码、开发服务和构建预览。连接开发服务时，宿主按服务地址放行脚本与热更新连接。静态源码和构建预览使用正式安装的页面安全策略。声明 `backend` 或 `background` 时，宿主在打开或重载时按开发配置补齐产物。使用开发服务或静态源码时，后端编译失败仍可查看前端和运行日志。构建预览要求全部入口校验通过。[开发加载](debug.md)
 
 ---
 
@@ -159,7 +159,7 @@ AI 配置、局域网分享、数据库、中间件和 SSH 使用插件自己的
 | `localFiles` | `read(input)` / `list(input)` / `reveal(handleId)` | `reveal` 需亲手操作。读取已选文件、列出授权目录或在文件管理器定位；不支持任意路径访问 |
 | `localFiles` | `open(handleId)` / `trash(handleId)` | 均需亲手操作。用系统默认应用打开或移入回收站；只接受当前实例的普通文件/目录句柄，打开拒绝执行文件与快捷方式，移入回收站不再额外弹确认框 |
 | `localFiles` | `trashChildren(entries)` | 需亲手操作。按可写目录句柄和文件身份把子项移入系统回收站，返回成功下标 |
-| `localFiles` | `watch({ handleId, relativePath?, recursive? })` / `unwatch(watchId)` / `onWatch(cb)` | 非交互。监听已授权目录，加 `recursive` 连子目录一起；每实例最多 8 个（递归 4 个），事件带相对路径 |
+| `localFiles` | `watch({ handleId, relativePath?, recursive? })` / `unwatch(watchId)` / `onWatch(cb)` | 非交互。监听已授权文件或目录，每实例共 8 个。文件只返回本身的名称，目录可递归监听，每实例最多 4 个递归监听 |
 | `localFiles` | `grantDirectory({ key?, path?, access?, purpose? })` / `directoryGrant()` / `directoryGrants()` / `revokeDirectory(key?)` | 授权和撤销需亲手点击，查询非交互。用户在原生选择框里确认一个目录，授权跨实例、跨重启长期有效 |
 | `localFiles` | `prepareDrag(input)` / `startDrag(exportId)` / `endDrag()` | `startDrag` 需亲手操作。为已授权句柄准备并启动系统拖出，结束后回收拖出状态 |
 | `sys` | `processes()` / `ports()` / `cpuUsage()` / `kill(pid, opts)` | 本机进程 / 端口 / CPU 占用；`kill` 需亲手操作，执行前弹一次原生确认框，插件的 `confirmed` 参数不能代替 |
@@ -1970,7 +1970,13 @@ if (!api) {
 
 `localFiles.trash(handleId)` 将可写句柄指向的普通文件或目录移入系统回收站/废纸篓，**需亲手操作**，不需要再追加原生确认框。只接受 `access: 'write'` 的句柄；拒绝文件系统根目录、主目录及其祖先。成功后吊销指向该路径及子树的当前插件句柄，并停止对应目录监听（收到 `closed` / `changed` 事件）；不保证可恢复。后台与 MCP 调用返回 `interaction-required`；系统回收站不可用或移动失败时抛出错误，此时原文件与句柄仍保留。
 
-`localFiles.watch({ handleId, relativePath?, recursive? })` 监听已授权目录（可用 `relativePath` 缩进其子目录，必须仍位于句柄授权根内）的变化，非交互、后台同样可用。目录不能是符号链接。不加 `recursive` 时只看**直接子项**，每实例最多 8 个监听，单目录初始项与事件去重上限 16,384，待处理路径最多 256，事件按 300ms 去抖；`recursive: true` 时连同所有子目录一起监听（最多 16 层），递归监听每实例最多 4 个、目录树初始项上限 50,000、待处理路径最多 1,024、事件按 500ms 去抖。成功返回 `{ watchId }`；`localFiles.onWatch(cb)` 收到 `changed` / `created` / `removed`（带相对被监听目录的 `relativePath`：非递归是单个路径段，递归是以 `/` 分隔的多段路径）或 `overflow`（短时间内变化过多，1 秒内合并一次）；`closed` 带 `reason: 'released' | 'changed' | 'closed'`，表示句柄释放、目录身份/监听失效或实例/插件关闭，之后监听自动移除。符号链接与文件内容级 diff 不报告；达到事件预算、原生监听报错或目录被替换时以 `closed` 收尾，不保证不丢事件。`unwatch(watchId)` 立即释放并返回是否命中；监听随句柄释放和实例生命周期回收，不能跨重载复用，引用句柄或目录路径也不能替代授权。
+`localFiles.watch({ handleId, relativePath?, recursive? })` 在当前插件实例监听已授权文件或目录。后台也可调用，无需亲手操作。成功返回 `{ watchId }`，每实例共 8 个监听。句柄失效、目标类型错误、超出限额或系统无法建立监听时，调用会抛出错误。
+
+1. **单个文件**只传 `handleId`。宿主按 300 毫秒合并变化，事件的 `relativePath` 只含该文件名。编辑器用临时文件替换同名原稿时会收到 `changed`。文件消失和同名重建间隔较长时，依次收到 `removed` 和 `created`。文件句柄不能用于指定子路径或递归监听。
+2. **目录**可用 `relativePath` 指定授权范围内的子目录。默认只看直接子项，`relativePath` 是单个子项名。单目录初始最多 16,384 项，待处理路径最多 256 条，按 300 毫秒合并变化。
+3. **递归目录**加 `recursive: true`，同时监听最多 16 层子目录，事件路径用 `/` 分隔。每实例最多 4 个递归监听，初始目录树最多 50,000 项，待处理路径最多 1,024 条，按 500 毫秒合并变化。
+
+`localFiles.onWatch(cb)` 返回取消订阅函数。用 `watchId` 区分各个监听。`changed`、`created`、`removed` 表示目标有变化，`overflow` 表示事件过多，每秒至多报告一次。系统可能合并或遗漏事件，保存文稿前仍应核对内容版本。收到 `closed` 后监听已停止，`reason` 可为 `released`（句柄释放）、`changed`（目标类型、目录身份变化或系统监听失效）、`closed`（实例关闭）。`localFiles.unwatch(watchId)` 立即释放监听并返回是否命中。关闭或重载实例会回收全部监听。
 
 `localFiles.grantDirectory({ path?, access?, purpose? })` 让用户在原生目录选择框里确认一个目录，授权跨实例、跨重启长期有效。需亲手点击，后台调用返回 `interaction-required`。`path`（绝对路径，最长 32 KiB）只用来让选择框预定位，不构成授权，最终以用户选中的为准；`access` 默认 `read`，`write` 会在选择框标题里明示；`purpose`（最长 200 字）用来说明用途，显示在警告框里。用户选中文件系统根目录、Windows 任一磁盘的根目录、系统盘或用户主目录时，宿主先弹警告说明范围过大，用户再点「仍然授权」才生效。成功返回 `{ path, writable, active }`；用户取消抛 `operation cancelled`。省略 `key` 时使用默认目录，再次授权替换默认目录。授权记录存在宿主的插件私有目录，清空插件数据或卸载时一起删除；目录被删除或换成别的目录后授权自动失效。
 

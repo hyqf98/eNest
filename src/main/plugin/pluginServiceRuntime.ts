@@ -21,7 +21,8 @@ import { pluginHost } from '@main/plugin/PluginHost'
 import { registerPluginProcess } from '@main/plugin/pluginOwnedProcesses'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { resolveEffectiveProxyUrl } from '@main/proxy/proxyService'
-import { ensurePluginExtensionRoot } from '@main/plugin/pluginPrivatePaths'
+import { ensurePluginBackendPaths } from '@main/plugin/pluginPrivatePaths'
+import { backendStorageMethods, requestBackendStorage } from './pluginBackendStorage'
 import { getAppPaths, retainAppPaths } from '@main/paths/pathsService'
 import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { logInfo, logWarn } from '@main/logs/logService'
@@ -114,10 +115,10 @@ export function serviceStatus(pluginId: string): PluginServiceStatus {
 
 /**
  * 服务进程的宿主控制：常驻服务没有页面句柄可换，只开放与实例无关的几项——
- * 读自己的 KV 配置、解保险库引用、登记回环端点（让插件页面能访问服务）、写日志。
+ * 读写本插件的键值存储、解保险库引用、登记回环端点（让插件页面能访问服务）、访问网络、写日志。
  * 不提供文件句柄、选择器与确认框：那些都要求一个可交互的页面实例。
  */
-const SERVICE_HOST_METHODS: ReadonlySet<string> = new Set(['storage.get', 'storage.set', 'secret.resolve', 'endpoint.allow', 'endpoint.revoke', 'log.write', 'network.resolveProxy', 'network.fetch', 'network.open', 'network.read', 'network.close'])
+const SERVICE_HOST_METHODS: ReadonlySet<string> = new Set([...backendStorageMethods, 'secret.resolve', 'endpoint.allow', 'endpoint.revoke', 'log.write', 'network.resolveProxy', 'network.fetch', 'network.open', 'network.read', 'network.close'])
 
 function handleHostRequest(process: ServiceProcess, message: { id?: number; method?: unknown; params?: unknown }): void {
   const reply = (result: object): void => { if (!process.exited) { try { process.child.postMessage({ type: 'host.response', id: message.id, ...result }) } catch { /* 进程正在退出 */ } } }
@@ -148,13 +149,10 @@ function handleHostRequest(process: ServiceProcess, message: { id?: number; meth
   void (async () => {
     if (process.exited) throw new Error('Plugin service is closing')
     if (process.closing && message.method !== 'network.close') throw new Error('Plugin service is closing')
-    if (message.method === 'storage.get' || message.method === 'storage.set') {
-      const { getPluginStorageValue, setPluginStorageValue } = await import('@main/db/pluginStorage')
-      const key = String(params.key ?? '')
-      if (!key || key.length > 1024) throw new Error('Invalid storage key')
-      if (message.method === 'storage.get') return getPluginStorageValue(pluginId, key)
-      setPluginStorageValue(pluginId, key, params.value)
-      return true
+    if (typeof message.method === 'string' && backendStorageMethods.has(message.method)) {
+      return requestBackendStorage(pluginId, message.method, params, () => {
+        if (process.exited || process.closing) throw new Error('Plugin service is closing')
+      })
     }
     if (message.method === 'secret.resolve') {
       const { resolveSecret } = await import('@main/vault/secretVault')
@@ -200,6 +198,8 @@ export function sanitizeServiceAddress(value: unknown, loopbackOnly: boolean): s
 }
 
 function startService(pluginId: string): void {
+  // 设置变化和崩溃重试都可能撞上清理，等数据锁释放后再按最新的开关决定是否启动。
+  if (pluginHost.isBlockedForOpen(pluginId)) return
   const current = services.get(pluginId)
   if (current && !current.closing && !current.exited) return
   const desired = serviceDesired(pluginId)
@@ -217,7 +217,7 @@ function startService(pluginId: string): void {
     protocolVersion: 1, pluginId, mode: 'service',
     allowLegacyHomeMigration: getFixedDataRoot() === undefined,
     appDataPath: getAppPaths().data, packagePath: entry.root, appExecPath: process.execPath,
-    pageOrigin: null, extensionRoot: ensurePluginExtensionRoot(pluginId)
+    pageOrigin: null, ...ensurePluginBackendPaths(pluginId)
   }
   const child = utilityProcess.fork(entry.entry, [], {
     serviceName: `eNest service ${pluginId}`, stdio: 'pipe', execArgv: ['--max-old-space-size=256'],
@@ -379,6 +379,9 @@ export function startPluginServices(): void {
   }))
   // 开关存在按插件设置里；只对声明了服务的插件做对账。
   offHandlers.push(settingsStore.onPluginSettingChanged(pluginId => {
+    if (serviceDeclarationOf(pluginRegistry.getManifest(pluginId))) void reconcileService(pluginId)
+  }))
+  offHandlers.push(pluginHost.onPluginUnblocked(pluginId => {
     if (serviceDeclarationOf(pluginRegistry.getManifest(pluginId))) void reconcileService(pluginId)
   }))
   for (const pluginId of declaredServicePluginIds()) void reconcileService(pluginId)

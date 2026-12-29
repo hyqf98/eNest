@@ -1,5 +1,6 @@
 /** 一层可独立测量和滚动的消息与活动。插件只提供经宿主核验的文字、图标和动作句柄。 */
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
+import { TaskProgress } from '@renderer/components/TaskProgress'
 import { ActivityIcon, AlertIcon, CheckIcon, ChevronRightIcon, ChevronUpIcon, XIcon } from '@renderer/components/icons'
 import { Button } from '@renderer/components/ui/Button'
 import type { DropletActivityItem, DropletLevel, DropletMessageItem, DropletRequest, DropletState } from '@shared/types/droplet'
@@ -31,23 +32,24 @@ function MessageMark({ level, icon }: { level: DropletLevel; icon?: string }) {
   )
 }
 
-function ActivityMark({ item, label }: { item: DropletActivityItem; label: string }) {
+function ActivityMark({ item }: { item: DropletActivityItem }) {
   const [failed, setFailed] = useState<string>()
-  const progress = item.progress
   return (
-    <span className="droplet-mark" role="progressbar" aria-label={item.title} aria-valuemin={0} aria-valuemax={100}
-      aria-valuenow={progress === null ? undefined : Math.round(progress * 100)}
-      aria-valuetext={progress === null ? label : undefined}>
-      <span className="droplet-liquid" aria-hidden="true" style={{ '--fill': (progress ?? .5) * 100 + '%' } as CSSProperties} />
-      <svg className="droplet-ring" viewBox="0 0 40 40" fill="none" strokeWidth="2.6" aria-hidden="true">
-        <circle cx="20" cy="20" r="18" stroke="currentColor" opacity=".2" />
-        <circle className="droplet-progress" cx="20" cy="20" r="18" pathLength="100" stroke="currentColor"
-          strokeLinecap="round" strokeDasharray="100" strokeDashoffset={progress === null ? 74 : (1 - progress) * 100} />
-      </svg>
+    <span className="droplet-mark" aria-hidden="true">
       {item.icon && item.icon !== failed
         ? <img src={item.icon} alt="" draggable={false} onError={() => setFailed(item.icon)} />
         : <ActivityIcon size={20} strokeWidth={2.3} />}
     </span>
+  )
+}
+
+function ActivityProgress({ item, indeterminate }: { item: DropletActivityItem; indeterminate: string }) {
+  const percent = item.progress === null ? undefined : Math.round(item.progress * 100)
+  return (
+    <div className="droplet-task">
+      <TaskProgress progress={percent} label={item.title} />
+      <span className="droplet-percent" aria-hidden="true">{percent === undefined ? indeterminate : percent + '%'}</span>
+    </div>
   )
 }
 
@@ -75,10 +77,11 @@ export function DropletContent({ state, compact, outgoing, request, toggle }: Co
     else if ('progress' in item) toggle(item.handle)
   }
   const action = (item: DropletMessageItem | DropletActivityItem) => (
-    <Button className="droplet-open" disabled={outgoing || !!opening}
+    <Button className="droplet-open" disabled={outgoing || !!opening} aria-busy={item.handle === opening}
       aria-label={[item.actionable ? text.open : text.compact, item.pluginName, item.title || ('body' in item ? item.body.slice(0, 80) : '')].join(' · ')}
       aria-expanded={item.actionable ? undefined : true} onClick={() => void activate(item)}>
-      {item.actionable ? <ChevronRightIcon size={15} /> : <ChevronUpIcon size={15} />}
+      {item.handle === opening ? <span className="enest-runner" aria-hidden="true" />
+        : item.actionable ? <ChevronRightIcon size={15} /> : <ChevronUpIcon size={15} />}
     </Button>
   )
   const selected = compact && (message?.handle === compact ? message : state.activities.find(item => item.handle === compact))
@@ -89,8 +92,9 @@ export function DropletContent({ state, compact, outgoing, request, toggle }: Co
         <Button className={activity ? 'droplet-activity' : 'droplet-message'} disabled={outgoing}
           data-level={activity ? undefined : selected.level} data-unknown={activity && selected.progress === null || undefined}
           aria-expanded={false} aria-label={`${text.expand} · ${selected.title || selected.pluginName}`} onClick={() => toggle(selected.handle)}>
-          {activity ? <ActivityMark item={selected} label={text.indeterminate} /> : <MessageMark level={selected.level} icon={selected.icon} />}
+          {activity ? <ActivityMark item={selected} /> : <MessageMark level={selected.level} icon={selected.icon} />}
           <span className="droplet-compact-title">{selected.title || selected.pluginName}</span>
+          {activity && <span className="enest-runner" aria-hidden="true" />}
           {activity && selected.progress !== null && <span className="droplet-percent">{Math.round(selected.progress * 100)}%</span>}
           <ChevronUpIcon className="droplet-expand" size={14} />
         </Button>
@@ -120,15 +124,13 @@ export function DropletContent({ state, compact, outgoing, request, toggle }: Co
         <div className="droplet-activities" role="list" aria-label={text.ongoing}>
           {state.activities.map(item => (
             <div key={item.handle} className="droplet-row droplet-activity" role="listitem" data-unknown={item.progress === null || undefined}>
-              <ActivityMark item={item} label={text.indeterminate} />
+              <ActivityMark item={item} />
               <div className="droplet-text">
                 <div className="droplet-meta">{item.pluginName}</div>
                 <div className="droplet-title">{item.title}</div>
                 {failed === item.handle && <div className="droplet-error" role="alert">{text.openFailed}</div>}
               </div>
-              <span className="droplet-percent" aria-hidden="true">
-                {item.progress === null ? text.indeterminate : Math.round(item.progress * 100) + '%'}
-              </span>
+              <ActivityProgress item={item} indeterminate={text.indeterminate} />
               {action(item)}
             </div>
           ))}

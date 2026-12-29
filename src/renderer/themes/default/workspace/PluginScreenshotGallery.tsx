@@ -108,7 +108,7 @@ function ScreenshotGallery({ name, sources }: { name: string; sources: string[] 
   )
 
   const renderImageState = () => status !== 'loaded' && (
-    <div className="detail-gallery-state" role="status">
+    <div className={status === 'loading' ? 'pk-loading-state is-overlay' : 'detail-gallery-state'} role="status">
       <span>{t(status === 'error' ? 'plugin.screenshots.failed' : 'plugin.screenshots.loading')}</span>
       {status === 'error' && <button type="button" className="btn btn-ghost" onClick={retry}>{t('plugin.screenshots.retry')}</button>}
     </div>

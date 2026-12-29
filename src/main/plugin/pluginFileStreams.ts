@@ -1,10 +1,13 @@
 /** 管理插件私有输出文件的序号分片、完成提交和中断回收；只向所有者列出已完成的文件。 */
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, opendir, realpath, rename, rm, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { getAppPaths } from '@main/paths/pathsService'
+import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
+import { DATA_SUBDIR } from '@shared/shell/application'
+import { pluginPrivateNamespace } from './pluginPrivatePaths'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import type { FileStreamOpen, FileStreamResult, PluginStoredFile, PluginStoredFileChunk, PluginStoredFilePage, PluginStoredFileListOptions, PluginStoredFileReadOptions, PluginStoredFileExportOptions, PluginStoredFileExportResult } from '@shared/types/file-stream'
 import { syncDirectory } from './pluginStorageIO'
@@ -63,7 +66,7 @@ function validId(id: unknown): string {
 async function directory(pluginId: string, create: boolean, check: () => void): Promise<string | null> {
   check()
   const root = await realpath(getAppPaths().data)
-  const base = join(root, 'plugin-files'), dir = join(base, createHash('sha256').update(pluginId).digest('hex'))
+  const base = join(root, 'plugin-files'), dir = join(base, pluginPrivateNamespace(pluginId))
   for (const path of [base, dir]) {
     check()
     if (create) await mkdir(path, { mode: 0o700 }).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error })
@@ -449,8 +452,8 @@ export async function clearPluginFileStreams(pluginId: string): Promise<void> {
   try {
     await Promise.all([...outputs.values()].filter(output => output.scope.owner.pluginId === pluginId).map(abort))
     await storedQueues.get(pluginId)?.tail.catch(() => {})
-    const dir = await directory(pluginId, false, () => {})
-    if (dir) await rm(dir, { recursive: true, force: true })
+    const dir = await existingOwnedDirectory(getAppPaths().root, DATA_SUBDIR, 'plugin-files', pluginPrivateNamespace(pluginId))
+    if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 3 })
   } finally { deleting.delete(pluginId) }
 }
 export function getFileStreamDiagnostics() {

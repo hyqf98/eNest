@@ -1,0 +1,168 @@
+/* 各窗口与插件共用的加载反馈。入口可独立加载，不依赖组件框架、字体或脚本。 */
+.pk-loading-state {
+  --runner-size: clamp(46px, 10vh, 72px);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: 0;
+  gap: 10px;
+  padding: 8px;
+  color: var(--text-2, color-mix(in srgb, CanvasText 70%, transparent));
+  font: 400 var(--font-size-base, 13px)/1.5 var(--font, system-ui, sans-serif);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.pk-loading-state:where(:only-child) { min-block-size: 100%; }
+.pk-loading-state[hidden], .enest-progress[hidden], .enest-runner[hidden] { display: none; }
+.pk-loading-state.is-overlay { position: absolute; inset: 0; pointer-events: none; }
+.pk-loading-state.is-compact {
+  --runner-size: 22px;
+  flex: none;
+  flex-direction: row;
+  min-block-size: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+span.pk-loading-state.is-compact:not([hidden]) {
+  --runner-size: 18px;
+  display: inline-flex;
+  inline-size: auto;
+  padding: 0;
+  vertical-align: middle;
+}
+
+/* 角色由当前主题选定。预览卡单独指定角色，未使用的图像不会发起加载。 */
+:root {
+  --enest-sprout: url('./sprout.svg');
+  --enest-courier: url('./runner.svg');
+}
+:root[data-runner='sprout'], .enest-runner[data-runner='sprout'] { --enest-runner-image: var(--enest-sprout); }
+:root[data-runner='courier'], .enest-runner[data-runner='courier'] { --enest-runner-image: var(--enest-courier); }
+
+/* 每个角色的 12 帧共用一张本地图片，避免小窗口逐帧调度脚本。 */
+.enest-runner, .pk-loading-state::before, .enest-progress::before {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--runner-size, 18px);
+  block-size: var(--runner-size, 18px);
+  vertical-align: middle;
+  background: var(--enest-runner-image, var(--enest-sprout)) left center / 1200% 100% no-repeat;
+  animation: enest-stride .72s steps(12, jump-none) infinite;
+  pointer-events: none;
+}
+.pk-loading-state::before, .enest-progress::before { content: ''; }
+.pk-loading-state:not(.is-compact)::before { order: -2; margin-block-end: -8px; }
+@keyframes enest-stride { to { background-position-x: 100%; } }
+
+/* 有任务进度时，人物跟随实际完成位置。没有进度时只让一段亮色在轨道上往复。 */
+.enest-progress {
+  --runner-size: 24px;
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: calc(var(--runner-size) + 6px);
+  min-inline-size: 0;
+  flex: none;
+}
+.enest-progress::before {
+  position: absolute;
+  inset-block-start: 0;
+  left: clamp(0px, calc(var(--enest-progress, 0%) - var(--runner-size) / 2), 100% - var(--runner-size));
+  transition: left .2s ease-out;
+}
+.enest-progress::after, .pk-loading-state:not(.is-compact)::after {
+  --rail-color: var(--accent, #2780ef);
+  --rail-base: color-mix(in srgb, var(--rail-color) 16%, transparent);
+  content: '';
+  block-size: 4px;
+  border-radius: 999px;
+  background: linear-gradient(var(--rail-color) 0 0) left / var(--enest-progress, 0%) 100% no-repeat var(--rail-base);
+}
+.enest-progress::after {
+  position: absolute;
+  inset: auto 0 0;
+  transition: background-size .2s ease-out;
+}
+.enest-progress[data-indeterminate='true']::before { left: calc(50% - var(--runner-size) / 2); }
+.pk-loading-state:not(.is-compact)::after {
+  order: -1;
+  inline-size: min(100%, clamp(108px, 19vh, 148px));
+  flex: none;
+}
+.pk-loading-state[data-determinate='true']::after {
+  inline-size: min(66.6667%, 2 * var(--runner-size));
+  transition: background-size .2s ease-out;
+}
+.pk-loading-state[data-determinate='true']::before {
+  inline-size: min(33.3333%, var(--runner-size));
+  block-size: auto;
+  aspect-ratio: 1;
+  translate: calc(2 * var(--enest-progress, 0%) - 100%);
+  transition: translate .2s ease-out;
+}
+.pk-loading-state:not(.is-compact, [data-determinate='true'])::after, .enest-progress[data-indeterminate='true']::after {
+  background-image: linear-gradient(90deg, transparent, var(--rail-color) 34% 66%, transparent);
+  background-size: 62% 100%;
+  background-position: center;
+  animation: enest-pace 1.44s ease-in-out infinite alternate;
+}
+@keyframes enest-pace { from { background-position-x: -55%; } to { background-position-x: 155%; } }
+
+/* 启动入口始终保留原插件图标。外圈脱离文档流，状态变化不挤动名称或相邻图标。 */
+.enest-launching { position: relative; }
+.enest-launching::after {
+  content: '';
+  position: absolute;
+  inset: var(--launch-ring-inset, -3px);
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 50%;
+  color: var(--accent, #2780ef);
+  background: conic-gradient(from 15deg, color-mix(in srgb, currentColor 18%, transparent) 12%, currentColor 82% 100%);
+  --ring-inner: calc(100% - var(--launch-ring-width, 2.5px));
+  mask: radial-gradient(closest-side, transparent var(--ring-inner), #000 calc(var(--ring-inner) + 1px));
+  animation: enest-launch-turn .85s linear infinite;
+}
+@keyframes enest-launch-turn { to { transform: rotate(1turn); } }
+
+/* 低档是默认值。部分插件会把所有动画压到 .01ms，加载指示仍需要清晰的步态。
+   这里仅给加载状态保留六帧步态和慢速外环，系统减动和暂停优先。 */
+@keyframes enest-stride-light { to { background-position-x: 90.909091%; } }
+@layer enest-loading {
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-anim='low'] .enest-runner,
+    :root[data-anim='low'] :is(.enest-progress, .pk-loading-state):not([data-paused='true'])::before {
+      animation-name: enest-stride-light !important;
+      animation-duration: .9s !important;
+      animation-timing-function: steps(6, jump-none) !important;
+      animation-iteration-count: infinite !important;
+    }
+    :root[data-anim='low'] .enest-launching::after { animation-duration: 1.2s !important; }
+    :root[data-anim='low'] :is(.pk-loading-state, .enest-progress)::after { animation: none !important; }
+  }
+  .enest-progress[data-paused='true']::before, .enest-progress[data-paused='true']::after { animation-play-state: paused !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .enest-runner, :is(.enest-progress, .pk-loading-state)::before,
+    :is(.enest-progress, .pk-loading-state, .enest-launching)::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+@media (forced-colors: active) {
+  .enest-progress::after, .pk-loading-state:not(.is-compact)::after {
+    forced-color-adjust: none;
+    --rail-color: Highlight;
+    --rail-base: GrayText;
+  }
+  .enest-launching::after { background: none; mask: none; border: 2px solid Highlight; border-top-color: transparent; }
+}

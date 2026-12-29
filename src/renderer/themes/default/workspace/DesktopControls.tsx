@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { toTabId } from '@shared/plugin/identity'
-import { ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, EyeIcon, PlayIcon, PlugIcon, PlusIcon, Trash2Icon, UnplugIcon, XIcon } from '@renderer/components/icons'
+import { ArrowUpIcon, EyeIcon, PackagePlusIcon, PlayIcon, PlugIcon, PlusIcon, SearchIcon, Trash2Icon, UnplugIcon, XIcon } from '@renderer/components/icons'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@renderer/components/ui/DropdownMenu'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Switch } from '@renderer/components/ui/Switch'
@@ -13,23 +13,38 @@ import { formatPluginPackageSize } from './pluginPresentation'
 
 type PluginControl = { plugin: DesktopPlugin; desk: DesktopProps }
 
-/** 筛选为空时，带独立标题栏的布局可以把管理按钮留在原位。 */
-export function EmptySelection({ english, controls }: { english: boolean; controls?: ReactNode }) {
+/** 市场与桌面共用无底色提示，筛选控件放在状态播报区域之外。 */
+export function DesktopStatus({ icon: Icon = PackagePlusIcon, message, hint, controls }: {
+  icon?: typeof PackagePlusIcon; message: string; hint?: string; controls?: ReactNode
+}) {
   return <div className="desk-empty">
-    <strong role="status">{english ? 'No matching plugins' : '没有符合条件的插件'}</strong>
+    <Icon size={44} strokeWidth={1.4} />
+    <div role="status">{message}{hint && <p>{hint}</p>}</div>
     {controls}
   </div>
 }
 
+export function EmptySelection({ english, controls }: { english: boolean; controls?: ReactNode }) {
+  return <DesktopStatus icon={SearchIcon} message={english ? 'No matching plugins' : '没有符合条件的插件'} controls={controls} />
+}
+
+/** 市场和桌面根据同一份本地状态选择安装、打开或启用。 */
+export function PluginLaunchButton({ plugin, className, onLaunch }: {
+  plugin: DesktopPlugin; className: string; onLaunch: DesktopProps['onLaunch']
+}) {
+  const Icon = !plugin.installed ? PlusIcon : plugin.enabled ? PlayIcon : PlugIcon
+  return <IconButton className={className} disabled={plugin.busy} aria-busy={plugin.busy} icon={<Icon />}
+    label={plugin.actionLabel + ' ' + plugin.name} onClick={() => onLaunch(plugin)} />
+}
+
 /** 玩具屏和沉浸大屏共用同一组主操作，推荐插件仅通过加号安装。 */
 export function PrimaryAction({ plugin, desk, className }: PluginControl & { className: string }) {
+  if (!desk.editing) return <PluginLaunchButton className={className} plugin={plugin} onLaunch={desk.onLaunch} />
   const common = { className, disabled: plugin.busy, 'aria-busy': plugin.busy }
-  if (desk.editing && plugin.update) return <IconButton {...common} icon={<ArrowUpIcon />}
+  if (plugin.update) return <IconButton {...common} icon={<ArrowUpIcon />}
     label={(desk.english ? 'Update ' : '更新 ') + plugin.name} onClick={() => desk.onUpdate(plugin)} />
-  if (desk.editing) return <IconButton {...common} icon={<EyeIcon />} label={(desk.english ? 'Details ' : '详情 ') + plugin.name}
+  return <IconButton {...common} icon={<EyeIcon />} label={(desk.english ? 'Details ' : '详情 ') + plugin.name}
     onClick={event => desk.onDetail(plugin, event.currentTarget)} />
-  const Icon = !plugin.installed ? PlusIcon : plugin.enabled ? PlayIcon : PlugIcon
-  return <IconButton {...common} icon={<Icon />} label={plugin.actionLabel + ' ' + plugin.name} onClick={() => desk.onLaunch(plugin)} />
 }
 
 export function PluginSwitch({ plugin, desk }: PluginControl) {
@@ -51,17 +66,6 @@ export function TileTools({ plugin, desk }: PluginControl) {
       <PluginSwitch plugin={plugin} desk={desk} />
     </> : <button type="button" className="tile-more" aria-haspopup="menu" aria-label={more} title={more}
       onClick={event => desk.onMenu(plugin, event)}>•••</button>}
-  </div>
-}
-
-export function Pager({ page, count, english, onChange }: {
-  page: number; count: number; english: boolean; onChange: (page: number) => void
-}) {
-  if (count < 2) return null
-  return <div className="desktop-pager">
-    <IconButton label={english ? 'Previous group' : '上一组'} icon={<ChevronLeftIcon size={15} />} onClick={() => onChange((page + count - 1) % count)} />
-    <span aria-live="polite">{page + 1} / {count}</span>
-    <IconButton label={english ? 'Next group' : '下一组'} icon={<ChevronRightIcon size={15} />} onClick={() => onChange((page + 1) % count)} />
   </div>
 }
 

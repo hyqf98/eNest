@@ -79,9 +79,9 @@ export function registerShellHandlers(): void {
       try {
         if (intent === 'debug') {
           if (getTrustedSurfaceRole(event.sender.id) !== 'shell' || enter !== undefined) throw new Error('请从开发者页启动调试')
-          await openDevPluginTab(pluginId)
-          return { ok: true, data: toTabId(pluginId) }
+          return { ok: true, data: await openDevPluginTab(pluginId) }
         }
+        if (!enter && pluginHost.selectPendingDebugTab(pluginId)) return { ok: true, data: toTabId(pluginId) }
         const manifest = pluginRegistry.getManifest(pluginId)
         const featureActivation = manifest?.features?.find(feature => feature.code === enter?.code)?.activation
         const activation = manifest?.activation || featureActivation
@@ -176,9 +176,16 @@ export function registerShellHandlers(): void {
     const owner = getShellWebContents()
     if (!owner || owner.isDestroyed()) return { ok: false }
     if (event.sender !== owner) throw new Error('Main shell required')
+    const { chromeVisible, view, activeTabId, tabs } = state
+    if (tabs === undefined) {
+      // 同一主文档的全量和激活消息在同一通道同步提交。缺少目标时由主壳按最新状态补发全量。
+      const current = getOrbRailState()
+      if (view !== 'plugin' || !current.tabs.some(tab => tab.id === activeTabId)) return { ok: false }
+      setOrbRailState({ view, activeTabId, tabStyle: current.tabStyle })
+      return { ok: true }
+    }
     const tabStyle = appearanceService.getAppearance().layout.tabStyle === 'orb' ? 'orb' : 'classic'
-    const { chromeVisible, ...projection } = state
-    setOrbRailState({ ...projection, tabStyle })
+    setOrbRailState({ view, activeTabId, tabs, tabStyle })
     // Only App opens this gate; orb uses the rail and classic uses the fixed settings dock.
     applyOrbRailVisibility(tabStyle, chromeVisible === true)
     return { ok: true }

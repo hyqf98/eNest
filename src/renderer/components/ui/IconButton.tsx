@@ -21,10 +21,12 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   { label, icon, tone = 'default', side = 'top', className = '', type = 'button', ...props }, ref
 ) {
+  const busy = props['aria-busy'] === true || props['aria-busy'] === 'true'
   return (
     <Tooltip content={label} side={side}>
       <button {...props} ref={ref} type={type} className={['ui-icon-btn', className].filter(Boolean).join(' ')} aria-label={label} data-tone={tone}>
-        <span className="ui-icon-btn-glyph" aria-hidden="true">{icon}</span>
+        {busy ? <span className="enest-runner" aria-hidden="true" />
+          : <span className="ui-icon-btn-glyph" aria-hidden="true">{icon}</span>}
       </button>
     </Tooltip>
   )

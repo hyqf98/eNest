@@ -105,7 +105,9 @@ export function PerformanceSection() {
     <div className="perf-section">
       <div className="perf-toolbar">
         <span className="perf-live" data-live={live} aria-hidden="true" />
-        <span className="perf-sampled">{frame ? t('settings.performanceTab.sampledAt', { time: format.time(frame.sampledAt, locale) }) : t('common.loading')}</span>
+        {frame
+          ? <span className="perf-sampled">{t('settings.performanceTab.sampledAt', { time: format.time(frame.sampledAt, locale) })}</span>
+          : <span className="pk-loading-state is-compact" role="status">{t('common.loading')}</span>}
         {/* 数据盘剩多少：硬盘、网络卡去掉后，这是唯一还值得留的硬盘信息，收成工具栏里的一句小字 */}
         {detail?.diskCapacity && <span className="perf-capacity">
           {t('settings.performanceTab.diskCapacity', { free: format.bytes(detail.diskCapacity.freeBytes, locale), total: format.bytes(detail.diskCapacity.totalBytes, locale) })}

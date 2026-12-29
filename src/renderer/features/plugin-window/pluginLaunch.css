@@ -1,0 +1,14 @@
+/* 主窗、小窗和独立窗只渐显启动提示。页面加载和就绪展示都不等待动画。 */
+.pk-loading-state.is-plugin-launch {
+  animation: plugin-launch-reveal 220ms ease-in-out 180ms backwards;
+}
+@keyframes plugin-launch-reveal {
+  from { opacity: 0; translate: 0 var(--launch-lift, 0px); }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:is([data-anim='medium'], [data-anim='high']) .is-plugin-launch { --launch-lift: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-loading-state.is-plugin-launch { animation-duration: 0s; }
+}

@@ -1,6 +1,6 @@
 /** 管理用户选定目标产生的实例文件句柄；授权与刷新按归属校验，插件不能凭路径直接读写。 */
 import { randomUUID } from 'node:crypto'
-import { constants, existsSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs'
+import { constants, existsSync, realpathSync, statSync, watch, type BigIntStats, type FSWatcher } from 'node:fs'
 import { lstat, open, realpath, readdir, rename, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -17,6 +17,7 @@ import { assertInteractive, assertInteractionEpoch, getInteractionEpoch, trackNa
 interface Grant {
   path: string
   root: string
+  kind: LocalFileHandle['kind']
   writable: boolean
   temporary: boolean
   pendingCreate?: boolean
@@ -83,9 +84,10 @@ export async function grantLocalFile(
   const id = randomUUID()
   const bag = grants.get(pluginId) ?? new Map<string, Grant>()
   if (bag.size >= 8192) throw new Error('local file handle limit reached; reopen the plugin')
-  bag.set(id, { path: canonical, root: canonical, writable: options.writable ?? false, temporary: options.temporary ?? false })
+  const kind = info.isDirectory() ? 'directory' : 'file'
+  bag.set(id, { path: canonical, root: canonical, kind, writable: options.writable ?? false, temporary: options.temporary ?? false })
   grants.set(pluginId, bag)
-  return { id, name: basename(canonical), kind: info.isDirectory() ? 'directory' : 'file', size: info.size, displayPath: canonical }
+  return { id, name: basename(canonical), kind, size: info.size, displayPath: canonical }
 }
 
 export function releaseLocalFileHandles(pluginId: string, handles: Pick<LocalFileHandle, 'id'>[]): void {
@@ -312,7 +314,7 @@ export async function pickLocalSaveFile(pluginId: string, options: { defaultName
     assertOwner()
     const id = randomUUID(), bag = grants.get(pluginId) ?? new Map<string, Grant>()
     if (bag.size >= 8192) throw new Error('local file handle limit reached; reopen the plugin')
-    bag.set(id, { path, root: path, writable: true, temporary: false, pendingCreate: !info })
+    bag.set(id, { path, root: path, kind: 'file', writable: true, temporary: false, pendingCreate: !info })
     grants.set(pluginId, bag)
     return { id, name: basename(path), kind: 'file', size: info?.size ?? 0, displayPath: path }
   } finally { control.signal?.removeEventListener('abort', release); release() }
@@ -488,8 +490,12 @@ export async function renameLocalFile(pluginId: string, handleId: string, newNam
   }
   assertOwner()
   // 句柄跟随新路径（后续 reveal / 分享继续指向该文件）
-  grants.get(pluginId)!.get(handleId)!.path = target
-  if (grant.root === oldPath) grants.get(pluginId)!.get(handleId)!.root = target
+  if (grants.get(pluginId)?.get(handleId) !== grant) throw new Error('文件句柄已失效，请重新选择')
+  grant.path = target
+  if (grant.root === oldPath) grant.root = target
+  for (const active of watches.get(pluginId)?.values() ?? []) {
+    if (active.handleId === handleId) stopLocalWatch(active, 'changed', true)
+  }
   return { handleId, oldName, newName: validName }
 }
 
@@ -597,16 +603,15 @@ export function endLocalDrag(pluginId: string): boolean {
   return true
 }
 
-// —— 系统默认应用打开 / 废纸篓 / 已授权目录监听 ——
+// —— 系统默认应用打开 / 废纸篓 / 已授权文件和目录监听 ——
 
 interface LocalWatch {
   id: string
   pluginId: string
   handleId: string
   scope: PluginRuntimeScope
-  dir: string
-  identity: { dev: string; ino: string; birth: string }
-  watcher: FSWatcher
+  target: string
+  watcher?: FSWatcher
   seen: Set<string>
   pending: Map<string, ReturnType<typeof setTimeout>>
   overflowed: boolean
@@ -650,11 +655,11 @@ function stopLocalWatch(watch: LocalWatch, reason: 'released' | 'changed' | 'clo
   watch.pending.clear()
   if (watch.overflowTimer) clearTimeout(watch.overflowTimer)
   watch.seen.clear()
-  try { watch.watcher.close() } catch { /* already closed */ }
+  try { watch.watcher?.close() } catch { /* already closed */ }
   const bag = watches.get(watch.pluginId)
   if (bag?.get(watch.id) === watch) bag.delete(watch.id)
   if (bag && !bag.size) watches.delete(watch.pluginId)
-  if (notify) publishWatch(watch.pluginId, { watchId: watch.id, kind: 'closed', reason })
+  if (notify && watch.scope.isCurrent()) publishWatch(watch.pluginId, { watchId: watch.id, kind: 'closed', reason })
 }
 
 async function directoryIdentity(path: string): Promise<{ dev: string; ino: string; birth: string }> {
@@ -768,12 +773,17 @@ async function moveToTrash(pluginId: string, path: string, identity?: string): P
     if (grant.path === path || inside(path, grant.path)) bag?.delete(id)
   }
   for (const watch of [...(watches.get(pluginId)?.values() ?? [])]) {
-    if (watch.scope === scope && (watch.dir === path || inside(path, watch.dir))) stopLocalWatch(watch, 'changed', true)
+    if (watch.scope === scope && inside(path, watch.target)) stopLocalWatch(watch, 'changed', true)
   }
   return true
 }
 
-/** 监听已授权目录的变化。默认只看直接子项；recursive 时连同子目录，relativePath 为多段相对路径。 */
+/** 系统可能合并事件或省略文件名，只有选中文件的身份或元数据改变才通知插件。 */
+function watchedFileVersion(info: BigIntStats | null): string | null {
+  return info && [info.dev, info.ino, info.birthtimeNs, info.size, info.mtimeNs, info.ctimeNs].join(':')
+}
+
+/** 单文件只比较授权目标，监听它的父目录以支持原子替换。目录可选递归监听。 */
 export async function startLocalWatch(pluginId: string, input: { handleId?: unknown; relativePath?: unknown; recursive?: unknown }): Promise<{ watchId: string }> {
   const scope = getRuntimeScope(pluginId)
   if (!scope?.isCurrent() || scope.isClosing || scope.signal.aborted) throw new Error('plugin runtime unavailable')
@@ -784,33 +794,46 @@ export async function startLocalWatch(pluginId: string, input: { handleId?: unkn
   }
   const recursive = input.recursive === true
   const assertOwner = guardOwner(pluginId)
-  const grant = grants.get(pluginId)?.get(expandGrantHandle(pluginId, handleId))
+  const grantId = expandGrantHandle(pluginId, handleId)
+  const grant = grants.get(pluginId)?.get(grantId)
   if (!grant) throw new Error('invalid or expired local file handle')
-  const base = await resolveLocalFileHandle(pluginId, handleId)
+  const singleFile = grant.kind === 'file'
+  if (singleFile && (recursive || input.relativePath !== undefined)) throw new Error('file watch only accepts a file handle')
+  const base = await resolveLocalFileHandle(pluginId, grantId)
   assertOwner()
+  if (base !== grant.path) throw new Error('selected target changed')
   const raw = resolve(base, typeof input.relativePath === 'string' ? input.relativePath : '.')
   if (!inside(grant.root, raw)) throw new Error('directory is outside selected scope')
-  const rawInfo = await lstat(raw).catch(error => { if (error.code === 'ENOENT') return null; throw error })
-  if (!rawInfo || rawInfo.isSymbolicLink() || !rawInfo.isDirectory()) throw new Error('not a directory')
-  const dir = await realpath(raw)
-  if (!inside(grant.root, dir)) throw new Error('directory is outside selected scope')
+  const rawInfo = await lstat(raw, { bigint: true }).catch(error => { if (error.code === 'ENOENT') return null; throw error })
+  if (singleFile) {
+    if (rawInfo ? !rawInfo.isFile() : !grant.pendingCreate) throw new Error('not a regular file')
+  } else if (!rawInfo?.isDirectory()) throw new Error('not a directory')
+  const dir = singleFile ? dirname(base) : await realpath(raw)
+  if (!singleFile && !inside(grant.root, dir)) throw new Error('directory is outside selected scope')
   const identity = await directoryIdentity(dir)
-  const names = recursive ? await scanTree(dir) : await readdir(dir)
+  const fileName = singleFile ? basename(base) : undefined
+  let fileVersion = singleFile ? watchedFileVersion(rawInfo) : null
+  // 单文件句柄不能列举父目录，初始状态也只记录已选择的文件。
+  const names = singleFile ? [] : recursive ? await scanTree(dir) : await readdir(dir)
+  if (fileName && rawInfo) names.push(fileName)
   const maxEntries = recursive ? WATCH_RECURSIVE_MAX_ENTRIES : WATCH_MAX_ENTRIES
   if (names.length > maxEntries) throw new Error(recursive ? 'directory tree too large to watch (50000 entries)' : 'directory too large to watch')
+  // 目录扫描期间可能关闭了插件、改了文件名，或撤销后重新授予同名目录。
+  assertOwner()
+  const current = (): boolean => scope.isCurrent() && !scope.isClosing && !scope.signal.aborted
+    && grants.get(pluginId)?.get(grantId) === grant && grant.path === base
+  if (!current()) throw new Error('invalid or expired local file handle')
   const bag = watchBag(pluginId)
   const maxWatchers = recursive ? WATCH_RECURSIVE_MAX_WATCHERS : WATCH_MAX_WATCHERS
   const recursiveCount = [...bag.values()].filter(w => w.recursive).length
   if (bag.size >= WATCH_MAX_WATCHERS || (recursive && recursiveCount >= maxWatchers)) throw new Error(recursive ? 'recursive file watch limit (4) reached' : 'local file watch limit (8) reached')
   const watchId = randomUUID()
   const entry: LocalWatch = {
-    id: watchId, pluginId, handleId: expandGrantHandle(pluginId, handleId), scope, dir, identity,
-    watcher: null as unknown as FSWatcher, seen: new Set(names), pending: new Map(),
+    id: watchId, pluginId, handleId: grantId, scope, target: singleFile ? base : dir,
+    seen: new Set(names), pending: new Map(),
     overflowed: false, active: true, recursive
   }
-  const grantBag = grants.get(pluginId)
-  const valid = (): boolean => entry.active && scope.isCurrent() && !scope.isClosing && !scope.signal.aborted
-    && grants.get(pluginId) === grantBag && grants.get(pluginId)?.has(expandGrantHandle(pluginId, handleId)) === true
+  const valid = (): boolean => entry.active && current()
   const stillSame = async (): Promise<boolean> => {
     try {
       const current = await directoryIdentity(dir)
@@ -831,11 +854,16 @@ export async function startLocalWatch(pluginId: string, input: { handleId?: unkn
     entry.pending.delete(name)
     if (!valid()) return
     if (!(await stillSame())) { if (valid()) failChanged(); return }
-    const target = resolve(dir, name)
+    const target = singleFile ? base : resolve(dir, name)
     if (!inside(dir, target)) return
-    const info = await lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error })
+    const info = await lstat(target, { bigint: true }).catch(error => { if (error.code === 'ENOENT') return null; throw error })
     if (!valid()) return
-    if (info?.isSymbolicLink() || (info && !info.isFile() && !info.isDirectory())) return
+    if (singleFile) {
+      if (info && !info.isFile()) { failChanged(); return }
+      const version = watchedFileVersion(info)
+      if (version === fileVersion) return
+      fileVersion = version
+    } else if (info && !info.isFile() && !info.isDirectory()) return
     let kind: 'changed' | 'created' | 'removed'
     if (info && entry.seen.has(name)) kind = 'changed'
     else if (info) {
@@ -845,7 +873,7 @@ export async function startLocalWatch(pluginId: string, input: { handleId?: unkn
     }
     else if (entry.seen.has(name)) { entry.seen.delete(name); kind = 'removed' }
     else return
-    publishWatch(pluginId, { watchId, kind, relativePath: name })
+    if (valid()) publishWatch(pluginId, { watchId, kind, relativePath: name })
   }
   const schedule = (name: string): void => {
     if (!valid() || entry.overflowed) return
@@ -866,12 +894,21 @@ export async function startLocalWatch(pluginId: string, input: { handleId?: unkn
   }
   entry.watcher = watch(dir, { persistent: false, recursive }, (_event, name) => {
     if (!valid()) return
+    if (fileName) {
+      // Windows 可能改变大小写，macOS 可能改变组合字符。插件只会收到授权时的名称。
+      if (!name || name === fileName || name === basename(dir)
+        || (process.platform === 'win32' && name.toLowerCase() === fileName.toLowerCase())
+        || (process.platform === 'darwin' && name.normalize() === fileName.normalize())) schedule(fileName)
+      return
+    }
     if (name === null || name === undefined) { void stillSame().then(ok => { if (!ok && valid()) failChanged() }); return }
     schedule(String(name))
   })
   entry.watcher.on('error', () => { if (valid()) failChanged() })
+  entry.watcher.on('close', () => { if (valid()) failChanged() })
   entry.watcher.unref?.()
   bag.set(watchId, entry)
+  if (fileName) schedule(fileName)
   return { watchId }
 }
 

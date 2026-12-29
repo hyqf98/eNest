@@ -12,9 +12,10 @@ import './cinemaDock.css'
 
 function CinemaActions({ plugin, desk }: { plugin: DesktopPlugin; desk: DesktopProps }) {
   const { editing, english, onMenu } = desk
+  const launching = !editing && desk.items.length === 1 && plugin.launching
   return (
     <div className="cinema-actions">
-      <PrimaryAction className="cinema-float cinema-play" plugin={plugin} desk={desk} />
+      <PrimaryAction className={`cinema-float cinema-play${launching ? ' enest-launching' : ''}`} plugin={plugin} desk={desk} />
       {plugin.installed && <IconButton className="cinema-float cinema-menu" aria-haspopup="menu" icon={<SettingsIcon />}
         label={(english ? 'More actions for ' : '更多操作，') + plugin.name}
         disabled={plugin.busy} onClick={event => onMenu(plugin, event)} />}
@@ -79,11 +80,12 @@ interface CinemaEntryProps extends Pick<DesktopProps, 'onMenu' | 'onPick'> {
 
 /** 轨道可以有数百个插件。预览切换时只更新相邻两次选择涉及的图标。 */
 const CinemaEntry = memo(function CinemaEntry({ plugin, selected, action, select, onPick, onMenu }: CinemaEntryProps) {
-  const label = [plugin.name, plugin.status, plugin.busy ? '' : action].filter(Boolean).join(' · ')
+  const busy = plugin.busy || plugin.launching
+  const label = [plugin.name, plugin.status, busy ? '' : action].filter(Boolean).join(' · ')
   return (
     <button type="button" className="cinema-entry" data-pick={plugin.id} data-enabled={plugin.enabled !== false}
       data-opened={plugin.open} data-updatable={plugin.update} title={label} aria-label={label}
-      aria-current={selected} aria-disabled={plugin.busy} aria-busy={plugin.busy} tabIndex={selected ? 0 : -1}
+      aria-current={selected} aria-disabled={plugin.busy} aria-busy={busy} tabIndex={selected ? 0 : -1}
       onPointerMove={event => {
         if (!selected && !event.buttons && event.pointerType !== 'touch') select(plugin.id)
       }}
@@ -99,9 +101,14 @@ const CinemaEntry = memo(function CinemaEntry({ plugin, selected, action, select
       }}
       onClick={event => {
         select(plugin.id)
-        if (!plugin.busy) onPick(plugin, event.currentTarget)
+        if (plugin.busy) return
+        const button = event.currentTarget
+        if (button.parentElement instanceof HTMLDivElement) revealEntry(button.parentElement, button)
+        onPick(plugin, button)
       }}>
-      <span className="cinema-tile"><DesktopIcon plugin={plugin} /></span>
+      <span className="cinema-tile">
+        <DesktopIcon plugin={plugin} launchTarget />
+      </span>
       <span className="cinema-label">{plugin.name}</span>
     </button>
   )
@@ -166,23 +173,22 @@ const CinemaDock = memo(function CinemaDock({ desk, index, select }: {
 })
 
 export default function CinemaDesktop(props: DesktopProps) {
-  const { items, onDetail, onMenu, english } = props
-  const animate = props.active && props.animate
+  const { active, items, onDetail, onMenu, english } = props
   const [selection, setSelection] = useState({ id: items[0]?.id, previous: '', direction: 1 })
   const retiring = useRef<HTMLSpanElement>(null)
   // 在列表发生变化时重建索引，连续划过轨道无需逐次扫描整个目录。
   const positions = useMemo(() => new Map(items.map((plugin, i) => [plugin.id, i])), [items])
   const index = positions.get(selection.id) ?? 0
   const current = items[index]
-  const previous = animate && current?.id === selection.id && items[positions.get(selection.previous) ?? -1]
+  const previous = active && current?.id === selection.id && items[positions.get(selection.previous) ?? -1]
   const select = useCallback((id: string) => {
     setSelection(last => {
       if (last.id === id) return last
       const from = positions.get(last.id) ?? 0
       const to = positions.get(id) ?? 0
-      return { id, previous: animate && from !== to ? items[from].id : '', direction: to < from ? -1 : 1 }
+      return { id, previous: active && from !== to ? items[from].id : '', direction: to < from ? -1 : 1 }
     })
-  }, [items, positions, animate])
+  }, [items, positions, active])
 
   // 移动旧画面时沿用同一个截图节点。减少动态时没有退场动画，立即卸载旧节点。
   useLayoutEffect(() => {

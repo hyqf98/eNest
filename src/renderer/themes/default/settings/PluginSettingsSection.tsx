@@ -11,7 +11,8 @@ import { notify } from '@renderer/features/notification/notifyService'
 import type { SettingsSectionContributionItem as PluginSettingsItem } from '@shared/types/plugin/contributions'
 import type { ShellSettingsSection } from '@shared/types/shell'
 import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/plugin/marketPresentation'
-import { Card, Field } from './SettingsFields'
+import { SettingsIcon } from '@renderer/components/icons'
+import { Card, Field, SettingsEmpty } from './SettingsFields'
 import type { usePluginSettings } from './usePluginSettings'
 
 const ColorPickerField = lazy(() => import('@renderer/components/ColorPickerField').then(module => ({ default: module.ColorPickerField })))
@@ -143,7 +144,7 @@ export function PluginSettingsSection({ pluginId: id, title, sections, values, o
   return (
     <Card key={id} title={title} className="plugin-settings-card">
       {sections.length === 0 ? (
-        <p className="desc">{t('settings.pluginSection.empty')}</p>
+        <SettingsEmpty icon={<SettingsIcon />} title={t('settings.pluginSection.empty')} />
       ) : (
         sections.map((section) => (
           <div key={section.id} className="plugin-settings-section">

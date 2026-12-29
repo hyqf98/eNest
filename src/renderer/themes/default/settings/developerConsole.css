@@ -26,6 +26,9 @@
   flex-shrink: 0;
 }
 
+/* 批量启动时仍能看清进度。等宽数字给两位数预留位置，避免挤动旁边的搜索和添加入口。 */
+.page-settings .dev-start-batch[aria-busy='true'] { opacity: 1; }
+.dev-start-progress { min-width: 5ch; font-variant-numeric: tabular-nums; }
 /* 列表限高、内部滚动。悬停时行向上抬 2px（中/高动画档），而滚动容器裁到的是自己的 padding 盒边缘，
    第一行抬起的那 2px 会超出上边界被裁掉，高亮看起来像被顶部挡住。
    给容器留内边距把裁剪边界往外推，再用等量负外边距抵消，列表在卡片里的位置不变。

@@ -4,7 +4,7 @@ import { ArrowUpIcon, CheckIcon, PencilIcon } from '@renderer/components/icons'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Select } from '@renderer/components/ui/Select'
 import { marketPlugins, type DesktopPlugin, type DesktopProps } from './desktop'
-import { InstalledPageDots } from './DesktopPageDots'
+import { PluginPageDots } from './DesktopPageDots'
 import type { DesktopLayout } from './desktopLayouts'
 import type { DefaultWorkspaceController } from './WorkspaceController'
 
@@ -100,7 +100,8 @@ export function useInstalledDesktop(plugins: DesktopPlugin[], layout: DesktopLay
   const content = <>
     <Desktop {...actions} title={title} editing={editing} items={items} total={matches.length}
       controls={controls} onPick={editing || !hasInstalled ? actions.onDetail : actions.onLaunch} />
-    {count > 1 && <InstalledPageDots english={english} page={page} count={count} onChange={setOffset} />}
+    {count > 1 && <PluginPageDots label={english ? 'My plugin pages' : '我的插件分页'}
+      english={english} page={page} count={count} onChange={setOffset} />}
   </>
-  return { editing, title, hasInstalled, content, finish, hasPages: count > 1 }
+  return { editing, title, hasInstalled, content, finish }
 }

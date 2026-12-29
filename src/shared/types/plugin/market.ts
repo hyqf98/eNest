@@ -45,7 +45,7 @@ export interface PluginSummary {
   dev?: boolean
   /** 宿主按源码自动识别的开发形态；不是用户可选开关 */
   devKind?: DevPluginKind
-  /** 实际连接的开发服务的启动命令标签（如 `pnpm run dev`），仅开发服务生效时展示 */
+  /** 开发者页展示的服务启动命令或构建预览命令。 */
   devCommand?: string
   /** 已归一的 UI 配置（供壳子 chrome / 主题注入使用） */
   ui: PluginUiConfig

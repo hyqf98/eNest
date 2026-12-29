@@ -7,7 +7,7 @@
   gap: 8px;
   margin-bottom: 16px;
 }
-.quick-section-head h2 { margin: 0; }
+.page-settings .s-card .quick-section-head h2 { margin: 0; }
 /* 标题行使用紧凑轨道，滑块大小和行程与常规开关共用计算规则。 */
 .quick-section-head .quick-section-switch { --switch-width: 34px; --switch-height: 20px; }
 .quick-section-spacer { flex: 1 1 auto; }

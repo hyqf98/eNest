@@ -3,6 +3,8 @@ export interface PluginBackendContext {
   protocolVersion: 1
   pluginId: string
   appDataPath: string
+  /** 当前插件各实例和常驻服务共享的私有后端目录。旧宿主可能缺失。 */
+  pluginDataPath?: string
   allowLegacyHomeMigration?: boolean
   packagePath: string
   appExecPath: string

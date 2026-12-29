@@ -20,8 +20,6 @@
 .appearance-parameter-title span, .appearance-save-status { color: var(--text-3); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .appearance-parameter-title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .appearance-inline-status { margin: 4px 0 0; }
-.appearance-empty { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 16px; border: 1px dashed var(--border-strong); border-radius: var(--appearance-control-radius, 10px); background: var(--settings-inset-surface); }
-.appearance-empty > p { margin: 0; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 
 /* —— 主题切换卡片 —— */
 .appearance-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; }
@@ -146,14 +144,19 @@
   .page-settings .field.appearance-field-target-font { grid-template-columns: minmax(0, 1fr); }
   .appearance-field-target-font .appearance-font-preview { white-space: normal; }
 }
-/* 主题字段分段控件：单行不折行，窄时收 padding 保证「视频」等长选项完整显示 */
+/* 主题字段的选项优先排成一行，极窄时允许整颗按钮换行。 */
 .page-settings .theme-setting-segmented { max-width: 100%; height: auto; min-height: var(--settings-control-h, 36px); flex-wrap: nowrap; }
 /* 选项按内容取宽，不再三等分：否则「自定义图片」会被截成省略号 */
 .page-settings .theme-setting-segmented button { flex: 0 1 auto; min-width: 0; padding-inline: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-settings .theme-setting-segmented-many button { flex: 0 1 auto; padding-inline: 9px; }
-/* 主题显式声明的长分段选择独占一行。 */
-.page-settings .field:has(> .theme-setting-segmented-many) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.page-settings .field:has(> .theme-setting-segmented-many) > .theme-setting-segmented-many { justify-self: stretch; width: 100%; }
+/* 分段按钮按选项宽度靠右排列，给左侧字段名和说明留出空间。窄窗口沿用设置页的单列布局。 */
+@media (width > 580px) {
+  .page-settings .field.appearance-field-segmented { grid-template-columns: minmax(0, 1fr) fit-content(70%); }
+}
+@media (width < 420px) {
+  .page-settings .theme-setting-segmented { flex-wrap: wrap; }
+  .page-settings .theme-setting-segmented button { padding-inline: 3px; }
+}
 .page-settings .field.appearance-field-cards { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .page-settings .field.appearance-field-cards > :nth-child(2) { justify-self: stretch; width: 100%; }
 .page-settings .appearance-field-cards { container: theme-choices / inline-size; }
@@ -186,6 +189,33 @@
 .page-settings .bg-effect-grid:has(.scenic-effect, .theme-layout-thumbnail) .bg-effect-card.btn { height: 132px; }
 .bg-effect-grid:has(.scenic-effect, .theme-layout-thumbnail) .bg-effect-thumbnail { height: 92px; flex-basis: 92px; }
 .bg-effect-grid:has(.theme-layout-thumbnail) { grid-template-columns: repeat(var(--theme-choice-columns), minmax(130px, 1fr)); }
+
+/* 角色卡直接复用加载时的步态。未选中的角色只在预览时播放，键盘与鼠标行为一致。 */
+.bg-effect-grid.theme-runner-grid {
+  grid-template-columns: repeat(var(--theme-choice-columns), minmax(0, 1fr));
+  grid-auto-rows: auto;
+}
+.page-settings .theme-runner-grid .bg-effect-card.btn {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  height: auto;
+  min-height: 64px;
+  padding: 8px 14px 8px 10px;
+}
+.theme-runner-grid .bg-effect-name { flex: 1; margin: 0; }
+.theme-runner-grid .enest-runner {
+  --runner-size: 44px;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, #ffbd38 15%, transparent);
+}
+.theme-runner-grid .enest-runner[data-runner='courier'] { background-color: color-mix(in srgb, #439aff 15%, transparent); }
+.theme-runner-grid .bg-effect-card:not(.active, :enabled:hover, :focus-visible) .enest-runner { animation-play-state: paused; }
+@container theme-choices (width < 340px) {
+  .page-settings .theme-runner-grid .bg-effect-card.btn { flex-direction: column; gap: 4px; padding: 8px; }
+  .theme-runner-grid .bg-effect-name { display: block; max-width: 100%; }
+  .theme-runner-grid .bg-effect-label { display: block; }
+}
 
 /* 布局选项缺省用九宫格，默认主题另有悬浮卡、旋钮与大屏示意。 */
 .bg-effect-thumbnail.theme-layout-thumbnail {

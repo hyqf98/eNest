@@ -32,9 +32,6 @@ function handleEvent(payload: ShellEventPayload): void {
     case 'preview-splash':
       window.dispatchEvent(new Event('enest:preview-splash'))
       break
-    case 'plugin-log':
-      store.appendLog(payload.level, `[${payload.pluginId}] ${payload.message}`)
-      break
     case 'plugin-open-settings':
       store.setSettingsTab(`p:${payload.pluginId}`)
       store.setView('settings')

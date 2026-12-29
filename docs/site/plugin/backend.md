@@ -69,7 +69,7 @@ eNest **0.0.1** 的插件可以在自己的发布包中携带 Node.js 后端。�
 { event: 'upload.received', data: { … } }                    // 转发给本插件页面的 service.event
 ```
 
-`mode: 'service'` 时 `wcId` 恒为 `0`、`pageOrigin` 为 `null`。服务进程能调用的宿主控制能力**只有**与页面实例无关的几项：`storage.get/set`、`secret.resolve`、`endpoint.allow/revoke`、`log.write`、`network.resolveProxy`、`network.fetch/open/read/close`。文件句柄、选择器与确认框都要求一个可交互的页面实例，服务进程调用会得到 `Unsupported service host capability`。服务发来的普通消息整条最多 64 KiB，`host.request` 最多 16 MiB；超限消息被丢弃。
+`mode: 'service'` 时 `wcId` 恒为 `0`、`pageOrigin` 为 `null`。服务进程能调用的宿主控制能力**只有**与页面实例无关的几项：`storage.get/set/remove/keys/commit`、`secret.resolve`、`endpoint.allow/revoke`、`log.write`、`network.resolveProxy`、`network.fetch/open/read/close`。文件句柄、选择器与确认框都要求一个可交互的页面实例，服务进程调用会得到 `Unsupported service host capability`。服务发来的普通消息整条最多 64 KiB，`host.request` 最多 16 MiB；超限消息被丢弃。
 
 `endpoint.allow` 用于让插件自己的页面访问该服务（页面 CSP 只放行宿主登记的回环端点）：`pid` 必须是服务进程自己的 PID，地址必须是 `loopbackOnly` 允许的纯 http origin。它不构成端口所有权的系统级隔离。
 
@@ -151,6 +151,7 @@ interface BackendContext {
   protocolVersion: 1
   pluginId: string
   appDataPath: string
+  pluginDataPath?: string
   allowLegacyHomeMigration?: boolean
   packagePath: string
   appExecPath: string
@@ -159,9 +160,13 @@ interface BackendContext {
 }
 ```
 
+`pluginDataPath` 是宿主在后端启动前创建并校验的私有目录，供同一插件的页面后端和常驻服务共享。需要本机文件的索引、缓存、托管运行环境等写入该目录。宿主计入数据占用，升级时保留，随数据根迁移，清空插件数据和卸载时删除。目录内容不随便携数据导出。页面仍用 `enest.storage` 和文件句柄，用户选中的外部文件由用户管理。旧宿主可能缺少该字段，插件可沿用已有兼容逻辑或提示升级。不要从插件短名推算目录，也不要按目录名自动接管旧数据。该路径只约定数据归属，受信后端仍具有本机进程权限。
+
 `extensionRoot` 是宿主为当前插件分配的持久化扩展目录，随数据根迁移，计入该插件的占用；不是插件的安装目录，也不是新的沙箱边界。旧宿主没有此字段时不要猜测路径。工作台如何使用它见[驱动扩展与市场](workbench-extensions.md)。
 
 只有 `allowLegacyHomeMigration === true` 时，插件才能自动导入原本归自己所有的用户主目录旧数据。源码启动或显式隔离的配置中该值为 `false`；旧宿主未提供该字段时也跳过，不探测用户目录。日常存储始终使用当前上下文或宿主存储 API。
+
+页面后端和常驻服务均可在后台使用下表的存储方法，无需亲手操作，各平台行为一致。键最大 1024 字节，按 UTF-8 编码计算。实例关闭时待处理调用可能被取消，已提交数据仍然有效。缺少 `storage.keys/remove/commit` 的老宿主会返回不支持该能力，插件应提示升级或使用兼容路径。
 
 `proxy` 包含当次宿主的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 环境配置快照，未设置项可以缺省。进程继承宿主环境并启用 `NODE_USE_ENV_PROXY`；第三方客户端是否使用这些配置仍取决于该客户端，插件需为自行创建的网络连接明确配置代理，不能假定全部 Node 网络库都会自动遵从。
 
@@ -244,7 +249,9 @@ port.on('message', ({ data: request }) => {
 | `files.directoryTarget` | `{ handleId, name }` → 已授权目录内的单个目标路径 |
 | `files.pick/save` | `{ options }` → 文件句柄列表 / 保存句柄或 null；复用原生选择器与归属校验；`save` 的可选 `defaultName` 由插件指定，省略时不预设文件类型 |
 | `files.exportDirectory/export` | `{}` → 私有临时目录；`{ paths }` → `{ exportId }`，最多 1000 个、必须位于当前后端签发目录内 |
-| `storage.get/set` | `{ key }` / `{ key, value }`；仅本插件 KV，沿用 512KiB 单值与写入/缓存配额 |
+| `storage.get/set/remove` | 读取、缓冲写入和缓冲删除分别传 `{ key }`、`{ key, value }`、`{ key }`。写入和删除成功返回 `true`。仅限本插件，单值上限 512 KiB |
+| `storage.keys` | `{ prefix? }` 按字符串前缀返回当前插件的键名数组，缺省返回全部。包含未刷盘的变更，每插件最多 1000 键 |
+| `storage.commit` | `{ operations }` 同 `enest.storage.commit`。1–100 个不重复的写入或删除操作一起提交，成功返回提交回执。校验、配额或提交失败时整批拒绝。文件系统操作单独完成 |
 | `log.write` | `{ level: 'debug' \| 'info' \| 'warn' \| 'error', source, message }`；宿主绑定插件来源，分类名最长 64 字符、正文最长 16KiB（超出截断），不应记录凭证或文件内容 |
 
 原来的 `permission.authorize` 已移除：插件调用宿主能力不再需要申请或持有任何授权，清单里也没有 `permissions` 字段。旧后端里的这段调用可以直接删掉，行为不受影响；如果保留，会收到 `Unsupported backend capability` 错误。需要引导用户去操作系统授权时用页面侧的 `enest.permission.status/request`，后端本身不弹任何窗口。
@@ -343,7 +350,7 @@ node scripts/build-plugin.mjs ssh remote-desktop
 
 连接 Vite 开发服务器时，前端可以 HMR，后端仍从源码根产物目录（`enest.output`，缺省 `dist`）的 **`backend/index.cjs`** 加载，因此需要构建产物。**Electron 的 `utilityProcess` 没有模块重载能力**（实例上只有 `postMessage` 与 `kill`），改后端源码不可能靠 HMR 生效，只能重新编译后再换一个进程。
 
-宿主因此在每次打开/重载时检查产物与源码的新旧：产物缺失，或后端源码比产物新，都会按 `package.json` 自动构建一次，构建失败仍可打开并提示命令。`enest.backend` 可声明一条**只构建后端**的命令（如 `"backend": { "script": "backend" }`），产物过期时优先用它——完整构建还要打包前端并过市场素材校验，一处与后端无关的不合规会让整条构建失败，把后端改动一起拖下水；没有声明则回退到 `enest.build`。开发者控制台没有 dev/prod 切换：验证完整发布行为时让开发服务离线，壳会按 `enest.output` 产物目录以生产 CSP 预览。不要使用「静态源码」预览直接运行 TypeScript 后端。
+打开或重载插件时，宿主检查后端入口是否缺失或早于源码。使用开发服务或静态网页并且只需编译后端时，宿主优先运行 `package.json` 的 `enest.backend`，例如 `"backend": { "script": "backend" }`。没有 `package.json` 的项目可在 `enest.dev.json` 里写 `"backend": { "command": "make backend" }`。缺少单独命令时使用完整构建。后端编译失败时仍能查看源码页面和日志。构建预览需要完整产物，发布前应安装正式包核对运行行为。[调试入口](debug.md#入口与命令)
 
 `.enestplugin` 的根仍是 `dist` 的直接内容，包含声明的 `backend/**`。普通市场下载上限统一为 **256 MiB**，安装解压总量上限为 **2 GiB**；这些上限不豁免身份、摘要、路径和符号链接检查。
 

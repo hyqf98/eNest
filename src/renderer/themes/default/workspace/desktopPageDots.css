@@ -1,5 +1,5 @@
 /* 圆点热区与水滴的移动距离共用同一个步长。 */
-.desktop-page-dots, .installed-pages { --dot-width: min(24px, 10vw); }
+.desktop-page-dots, .plugin-pages { --dot-width: min(24px, 10vw); }
 .desktop-page-dots {
   --dot-step: 26px;
   --dot-page: 0;
@@ -12,7 +12,7 @@
   justify-items: center;
 }
 .desktop-page-dots[data-market=true] { --dot-page: 1; }
-.installed-pages {
+.plugin-pages {
   --dot-step: var(--pages-hit);
   position: absolute;
   inset-inline: 0;
@@ -21,7 +21,7 @@
   width: max-content;
   display: flex;
 }
-.desktop-page-dots .ui-icon-btn, .installed-pages .ui-icon-btn {
+.desktop-page-dots .ui-icon-btn, .plugin-pages .ui-icon-btn {
   width: var(--dot-width);
   height: var(--dot-step);
   min-height: 0;
@@ -35,7 +35,7 @@
   background: color-mix(in srgb, var(--ink) 32%, var(--film));
   box-shadow: 0 0 0 1px var(--glow);
 }
-.desktop-page-dots::after, .installed-pages::after {
+.desktop-page-dots::after, .plugin-pages::after {
   content: '';
   position: absolute;
   top: calc(var(--dot-step) / 2 - 5px);
@@ -48,21 +48,21 @@
   box-shadow: 0 0 0 1px var(--film), 0 2px 6px var(--catalog-shadow);
 }
 .desktop-page-dots::after { translate: 0 calc(var(--dot-step) * var(--dot-page)); }
-.installed-pages::after { translate: calc(var(--dot-width) * var(--dot-slot)) 0; }
+.plugin-pages::after { translate: calc(var(--dot-width) * var(--dot-slot)) 0; }
 
 /* 圆点缩放不改变点击区域，最多保留九个；两端较小的点表示还能翻页。 */
 .desktop-page-dot[data-more] { scale: .45; }
-.home-scroll .installed-pages button:focus-visible { outline: none; box-shadow: none; }
-.installed-pages button:focus-visible .desktop-page-dot { outline: 2px solid var(--highlight); outline-offset: 3px; }
-.installed-pages button:is(:hover, :focus-visible) .desktop-page-dot { scale: .85; }
-.installed-pages button[aria-current=page] .desktop-page-dot { scale: 1; }
+.home-scroll .plugin-pages button:focus-visible { outline: none; box-shadow: none; }
+.plugin-pages button:focus-visible .desktop-page-dot { outline: 2px solid var(--highlight); outline-offset: 3px; }
+.plugin-pages button:is(:hover, :focus-visible) .desktop-page-dot { scale: .85; }
+.plugin-pages button[aria-current=page] .desktop-page-dot { scale: 1; }
 
 /* 页码改变时水滴两端先后跟上。长列表的可见槽位可能不动，按实际页码仍能产生收放。 */
 @property --desktop-drop-head { syntax: '<number>'; inherits: false; initial-value: 0; }
 @property --desktop-drop-tail { syntax: '<number>'; inherits: false; initial-value: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .installed-pages .desktop-page-dot { transition: scale .18s var(--animate); }
-  .desktop-page-dots::after, .installed-pages::after {
+  .plugin-pages .desktop-page-dot { transition: scale .18s var(--animate); }
+  .desktop-page-dots::after, .plugin-pages::after {
     --desktop-drop-head: var(--dot-page);
     --desktop-drop-tail: var(--dot-page);
     --pull: min(1, abs(var(--desktop-drop-head) - var(--desktop-drop-tail)) * 1.65);
@@ -73,9 +73,9 @@
       --desktop-drop-head var(--drop-time) cubic-bezier(.14, .84, .22, 1),
       --desktop-drop-tail var(--drop-time) cubic-bezier(.62, 0, .54, 1.16);
   }
-  .home-scroll[data-still] :is(.desktop-page-dots, .installed-pages)::after { --drop-time: .26s; }
+  .home-scroll[data-still] :is(.desktop-page-dots, .plugin-pages)::after { --drop-time: .26s; }
   .desktop-page-dots::after { scale: var(--short) var(--long); }
-  .installed-pages::after { scale: var(--long) var(--short); }
+  .plugin-pages::after { scale: var(--long) var(--short); }
 }
 
 /* 中高档的侧边水滴跟随原生滚动进度；低档切屏是瞬时的，使用上面的独立过渡。 */
@@ -87,7 +87,11 @@
       transition: none;
       translate: none;
       scale: none;
-      animation: desktop-drop auto linear both;
+      /* 分开声明，避免压缩时把滚动时间轴拼入浏览器无法识别的 animation 简写。 */
+      animation-name: desktop-drop;
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
       animation-timeline: --desktop-scroll;
     }
   }
@@ -103,5 +107,5 @@
 }
 @media (forced-colors: active) {
   .desktop-page-dot { background: CanvasText; forced-color-adjust: none; }
-  .desktop-page-dots::after, .installed-pages::after { background: Highlight; forced-color-adjust: none; }
+  .desktop-page-dots::after, .plugin-pages::after { background: Highlight; forced-color-adjust: none; }
 }

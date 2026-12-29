@@ -106,11 +106,18 @@ export function loadSessionSnapshot(id: string, identity: SnapshotIdentity): boo
     return true
   } catch (error) { console.error('[enest] checkpoint restore failed', id, error); return false }
 }
-export function deleteSessionSnapshot(id: string): void {
+/** 关窗时允许稍后重试，卸载和重置必须把删除失败传给发起人。 */
+export function deleteSessionSnapshot(id: string, strict = false): void {
   const db = kvStore.getDatabase()
-  if (!db) return
+  if (!db) {
+    if (strict) throw new Error('会话存储暂不可用')
+    return
+  }
   try {
     db.exec('CREATE TABLE IF NOT EXISTS plugin_session_snapshot (plugin_id TEXT PRIMARY KEY, json TEXT NOT NULL)')
     db.prepare('DELETE FROM plugin_session_snapshot WHERE plugin_id = ?').run(id)
-  } catch (error) { console.error('[enest] checkpoint delete failed', id, error) }
+  } catch (error) {
+    if (strict) throw error
+    console.error('[enest] checkpoint delete failed', id, error)
+  }
 }

@@ -100,7 +100,9 @@ export function DefaultSettingsPage({ themePage, onPainted, readHomeFrame }: {
     switch (tab) {
       case 'general': return <>
         <GeneralSettingsSection settings={general} updates={updates} />
-        <Suspense fallback={null}><DefaultAppsSection /><McpServiceSection /><TraySettingsSection /></Suspense>
+        <Suspense fallback={<div className="pk-loading-state" role="status">{t('common.loading')}</div>}>
+          <DefaultAppsSection /><McpServiceSection /><TraySettingsSection />
+        </Suspense>
       </>
       {/* 插件内存监控、插件占用和性能采集合并在 PerformanceSection 的一张卡里，通用 tab 不再保留副本。 */}
       case 'performance': return <PerformanceSection />
@@ -133,7 +135,7 @@ export function DefaultSettingsPage({ themePage, onPainted, readHomeFrame }: {
             onChange={setSettingsTab}
           />
 
-          {!showTheme && <Suspense fallback={<div className="settings-section-loading" role="status" aria-busy="true" />}>
+          {!showTheme && <Suspense fallback={<div className="settings-section-loading pk-loading-state" role="status">{t('common.loading')}</div>}>
             <div ref={setPanel} aria-busy={panelPending}>
               <SettingsPanelTransition tab={panelTab} tabs={allTabs} preset={transition} renderPanel={renderPanel} />
             </div>

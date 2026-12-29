@@ -16,6 +16,7 @@ export interface PluginDetailViewProps {
   status: 'loading' | 'ok' | 'empty' | 'error'
   readme: string
   busy: boolean
+  launching?: boolean
   disabled: boolean
   uninstalling?: boolean
   installing?: boolean
@@ -31,7 +32,7 @@ export interface PluginDetailViewProps {
 }
 
 export function PluginDetailView({ plugin, rootRef, requestClose, status, readme, busy, disabled,
-  uninstalling = false, installing = false, toggling = false,
+  launching = false, uninstalling = false, installing = false, toggling = false,
   actionLabel, actionError, handlePrimary, handleUpdate, handleToggleEnabled,
   handleUninstall, launchControls, disableReadmeLinks = false }: PluginDetailViewProps) {
   const { t, locale } = useI18n()
@@ -65,7 +66,7 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
             <span>{english ? 'Back' : '返回'}</span>
           </button>
           <div className="detail-icon-wrap" data-detail-icon data-detail-icon-muted={disabled || undefined} style={plugin.color ? { ['--detail-glow' as string]: plugin.color } : undefined}>
-            <PluginIcon className="detail-icon" src={plugin.icon} glyph={plugin.glyph} alt={plugin.name} />
+            <PluginIcon className={launching ? 'detail-icon enest-launching' : 'detail-icon'} src={plugin.icon} glyph={plugin.glyph} alt={plugin.name} />
           </div>
           <div className="detail-meta" data-detail-meta>
             <h2 id="plugin-detail-title">{plugin.name}</h2>
@@ -86,9 +87,12 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
           </div>
           <div className="detail-actions" data-detail-actions>
             {/* 头部只有一个主按钮：安装或打开。其余操作在底部「管理」条，按文字链接的分量出现。 */}
-            <button type="button" className="detail-primary" disabled={busy || disabled} onClick={() => void handlePrimary()}>
+            <button type="button" className="detail-primary" disabled={busy || disabled} aria-busy={launching || installing} onClick={() => void handlePrimary()}>
               {plugin.installed ? (disabled ? <EyeIcon size={16} /> : <ExternalLinkIcon size={16} />) : <DownloadCloudIcon size={16} />}
-              <span>{actionLabel}</span>
+              <span className="detail-primary-label">
+                <span aria-hidden={launching || undefined}>{actionLabel}</span>
+                {plugin.installed && <span aria-hidden={!launching || undefined}>{english ? 'Starting…' : '启动中…'}</span>}
+              </span>
             </button>
           </div>
         </header>
@@ -137,10 +141,7 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
           {launchControls}
 
           {status === 'loading' && (
-            <div className="detail-state">
-              <div className="detail-spinner" aria-hidden="true" />
-              <span>正在加载说明文档…</span>
-            </div>
+            <div className="pk-loading-state" role="status">{english ? 'Loading documentation…' : '正在加载说明文档…'}</div>
           )}
           {status === 'empty' && (
             <div className="detail-state">

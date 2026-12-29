@@ -168,8 +168,10 @@ export function forgetDirectoryGrant(pluginId: string): void {
 export async function clearDirectoryGrant(pluginId: string): Promise<void> {
   releaseDirectoryGrants(pluginId)
   readCache.delete(pluginId)
-  const path = await recordFile(pluginId).catch(() => null)
-  if (path) await Promise.all([rm(path, { force: true }), rm(path + '.named', { force: true })])
+  const path = await recordFile(pluginId)
+  if (!path) return
+  const results = await Promise.allSettled([rm(path, { force: true }), rm(path + '.named', { force: true })])
+  for (const result of results) if (result.status === 'rejected') throw result.reason
 }
 
 async function showOpenDialog(scope: PluginRuntimeScope, pluginId: string, options: LocalDirectoryGrantOptions, suggested: string | null): Promise<string | null> {

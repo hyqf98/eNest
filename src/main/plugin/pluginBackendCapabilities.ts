@@ -5,13 +5,14 @@ import { isAbsolute, join, relative, sep } from 'node:path'
 import type { PluginRuntimeScope } from './PluginRuntimeScope'
 import { PluginBackendFiles } from './pluginBackendFiles'
 import { PluginBackendWrites } from './pluginBackendWrites'
+import { backendStorageMethods, requestBackendStorage } from './pluginBackendStorage'
 import { pluginRegistry } from './PluginRegistry'
 import { PluginBackendNetwork } from '@main/net/pluginBackendNetwork'
 import type { LocalFilePickOptions } from '@shared/types/local-files'
 import { runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 
 const methods = new Set(['secret.resolve', 'dialog.confirm', 'files.resolve', 'files.directoryTarget',
-  'files.pick', 'files.save', 'files.exportDirectory', 'files.export', 'files.open', 'files.read', 'files.close', 'files.openWrite', 'files.write', 'files.commit', 'files.abort', 'network.fetch', 'network.open', 'network.read', 'network.close', 'storage.get', 'storage.set', 'log.write'])
+  'files.pick', 'files.save', 'files.exportDirectory', 'files.export', 'files.open', 'files.read', 'files.close', 'files.openWrite', 'files.write', 'files.commit', 'files.abort', 'network.fetch', 'network.open', 'network.read', 'network.close', ...backendStorageMethods, 'log.write'])
 const text = (value: unknown, max: number): string => {
   if (typeof value !== 'string' || !value || value.length > max || value.includes('\0')) throw new Error('Invalid backend capability argument')
   return value
@@ -92,14 +93,7 @@ export class PluginBackendCapabilities {
       try { await confirmPluginOperation(id, message, detail, { title, signal: this.abort.signal }); return true }
       catch (error) { if ((error as Error).message === 'operation cancelled') return false; throw error }
     }
-    if (method === 'storage.get' || method === 'storage.set') {
-      const storage = await import('@main/db/pluginStorage')
-      this.assertCurrent()
-      const key = text(params.key, 1024)
-      if (method === 'storage.get') return storage.getPluginStorageValue(id, key)
-      storage.setPluginStorageValue(id, key, params.value)
-      return true
-    }
+    if (backendStorageMethods.has(method)) return requestBackendStorage(id, method, params, () => this.assertCurrent())
     if (method === 'log.write') {
       // 动态导入：加载本模块的测试按名字白名单替换依赖。校验、限流与归属规则统一在 pluginLog 里。
       const { writePluginLog } = await import('./pluginLog')

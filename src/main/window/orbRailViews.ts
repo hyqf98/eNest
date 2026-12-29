@@ -10,13 +10,14 @@
  */
 import { raiseTransientViews } from '@main/window/transientViews'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { registerTrustedSurface } from '@main/ipc/ipcSecurity'
 import { app, nativeTheme, screen, WebContentsView, type WebPreferences } from 'electron'
 import { join } from 'node:path'
 import { ORB_RAIL_CAPTION_EXTRA_W, ORB_RAIL_COLLAPSED_W, ORB_RAIL_EXPANDED_W, TITLEBAR_HEIGHT } from '@shared/window/chrome'
 import { SHELL_PARTITION } from '@shared/shell/application'
 import { IpcChannels } from '@shared/types/ipc'
-import { type OrbRailProjection, type OrbRailState } from '@shared/types/ipc/orbRail'
+import type { OrbRailState, OrbRailSyncRequest } from '@shared/types/ipc/orbRail'
 import type { HomeTabsSnapshot } from '@shared/types/home'
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import { DEFAULT_ANIMATION_LEVEL, isAnimationLevel } from '@shared/theme/animationLevel'
@@ -313,7 +314,10 @@ export function createOrbRailViews(): void {
   applyDockBounds()
   applyClassicBounds()
   hookNativeTheme()
-  unwatchPlugins ??= pluginRegistry.onInstalledChanged(() => syncChromeVisibility())
+  unwatchPlugins ??= pluginRegistry.onInstalledChanged(() => {
+    refreshOrbRailContribEntries()
+    syncChromeVisibility()
+  })
   // 窗口 resize 由 index.ts 统一调 layoutOrbRailViews()
 }
 
@@ -442,28 +446,37 @@ export function layoutOrbRailViews(): void {
   raiseOrbRailViews()
 }
 
-export function setOrbRailState(state: OrbRailProjection): void {
-  const theme = readTheme()
-  // animationLevel / theme / profile 不信任 renderer：一律以 settingsStore 为准，
-  // 避免主壳 hydrate 前的默认值覆盖真实档位/主题
-  const next = {
-    ...state,
-    animationLevel: readAnimLevel(theme),
-    theme,
-    profile: readProfile(),
-    // rail-entries 插槽贡献以主进程 contributions 表为唯一事实来源，不信任 renderer
-    contribEntries: readRailContribEntries()
+export function setOrbRailState(state: Omit<OrbRailSyncRequest, 'chromeVisible'>): void {
+  const viewChanged = state.view !== lastState.view
+  const navigationChanged = viewChanged || state.tabStyle !== lastState.tabStyle || state.activeTabId !== lastState.activeTabId
+  // 激活事件只改选中项和当前视图。主题、动画、账号及贡献始终来自主进程。
+  const next = { ...lastState, view: state.view, activeTabId: state.activeTabId }
+  if (state.tabs !== undefined) {
+    next.tabs = state.tabs
+    next.tabStyle = state.tabStyle
+    next.theme = readTheme()
+    next.animationLevel = readAnimLevel(next.theme)
+    next.profile = readProfile()
+    // 视图创建后由贡献登记和安装变更维护，切换标签时无需再逐个读取插件清单。
+    if (!unwatchPlugins) next.contribEntries = readRailContribEntries()
   }
-  if (JSON.stringify(next) === JSON.stringify(lastState)) return
+  if (isDeepStrictEqual(next, lastState)) return
+  // 内置经典侧签只展示设置入口与头像。标签变化交给主壳，圆轨和第三方导航仍接收完整快照。
+  const refreshChrome = next.tabStyle === 'orb' || customSurfaces.size > 0 || viewChanged
+    || next.tabStyle !== lastState.tabStyle || next.theme !== lastState.theme
+    || next.animationLevel !== lastState.animationLevel || !isDeepStrictEqual(next.profile, lastState.profile)
   lastState = next
-  broadcastState()
+  if (refreshChrome) broadcastState()
+  // 列表内容已由 PluginHost 推送，只有主壳独有的导航信息才需要回传首页。
+  if (navigationChanged) notifyHomeTabs(viewChanged)
+  if (lastState.tabStyle === 'orb') setPluginLeftInset(0)
+}
+
+function notifyHomeTabs(viewChanged: boolean): void {
   // 可能已有首页在使用旧快照。动态导入避免与 HomeSurfaceManager 循环依赖。
   void import('@main/home/HomeSurfaceManager')
-    .then(({ homeSurfaceManager }) => homeSurfaceManager.publishTabs())
+    .then(({ homeSurfaceManager }) => homeSurfaceManager.publishTabs(viewChanged))
     .catch(() => undefined)
-  if (lastState.tabStyle === 'orb') {
-    setPluginLeftInset(0)
-  }
 }
 
 /**
@@ -496,8 +509,9 @@ export function setOrbAnimationLevel(level: AnimationLevel): void {
 export function setOrbTheme(): void {
   const next = readTheme()
   const tabStyle = next.appearance?.layout.tabStyle ?? lastState.tabStyle
+  const styleChanged = lastState.tabStyle !== tabStyle
   if (
-    lastState.tabStyle === tabStyle &&
+    !styleChanged &&
     lastState.theme.mode === next.mode &&
     JSON.stringify(lastState.theme.tokens) === JSON.stringify(next.tokens) &&
     lastState.theme.appearance?.revision === next.appearance?.revision
@@ -506,6 +520,7 @@ export function setOrbTheme(): void {
   }
   lastState = { ...lastState, tabStyle, theme: next, animationLevel: next.appearance?.animation.effective ?? lastState.animationLevel }
   broadcastState()
+  if (styleChanged) notifyHomeTabs(false)
   // 停靠边（orbDock）属于原生 bounds 的事实：换边后必须立即重算视图位置，
   // 只靠 renderer 的镜像 CSS 会让原生视图仍贴在旧侧。
   applyRailBounds()
@@ -560,9 +575,13 @@ function syncChromeVisibility(): void {
 
 /** App 门禁控制原生 chrome；orb 仅 rail，classic 仅设置 dock。 */
 export function applyOrbRailVisibility(tabStyle: 'classic' | 'orb', visible: boolean): void {
-  chromeVisible = visible
-  lastState = { ...lastState, tabStyle, contribEntries: readRailContribEntries() }
   setPluginLeftInset(0)
+  // 插件挂载、窗口缩放、主题替换和故障恢复各自维护层级与布局，切标签无需重建这些原生状态。
+  const view = tabStyle === 'orb' ? railView : dockView
+  if (chromeVisible === visible && lastState.tabStyle === tabStyle
+    && (!visible || view && !view.webContents.isDestroyed() && !classicView?.webContents.isDestroyed())) return
+  chromeVisible = visible
+  lastState = { ...lastState, tabStyle }
   syncChromeVisibility()
 }
 

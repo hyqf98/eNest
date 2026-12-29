@@ -8,10 +8,19 @@ export const logBridge = {
   readLogs: (query: LogQuery) => ipcRenderer.invoke(IpcChannels.ShellLogRead, query) as Promise<LogRecord[]>,
   onLogRecord(cb: (record: LogRecord) => void) {
     // 先登记监听再请求推送：主进程从订阅那一刻起才发，早于监听的推送会丢。
-    const handler = (_e: Electron.IpcRendererEvent, record: LogRecord) => cb(record)
+    // 通道合批，设置页仍按原有接口依次处理单条记录；兼容旧宿主的单条通知。
+    let active = true
+    const handler = (_e: Electron.IpcRendererEvent, payload: LogRecord | LogRecord[]) => {
+      for (const record of Array.isArray(payload) ? payload : [payload]) {
+        if (!active) return
+        try { cb(record) } catch { /* 单条回调失败不影响本批剩余记录 */ }
+      }
+    }
     ipcRenderer.on(IpcChannels.ShellLogEvent, handler)
     void ipcRenderer.invoke(IpcChannels.ShellLogSubscribe).catch(() => {/* 离开设置页或宿主不支持时静默 */ })
     return () => {
+      if (!active) return
+      active = false
       ipcRenderer.removeListener(IpcChannels.ShellLogEvent, handler)
       void ipcRenderer.invoke(IpcChannels.ShellLogUnsubscribe).catch(() => {/* 同上 */ })
     }

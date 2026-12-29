@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="80" viewBox="0 0 960 80">
+  <!-- 双眼小黄人。横排十二帧，每格 80 × 80，起跑姿势也用作减动模式的静帧。 -->
+  <defs>
+    <radialGradient id="yellow" cx=".44" cy=".39" r=".62" fx=".3" fy=".32">
+      <stop stop-color="#ffec6d"/>
+      <stop offset=".57" stop-color="#ffda27"/>
+      <stop offset=".82" stop-color="#ffc012"/>
+      <stop offset=".97" stop-color="#f49e05"/>
+      <stop offset="1" stop-color="#fbc13a"/>
+    </radialGradient>
+    <linearGradient id="light">
+      <stop stop-color="#fff8cf" stop-opacity=".78"/>
+      <stop offset=".22" stop-color="#ffef9c" stop-opacity=".15"/>
+      <stop offset=".68" stop-color="#f4a306" stop-opacity="0"/>
+      <stop offset=".96" stop-color="#e78903" stop-opacity=".39"/>
+      <stop offset="1" stop-color="#fff4c2" stop-opacity=".45"/>
+    </linearGradient>
+    <linearGradient id="steel" x1=".3" y1="0" x2=".73" y2="1">
+      <stop stop-color="#f8f9fc"/>
+      <stop offset=".17" stop-color="#b7b7b7"/>
+      <stop offset=".39" stop-color="#eae7e4"/>
+      <stop offset=".6" stop-color="#8b8784"/>
+      <stop offset=".82" stop-color="#dcdad6"/>
+      <stop offset="1" stop-color="#898988"/>
+    </linearGradient>
+    <radialGradient id="white" cx=".52" cy=".55" r=".53">
+      <stop offset=".48" stop-color="#fffef9"/>
+      <stop offset=".72" stop-color="#f1eae0"/>
+      <stop offset=".9" stop-color="#b7aaa2"/>
+      <stop offset="1" stop-color="#54453d"/>
+    </radialGradient>
+    <radialGradient id="eye-shadow">
+      <stop offset=".52" stop-color="#7f3900" stop-opacity=".95"/>
+      <stop offset=".76" stop-color="#9a4c04" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#d98403" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="iris" x2=".22" y2="1">
+      <stop stop-color="#26140d"/>
+      <stop offset=".52" stop-color="#552014"/>
+      <stop offset="1" stop-color="#b5653c"/>
+    </linearGradient>
+    <linearGradient id="denim" x1="0" y1=".4" x2="1" y2=".62">
+      <stop stop-color="#244366"/>
+      <stop offset=".18" stop-color="#5685a8"/>
+      <stop offset=".48" stop-color="#3f709a"/>
+      <stop offset=".83" stop-color="#275274"/>
+      <stop offset="1" stop-color="#13293f"/>
+    </linearGradient>
+    <linearGradient id="hem" x2="0" y2="1">
+      <stop stop-color="#0e2542" stop-opacity="0"/>
+      <stop offset=".84" stop-color="#0c2037" stop-opacity=".65"/>
+      <stop offset="1" stop-color="#30506a"/>
+    </linearGradient>
+    <linearGradient id="leather" x1=".4" y1="0" x2=".6" y2="1">
+      <stop stop-color="#41464e"/>
+      <stop offset=".46" stop-color="#1c1e29"/>
+      <stop offset="1" stop-color="#080a15"/>
+    </linearGradient>
+    <radialGradient id="floor">
+      <stop stop-color="#161a35" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#161a35" stop-opacity="0"/>
+    </radialGradient>
+
+    <path id="shape" d="M19 24C19 12 27 4 39 4S59 12 59 24V48C59 61 52 66 39 66S19 61 19 48Z"/>
+    <g id="hair" fill="none" stroke="#2b2627" stroke-linecap="round">
+      <path d="M38.5 4.2Q31.4 0 24.6 10.6M38.8 4.2Q31.9 1 26.3 10.7M38.7 4.2Q33.2 2 29.7 7.6" stroke-width=".44"/>
+      <path d="M38.5 4.1Q33.6 1.7 29.9 5.5" stroke-width=".94"/>
+    </g>
+    <g id="body" stroke-linejoin="round">
+      <use href="#shape" fill="url(#yellow)" stroke="#ebb129" stroke-width=".56"/>
+      <use href="#shape" fill="url(#light)"/>
+      <use href="#hair"/>
+      <use href="#hair" transform="translate(78.8 0) scale(-1 1)"/>
+      <path d="M34 38.2Q41.7 42 49 37.5" stroke="#ffed8c" stroke-width="1.15" fill="none"/>
+      <path d="M34 37.3Q41.9 40.5 49 36.5Q42.2 43.8 34 37.3" fill="#ba6105" stroke="#ca7313" stroke-width=".45"/>
+      <path d="M36.1 38.2Q42.5 40.4 48.1 37.3Q43.1 42.4 36.1 38.2" fill="#fff9db"/>
+
+      <!-- 背带沿肩膀收进裤腰。口袋与裤腿下摆共用牛仔布底色。 -->
+      <path fill="url(#denim)" stroke="#182e49" stroke-width=".95" d="M19 48Q21 50.1 27.6 49L27.7 44Q42.8 45.6 55 43.5L55.3 48.6Q57.4 49 59 47V52C59 62 51.7 66 39 66C26.5 66 19 62 19 52Z"/>
+      <path d="M19 52C19 62 26.5 66 39 66S59 62 59 52Z" fill="url(#hem)"/>
+      <path d="M20.3 52.1Q20.5 57.7 24.5 60.2L22.6 55.9L29.1 56.6L23.5 55.3L28.8 54.3L24.6 54.6Z" fill="#83adc4" opacity=".36"/>
+      <path d="M49.2 55L56.5 53L53.2 54.9L57.3 54.3L51.2 57.7L53.8 55.5Z" fill="#102842" opacity=".34"/>
+      <path d="M18.7 38L30 44.3L28.4 47.5L18.7 41.5ZM58.9 37.5L52 44L54.1 47.1L59.3 41.8Z"
+        fill="url(#denim)" stroke="#1a324d" stroke-width=".8"/>
+      <path d="M19.8 39.4L28.1 44.3M31.4 45.4Q42 46.6 51.7 45M55.4 42.2L58.4 39.4M27.1 49.7Q26 54 22.3 54.8M54.8 49Q55.3 53.1 57.1 53.8M25 61Q36 67.8 52 62.1"
+        fill="none" stroke="#90b0cc" stroke-width=".54" stroke-dasharray="1 .62"/>
+      <g fill="#080e17" stroke="#101822" stroke-width=".55">
+        <circle cx="29" cy="45.9" r="1.62"/>
+        <circle cx="53.7" cy="45.5" r="1.55"/>
+      </g>
+      <path d="M28.1 45.6L28.7 45M53 45.4L53.5 44.9" stroke="#9ca7b8" stroke-width=".66" stroke-linecap="round"/>
+      <path d="M34.3 49.5Q42.1 50.6 48.8 49.2L48.6 56.4Q42.2 62.4 34.5 56.9Z"
+        fill="url(#denim)" stroke="#1b374f" stroke-width=".85"/>
+      <path d="M35.1 50.3Q41.7 51.1 48 50.1" fill="none" stroke="#a9bdca" stroke-width=".68"/>
+      <circle cx="41.6" cy="54.6" r="3.7" fill="#0b1726"/>
+      <path d="M43.5 53.2L41.6 52L39.2 54.6L41.6 57.1L44.1 54.6H41.6" fill="none" stroke="#668ba9" stroke-width="1.05"/>
+    </g>
+
+    <!-- 双层银色镜圈与镜带一起跟随落地轻晃，镜片内侧用暖色暗部表现厚度。 -->
+    <g id="rim">
+      <ellipse cx=".1" cy="1.8" rx="11" ry="10.9" fill="url(#eye-shadow)"/>
+      <circle cy=".55" r="9.15" fill="#695d53" stroke="#966521" stroke-width=".52"/>
+      <circle r="9.15" fill="url(#steel)" stroke="#908b85" stroke-width=".5"/>
+      <circle cy=".28" r="7.08" fill="url(#white)" stroke="#534943" stroke-width=".6"/>
+      <path d="M-8-3.5A8.8 8.8 0 0 1 3.5-8M-4 6.6Q.9 9.2 5.1 5.8" fill="none" stroke="#fff" stroke-width=".62" stroke-linecap="round"/>
+      <path d="M-6.4-3.3A7.2 7.2 0 0 1 6.5-3" stroke="#463e3c" stroke-width=".7" fill="none"/>
+    </g>
+    <g id="goggles">
+      <rect x="18.1" y="19.8" width="42.3" height="5" rx=".8" fill="url(#leather)"/>
+      <path d="M18.4 22.1H60.4" stroke="#06080e" stroke-width=".65"/>
+      <rect x="21.2" y="19" width="3" height="7" rx="1" fill="url(#steel)" stroke="#686563" stroke-width=".54"/>
+      <use href="#rim" transform="translate(49.6 22.5) scale(.97 1)"/>
+      <use href="#rim" x="31.9" y="22.6"/>
+    </g>
+    <g id="pupil">
+      <circle r="2.86" fill="url(#iris)" stroke="#572b13" stroke-width=".3"/>
+      <circle r="1.76" fill="#100a0a"/>
+      <circle cx="1.05" cy="-1.12" r=".77" fill="#fff"/>
+      <circle cx="-1.21" cy=".64" r=".34" fill="#ffdbae"/>
+    </g>
+    <g id="look">
+      <use href="#goggles"/>
+      <use href="#pupil" x="33.6" y="23.2"/>
+      <use href="#pupil" x="49.6" y="23.1"/>
+    </g>
+    <g id="blink">
+      <use href="#goggles"/>
+      <circle cx="31.9" cy="22.9" r="6.78" fill="url(#yellow)"/>
+      <ellipse cx="49.6" cy="22.8" rx="6.56" ry="6.78" fill="url(#yellow)"/>
+      <path d="M25.3 23.6Q31.9 22.4 38.5 23.5M43.1 23.5Q49.6 22.2 56.1 23.4"
+        stroke="#724407" stroke-width="1.1" fill="none" stroke-linecap="round"/>
+    </g>
+
+    <linearGradient id="sleeve" x1=".26" y1=".15" x2=".5" y2="1">
+      <stop stop-color="#ffca17"/>
+      <stop offset=".53" stop-color="#ffe558"/>
+      <stop offset="1" stop-color="#f9ae08"/>
+    </linearGradient>
+    <g id="arm" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0Q3.9 10.7 7 8.1L13.8 2.6" fill="none" stroke="#dc8f10" stroke-width="5.7"/>
+      <path d="M0 0Q3.9 10.7 7 8.1L13.8 2.6" fill="none" stroke="url(#sleeve)" stroke-width="5.1"/>
+      <path d="M-.6 1Q2.5 8.5 5.4 8" fill="none" stroke="#fff2aa" stroke-opacity=".5" stroke-width="1.1"/>
+      <g transform="translate(14.9 1.8) rotate(-42) scale(.87)" fill="url(#leather)" stroke="#131624" stroke-width=".8">
+        <path d="M-6.4-4.4L-2.6-3.3V3.3L-6.4 4.4Q-7.1 0-6.4-4.4Z"/>
+        <path d="M-4-2Q-4-5-1-5.2L2.1-5Q5.8-4.5 4.5-.9Q6.5 2.7 3 4.6C-1 6-4.6 3.7-4-2Z"/>
+        <path d="M-3 2.1Q-5-.3-2.3-2.6C.1-4.9 2.1-2.3 1-.2L-.3 1.1"/>
+        <path d="M1.1-4L2.5-3.6M-2.2-1.2L-.5-2.4" stroke="#717787" stroke-width="1"/>
+      </g>
+    </g>
+    <g id="shoe" stroke-linejoin="round">
+      <path d="M-4.3-4.9Q-.2-4 3.7-5L4.4-3.5C9-3.6 10.1-.6 8.8 3H-4.3Q-5.2-1-4.3-4.9Z"
+        fill="url(#leather)" stroke="#141724" stroke-width=".9"/>
+      <path d="M-4.4 2Q3.2 3.1 9 1.6L9 4H-4.4Z" fill="#0c1020" stroke="none"/>
+      <path d="M3.5-2Q6.5-2 7.5-.4" stroke="#767e90" stroke-width="1"/>
+    </g>
+    <!-- 腿部按抬膝、着地、蹬地、腾空排列，鞋底始终落在各自帧内。 -->
+    <g id="a"><path d="M41 61 50 60 54 65"/><use href="#shoe" transform="translate(54 65) rotate(-22)"/></g>
+    <g id="b"><path d="M41 63 47 66 49 72"/><use href="#shoe" transform="translate(49 72) rotate(-7)"/></g>
+    <g id="c"><path d="M41 65 43 69 41 73"/><use href="#shoe" x="41" y="73"/></g>
+    <g id="d"><path d="M40 64 37 68 32 72"/><use href="#shoe" transform="translate(32 72) rotate(12)"/></g>
+    <g id="e"><path d="M40 62 31 68 25 67"/><use href="#shoe" transform="translate(25 67) rotate(36)"/></g>
+    <g id="f"><path d="M40 60 28 65 21 61"/><use href="#shoe" transform="translate(21 61) rotate(55)"/></g>
+    <g id="g"><path d="M39 61 29 66 19 59"/><use href="#shoe" transform="translate(19 59) rotate(64)"/></g>
+    <g id="h"><path d="M39 63 28 68 20 63"/><use href="#shoe" transform="translate(20 63) rotate(58)"/></g>
+    <g id="i"><path d="M39 65 31 70 24 67"/><use href="#shoe" transform="translate(24 67) rotate(45)"/></g>
+    <g id="j"><path d="M39 64 43 69 34 70"/><use href="#shoe" transform="translate(34 70) rotate(26)"/></g>
+    <g id="k"><path d="M39 62 48 65 44 68"/><use href="#shoe" transform="translate(44 68) rotate(4)"/></g>
+    <g id="l"><path d="M39 60 49 60 50 65"/><use href="#shoe" transform="translate(50 65) rotate(-12)"/></g>
+  </defs>
+  <g id="contact" fill="url(#floor)">
+    <ellipse cx="40" cy="76" rx="16" ry="2"/>
+    <ellipse cx="120" cy="76" rx="20" ry="2.8"/>
+    <ellipse cx="200" cy="76" rx="23" ry="3"/>
+    <ellipse cx="280" cy="76" rx="22" ry="3"/>
+    <ellipse cx="360" cy="76" rx="19" ry="2.5"/>
+    <ellipse cx="440" cy="76" rx="16" ry="2"/>
+  </g>
+  <use href="#contact" x="480"/>
+  <g stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g stroke="#112537">
+      <use href="#g"/><use href="#h" x="80"/><use href="#i" x="160"/>
+      <use href="#j" x="240"/><use href="#k" x="320"/><use href="#l" x="400"/>
+      <use href="#a" x="480"/><use href="#b" x="560"/><use href="#c" x="640"/>
+      <use href="#d" x="720"/><use href="#e" x="800"/><use href="#f" x="880"/>
+    </g>
+    <g stroke="#284967">
+      <use href="#a"/><use href="#b" x="80"/><use href="#c" x="160"/>
+      <use href="#d" x="240"/><use href="#e" x="320"/><use href="#f" x="400"/>
+      <use href="#g" x="480"/><use href="#h" x="560"/><use href="#i" x="640"/>
+      <use href="#j" x="720"/><use href="#k" x="800"/><use href="#l" x="880"/>
+    </g>
+  </g>
+  <!-- 远侧手臂向后摆时被身体遮住。两步共用相同的起伏，第二步落地时眯眼笑。 -->
+  <use href="#arm" transform="translate(56 44) rotate(-17)"/>
+  <use href="#arm" transform="translate(136 46) rotate(-7)"/>
+  <use href="#arm" transform="translate(216 48) rotate(24)"/>
+  <use href="#arm" transform="translate(296 47) rotate(66)"/>
+  <use href="#arm" transform="translate(776 47) rotate(66)"/>
+  <use href="#arm" transform="translate(856 45) rotate(23)"/>
+  <use href="#arm" transform="translate(936 43) rotate(-8)"/>
+  <g id="stride">
+    <use href="#body" transform="rotate(7 39 44)"/>
+    <use href="#body" transform="translate(80 2) rotate(6 39 44)"/>
+    <use href="#body" transform="translate(160 4) rotate(5 39 44)"/>
+    <use href="#body" transform="translate(240 3) rotate(5 39 44)"/>
+    <use href="#body" transform="translate(320 1) rotate(6 39 44)"/>
+    <use href="#body" transform="translate(400 -1) rotate(7 39 44)"/>
+  </g>
+  <use href="#stride" x="480"/>
+  <use href="#look" transform="rotate(7 39 44)"/>
+  <use href="#look" transform="translate(80 1.5) rotate(6 39 44)"/>
+  <use href="#look" transform="translate(160 4) rotate(5 39 44)"/>
+  <use href="#look" transform="translate(240 3.6) rotate(5 39 44)"/>
+  <use href="#look" transform="translate(320 1.3) rotate(6 39 44)"/>
+  <use href="#look" transform="translate(400 -1) rotate(7 39 44)"/>
+  <use href="#look" transform="translate(480 0) rotate(7 39 44)"/>
+  <use href="#look" transform="translate(560 1.5) rotate(6 39 44)"/>
+  <use href="#blink" transform="translate(640 4) rotate(5 39 44)"/>
+  <use href="#look" transform="translate(720 3.6) rotate(5 39 44)"/>
+  <use href="#look" transform="translate(800 1.3) rotate(6 39 44)"/>
+  <use href="#look" transform="translate(880 -1) rotate(7 39 44)"/>
+  <use href="#arm" transform="translate(22 44) rotate(144)"/>
+  <use href="#arm" transform="translate(102 46) rotate(131)"/>
+  <use href="#arm" transform="translate(181 48) rotate(105)"/>
+  <use href="#arm" transform="translate(261 47) rotate(66)"/>
+  <use href="#arm" transform="translate(341 45) rotate(32)"/>
+  <use href="#arm" transform="translate(421 43) rotate(16)"/>
+  <use href="#arm" transform="translate(501 44) rotate(7)"/>
+  <use href="#arm" transform="translate(581 46) rotate(16)"/>
+  <use href="#arm" transform="translate(661 48) rotate(32)"/>
+  <use href="#arm" transform="translate(741 47) rotate(66)"/>
+  <use href="#arm" transform="translate(821 45) rotate(105)"/>
+  <use href="#arm" transform="translate(902 43) rotate(131)"/>
+</svg>

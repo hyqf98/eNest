@@ -10,12 +10,12 @@
  * 复核不通过即抛错，不会把半成品交给安装器。临时目录在 finally 中无条件清理。
  */
 import { cp, lstat, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { buildSpawnCandidates } from '@main/dev/devSpawn'
-import { detectPackageManager, resolveDevCommandPlan } from '@main/dev/devCommandResolver'
+import { detectDevWorkspace, devOutputParts, resolveDevCommandPlan } from '@main/dev/devCommandResolver'
 import { logWarn } from '@main/logs/logService'
+import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
 import { resolveLocalUserPath } from '@main/paths/userPath'
 import { killTree, pipeOutput, spawnCommand, type SpawnCandidate } from '@main/process/ownedSpawn'
 import { resolveEffectiveProxyUrl } from '@main/proxy/proxyService'
@@ -99,74 +99,110 @@ function repository(input: string): Extract<InstallSource, { kind: 'repository' 
   return { kind: 'repository', url: `https://github.com/${owner}/${name}`, ref, subdirectory, label: `${owner}/${name}` }
 }
 
-function childEnv(): NodeJS.ProcessEnv {
+function childEnv(buildEnv?: Record<string, string>): NodeJS.ProcessEnv {
   const proxy = resolveEffectiveProxyUrl()
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     // 克隆公开仓库不需要凭据；禁止 git 弹出终端提示，否则无凭据的私有仓库会挂住任务。
     GIT_TERMINAL_PROMPT: '0',
     ...(proxy ? { HTTPS_PROXY: proxy, HTTP_PROXY: proxy } : {})
   }
+  // 构建参数只用于当前命令。代理由宿主配置，仓库安装始终构建完整发布包。
+  for (const [name, value] of Object.entries(buildEnv ?? {})) {
+    if (!/^(?:GIT_TERMINAL_PROMPT|(?:HTTPS?|ALL|NO)_PROXY)$/i.test(name)) env[name] = value
+  }
+  for (const name of Object.keys(env)) {
+    if (name.toUpperCase() === 'ENEST_DEV_BACKEND') delete env[name]
+  }
+  return env
 }
 
 /** 运行一个子进程到退出；启动失败、非零退出、超时与取消都抛错，调用方据此中止后续步骤。 */
-async function runStep(cwd: string, candidates: SpawnCandidate[], label: string, timeoutMs: number, report: RepositoryInstallReport): Promise<void> {
-  if (report.signal.aborted) throw new Error('安装已取消')
-  const child = await spawnCommand(cwd, candidates, childEnv(), warning => report.log('warn', warning), { signal: report.signal })
-  if (!child) throw new Error(`无法启动 ${label}（未安装或不在 PATH）`)
-  pipeOutput(child, report.log)
-  // spawnCommand 的取消监听只在等待启动期间有效；进程跑起来之后由这里响应中止，整树终止。
-  const abort = () => killTree(child)
-  report.signal.addEventListener('abort', abort, { once: true })
+async function runStep(
+  cwd: string, candidates: SpawnCandidate[], label: string, timeoutMs: number,
+  report: RepositoryInstallReport, buildEnv?: Record<string, string>
+): Promise<void> {
+  const { signal } = report
+  if (signal.aborted) throw new Error('安装已取消')
+  let closed: Promise<number | null> | undefined
+  const child = await spawnCommand(cwd, candidates, childEnv(buildEnv), warning => report.log('warn', warning), {
+    signal,
+    // 创建期间也可能取消，等进程关闭后才允许清理克隆目录。
+    onChild: started => {
+      const abort = () => killTree(started)
+      signal.addEventListener('abort', abort, { once: true })
+      closed = new Promise(resolve => started.once('close', () => {
+        signal.removeEventListener('abort', abort)
+        resolve(started.exitCode)
+      }))
+    }
+  })
+  if (child) pipeOutput(child, report.log)
   let timedOut = false
-  const timer = setTimeout(() => { timedOut = true; killTree(child) }, timeoutMs)
+  const timer = setTimeout(() => {
+    timedOut = true
+    if (child) killTree(child)
+  }, timeoutMs)
   timer.unref?.()
   try {
-    const code = await new Promise<number | null>(settle => child.once('close', () => settle(child.exitCode)))
-    if (report.signal.aborted) throw new Error('安装已取消')
+    const code = await closed
+    if (signal.aborted) throw new Error('安装已取消')
+    if (!child) throw new Error(`无法启动 ${label}（未安装或不在 PATH）`)
     // 超时后进程被终止，退出码不足以说明原因，这里按超时报错而不是笼统的「失败」。
     if (timedOut) throw new Error(`${label}超时`)
     if (code !== 0) throw new Error(`${label}失败（退出码 ${code ?? 'unknown'}）`)
   } finally {
     clearTimeout(timer)
-    report.signal.removeEventListener('abort', abort)
   }
 }
 
-/** 插件根：子目录指定的目录，否则仓库根。目录必须含 plugin.json，且不能借子目录逃出克隆目录。 */
+/** 配置和入口必须是普通文件。仅文件缺失可回退，符号链接也不能作为构建声明。 */
+async function hasRepositoryFile(directory: string, name: string): Promise<boolean> {
+  const info = await lstat(join(directory, name)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (!info) return false
+  if (!info.isFile()) throw new Error(`${name} 必须是普通文件，不能是目录或符号链接`)
+  return true
+}
+
+/** 从临时目录逐级核对仓库根和插件子目录，防止中间目录被替换成链接。 */
 async function pluginRoot(workdir: string, subdirectory: string | undefined): Promise<string> {
-  const root = subdirectory ? resolve(workdir, ...subdirectory.split('/')) : workdir
-  // 子目录白名单已排除 `..` 与隐藏段，这里的包含性检查是第二道防线，与格式校验同一条提示。
-  const relative = root === workdir ? '' : root.startsWith(`${workdir}${sep}`) ? root.slice(workdir.length + 1) : null
-  if (relative === null) throw new Error('子目录格式不正确')
-  const info = await lstat(root).catch(() => null)
-  if (!info?.isDirectory() || info.isSymbolicLink()) throw new Error(subdirectory ? '指定的子目录不存在' : '仓库根目录不是目录')
-  if (!existsSync(join(root, 'plugin.json'))) throw new Error(subdirectory ? '指定的子目录中没有 plugin.json' : '仓库根目录中没有 plugin.json')
+  if (subdirectory !== undefined && !SUBDIRECTORY_PATTERN.test(subdirectory)) throw new Error('子目录格式不正确')
+  const root = await existingOwnedDirectory(dirname(workdir), basename(workdir), ...(subdirectory?.split('/') ?? []))
+  if (!root) throw new Error(subdirectory ? '指定的子目录不存在' : '仓库根目录不存在')
+  if (!await hasRepositoryFile(root, 'plugin.json')) throw new Error(subdirectory ? '指定的子目录中没有 plugin.json' : '仓库根目录中没有 plugin.json')
   return root
 }
 
-/** 仓库声明了 package.json 才需要安装依赖与构建；纯静态插件直接把仓库目录交给安装器。 */
-function needsBuild(root: string): boolean {
-  return existsSync(join(root, 'package.json'))
-}
-
-/** 安装依赖并执行仓库声明的构建脚本，返回产物目录。 */
-async function compileRepository(root: string, report: RepositoryInstallReport): Promise<string> {
-  report.progress(25, '安装依赖')
-  const manager = detectPackageManager(root)
-  // raw 型直接执行 `<manager> install`；script 型会拼成 `<manager> run install`，只有包声明了 install 脚本才成立。
-  report.log('info', `${manager} install`)
-  await runStep(root, buildSpawnCandidates({ kind: 'raw', command: `${manager} install`, label: `${manager} install` }, []),
-    `${manager} install`, INSTALL_TIMEOUT_MS, report)
+/** 脚本与依赖安装共用同一个包管理器。自定义命令自行准备所需的工具和依赖。 */
+async function compileRepository(
+  root: string, report: RepositoryInstallReport, workdir: string, subdirectory?: string
+): Promise<string> {
+  const [pkg, workspace] = await Promise.all([readFile(join(root, 'package.json'), 'utf8'), detectDevWorkspace(root)])
+  const { build, output: relative } = resolveDevCommandPlan(root, undefined, JSON.parse(pkg), workspace.manager)
+  if (!build) throw new Error('请在 package.json 中声明 enest.build.command、构建脚本或 scripts.build / scripts.pack')
+  const parts = devOutputParts(relative)
+  if (build.kind === 'script') {
+    const command = `${build.manager ?? workspace.manager} install`
+    report.progress(25, '安装依赖')
+    report.log('info', command)
+    await runStep(root, buildSpawnCandidates({ kind: 'raw', command, label: command }, []), command, INSTALL_TIMEOUT_MS, report)
+    await pluginRoot(workdir, subdirectory)
+    if (!await hasRepositoryFile(root, 'package.json')) throw new Error('安装依赖后缺少 package.json')
+  }
+  // 构建前拒绝仓库中已有的链接，构建后再核对一次，补写清单只能落在本次克隆目录内。
+  await existingOwnedDirectory(root, ...parts)
   if (report.signal.aborted) throw new Error('安装已取消')
-  const plan = resolveDevCommandPlan(root)
-  if (!plan.build) throw new Error('仓库声明了 package.json，但没有可执行的 build 脚本')
   report.progress(65, '构建插件')
-  report.log('info', plan.build.label)
-  await runStep(root, buildSpawnCandidates(plan.build, []), '构建', BUILD_TIMEOUT_MS, report)
-  const output = join(root, plan.output)
-  if (!existsSync(output)) throw new Error(`构建已结束，但没有生成产物目录 ${plan.output}`)
-  if (!existsSync(join(output, 'index.html'))) throw new Error(`构建产物缺少 index.html（${plan.output}）`)
+  report.log('info', build.label)
+  await runStep(root, buildSpawnCandidates(build, []), '构建', BUILD_TIMEOUT_MS, report, build.env)
+  await pluginRoot(workdir, subdirectory)
+  const output = await existingOwnedDirectory(root, ...parts)
+  if (!output) throw new Error(`构建已结束，但没有生成产物目录 ${relative}`)
+  if (!await hasRepositoryFile(output, 'index.html')) throw new Error(`构建产物缺少 index.html（${relative}）`)
+  await ensurePublishedManifest(root, output)
   return output
 }
 
@@ -177,7 +213,7 @@ async function compileRepository(root: string, report: RepositoryInstallReport):
  */
 async function ensurePublishedManifest(sourceRoot: string, output: string): Promise<void> {
   const target = join(output, 'plugin.json')
-  if (existsSync(target)) return
+  if (await hasRepositoryFile(output, 'plugin.json')) return
   const manifest = JSON.parse(await readFile(join(sourceRoot, 'plugin.json'), 'utf8')) as Record<string, unknown>
   delete manifest.development
   await writeFile(target, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' })
@@ -193,7 +229,7 @@ async function staticInstallable(root: string, report: RepositoryInstallReport):
     await cp(root, target, { recursive: true, dereference: false,
       filter: source => !['.git', 'node_modules'].includes(basename(source)) })
     // 复制之后再判断清单：源目录有清单不代表复制成功，缺失时由安装器给出统一报错。
-    if (!existsSync(join(target, 'plugin.json'))) throw new Error('仓库根目录中没有 plugin.json')
+    if (!await hasRepositoryFile(target, 'plugin.json')) throw new Error('仓库根目录中没有 plugin.json')
     return target
   } catch (error) {
     await rm(target, { recursive: true, force: true }).catch(() => undefined)
@@ -244,11 +280,10 @@ export async function runRepositoryInstall(
       ...(source.ref ? ['--branch', source.ref] : []), '--', source.url, workdir] }], 'git', CLONE_TIMEOUT_MS, report)
     report.log('info', `克隆完成，用时 ${((Date.now() - startedAt) / 1000).toFixed(1)} 秒`)
     const root = await pluginRoot(workdir, source.subdirectory)
-    const buildable = needsBuild(root)
+    const buildable = await hasRepositoryFile(root, 'package.json')
     report.log('info', buildable ? `插件目录 ${source.label}${source.subdirectory ? `/${source.subdirectory}` : ''}` : '仓库没有 package.json，按纯静态插件安装')
-    const output = buildable ? await compileRepository(root, report) : await staticInstallable(root, report)
+    const output = buildable ? await compileRepository(root, report, workdir, source.subdirectory) : await staticInstallable(root, report)
     if (!buildable) staticCopy = output
-    await ensurePublishedManifest(root, output)
     if (report.signal.aborted) throw new Error('安装已取消')
     report.progress(85, '安装插件')
     return await installFromFolder(output, destRoot, (percent, step) => {

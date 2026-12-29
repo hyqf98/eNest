@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { DownloadIcon, RotateCwIcon, Trash2Icon } from '@renderer/components/icons'
+import { DatabaseIcon, DownloadIcon, RotateCwIcon, Trash2Icon } from '@renderer/components/icons'
+import { SettingsEmpty } from './SettingsFields'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { notify } from '@renderer/features/notification/notifyService'
 import { isMockShell, shellApi } from '@renderer/services/shellApi'
@@ -29,8 +30,9 @@ export function PluginDataSection() {
   const [usage, setUsage] = useState<PluginDataUsage | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [operation, setOperation] = useState<{ type: 'export' | 'clear' | 'orphans'; pluginId?: string } | null>(null)
   const request = useRef(0)
+  const clearing = useRef(false)
 
   const size = useCallback((bytes: number) => formatBytes(bytes, locale), [locale])
   const nameOf = useCallback((pluginId: string) => plugins.find(p => p.id === pluginId)?.name ?? pluginId, [plugins])
@@ -54,8 +56,9 @@ export function PluginDataSection() {
   useEffect(() => {
     setLoading(true)
     void refresh()
-    // 装/卸载、清理完成都会发 plugins-changed；换数据根后整页重扫。不轮询。
+    // 批量清理每关闭一个插件都会发列表变化。等批次结束后统一重扫一次。
     const off = shellApi.onEvent?.(event => {
+      if (clearing.current) return
       if (event.type === 'plugins-changed' || event.type === 'settings-changed' && event.generalKeys.includes('dataRoot')) void refresh()
     })
     return off
@@ -87,8 +90,8 @@ export function PluginDataSection() {
    * 有失败项时逐条说明原因，不把「部分失败」说成整体成功。
    */
   const exportData = async (pluginIds: string[], scope: 'one' | 'all') => {
-    if (!shellApi.exportPluginData || busyId) return
-    setBusyId(scope === 'one' ? pluginIds[0] : '*')
+    if (!shellApi.exportPluginData || operation) return
+    setOperation({ type: 'export', pluginId: scope === 'one' ? pluginIds[0] : undefined })
     try {
       const result = await shellApi.exportPluginData(pluginIds)
       if (result.cancelled) return
@@ -110,61 +113,66 @@ export function PluginDataSection() {
     } catch (err) {
       notify.error(errorMessage(err))
     } finally {
-      setBusyId(null)
+      setOperation(null)
     }
   }
 
   const clearOne = async (item: PluginDataUsageItem) => {
-    if (!shellApi.clearPluginData || busyId) return
+    if (!shellApi.clearPluginData || operation) return
     const name = nameOf(item.pluginId)
     const releasable = item.total - item.packageBytes
     const ok = await confirmAction({
-      title: t('settings.pluginData.clearOneConfirm'),
-      message: t('settings.pluginData.clearOneConfirmMessage', { name, size: size(releasable) }),
+      title: t('settings.pluginData.clearOneConfirm', { name }),
+      message: t('settings.pluginData.clearOneConfirmMessage', { size: size(releasable) }),
       confirmLabel: t('settings.pluginData.clearOne'),
       danger: true,
     })
-    if (!ok) return
-    setBusyId(item.pluginId)
+    if (!ok || clearing.current) return
+    clearing.current = true
+    setOperation({ type: 'clear', pluginId: item.pluginId })
     try {
       const result = await shellApi.clearPluginData(item.pluginId)
       if (result.ok) notify.success(t('settings.pluginData.clearDoneOne', { name, size: size(result.releasedBytes) }))
       else notify.error(t('settings.pluginData.clearFailed', { error: result.failed[item.pluginId] ?? '' }))
-      await refresh()
     } catch (err) {
       notify.error(errorMessage(err))
     } finally {
-      setBusyId(null)
+      await refresh()
+      clearing.current = false
+      setOperation(null)
     }
   }
 
   const clearAll = async () => {
-    if (!shellApi.clearPluginData || busyId) return
-    const withData = (usage?.plugins ?? []).filter(item => item.total - item.packageBytes > 0)
+    if (!shellApi.clearPluginData || operation) return
     const ok = await confirmAction({
       title: t('settings.pluginData.clearAllConfirm'),
-      message: t('settings.pluginData.clearAllConfirmMessage', { count: withData.length }),
+      message: t('settings.pluginData.clearAllConfirmMessage', { count: ranked.length }),
       confirmLabel: t('settings.pluginData.clearAll'),
       danger: true,
     })
-    if (!ok) return
-    setBusyId('*')
+    if (!ok || clearing.current) return
+    clearing.current = true
+    setOperation({ type: 'clear' })
     try {
       const result = await shellApi.clearPluginData()
       const failed = Object.keys(result.failed).length
       if (result.cleared > 0) notify.success(t('settings.pluginData.clearDone', { count: result.cleared, size: size(result.releasedBytes) }))
-      if (failed > 0) notify.warn(t('settings.pluginData.clearPartial', { failed }))
-      if (result.cleared === 0 && failed > 0) notify.error(t('settings.pluginData.clearFailed', { error: Object.values(result.failed)[0] ?? '' }))
-      await refresh()
+      if (failed > 0) {
+        const [id, error] = Object.entries(result.failed)[0]
+        notify.warn(t('settings.pluginData.clearPartial', { failed, name: nameOf(id), error }))
+      }
     } catch (err) {
       notify.error(errorMessage(err))
     } finally {
-      setBusyId(null)
+      await refresh()
+      clearing.current = false
+      setOperation(null)
     }
   }
 
   const clearOrphans = async () => {
-    if (!shellApi.clearOrphanData || busyId) return
+    if (!shellApi.clearOrphanData || operation) return
     const orphans = usage?.orphans ?? []
     const ok = await confirmAction({
       title: t('settings.pluginData.clearOrphansConfirm'),
@@ -173,22 +181,22 @@ export function PluginDataSection() {
       danger: true,
     })
     if (!ok) return
-    setBusyId('orphans')
+    setOperation({ type: 'orphans' })
     try {
       const result = await shellApi.clearOrphanData()
-      if (result.ok) notify.success(t('settings.pluginData.clearDone', { count: result.removed, size: size(summary.orphanBytes) }))
+      if (result.ok) notify.success(t('settings.pluginData.orphansCleared', { count: result.removed }))
       else notify.error(t('settings.pluginData.clearFailed', { error: result.failed[0] ?? '' }))
       await refresh()
     } catch (err) {
       notify.error(errorMessage(err))
     } finally {
-      setBusyId(null)
+      setOperation(null)
     }
   }
 
   const orphans = usage?.orphans ?? []
   const hasAnyData = summary.total > 0
-  const disabled = loading || busyId !== null
+  const disabled = loading || operation !== null
 
   return (
     <section className="s-card plugin-data-section" aria-labelledby="plugin-data-title">
@@ -197,6 +205,8 @@ export function PluginDataSection() {
 
       {isMockShell ? (
         <p className="plugin-data-message" role="status">{t('settings.pluginData.browserPreview')}</p>
+      ) : loading && !usage ? (
+        <div className="pk-loading-state" role="status">{t('settings.pluginData.loading')}</div>
       ) : error && !usage ? (
         <div className="plugin-data-error" role="alert">
           <span>{t('settings.pluginData.clearFailed', { error })}</span>
@@ -207,7 +217,7 @@ export function PluginDataSection() {
           <dl className="plugin-data-summary">
             <div>
               <dt>{t('settings.pluginData.total')}</dt>
-              <dd>{loading && !usage ? t('settings.pluginData.loading') : size(summary.total)}</dd>
+              <dd>{size(summary.total)}</dd>
             </div>
             {([
               ['data', 'categoryData'], ['images', 'categoryImages'], ['files', 'categoryFiles'], ['other', 'categoryOther'],
@@ -234,39 +244,39 @@ export function PluginDataSection() {
                 : usage ? t('settings.pluginData.scannedAt', { time: new Date(usage.scannedAt).toLocaleTimeString(locale) }) : ''}
             </span>
             <div className="plugin-data-toolbar-actions">
-              <IconButton label={t('settings.pluginData.refresh')} icon={<RotateCwIcon />} disabled={disabled} onClick={() => { setLoading(true); void refresh() }} />
+              <IconButton label={t('settings.pluginData.refresh')} icon={<RotateCwIcon />} disabled={disabled} aria-busy={loading} onClick={() => { setLoading(true); void refresh() }} />
               {/* 导出全部：只导出有数据的插件，空插件导出来也没有内容。 */}
-              <IconButton label={t('settings.pluginData.exportAll')} icon={<DownloadIcon />} disabled={disabled || !hasAnyData} onClick={() => void exportData(ranked.filter(item => item.total - item.packageBytes > 0).map(item => item.pluginId), 'all')} />
-              <IconButton label={t('settings.pluginData.clearAll')} icon={<Trash2Icon />} tone="danger" disabled={disabled || !hasAnyData} onClick={() => void clearAll()} />
+              <IconButton label={t('settings.pluginData.exportAll')} icon={<DownloadIcon />} disabled={disabled || !hasAnyData}
+                aria-busy={operation?.type === 'export' && !operation.pluginId} onClick={() => void exportData(ranked.filter(item => item.total - item.packageBytes > 0).map(item => item.pluginId), 'all')} />
+              <IconButton label={t('settings.pluginData.clearAll')} icon={<Trash2Icon />} tone="danger" disabled={disabled || !ranked.length}
+                aria-busy={operation?.type === 'clear' && !operation.pluginId} onClick={() => void clearAll()} />
             </div>
           </div>
 
-          {!loading && ranked.length === 0 ? (
-            <p className="plugin-data-message" role="status">{t('settings.pluginData.noPlugins')}</p>
-          ) : !loading && !hasAnyData ? (
-            <p className="plugin-data-message" role="status">{t('settings.pluginData.empty')}</p>
+          {!ranked.length ? (
+            <SettingsEmpty icon={<DatabaseIcon />} title={t('settings.pluginData.noPlugins')} />
           ) : (
             <ul className="dev-plugin-list plugin-data-list" data-scrollbar="auto-hide" aria-busy={loading}>
               {ranked.map(item => {
                 const summaryOf = plugins.find(p => p.id === item.pluginId)
                 const releasable = item.total - item.packageBytes
                 return (
-                  <SettingsPluginRow key={item.pluginId} as="li" plugin={summaryOf ?? { id: item.pluginId, name: item.pluginId }} detail={item.pluginId}
-                    running={item.running} badges={item.running && <span className="tag">{t('settings.pluginData.clearRunning')}</span>}>
+                  <SettingsPluginRow key={item.pluginId} as="li" plugin={summaryOf ?? { id: item.pluginId, name: item.pluginId }}
+                    detail={<span title={item.pluginId}>{item.pluginId}</span>} running={item.running}>
                     <span className="plugin-data-row-total">{size(item.total)}</span>
                     <IconButton
                       label={t('settings.pluginData.exportOne')}
                       icon={<DownloadIcon />}
                       disabled={disabled || releasable <= 0}
-                      aria-busy={busyId === item.pluginId}
+                      aria-busy={operation?.type === 'export' && operation.pluginId === item.pluginId}
                       onClick={() => void exportData([item.pluginId], 'one')}
                     />
                     <IconButton
-                      label={busyId === item.pluginId ? t('common.loading') : t('settings.pluginData.clearOne')}
+                      label={t('settings.pluginData.clearOne')}
                       icon={<Trash2Icon />}
                       tone="danger"
-                      disabled={disabled || releasable <= 0}
-                      aria-busy={busyId === item.pluginId}
+                      disabled={disabled}
+                      aria-busy={operation?.type === 'clear' && operation.pluginId === item.pluginId}
                       onClick={() => void clearOne(item)}
                     />
                     <div className="plugin-data-row-details">
@@ -285,8 +295,11 @@ export function PluginDataSection() {
                           </span>
                         ))}
                       </div>
-                      {item.packageBytes > 0 && (
-                        <p className="plugin-data-row-note">{t('settings.pluginData.packageNote', { size: size(item.packageBytes) })}</p>
+                      {(item.running || item.packageBytes > 0) && (
+                        <p className="plugin-data-row-note">
+                          {item.running && <span>{t('settings.pluginData.clearRunning')}</span>}
+                          {item.packageBytes > 0 && <span>{t('settings.pluginData.packageNote', { size: size(item.packageBytes) })}</span>}
+                        </p>
                       )}
                     </div>
                   </SettingsPluginRow>
@@ -302,7 +315,7 @@ export function PluginDataSection() {
                   <h3>{t('settings.pluginData.orphans')} <span className="plugin-data-badge">{size(summary.orphanBytes)}</span></h3>
                   <p className="desc">{t('settings.pluginData.orphansHint')}</p>
                 </div>
-                <IconButton label={t('settings.pluginData.clearOrphans')} icon={<Trash2Icon />} tone="danger" disabled={disabled} onClick={() => void clearOrphans()} />
+                <IconButton label={t('settings.pluginData.clearOrphans')} icon={<Trash2Icon />} tone="danger" disabled={disabled} aria-busy={operation?.type === 'orphans'} onClick={() => void clearOrphans()} />
               </div>
               <ul className="plugin-data-orphan-list" data-scrollbar="auto-hide">
                 {orphans.map(orphan => (

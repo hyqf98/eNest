@@ -14,6 +14,9 @@ import type { PluginShortcutsSnapshot } from '@shared/types/shortcuts'
 /** 壳子 Toast 类型：info 默认样式，success/warn/error 带强调色 */
 export type ToastKind = 'info' | 'success' | 'warn' | 'error'
 
+/** 主窗标签和其他窗口共用同一组页面加载状态。 */
+export type PluginTabStatus = 'queued' | 'loading' | 'ready' | 'error' | 'hibernated'
+
 /** shell:event 负载类型 */
 export type ShellEventPayload =
   | { type: 'launch-directory-changed'; revision: string }
@@ -28,14 +31,13 @@ export type ShellEventPayload =
   | { type: 'market-changed' }
   | { type: 'market-settled' }
   | { type: 'plugin-ready'; pluginId: string; generation: number }
-  | { type: 'plugin-log'; pluginId: string; level: 'info' | 'warn'; message: string }
   | {
       type: 'plugin-tabs'
       revision: number
-      tabs: Array<{ id: string; title: string; icon?: string | null; glyph?: string; color?: string; badge?: string; status: 'loading' | 'ready' | 'error' | 'hibernated' }>
+      tabs: Array<{ id: string; title: string; icon?: string | null; glyph?: string; color?: string; badge?: string; status: PluginTabStatus }>
       activeTabId: string | null
-      /** 运行在小窗、独立窗或悬浮窗中的开发插件，开发者页据此跳过已启动的实例。 */
-      otherDevPluginIds?: string[]
+      /** 开发者页也要等小窗、独立窗或悬浮窗的页面就绪。 */
+      otherDevPlugins?: Array<{ pluginId: string; status: PluginTabStatus }>
     }
   | { type: 'tab-closed'; tabId: string }
   | { type: 'plugin-error'; pluginId: string; message: string }
@@ -47,7 +49,7 @@ export type ShellEventPayload =
   | { type: 'locale-changed'; locale: 'zh-CN' | 'en-US' }
   | { type: 'theme-packs-changed' }
   | { type: 'appearance-changed'; revision: number; appearance: ResolvedAppearance }
-  | { type: 'plugin-active'; tabId: string | null }
+  | { type: 'plugin-active'; tabId: string | null; revision?: number }
   | { type: 'plugin-title'; tabId: string; title: string }
   | { type: 'plugin-icon'; tabId: string; icon: string }
   | { type: 'plugin-badge'; tabId: string; badge: string | number }

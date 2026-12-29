@@ -92,8 +92,6 @@
 .shortcut-save-btn.ui-icon-btn:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
 .shortcut-error { color: var(--danger); font-size: calc(12px * var(--appearance-font-scale, 1)); line-height: 1.6; overflow-wrap: anywhere; margin: 10px 0 0; }
 .shortcut-empty { padding: 26px 0; color: var(--text-3); font-size: calc(13px * var(--appearance-font-scale, 1)); line-height: 1.6; }
-.shortcut-empty strong { color: var(--text-2); font-weight: 550; }
-.shortcut-empty p { margin: 5px 0 0; }
 @media (max-width: 850px) {
   .shortcut-settings .hotkey-card { padding: 12px 10px; }
   .shortcut-settings .hotkey-card-top { flex-wrap: wrap; gap: 4px; }

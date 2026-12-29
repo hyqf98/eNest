@@ -12,6 +12,7 @@ export interface FrameRequest {
   view: WebContentsView
   revision: number
   appearance: number
+  tabsRevision: number
   prepaint: boolean
   navigation?: Promise<void>
   prepareFrame(): void
@@ -58,7 +59,7 @@ function setPaintThrottling(view: WebContentsView, throttled: boolean): void {
 
 export class HomeTransition {
   private staged?: WebContentsView
-  private sample?: { revision: number; appearance: number; content: boolean; matchesBounds(): boolean }
+  private sample?: { revision: number; appearance: number; tabsRevision: number; content: boolean; matchesBounds(): boolean }
   private expiry?: ReturnType<typeof setTimeout>
   private flight?: { request: FrameRequest; result: Promise<ArrayBuffer | null> }
 
@@ -127,7 +128,8 @@ export class HomeTransition {
     const { view } = request
     if (!request.available() || !this.stage(view)) return false
     const sample = this.sample
-    const sampled = sample?.revision === request.revision && sample.appearance === request.appearance && sample.matchesBounds()
+    const sampled = sample?.revision === request.revision && sample.appearance === request.appearance
+      && sample.tabsRevision === request.tabsRevision && sample.matchesBounds()
     if (sampled && sample.content) return true
     let sawBlank = sampled
     const deadline = performance.now() + CAPTURE_BUDGET_MS
@@ -162,7 +164,8 @@ export class HomeTransition {
     const pending = this.flight
     if (pending) {
       if (pending.request.view === request.view && pending.request.revision === request.revision
-        && pending.request.appearance === request.appearance && pending.request.prepaint === request.prepaint) {
+        && pending.request.appearance === request.appearance && pending.request.tabsRevision === request.tabsRevision
+        && pending.request.prepaint === request.prepaint) {
         pending.request.available = request.available
         return pending.result
       }
@@ -207,7 +210,9 @@ export class HomeTransition {
       const image = ratio < 1 ? frame.resize({ width: Math.max(1, Math.round(size.width * ratio)), quality: 'good' }) : frame
       if (!current()) return null
       const content = hasContent(image)
-      if (prepaint) this.sample = { revision: request.revision, appearance: request.appearance, content, matchesBounds }
+      if (prepaint) this.sample = {
+        revision: request.revision, appearance: request.appearance, tabsRevision: request.tabsRevision, content, matchesBounds
+      }
       if (!content) continue
       const jpeg = image.toJPEG(92)
       if (!jpeg.byteLength || jpeg.byteLength > 2 * 1024 * 1024 || !current()) return null

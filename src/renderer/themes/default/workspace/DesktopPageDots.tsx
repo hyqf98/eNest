@@ -1,12 +1,12 @@
-// 右侧圆点切换首页和市场，底部圆点在已安装插件中翻页。
+// 右侧圆点切换首页和市场，底部圆点在当前插件列表内翻页。
 import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type WheelEvent } from 'react'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { useI18n } from '@renderer/hooks/useI18n'
 import './desktopPageDots.css'
 
 /** 最多显示 9 页，边缘的小点表示还有更多页。 */
-export function InstalledPageDots({ page, count, english, onChange }: {
-  page: number; count: number; english: boolean; onChange: (page: number) => void
+export function PluginPageDots({ label, page, count, english, onChange }: {
+  label: string; page: number; count: number; english: boolean; onChange: (page: number) => void
 }) {
   const visible = Math.min(count, 9)
   const start = Math.min(Math.max(page - Math.floor(visible / 2), 0), count - visible)
@@ -32,7 +32,7 @@ export function InstalledPageDots({ page, count, english, onChange }: {
     onChange(next)
   }
 
-  return <nav className="installed-pages" aria-label={english ? 'My plugin pages' : '我的插件分页'} onKeyDown={onKeyDown}
+  return <nav className="plugin-pages" aria-label={label} onKeyDown={onKeyDown}
     style={{ '--dot-page': page, '--dot-slot': page - start } as CSSProperties}>
     {Array.from({ length: visible }, (_, slot) => {
       const index = start + slot

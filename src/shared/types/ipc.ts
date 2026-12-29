@@ -51,7 +51,7 @@ export const ShellStopPerformanceCapture = 'shell:stop-performance-capture'
 export const ShellExportPerformanceCapture = 'shell:export-performance-capture'
 /** 设置页 → 主进程：按条件读取最近的运行日志。仅主壳可用。 */
 export const ShellLogRead = 'shell:log-read'
-/** 主进程 → 设置页：订阅后每写入一条日志就推送一条。仅主壳可用。 */
+/** 主进程 → 设置页：订阅后按写入顺序合批推送日志，预加载层逐条回调。仅主壳可用。 */
 export const ShellLogEvent = 'shell:log-event'
 /** 设置页 → 主进程：开始/停止接收日志推送。仅主壳可用。 */
 export const ShellLogSubscribe = 'shell:log-subscribe'

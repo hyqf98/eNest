@@ -2,6 +2,8 @@
  * 渲染文档共享视口、字体、滚动条、聚焦和表单重置；字体、字号与颜色取自 tokens.css。
  * html/body/#root 保持全高并隐藏外层滚动；需要透明的原生表面显式覆盖主窗背景。
  */
+@import './loading.css';
+
 *,
 *::before,
 *::after {

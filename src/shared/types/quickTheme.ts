@@ -61,6 +61,8 @@ export interface QuickThemeSnapshot {
   searching: boolean
   loading: boolean
   busy: boolean
+  /** 列表正在打开的当前条目，仅用于显示启动反馈。焦点可能在另一项。 */
+  openingItemId?: string
   composing: boolean
   error: string | null
   items: QuickThemeItem[]

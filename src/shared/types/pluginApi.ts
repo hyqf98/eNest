@@ -424,8 +424,8 @@ export interface EnestPluginApi {
     /** 凭可写目录句柄逐个移入系统回收站，最多 500 项。返回成功项在输入中的下标。 */
     trashChildren(entries: { handleId: string; relativePath: string; identity: string }[]): Promise<number[]>
     /**
-     * 监听已授权目录的变化，最多 8 个/实例。默认只监听直接子项；
-     * `recursive: true` 时连同所有子目录一起监听，`relativePath` 变成 `/` 分隔的相对路径。
+     * 监听已授权文件或目录，每实例共 8 个。单文件只传 `handleId`，事件只报告该文件名，支持同名原子替换。
+     * 目录默认只监听直接子项，可用 `relativePath` 指定子目录。`recursive: true` 递归监听，每实例最多 4 个。
      */
     watch(input: { handleId: string; relativePath?: string; recursive?: boolean }): Promise<{ watchId: string }>
     unwatch(watchId: string): Promise<boolean>

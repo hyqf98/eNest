@@ -612,6 +612,19 @@ private removeThemePackContributions(pluginId: string): void {
     })
   }
 
+  /** 标签只取本地清单图标和市场配色，跳过截图、文档、贡献点与升级提示的构造。 */
+  getTabAppearance(id: string): Pick<PluginSummary, 'icon' | 'glyph' | 'color'> | null {
+    const manifest = this.getManifest(id)
+    if (!manifest) return this.get(id)
+    const dev = this.dev.get(id)
+    const remote = this.getRemoteEntry(id)
+    return {
+      icon: manifestIconUrl(manifest) ?? dev?.icon,
+      glyph: remote?.glyph ?? dev?.glyph ?? Array.from(manifest.name.trim())[0] ?? '',
+      color: remote?.color ?? dev?.color ?? '#5b8cff'
+    }
+  }
+
   get(id: string): PluginSummary | null {
     const remote = this.getRemoteEntry(id)
     const dev = this.dev.get(id)

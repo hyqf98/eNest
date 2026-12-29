@@ -70,6 +70,7 @@ export function ThemeSelectionCards({ packs, selected, mode, applied, pendingKey
             data-theme-source={pack.source}
             data-theme-id={pack.id}
             aria-pressed={active}
+            aria-busy={pending}
             aria-label={active ? t('settings.themeCards.selectedAria', { name }) : name}
             disabled={disabled}
             onClick={() => onSelect({ source: pack.source, id: pack.id })}
@@ -79,7 +80,8 @@ export function ThemeSelectionCards({ packs, selected, mode, applied, pendingKey
             </span>
             <span className="appearance-theme-label">
               <strong title={name}>{name}</strong>
-              <span className={pending ? 'is-pending' : undefined}>{pending ? t('settings.themeCards.switching') : active ? t('settings.themeCards.active') : pack.source === 'enest.builtin' ? t('settings.themeCards.sourceBuiltin') : t('settings.themeCards.sourcePlugin')}</span>
+              {pending ? <span className="is-pending pk-loading-state is-compact" role="status">{t('settings.themeCards.switching')}</span>
+                : <span>{active ? t('settings.themeCards.active') : pack.source === 'enest.builtin' ? t('settings.themeCards.sourceBuiltin') : t('settings.themeCards.sourcePlugin')}</span>}
             </span>
             {description && <span className="appearance-theme-description" title={description}>{description}</span>}
           </Button>

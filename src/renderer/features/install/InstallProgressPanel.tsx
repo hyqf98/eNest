@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { InstallProgressItem } from '@shared/types/install'
 import type { InstallPhase } from '@shared/types/ipc/install'
 import { DownloadIcon, XIcon } from '@renderer/components/icons'
+import { TaskProgress } from '@renderer/components/TaskProgress'
 import { useI18nStore } from '@renderer/i18n/locale'
 import { shellApi } from '@renderer/services/shellApi'
 import './install.css'
@@ -66,9 +67,8 @@ function InstallCard({ job, text, onDismiss, onCancel }: {
             {job.cancellable && onCancel && <button className="install-cancel" type="button" onClick={() => onCancel(job.id)}>{text('取消', 'Cancel')}</button>}</>}
       </span>
     </div>
-    {!terminal && <div className="install-bar" role="progressbar" aria-label={text(`${job.name} 下载与安装进度`, `${job.name} download and install progress`)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-      <div className="install-bar-fill" style={{ transform: `scaleX(${progress / 100})` }} />
-    </div>}
+    {job.status === 'active' && <TaskProgress progress={progress}
+      label={text(`${job.name} 下载与安装进度`, `${job.name} download and install progress`)} />}
     {log.length > 0 && <div className="install-card-logwrap">
       <button className="install-card-toggle" type="button" aria-expanded={showLog} onClick={() => setExpanded(value => !value)}>
         {showLog ? text('收起日志', 'Hide log') : text('查看日志', 'Show log')}

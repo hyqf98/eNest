@@ -6,6 +6,7 @@ import type { NativeModalAction, NativeModalApi, NativeModalState } from '@share
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import { Button } from '@renderer/components/ui/Button'
 import { PluginIcon } from '@renderer/components/PluginIcon'
+import { TaskProgress } from '@renderer/components/TaskProgress'
 import { pluginProtocolUrl } from '@shared/plugin/identity'
 import { ReleaseNotes } from './ReleaseNotes'
 import '@renderer/styles/tokens.css'
@@ -98,8 +99,9 @@ function NativeModal() {
             <Button variant="ghost" size="sm" onClick={() => action('release')}>{text('查看发布页', 'View releases')}</Button>
           </div>
           <div className="update-status" aria-live="polite">
-            {update?.status === 'downloading' && <div className="update-progress" role="progressbar" aria-label={text('下载进度', 'Download progress')} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-              <div className="update-progress-track"><div className="update-progress-fill" style={{ width: `${progress}%` }} /></div><span>{progress}%</span>
+            {update?.status === 'downloading' && <div className="update-progress">
+              <TaskProgress label={text('下载进度', 'Download progress')} progress={progress} />
+              <span className="update-progress-label">{progress}%</span>
             </div>}
             {!!dirty.length && <p>{text('未保存内容：', 'Unsaved work: ')}{dirty.map(item => item.name).join('、')}</p>}
             {(state.error || update?.error) && <p className="update-error">{state.error || update?.error}</p>}

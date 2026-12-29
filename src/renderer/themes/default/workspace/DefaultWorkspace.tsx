@@ -4,7 +4,7 @@ import gsap from 'gsap'
 import type { HomeCatalogItem, HomeDetail } from '@shared/types/home'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useReducedMotion } from '@renderer/hooks/useReducedMotion'
-import { PackagePlusIcon, XIcon } from '@renderer/components/icons'
+import { UnplugIcon, XIcon } from '@renderer/components/icons'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { WindowControls } from '@renderer/components/WindowControls'
 import { playSearchResultsIn, playWorkspaceEntrance, prepareWorkspaceEntrance, whenVisibleFrame } from '@renderer/themes/default/motion/workspaceMotion'
@@ -14,7 +14,7 @@ import { DefaultWorkspaceSearch } from './DefaultWorkspaceSearch'
 import { PluginDetailView } from './PluginDetailView'
 import { desktopLayout } from './desktopLayouts'
 import { desktopPlugins, type DesktopPlugin } from './desktop'
-import { useDesktopActions } from './DesktopControls'
+import { DesktopStatus, useDesktopActions } from './DesktopControls'
 import { useDesktopPages } from './useDesktopPages'
 import { useInstalledDesktop } from './useInstalledDesktop'
 import { usePluginDetailMotion } from './usePluginDetailMotion'
@@ -31,6 +31,7 @@ export function workspacePluginPresentation(item: HomeCatalogItem | HomeDetail):
     author: item.author?.trim() || '', category: item.category?.trim() || '其它', installs: String(item.installs ?? ''),
     color: item.color ?? '', glyph: item.glyph?.trim() || Array.from(name)[0] || '', icon: item.icon || undefined,
     installed: Boolean(item.installed), enabled: item.enabled !== false, tags: item.tags?.filter(tag => tag.trim()),
+    inMarket: 'inMarket' in item ? item.inMarket : undefined,
     latestVersion: item.latestVersion, packageSize: item.packageSize, screenshots: item.screenshots,
     featured: 'featured' in item ? item.featured : undefined,
     readmeUrl: 'readmeUrl' in item ? item.readmeUrl : undefined,
@@ -55,6 +56,7 @@ function DefaultWorkspaceDetail({ state, controller, origin }: {
   const [operation, setOperation] = useState<string>()
   const busy = state.busy.has(plugin.id) || Boolean(operation)
   const disabled = plugin.installed && plugin.enabled === false
+  const launching = plugin.installed && !disabled && !busy && state.launching.has(plugin.id)
   const perform = async (type: 'installPlugin' | 'updatePlugin' | 'uninstallPlugin' | 'setPluginEnabled') => {
     if (busy) return
     setOperation(type)
@@ -72,12 +74,16 @@ function DefaultWorkspaceDetail({ state, controller, origin }: {
   }
   const primary = async () => {
     if (!plugin.installed) { await perform('installPlugin'); return }
+    setActionError(undefined)
     try { await controller.action({ type: 'openPlugin', pluginId: plugin.id }) }
-    catch (error) { setActionError(error instanceof Error ? error.message : english ? 'Unable to open this plugin.' : '暂时无法打开插件。') }
+    catch (error) {
+      if (error instanceof Error && error.message === 'cancelled') return
+      setActionError(error instanceof Error ? error.message : english ? 'Unable to open this plugin.' : '暂时无法打开插件。')
+    }
   }
   return <PluginDetailView plugin={plugin} rootRef={rootRef} requestClose={requestClose}
     status={state.detailReadme?.status ?? 'loading'} readme={state.detailReadme?.text ?? ''}
-    busy={busy} disabled={disabled} actionError={actionError}
+    busy={busy} launching={launching} disabled={disabled} actionError={actionError}
     installing={operation === 'installPlugin' || operation === 'updatePlugin'}
     uninstalling={operation === 'uninstallPlugin'} toggling={operation === 'setPluginEnabled'}
     actionLabel={operation === 'installPlugin' ? t('plugin.installing') : plugin.installed ? t('plugin.open') : t('plugin.install')}
@@ -106,7 +112,8 @@ export function DefaultWorkspace({ controller, onCommit }: {
   const scrollRef = useRef<HTMLDivElement>(null)
   const originRef = useRef<{ pluginId: string; element: HTMLElement } | null>(null)
   const catalog = useMemo(() => (state.catalog?.items ?? []).map(workspacePluginPresentation), [state.catalog])
-  const plugins = useMemo(() => desktopPlugins(catalog, state.tabs, state.busy, english), [catalog, state.tabs, state.busy, english])
+  const plugins = useMemo(() => desktopPlugins(catalog, state.tabs, state.busy, english, state.launching),
+    [catalog, state.tabs, state.busy, english, state.launching])
   const searching = state.scope === 'files' || Boolean(state.query.trim() || state.input.length)
   const detailOpen = state.route.page === 'detail'
   const detail = detailOpen ? state.detail : undefined
@@ -140,13 +147,17 @@ export function DefaultWorkspace({ controller, onCommit }: {
   const { title: homeTitle, hasInstalled } = installed
   const marketTitle = english ? 'Marketplace' : '插件市场'
   const skin = { 'data-view': layout.id, 'data-dark': appearance?.mode === 'dark' ? '1' : '0' }
-  const catalogReady = mounted && !state.loading && (hasInstalled || !state.marketLoading)
-  // 已安装可以离线打开。推荐和市场只展示可用目录，首次加载期间也保留顶栏的本地安装入口。
-  const catalogStatus = state.marketError
-    ? <div className="desk-empty" role="status"><strong>{t('market.offlineTitle')}</strong><p>{t('market.offlineHint')}</p></div>
-    : !catalogReady || !plugins.length
-      ? <div className="desk-empty" role="status">{catalogReady ? t('market.emptySearch') : t('market.loading')}</div>
-      : null
+  const hasMarket = useMemo(() => plugins.some(plugin => plugin.inMarket), [plugins])
+  const catalogReady = mounted && !state.loading && (hasInstalled || hasMarket || !state.marketLoading)
+  // 已验证的市场快照在后台刷新时仍能浏览。仅在没有条目时用加载或离线提示占位。
+  const workspaceLoading = <div className="pk-loading-state" role="status">{english ? 'Loading workspace' : '正在加载首页'}</div>
+  const marketLoading = <div className="pk-loading-state" role="status">{t('market.loading')}</div>
+  const emptyMarket = hasMarket ? null : state.marketError
+    ? <DesktopStatus icon={UnplugIcon} message={t('market.offlineTitle')} hint={t('market.offlineHint')} />
+    : state.loading || state.marketLoading ? marketLoading : <DesktopStatus message={t('market.empty')} />
+  const networkStatus = state.marketError
+    ? t(hasMarket ? 'market.showingCache' : 'market.loadFailed')
+    : state.marketLoading ? t('market.loading') : undefined
   const pluginReturn = useRef(false)
   useLayoutEffect(() => {
     if (!mounted || (state.visible && animateEntrance)) return
@@ -191,11 +202,7 @@ export function DefaultWorkspace({ controller, onCommit }: {
   }, [searching, state.visible, animateEntrance])
 
   if (!state.appearance) {
-    if (state.loading) return <div className="default-workspace-boot default-workspace-loading" role="status" aria-busy="true">
-      <span className="default-workspace-loading-icon" aria-hidden="true"><PackagePlusIcon size={32} /></span>
-      <strong>{english ? 'Loading workspace' : '正在加载首页'}</strong>
-      <p>{english ? 'Preparing the plugin marketplace' : '正在准备插件市场'}</p>
-    </div>
+    if (state.loading) return workspaceLoading
     return <div className="default-workspace-boot"><strong>{english ? 'Workspace is unavailable' : '工作区暂时无法启动'}</strong><p role="alert">{state.message}</p></div>
   }
   return <div className={`default-workspace${state.appearance.appearance.layout.tabStyle === 'orb' ? ' tab-orb' : ''}`} data-workspace-route={state.route.page}>
@@ -218,20 +225,21 @@ export function DefaultWorkspace({ controller, onCommit }: {
           <IconButton label={english ? 'Dismiss' : '关闭提示'} icon={<XIcon size={15} />} onClick={controller.dismissMessage} />
         </div>}
         <div className="desktop-book" ref={bookRef}>
-          <section className="desktop-leaf" {...skin} aria-label={homeTitle} data-editing={installed.editing} data-pages={installed.hasPages || undefined}>
-            <Suspense fallback={<div className="desk-empty" role="status">{english ? 'Loading workspace' : '正在加载首页'}</div>}>
-              {!hasInstalled && catalogStatus ? catalogStatus : installed.content}
+          <section className="desktop-leaf" {...skin} aria-label={homeTitle} data-editing={installed.editing}>
+            <Suspense fallback={workspaceLoading}>
+              {hasInstalled || hasMarket ? installed.content : emptyMarket}
               <WorkspaceCommit state={state} onCommit={onCommit} />
             </Suspense>
-            {hasInstalled && !searching && (state.marketError || state.marketLoading) && <div className="desk-network" role="status">
-              {state.marketError ? t('market.loadFailed') : t('market.loading')}
+            {(hasInstalled || hasMarket) && !searching && networkStatus && <div className="desk-network" role="status">
+              {state.marketLoading ? <span className="pk-loading-state is-compact">{networkStatus}</span> : networkStatus}
             </div>}
           </section>
           <section className="desktop-leaf" {...skin} aria-label={marketTitle}>
-            {visitMarket && (catalogStatus ?? <Suspense fallback={<div className="desk-empty" role="status">{t('market.loading')}</div>}>
+            {visitMarket && <Suspense fallback={marketLoading}>
               <Market {...actions} plugins={plugins} active={active && market} columns={appearance?.layout.columns}
-                loading={state.marketLoading} animate={animateEntrance} />
-            </Suspense>)}
+                empty={emptyMarket} animate={animateEntrance} />
+            </Suspense>}
+            {state.marketError && hasMarket && !searching && <div className="desk-network" role="status">{networkStatus}</div>}
           </section>
         </div>
         {menu}

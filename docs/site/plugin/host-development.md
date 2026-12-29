@@ -88,6 +88,8 @@ node /path/to/eNest_plugin/scripts/sync-developer-docs.mjs --host-root /path/to/
 node /path/to/eNest_plugin/scripts/sync-developer-docs.mjs --host-root /path/to/eNest --check
 ```
 
+加载反馈的样式和图像由宿主 `src/renderer/styles/loading.css`、`sprout.svg` 与 `runner.svg` 维护。修改后在宿主根目录运行 `node eNest_plugin/scripts/sync-plugin-ui.mjs --write --host-root .` 同步插件仓，再将 `--write` 换成 `--check` 核对副本。
+
 `generate-api-types.mjs` 从宿主契约生成 SDK 声明和 `api-types.md`，还同步 manifest schema 副本以及 SDK 使用的 MCP、启动声明和市场资源校验器。manifest 结构的编辑点是插件仓的 `docs/plugin-manifest.schema.json`，宿主和 SDK 的 schema 副本不手改。手写指南只改本目录：`sync-developer-docs.mjs` 将其发布到插件仓的 `docs/developer/` 和 AI 技能 `skills/enest-development/references/`。只改指南无需重写类型，但应确认生成检查和指南同步检查均通过。
 
 `audit:contracts` 静态核对 preload 方法、亲手操作映射、主进程分发与 IPC 接收端；`audit:source` 扫描物理文件、语法树依赖和可选构建产物。两者都不执行应用或测试，不能替代原生行为、跨窗口或资源回收验收。公开类型与 SDK 还需通过 typecheck 和生成一致性检查。
@@ -98,7 +100,7 @@ node /path/to/eNest_plugin/scripts/sync-developer-docs.mjs --host-root /path/to/
 
 仅在用户明确要求时运行测试。使用临时 `ENEST_TEST_DATA_ROOT` 和独立 `ENEST_TEST_USER_DATA`，不要让测试读取用户真实剪贴板、SSH 密钥、数据库或配置。这两个变量优先于项目目录，也保护打包应用验证。原生 smoke 脚本在 `tests/main/plugin/`、`tests/main/window/`，按各文件开头说明启用；默认跳过不能报告为实测通过。常规主进程测试用 `node --test tests/main/<模块>/<相关.test.mjs>`。
 
-生命周期策略为后台 3 分钟、6 个实例软上限与 LRU；可见独立窗口、活动任务 lease 和开发调试有各自保留条件。先读 [生命周期](lifecycle.md)，新功能不得自行添加无法回收的轮询。性能改动记录同机同场景的数据，不以代码缓存的存在推导固定加速比例。
+普通插件后台空闲 3 分钟后尝试休眠。超过 6 个驻留实例时，优先回收最久未使用且可以休眠的后台页面。可见独立窗口和活动任务有各自的保留条件。默认保活的开发调试实例单独计数，详见[生命周期](lifecycle.md)。性能改动记录同机同场景的数据，新功能不得自行添加无法回收的轮询。
 
 性能统计只归属已确认的 PID 与启动身份，不按进程名猜测所有者，也不收集命令行或凭据。共享进程和宿主无法细分的内存单独标注；未知指标显示不可用，不用零值伪装成功。平台内存口径不同，不能把 macOS physical footprint、Windows private bytes 与 Linux RSS 当作完全等价的数据。停止资源须等待实际退役，不能从界面移除行后就宣布操作完成。
 

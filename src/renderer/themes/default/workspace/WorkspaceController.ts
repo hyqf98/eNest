@@ -7,6 +7,7 @@ import type { QuickCommandKind, QuickImageContext } from '@shared/types/quick'
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import type { WindowControl } from '@shared/window/frame'
 import { normalizeSearchText } from '@shared/input/search'
+import { toPluginId, toTabId } from '@shared/plugin/identity'
 import { buildQuickInputSelection } from '@renderer/features/quick/quickCatalog'
 import { loadWorkspaceReadme } from '@renderer/themes/default/workspace/workspaceReadme'
 import { asQuickNameMatch, assembleDefaultQuickResults, matchDefaultQuickMedia, quickNameRow, rankDefaultQuickHome, type DefaultQuickMatch } from '@renderer/themes/default/quick/catalogPolicy'
@@ -40,6 +41,8 @@ export interface DefaultWorkspaceState {
   marketError: boolean
   refreshing: boolean
   busy: ReadonlySet<string>
+  /** 启动中的插件和触发它的搜索结果句柄。其他入口没有句柄。 */
+  launching: ReadonlyMap<string, string | null>
   message?: string
   visible: boolean
   frameRequest?: number
@@ -72,7 +75,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   let state: DefaultWorkspaceState = {
     runtimeGeneration: 0, route: { page: 'catalog' }, basePage: 'installed', query: '',
     scope: 'all', searching: false, input: [], inputBusy: false, loading: true, marketLoading: false, marketError: false,
-    refreshing: false, busy: new Set(), visible: false,
+    refreshing: false, busy: new Set(), launching: new Map(), visible: false,
   }
   const listeners = new Set<() => void>()
   let disposed = false
@@ -92,7 +95,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   let inputEpoch = 0, inputReadRevision = 0, pendingInputs = 0, openedSequence = 0
   let directoryRevision = '', directoryDirty = true, directorySequence = 0
   let directoryFlight: Promise<void> | undefined
-  const opening = new Set<string>()
+  const opening = new Map<string, { handle: string | null; awaitingTab: boolean }>()
   const installJobs = new Map<string, string>()
   // 命中缓存时完成消息可能先到。保留本次刷新，等入队回执到达后复用。
   const completedJobs = new Map<string, Promise<void>>()
@@ -406,12 +409,65 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     } finally { if (epoch === inputEpoch) { pendingInputs--; patch({ inputBusy: pendingInputs > 0 }) } }
   }
 
+  function isStartingTab(tab: HomeTabsSnapshot['tabs'][number] | undefined) {
+    return tab?.status === 'queued' || tab?.status === 'loading'
+  }
+
+  // 点击时先给出反馈。标签进入队列后由宿主状态接管，回执不会打断动画或把旧请求重新点亮。
+  function syncLaunches(tabs = state.tabs) {
+    const launching = new Map<string, string | null>()
+    for (const tab of tabs?.tabs ?? []) {
+      if (!isStartingTab(tab)) continue
+      const id = toPluginId(tab.id)
+      const pending = opening.get(id)
+      if (pending) pending.awaitingTab = false
+      launching.set(id, pending?.handle ?? state.launching.get(id) ?? null)
+    }
+    for (const [id, pending] of opening) {
+      if (pending.awaitingTab) launching.set(id, pending.handle)
+    }
+    if (tabs === state.tabs && launching.size === state.launching.size
+      && [...launching].every(([id, handle]) => state.launching.get(id) === handle)) return
+    patch({ tabs, launching })
+  }
+
+  async function dispatchAction(request: HomeAction, pluginId?: string) {
+    if (disposed) return
+    const previous = state.tabs
+    const tabId = pluginId && toTabId(pluginId)
+    const tab = tabId ? previous?.tabs.find(item => item.id === tabId) : undefined
+    const ready = tab?.status === 'ready' && !tab.lazy && !tab.crashed
+    // 已在排队的标签允许直接切到前台。普通打开、唤醒和搜索命令按插件去重。
+    const id = request.type === 'tabActivate' && isStartingTab(tab) ? undefined : pluginId
+    if (id) {
+      if (opening.has(id)) return
+      const handle = request.type === 'activateSearchResult' ? request.handle : null
+      opening.set(id, { handle, awaitingTab: !ready })
+      syncLaunches()
+    }
+    try {
+      const result = await bridge.action(request)
+      if (!result.ok) throw new Error(result.error || message('操作失败或已取消。', 'The action failed or was cancelled.'))
+      // 回执先到时核对一次快照，读取期间的新通知优先。
+      if (!disposed && id && opening.get(id)?.awaitingTab && state.tabs === previous) await refreshTabs()
+      return result
+    } catch (error) {
+      throw new Error(actionMessage(error))
+    } finally {
+      if (id) {
+        opening.delete(id)
+        syncLaunches()
+      }
+    }
+  }
+
   async function openSearchResult(item: HomeSearchEntry) {
     const query = state.query
     const contextRevision = inputReadRevision
     const input = item.kind === 'plugin' ? buildQuickInputSelection(state.input, { content: item.content, group: item.provider ? 'provider' : undefined }, query) : undefined
-    const result = await bridge.action({ type: 'activateSearchResult', handle: item.handle, query, ...(input ? { input } : {}) })
-    if (!result.ok) throw new Error(result.error || message('操作失败或已取消。', 'The action failed or was cancelled.'))
+    const result = await dispatchAction({ type: 'activateSearchResult', handle: item.handle, query, ...(input ? { input } : {}) },
+      item.kind === 'plugin' ? item.pluginId : undefined)
+    if (!result || disposed) return
     if (result.opened) void usageSession.recordOpened({ ...result.opened, sequence: ++openedSequence, query }).catch(() => {
       patch({ message: message('已打开，但使用记录暂未保存。', 'Opened, but usage history could not be saved.') })
     })
@@ -439,17 +495,10 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   }
 
   async function action(request: HomeAction): Promise<void> {
-    const plugin = request.type === 'openPlugin' ? request.pluginId : undefined
-    if (plugin && opening.has(plugin)) return
-    if (plugin) opening.add(plugin)
-    try {
-      const result = await bridge.action(request)
-      if (!result.ok) throw new Error(result.error || message('操作失败或已取消。', 'The action failed or was cancelled.'))
-    } catch (error) {
-      throw new Error(actionMessage(error))
-    } finally {
-      if (plugin) opening.delete(plugin)
-    }
+    let pluginId: string | undefined
+    if (request.type === 'openPlugin' || request.type === 'openHomeCard') pluginId = request.pluginId
+    if (request.type === 'tabActivate') pluginId = toPluginId(request.tabId)
+    await dispatchAction(request, pluginId)
   }
 
   /**
@@ -628,7 +677,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   async function start() {
     offAppearance = bridge.onAppearance(acceptAppearance)
     offCommand = bridge.onCommand(handleCommand)
-    offTabs = bridge.onTabs(tabs => patch({ tabs }))
+    offTabs = bridge.onTabs(syncLaunches)
     // 主进程在 ready 时推送最新标签，随后再主动核对一次。启动无需等待首次空投影。
     const [appearance, config, catalog] = await Promise.allSettled([
       bridge.getAppearance(), bridge.getConfig(), bridge.getCatalog()
@@ -647,9 +696,13 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     await afterPaint()
     if (!disposed) await bridge.ready({ revision: state.appearance.appearance.revision, workspaceVersion: 1, routes: ['catalog', 'detail'] })
     // 如启动期间的标签事件尚未送达，以主进程的当前快照补齐。
-    if (!disposed) {
-      void bridge.getTabs().then(tabs => { if (!disposed) patch({ tabs }) }).catch(() => undefined)
-    }
+    if (!disposed) void refreshTabs()
+  }
+
+  async function refreshTabs() {
+    const previous = state.tabs
+    const tabs = await bridge.getTabs().catch(() => undefined)
+    if (!disposed && tabs && previous === state.tabs) syncLaunches(tabs)
   }
 
   function dispose() {

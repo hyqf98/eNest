@@ -35,8 +35,10 @@ let shellView: WebContentsView | null = null
 /** 等首帧信号再显示的窗口；渲染层 reportFirstPaint 或超时后清空。 */
 let pendingShellShow: BaseWindow | null = null
 let shellShowTimer: ReturnType<typeof setTimeout> | null = null
+let shellPrepaintTimer: ReturnType<typeof setTimeout> | undefined
 /** 首帧信号迟迟不到时的兜底等待；渲染异常不能把窗口永远藏着。 */
 const FIRST_PAINT_FALLBACK_MS = 1500
+const SHELL_PREPAINT_LIMIT_MS = 2000
 
 /**
  * 原生窗口持有外轮廓，子视图加载、切换或重绘时露出的底色仍须跟随主题。
@@ -146,7 +148,11 @@ export function createShellWindow(options: { hidden?: boolean; onReady?: (ready:
   // 渲染层的首帧回报与兜底定时器都不会把一个本该藏着的主窗带出来。
   if (launchHidden) pendingShellShow = null
   else pendingShellShow = win
-  monitorShellStartup(win, contents, launchHidden, () => loadRenderer(view, { hidden: true }), options.onReady)
+  monitorShellStartup(win, contents, launchHidden, () => loadRenderer(view, { hidden: true }), ready => {
+    // 首页已盖住主壳，短暂保留空闲帧供设置页预载。隐藏自启仍按后台窗口处理。
+    if (ready) setShellPrepaint(true)
+    options.onReady?.(ready)
+  })
   loadRenderer(view, { hidden: launchHidden })
   registerThemeSettingsPolicy(contents)
   // 主壳界面进程崩溃后窗口仍在但内容已死，此前没有任何记录；先落盘原因与退出码，供事后定位。
@@ -235,6 +241,8 @@ export function createShellWindow(options: { hidden?: boolean; onReady?: (ready:
   win.on('closed', () => {
     if (pendingShellShow === win) pendingShellShow = null
     if (shellShowTimer) { clearTimeout(shellShowTimer); shellShowTimer = null }
+    clearTimeout(shellPrepaintTimer)
+    shellPrepaintTimer = undefined
     // BaseWindow 不负责销毁子 WebContents；摘引用前显式结束 renderer。
     if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false })
     setPluginTopInset(0)
@@ -267,6 +275,7 @@ export function showShellAfterPaint(source: 'signal' | 'timeout' = 'signal'): vo
   // 隐藏启动时窗口从未显示，没有挂起显示可亮；这里只是兜底：即便有人调了它，也不把主窗亮出来。
   if (launchHidden) return
   try { win.setOpacity(1) } catch { /* 不支持透明度的平台已直接显示，不唤醒用户刚隐藏的主窗。 */ }
+  syncShellThrottling()
 }
 
 export function isViewAboveShell(view: WebContentsView): boolean {
@@ -280,16 +289,21 @@ export function getShellWebContents(): WebContents | null {
   return shellView?.webContents ?? null
 }
 
-/**
- * 窗口可见时关闭主壳的后台节流：首页原生视图盖住主壳期间 Chromium 会把主壳当作后台页面，
- * 节流动画与定时器，而设置页的入场过渡正是趁这段时间挂载、取静帧并等待绘制的。
- * 窗口隐藏或最小化后恢复节流，主壳不必在托盘常驻时持续出帧。
- */
+/** 首页遮住主壳时让设置页先挂载、取帧。交接取消或网页异常时由截止时间释放。 */
+export function setShellPrepaint(active: boolean): void {
+  clearTimeout(shellPrepaintTimer)
+  shellPrepaintTimer = active ? setTimeout(() => setShellPrepaint(false), SHELL_PREPAINT_LIMIT_MS) : undefined
+  shellPrepaintTimer?.unref?.()
+  syncShellThrottling()
+}
+
+/** Electron 中任一页面关闭节流都会让整个窗口持续出帧，只在首帧和交接时临时关闭。 */
 export function syncShellThrottling(): void {
   const contents = getShellWebContents()
   if (!contents || contents.isDestroyed()) return
   const visible = !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()
-  contents.setBackgroundThrottling(!visible)
+  const throttled = !visible || (!pendingShellShow && !shellPrepaintTimer)
+  if (contents.getBackgroundThrottling() !== throttled) contents.setBackgroundThrottling(throttled)
 }
 
 export function getShellBounds(): Rectangle {

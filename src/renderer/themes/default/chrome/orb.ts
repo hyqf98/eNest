@@ -7,10 +7,12 @@
  */
 import type { AnimationLevel } from '@shared/types/appearanceRegistration'
 import { DEFAULT_ANIMATION_LEVEL, isAnimationLevel } from '@shared/theme/animationLevel'
-import type { ThemeChromeSnapshot as OrbState } from '@shared/types/themeChrome'
+import type { ThemeChromeSnapshot } from '@shared/types/themeChrome'
+import type { OrbRailState } from '@shared/types/ipc/orbRail'
 import { applyLevelToDefaults } from '@renderer/gsap/marketMotion'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import '@renderer/styles/appearance.css'
+import '@renderer/styles/loading.css'
 import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/features/plugin-window/pluginWindowDrag'
 import { createDefaultChromeApi } from './api'
 import { createTabDropPreview } from './tabDropPreview'
@@ -23,6 +25,8 @@ import './orbEffects.css'
 import '@renderer/features/plugin-window/plugin-window-drag.css'
 
 type Part = 'rail' | 'dock'
+// 内置适配器直接透传主壳标签，第三方主题只接收宿主筛选后的导航字段。
+type OrbState = Omit<ThemeChromeSnapshot, 'tabs'> & Pick<OrbRailState, 'tabs'>
 type ThemeInfo = OrbState['theme']
 
 const PART: Part = new URLSearchParams(window.location.search).get('part') === 'dock' ? 'dock' : 'rail'
@@ -459,6 +463,7 @@ function syncPanel(): void {
     items.push({ key: `tab:${tab.id}`, kind: 'tab', tabId: tab.id, title: tab.title,
       pluginId: tab.pluginId,
       color: tab.color, glyph: tab.glyph, icon: tab.icon, badge: tab.badge,
+      launching: tab.status === 'queued' || tab.status === 'loading',
       active: tab.id === state.activeTabId && state.view === 'plugin' })
   }
   if (collapse) {
@@ -492,6 +497,11 @@ function syncPanel(): void {
     if (face) {
       if (face !== caption.target) face.title = item.title ?? ''
       face.setAttribute('aria-label', item.title ?? '')
+      if (item.kind === 'tab') {
+        const launching = item.launching === true
+        face.setAttribute('aria-busy', String(launching))
+        face.querySelector('.orb-launch-ring')?.classList.toggle('enest-launching', launching)
+      }
       if (item.active) face.setAttribute('aria-current', 'page')
       else face.removeAttribute('aria-current')
       if (item.color) face.style.setProperty('--orb-item-color', item.color)

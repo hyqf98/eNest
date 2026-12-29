@@ -23,7 +23,9 @@ export function themeFieldValue(field: ThemeSettingsField, appearance: ResolvedA
   if (binding.target === 'layout') return appearance.layout[binding.key] ?? field.default
   if (binding.target === 'component') return appearance.components[binding.key]
   if (binding.target === 'notification') return appearance.notifications[binding.key]
-  if (binding.target === 'animation') return appearance.animation.requested
+  if (binding.target === 'animation') {
+    return binding.key === 'runner' ? appearance.animation.runner ?? field.default : appearance.animation.requested
+  }
   // 系统减动时，快照中的速度受临时上限约束。编辑器展示用户预设或字段默认值。
   if (binding.key === 'speed' && !appearance.animation.continuous) return field.default
   if (binding.key === 'effect' && field.type === 'switch') return appearance.background.effect !== 'none'
@@ -179,6 +181,7 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
       {field.type === 'switch' && <Switch disabled={unavailable} aria-label={label} checked={value === true} onCheckedChange={next => commit(field, next)} />}
       {choices && <ThemeSettingChoices label={label} disabled={unavailable} presentation={choices}
         layoutVariants={field.binding.target === 'layout' && field.binding.key === 'variant'}
+        runnerVariants={field.binding.target === 'animation' && field.binding.key === 'runner'}
         options={field.options ?? []} palettes={palettes} value={value as string | number | boolean | null} onChange={next => commit(field, next)} />}
       {field.type === 'font' && <div className="settings-combo settings-combo-font">
         <Select disabled={unavailable} ariaLabel={label} value={String(value) || '__theme-default'} onChange={selected => commit(field, selected === '__theme-default' ? String(field.default) : selected)} options={fontOptions.map(option => ({ ...option, value: option.value || '__theme-default' }))} />

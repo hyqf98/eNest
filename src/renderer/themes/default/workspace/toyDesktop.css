@@ -150,6 +150,7 @@
   box-shadow: 0 0 .72em currentColor;
 }
 .toy-monitor[data-signal='off'] .toy-state { color: #cbcbc8; }
+.toy-monitor[data-signal='launching'] .toy-state { color: #c1deff; }
 .toy-monitor[data-signal='update'] .toy-state { color: #ffd784; }
 .toy-projector { position: relative; display: grid; place-items: center; pointer-events: none; }
 .toy-orbit, .toy-orbit::before, .toy-halo { position: absolute; border-radius: 50%; }
@@ -177,14 +178,20 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  transform: scale(calc(1 - .29 * var(--k, 1))) rotate(calc(-12deg * var(--k, 1)));
-  transition: opacity .12s ease, transform .21s ease-in;
+  visibility: hidden;
+  transform: scale(calc(1 - .055 * var(--k, 1)));
   filter: drop-shadow(0 .6em .55em #0003);
 }
 .toy-model[data-current='true'] {
+  z-index: 1;
   opacity: 1;
-  transform: scale(1) rotate(0);
-  transition: opacity .18s ease, transform .4s var(--toy-tap);
+  visibility: visible;
+  transform: scale(1);
+}
+/* 旋钮连续换档时从当前透明度续播，旧图退完再隐藏。低档只切透明度。 */
+@media (prefers-reduced-motion: no-preference) {
+  .toy-model { transition: opacity .24s ease-in-out, visibility .24s, transform .32s var(--animate); }
+  .home-scroll[data-still] .toy-model { transition: opacity .2s ease-in-out, visibility .2s; }
 }
 .toy-copy {
   text-align: center;
@@ -306,7 +313,6 @@
   color: #25160e;
 }
 .toy-actions .ui-icon-btn-glyph svg { width: max(17px, 2.35 * var(--toy-unit)); height: auto; }
-.toy-actions .ui-icon-btn[aria-busy='true'] .ui-icon-btn-glyph { animation: none; }
 .toy-actions .toy-info, .toy-actions .toy-info:hover:not(:disabled) {
   --toy-button: var(--toy-secondary);
   color: white;
@@ -364,7 +370,7 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: var(--toy-gap);
+  gap: max(7px, 1.12 * var(--toy-unit), var(--toy-gap));
   inset: 1px 1px var(--toy-rise);
   padding-top: calc(.52 * var(--toy-unit));
   border-radius: inherit;
@@ -394,9 +400,9 @@
 }
 .toy-key[data-signal='update'] { --toy-lamp: #fa8d18; }
 .toy-key[data-signal='live'] { --toy-lamp: #12bb78; }
+.toy-key[data-signal='launching'] .toy-light { visibility: hidden; }
 .toy-key[data-signal='off'] .toy-light { width: calc(1.1 * var(--toy-unit)); height: 3px; border-radius: 1em; }
 .toy-icon {
-  position: relative;
   width: calc(5.22 * var(--toy-unit));
   aspect-ratio: 1;
   display: grid;
@@ -415,7 +421,7 @@
   transition: transform .28s var(--toy-tap), opacity .15s;
   opacity: 0;
 }
-.toy-icon > * {
+.toy-icon > .desktop-icon {
   z-index: 1;
   filter: drop-shadow(0 max(2px, calc(.22 * var(--toy-unit))) max(2px, calc(.16 * var(--toy-unit))) #2421212f);
 }
@@ -432,15 +438,16 @@
   transform: perspective(450px) translateY(calc(-.3 * var(--toy-unit) * var(--k, 1)))
     rotateX(calc(-3deg * var(--toy-local-y))) rotateY(calc(3deg * var(--toy-local-x)));
 }
-.toy-key:is(:hover, :focus-within) .toy-icon {
+.toy-key[data-signal='launching'] .toy-icon { transform: none; }
+.toy-key:not([data-signal='launching']):is(:hover, :focus-within) .toy-icon {
   transform: translate(calc(var(--toy-local-x) * .63 * var(--toy-unit)), calc((var(--toy-local-y) * .48 - .36 * var(--k, 1)) * var(--toy-unit)))
     rotate(calc(var(--toy-local-x) * 6deg)) scale(calc(1 + var(--k, 1) * .11));
 }
-.toy-key:is(:hover, :focus-within) .toy-icon::before {
+.toy-key:not([data-signal='launching']):is(:hover, :focus-within) .toy-icon::before {
   opacity: .45;
   transform: rotate(calc(-17deg * var(--k, 1))) translateX(calc(-28% * var(--k, 1)));
 }
-.toy-key:is(:hover, :focus-within) .toy-icon::after {
+.toy-key:not([data-signal='launching']):is(:hover, :focus-within) .toy-icon::after {
   opacity: .55;
   transform: rotate(calc(16deg * var(--k, 1))) translateX(calc(27% * var(--k, 1)));
 }
@@ -467,6 +474,7 @@
 
 /* 键帽上方保留预览，编辑时为底部开关和更新按钮让出固定空间。 */
 .toy-key .tile-more { color: inherit; }
+.toy-key .tile-tools:has(.tile-more) { top: min(6%, 9px); right: min(4%, 9px); }
 [data-editing='true'] .toy-key .tile-tools { bottom: calc(.9 * var(--toy-unit)); }
 [data-editing='true'] .toy-light { display: none; }
 [data-editing='true'] .toy-keycap { padding-bottom: max(32px, calc(3.6 * var(--toy-unit))); }
@@ -554,7 +562,7 @@
   .toy-key { --toy-rise: calc(1.45 * var(--toy-unit)); }
   .toy-keycap { padding-top: calc(1.5 * var(--toy-unit)); }
   .toy-keycap::before { inset: calc(.6 * var(--toy-unit)); }
-  .toy-icon { width: calc(10.5 * var(--toy-unit)); }
+  .toy-icon { width: calc(10.5 * var(--toy-unit)); max-width: 34%; }
   .toy-light { top: calc(2.74 * var(--toy-unit)); left: calc(2.8 * var(--toy-unit)); width: calc(1.45 * var(--toy-unit)); }
   .toy-legend { font-size: calc(max(11px, 3.27 * var(--toy-unit)) * var(--font-scale)); }
   .toy-key .tile-tools { scale: .85; }
@@ -562,11 +570,11 @@
   [data-editing='true'] .toy-icon { width: calc(8.4 * var(--toy-unit)); }
 }
 
-/* 静止档只绘制当前模型，保留实体键和面板的轮廓，省去视角图层、滤镜和模糊投影。 */
+/* 静止档保留实体键和面板的轮廓，省去视角图层、滤镜和模糊投影。 */
 .home-scroll[data-still] .toy-stage {
   .toy-deck { background: var(--toy-shell); box-shadow: var(--toy-edge), 0 5px 0 var(--toy-bevel); }
   .toy-deck, .toy-stage-art, .toy-model, .toy-icon, .toy-keycap { transform: none; perspective: none; }
-  .toy-model:not([data-current='true']), .toy-orbit, .toy-halo { display: none; }
+  .toy-orbit, .toy-halo { display: none; }
   .toy-monitor { background: #192d2b; box-shadow: var(--toy-edge); }
   .toy-keyboard, .toy-key { box-shadow: none; }
   .toy-keycap { background: var(--toy-key); box-shadow: var(--toy-edge), 0 var(--toy-rise) 0 var(--toy-skirt); }

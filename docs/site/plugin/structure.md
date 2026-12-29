@@ -1,6 +1,23 @@
 # 工程与发布格式
 
-eNest 插件以浏览器前端为入口。HTML/JavaScript、Vue、React 使用同一份 manifest 和同一种发布包；可选的插件自有 Node 后端声明后在独立 utility process 中运行。框架与后端编译由插件工具链完成，详见[插件本机后端](backend.md)。
+插件开发可以直接编写网页，使用 Vue、React，也可以用其他工具生成浏览器能运行的页面。正式安装都使用 `plugin.json`、`index.html` 和 `assets/`。带本机后端的插件还需提供编译后的后端入口。[插件本机后端](backend.md)
+
+## 独立网页模板
+
+```text
+notes/
+├── plugin.json
+├── index.html
+└── assets/
+    ├── app/main.js
+    ├── app/style.css
+    ├── market/icon.svg
+    └── market/README.md
+```
+
+复制插件仓的 `templates/notes/` 可以直接从「设置 → 开发者」加载。静态工程可以省略 `package.json`。需要用 Make、Deno 等独立工具编译或启动服务时，在根目录增加可选的 `enest.dev.json`。[独立工具](debug.md#独立工具)
+
+## 使用包管理器的工程
 
 ```text
 plugins/notes/
@@ -15,16 +32,16 @@ plugins/notes/
 │   ├── market/screenshots/01-main.png
 │   └── vendor/                  # 字体、WASM 等原样分发资源
 ├── tests/
-└── dist/                        # 唯一发布根，不提交 Git
+└── dist/                        # 默认发布根，不提交 Git
     ├── plugin.json
     ├── index.html
     ├── assets/
     └── backend/                # 可选；含编译入口和锁定的生产依赖
 ```
 
-源码目录名必须等于 manifest.id 的末段，例如 `com.example.notes` 使用 `notes/`；完整 ID 仍是安装与数据归属的唯一身份，不能只按末段匹配插件。`main` 固定为 `index.html`，始终相对于运行根，不能写 `dist/index.html`。源码中的公开资源位于 `public/assets`；构建后位于 `dist/assets`，manifest 中都写 `assets/...`。
+源码目录名必须等于 manifest.id 的末段，例如 `com.example.notes` 使用 `notes/`；完整 ID 仍是安装与数据归属的唯一身份，不能只按末段匹配插件。`main` 固定为 `index.html`，始终相对于运行根，不能写 `dist/index.html`。框架工程通常把公开资源放在 `public/assets/`，构建后位于 `dist/assets/`，manifest 中都写 `assets/...`。
 
-源码根必须包含 `package.json`，其 `name` 等于 manifest.id 的末段、`version` 与 manifest.version 一致，且 `type` 为 `module`。宿主、源码校验器和打包器使用同一份 manifest schema；manifest 必须是普通文件，大小不超过 256 KiB。共享 schema 的修改随 SDK 生成同步到宿主，检查模式不写文件。
+官方仓 `plugins/` 下的工程需要 `package.json`。独立工程提供这个文件时，`name` 等于插件标识的末段，`version` 与清单版本一致，`type` 为 `module`。宿主、源码校验器和打包器使用同一份清单格式。`plugin.json` 必须是普通文件，大小不超过 256 KiB。
 
 图标固定 `assets/market/icon.svg`（正方形 viewBox 的 SVG），详情固定 `assets/market/README.md`，截图位于 `assets/market/screenshots/`。开发期截图数组可以为空，发布必须有 1–8 张 PNG/JPEG/WebP 实际界面截图，每张固定 1200×800；完整规格见 [plugin.json 契约](manifest.md#图标与截图规格)。README 图片相对于自身位置，例如 `![主界面](./screenshots/01-main.png)`。
 
@@ -43,7 +60,15 @@ plugins/notes/
 
 ## 构建与打包
 
-仓库的 `npm run build` 自动枚举所有插件；`npm run pack` 构建、校验并生成 `{短名}@{version}.enestplugin`，例如 `notes@0.1.0.enestplugin`。ZIP 根就是 `dist` 的内容，没有 `dist/` 或插件 ID 外层目录。安装位置由宿主管理，默认数据根下为 `plugins/{完整id}/{version}/`，插件不能依赖它直接读写用户数据。
+**独立目录打包**。可以用系统压缩工具直接压缩发布内容，或用插件仓的打包工具。下面的命令在插件仓根目录执行，需要该工具自身的 Node.js 依赖。
+
+```bash
+node scripts/pack-plugin.mjs --from=/path/to/notes/dist --out=/path/to/packages
+```
+
+`--from` 指向干净的发布目录。静态插件可指向补齐截图的 `notes/`。该命令校验发布目录和压缩包，直接生成 `.enestplugin`。项目可位于官方仓外，打包时跳过源码构建步骤。省略 `--out` 时写入发布目录的上一级。目标平台由产物元数据决定，`--target` 可核对目标平台。
+
+**官方插件打包**。仓库的 `npm run build` 自动枚举所有插件；`npm run pack` 构建、校验并生成 `{短名}@{version}.enestplugin`，例如 `notes@0.1.0.enestplugin`。ZIP 根就是 `dist` 的内容，没有 `dist/` 或插件 ID 外层目录。安装位置由宿主管理，默认数据根下为 `plugins/{完整id}/{version}/`，插件不能依赖它直接读写用户数据。
 
 将 `.zip` 或 `.enestplugin` 发布包拖入 eNest 即可安装。ZIP 拖入后显示加号蒙版，松开后右上角显示实际安装进度和结果；可一次拖入多个包，最多并行安装 3 个。两种扩展名使用相同的 manifest、路径和包内容校验，源码仓库 ZIP 不能直接作为发布包安装。插件编辑器的普通文件拖入保持原有行为。
 
@@ -53,9 +78,17 @@ plugins/notes/
 - **文件夹**：填写发布目录的本地路径（根目录含 `plugin.json` 与 `index.html`），或点输入框旁的文件夹按钮从系统选择器选取，选中即开始安装。
 - **安装包**：填写 `.zip` 或 `.enestplugin` 的本地路径，或用同一个选择器按钮选取。
 
-从仓库安装要求仓库**根目录（或指定子目录）就是一个独立插件工程**：有 `plugin.json`，`package.json` 的 `build` 脚本能在本仓库内独立完成构建，并且不依赖未发布到 npm 的包。宿主会把仓库克隆到临时目录，依次执行包管理器 `install` 与 `build`，随后按与拖入安装包**完全相同**的校验和路径安装——因此产物同样要满足发布包契约：`plugin.json` 带完整的 `icon` 与 `market`（图标、说明文档、1–8 张 1200×800 的市场截图），缺少任何一项都会在安装阶段被拒绝，具体原因显示在浮层的日志里。独立工程按[快速开始](getting-started.md)用 `vite build` 构建时产物里没有 `plugin.json`，宿主在构建结束后自动补写一份去掉 `development` 的清单；构建脚本自己生成了清单时不覆盖。
+从 GitHub 安装时，仓库根或指定子目录必须是独立的插件目录，包含 `plugin.json`。根据仓库的内容选择路径。
 
-这一步会执行仓库自带的依赖安装脚本与构建脚本，只在信任该仓库时使用。它不支持把多个插件聚合在 `plugins/` 下的官方仓库结构，也不读取私有仓库凭据。需要 Node.js 与 git 在 PATH 中；同一时刻只处理一个仓库任务，多余的任务排队等待。仓库任务进行中可在浮层里取消，宿主会终止克隆、依赖安装或构建的整棵进程树并清理临时目录；拖入安装包一旦开始解压则不能取消。
+| 仓库内容 | 宿主处理方式 |
+| --- | --- |
+| 没有 `package.json` | 直接校验发布目录。用其他工具预先构建时，可使用 `#main:release` 指定干净的发布子目录。宿主只在本地开发时读取 `enest.dev.json`，该文件不能放入发布目录 |
+| `package.json` 声明 `enest.build.command` | 直接执行构建命令，由它准备依赖。`enest.build.env` 可以传入构建环境变量 |
+| `package.json` 声明包管理器脚本 | 按 `enest.build.manager` 或锁文件选择工具，安装依赖，再运行 `enest.build.script`、`scripts.build` 或 `scripts.pack` |
+
+有构建步骤时，产物放在 `enest.output` 指定的子目录，缺省为 `dist/`。产物缺少清单时，仓库安装器会在临时构建目录中补一份去掉 `development` 的源码清单。已有清单会直接送交安装器校验。
+
+仓库安装需要 Git，构建步骤还需要本机能运行相应的工具。依赖安装和构建可以执行仓库代码，仅使用信任的仓库。宿主按顺序处理仓库任务，取消时会终止本次任务的进程树并清理临时目录。拖入的安装包开始解压后无法取消。
 
 安装浮层可以收起成右上角的一个小圆钮：进行中播放下载动效，全部完成显示对勾，有失败显示感叹号，多个任务时带数量角标；点击圆钮重新展开面板。收起只影响显示，任务照常进行。
 

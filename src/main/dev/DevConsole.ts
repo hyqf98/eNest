@@ -1,10 +1,11 @@
 /** 编排开发插件的源码登记、恢复和运行准备；登记与安装独立，实际打开时才准备运行入口。 */
 import { access } from 'node:fs/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { openDialogWithMemory } from '@main/settings/dialogMemory'
 import { resolveLocalUserPath } from '@main/paths/userPath'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { withInstallLock } from '@main/plugin/PluginInstaller'
-import type { DevPluginLoadOptions } from '@shared/types/plugin/development'
+import type { DevDebugStartResult, DevPluginLoadOptions } from '@shared/types/plugin/development'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import { resolvePluginUi } from '@shared/types/plugin/presentation'
 import { pluginCategoryColor } from '@shared/plugin/marketPresentation'
@@ -12,7 +13,7 @@ import { logInfo, logWarn } from '@main/logs/logService'
 import { dropDevPluginRecord, lastDevPluginParentDir, readDevPluginRecords, upsertDevPluginRecord } from './devPluginsStore'
 import { devRegistrationEntry, inspectDevPluginEntry, type InspectedDevSource, type ResolvedDevEntry } from './devPluginEntry'
 import type { DevLockfileCache } from './devCommandResolver'
-import { forgetDevServer, type DevServerEnsureOptions } from './devServerManager'
+import { forgetDevServer, stopDevServerAndWait, type DevServerEnsureOptions } from './devServerManager'
 import { cancelDevPluginPreparation, forgetDevPluginSource, getDevPluginSource, isDevPluginSourceCurrent,
   prepareRegisteredDevPlugin, registerDevPluginSource } from './devPluginRuntime'
 import { sendShellEvent } from '@main/window/createShellWindow'
@@ -57,7 +58,7 @@ function describeDevPlugin(sourcePath: string, entry: ResolvedDevEntry) {
     installs: 'dev', color: pluginCategoryColor(category), glyph: manifest.name.slice(0, 1),
     installed: true,
     rootPath, sourcePath, devUrl, devSource, dev: true, devOutputPath: outputPath,
-    devKind, devCommand: devUrl ? plan.start?.label : undefined,
+    devKind, devCommand: devKind === 'build' ? plan.build?.label : devUrl ? plan.start?.label : undefined,
     ui: resolvePluginUi(manifest.ui)
   }
   return { summary, manifest, outputPath }
@@ -81,14 +82,25 @@ export async function prepareDevPluginReload(
   const source = await inspectDevPluginEntry(plugin.sourcePath, options)
   if (!valid() || getDevPluginSource(plugin.id) !== previous) return null
   if (source.manifest.id !== plugin.id) throw new Error('插件源码的 id 已变化，请重新加载该目录')
-  const registration = registerDevPluginSource(source)
+  // 写入新目录前先更新监听范围，避免把本次编译的输出当成下一次保存。
+  if (source.outputPath !== previous?.source.outputPath) startDevRegistrationWatch(plugin.id, source.sourcePath, source.outputPath)
+  // 编译型源码的普通文件保存不会改动配置签名。让本次重载重新构建，休眠时推迟到下次打开。
+  const registration = registerDevPluginSource(source, source.plan.preview === 'build')
   const current = () => valid() && isDevPluginSourceCurrent(plugin.id, registration)
-  const metadataOnly = registrationOnly || !pluginRegistry.isEnabled(plugin.id)
+  const serverChanged = !!previous && (previous.source.declaredUrl !== source.declaredUrl
+    || !isDeepStrictEqual(previous.source.plan.start, source.plan.start))
+  if (serverChanged) {
+    // 同一地址的新命令也需要重新启动。只回收宿主管理的进程，外部服务由原启动者管理。
+    await stopDevServerAndWait(plugin.id)
+    if (!current()) return null
+  }
+  // 新服务在旧视图关闭后由打开入口启动，避免刚创建就被旧实例的清理逻辑回收。
+  const metadataOnly = registrationOnly || !pluginRegistry.isEnabled(plugin.id) || serverChanged && !!source.declaredUrl
   const entry = metadataOnly ? devRegistrationEntry(source) : await prepareRegisteredDevPlugin(plugin.id, {
     isCurrent: () => current() && pluginRegistry.isEnabled(plugin.id), reason: retry ? 'reload' : 'source-change', retry
   })
   if (!current()) return null
-  return { ...describeDevPlugin(plugin.sourcePath, entry), isCurrent: current }
+  return { ...describeDevPlugin(plugin.sourcePath, entry), isCurrent: current, registration, serverChanged }
 }
 
 /** The common open path calls this before configuring a session, backend or native View. */
@@ -121,7 +133,7 @@ export async function prepareDevPluginRuntime(pluginId: string, isCurrent: () =>
 }
 
 /** 调试只为当前源码登记准备后台标签。多个插件各自准备页面，不竞争前台导航，也不能回退到安装版。 */
-export async function openDevPluginTab(pluginId: string): Promise<void> {
+export async function openDevPluginTab(pluginId: string): Promise<DevDebugStartResult> {
   const registration = getDevPluginSource(pluginId)
   if (!registration || !pluginRegistry.isDevPlugin(pluginId)) throw new Error('开发插件已移出，请重新加载源码目录')
   const revision = pluginRegistry.getBuildRevision(pluginId)
@@ -129,12 +141,15 @@ export async function openDevPluginTab(pluginId: string): Promise<void> {
     && pluginRegistry.getBuildRevision(pluginId) === revision
   const { pluginHost } = await import('@main/plugin/PluginHost')
   if (!current()) throw new Error('开发插件已停用或重新加载，请检查开发列表')
-  if (pluginHost.isOpen(pluginId) && (pluginHost.hasShellTab(pluginId) || pluginHost.getPlacement(pluginId).kind !== 'shell')) return
-  if (registration.source.manifest.activation) {
-    const { invokePluginActivation } = await import('@main/launcher/pluginActivation')
-    await invokePluginActivation(pluginId, 'prepare-view', { reason: 'settings', guard: current })
-  }
-  await pluginHost.openPlugin(pluginId, undefined, { backgroundTab: true, trustedUserNavigation: true, guard: current })
+  return pluginHost.queueDebugTab(pluginId, async signal => {
+    const valid = () => !signal.aborted && current()
+    if (!valid()) throw new Error('开发插件已停用或重新加载，请检查开发列表')
+    if (registration.source.manifest.activation) {
+      const { invokePluginActivation } = await import('@main/launcher/pluginActivation')
+      await invokePluginActivation(pluginId, 'prepare-view', { reason: 'settings', signal, guard: valid })
+    }
+    await pluginHost.openPlugin(pluginId, undefined, { backgroundTab: true, trustedUserNavigation: true, guard: valid, signal })
+  })
 }
 
 /** 只读检查可以并发。先记下请求次序，慢目录返回时仍须服从期间发生的移除或重新加载。 */
@@ -236,9 +251,12 @@ export async function restoreDevPlugins(): Promise<void> {
 
 export async function dropUninstalledDevRegistration(id: string): Promise<void> {
   beginDevChange(id)
+  // 写入失败时保留可见的开发登记，用户可以从同一入口重试卸载。
+  if (pluginRegistry.isDevPlugin(id) || (await readDevPluginRecords(true)).some(record => record.id === id)) {
+    await dropDevPluginRecord(id)
+  }
   pluginRegistry.removeDevPlugin(id)
   forgetDevServer(id)
-  await dropDevPluginRecord(id)
 }
 
 export async function forgetDevPlugin(id: string): Promise<void> {

@@ -1,18 +1,19 @@
 /** 管理 Workspace 原生视图的预热、路由确认、原子交接与故障恢复；主题页面不持有宿主窗口权限。 */
+import { isDeepStrictEqual } from 'node:util'
 import { WebContentsView } from 'electron'
 import { IpcChannels } from '@shared/types/ipc'
 import type { ResolvedAppearance } from '@shared/types/appearance'
 import { DEFAULT_THEME_IDENTITY } from '@shared/theme/defaultTheme/package'
 import { compositeThemeColor, parseThemeColor } from '@shared/theme/colors'
 import type { HomeFailureStage, HomeRetryTarget, HomeSurfaceState } from '@shared/types/homeSurface'
-import type { HomeReadyPayload } from '@shared/types/home'
+import type { HomeReadyPayload, HomeTabsSnapshot } from '@shared/types/home'
 import type { WorkspaceNavigationAck, WorkspacePage, WorkspaceRoute } from '@shared/types/workspace'
 import { appearanceService, getAppearance } from '@main/theme/appearanceService'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { invalidatePluginFileCache } from '@main/plugin/pluginProtocol'
 import { registerTrustedSurface, revokeTrustedSurface } from '@main/ipc/ipcSecurity'
 import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
-import { getMainWindow, getShellBounds, resolvePreload, sendShellEvent, setHomeEventSink } from '@main/window/createShellWindow'
+import { getMainWindow, getShellBounds, resolvePreload, sendShellEvent, setHomeEventSink, setShellPrepaint } from '@main/window/createShellWindow'
 import { raiseOrbRailViews, buildHomeTabsSnapshot } from '@main/window/orbRailViews'
 import { raiseTransientViews } from '@main/window/transientViews'
 import { logInfo, logWarn } from '@main/logs/logService'
@@ -40,6 +41,8 @@ interface Runtime {
   reference: { source: string; id: string; variant: string }
   appearance: ResolvedAppearance
   sentAppearanceKey: string
+  sentTabs?: HomeTabsSnapshot
+  sentTabsRevision: number
   key: string
   view: WebContentsView
   readonly webContentsId: number
@@ -127,6 +130,7 @@ export class HomeSurfaceManager {
   private preparing: Runtime | null = null
   private nextGeneration = 1
   private nextNavigation = 1
+  private tabsRevision = 0
   private readonly devRevisions = new Map<string, number>()
   private readonly providerReloads = new Map<string, Promise<void>>()
   private desiredVisible = false
@@ -227,6 +231,7 @@ export class HomeSurfaceManager {
       reference,
       appearance: candidate,
       sentAppearanceKey: '',
+      sentTabsRevision: -1,
       key: runtimeKey,
       view,
       webContentsId: view.webContents.id,
@@ -433,6 +438,8 @@ export class HomeSurfaceManager {
     runtime.route = null
     runtime.workspaceRoutes = null
     runtime.sentAppearanceKey = ''
+    runtime.sentTabs = undefined
+    runtime.sentTabsRevision = -1
     if (this.current !== runtime) return
     this.setRuntimeVisible(this.desiredVisible)
     clearTimeout(runtime.reloadTimer)
@@ -725,8 +732,11 @@ export class HomeSurfaceManager {
     const appearance = runtime.appearance.revision
     const prepaint = incoming && !runtime.visible
     return {
-      view: runtime.view, revision, appearance, prepaint, navigation: incoming ? runtime.navigation?.promise : undefined,
-      prepareFrame: () => this.sendCommand(runtime, { type: 'prepareFrame', generation: runtime.generation, revision: appearance }),
+      view: runtime.view, revision, appearance, tabsRevision: this.tabsRevision, prepaint, navigation: incoming ? runtime.navigation?.promise : undefined,
+      prepareFrame: () => {
+        this.sendTabs(runtime)
+        this.sendCommand(runtime, { type: 'prepareFrame', generation: runtime.generation, revision: appearance })
+      },
       available: () => requested() && runtime === this.current && runtime.activityRevision === revision
         && runtime.appearance.revision === appearance && !runtime.retired && !contents.isDestroyed() && runtime.ready
         && this.windowVisible && !this.recoverySuspended && !runtime.navigation && routeKey(runtime.route) === routeKey(this.desiredRoute)
@@ -805,6 +815,7 @@ export class HomeSurfaceManager {
       this.transition.release(current.view)
     }
     if (nextVisible !== current.visible) {
+      if (nextVisible) this.sendTabs(current)
       if (nextVisible && !this.transition.present(current.view)) {
         this.suspendForRecovery(new Error('Home presentation failed'))
         return
@@ -814,6 +825,7 @@ export class HomeSurfaceManager {
       if (!nextVisible) {
         suspendHomeSearch(current.webContentsId)
         try { current.view.setVisible(false) } catch { /* 已销毁 */ }
+        setShellPrepaint(false)
       } else if (acknowledged) {
         markStartupPhase('home-visible', `generation=${current.generation} source=${current.reference.source}`)
       }
@@ -994,33 +1006,46 @@ export class HomeSurfaceManager {
     runtime.view.webContents.send(IpcChannels.HomeEvent, { command })
   }
 
-  /** 两种导航都同步插件会话。首页注册监听前的变更由 handleReady 补发。 */
-  private sendTabs(runtime: Runtime | null): void {
-    if (!runtime?.ready || runtime.retired || runtime.view.webContents.isDestroyed()) return
-    runtime.view.webContents.send(IpcChannels.HomeEvent, { tabs: buildHomeTabsSnapshot() })
+  /** 插件加载状态等内部变化未必改变首页读到的标签，保留上次投影以免触发重复渲染。 */
+  private sendTabs(runtime: Runtime): void {
+    if (runtime.sentTabsRevision === this.tabsRevision || !runtime.ready || runtime.retired || runtime.view.webContents.isDestroyed()) return
+    const tabs = buildHomeTabsSnapshot()
+    if (!isDeepStrictEqual(runtime.sentTabs, tabs)) {
+      runtime.view.webContents.send(IpcChannels.HomeEvent, { tabs })
+      runtime.sentTabs = tabs
+    }
+    runtime.sentTabsRevision = this.tabsRevision
   }
 
   /**
-   * 对外暴露：Tab 投影变化时由 orbRailViews 调用。
-   *
-   * 同时覆盖 current 与 preparing —— 启动期首页还在 preparing 时就可能收到
-   * Tab 变化通知，只发 current 会让首屏缺数据。
+   * 内置首页隐藏时只记版本，显示或预画前补齐。跨视图变化仍及时发送，供返回动效区分插件和设置。
+   * 第三方主题始终订阅完整投影。尚未就绪的文档在 handleReady 中补发。
    */
-  publishTabs(): void {
-    this.sendTabs(this.current)
-    if (this.preparing && this.preparing !== this.current) this.sendTabs(this.preparing)
+  publishTabs(viewChanged = false): void {
+    this.tabsRevision++
+    for (const runtime of [this.current, this.preparing]) {
+      if (!runtime?.ready || runtime.retired || runtime.view.webContents.isDestroyed()) continue
+      if (!viewChanged && runtime.reference.source === BUILT_IN_HOME_SOURCE && !runtime.view.getVisible()) continue
+      this.sendTabs(runtime)
+    }
   }
 
   handleShellEvent(payload: ShellEventPayload): void {
     // 预热中的首次读取会拿到登记完成后的快照。扫描期间的变化不提前转发，也不排队重复读取。
     if (this.startupRegistration) return
+    if (this.current?.visible && (
+      (payload.type === 'set-view' || payload.type === 'quick-open-view') && payload.view !== 'home'
+      || payload.type === 'plugin-open-settings' || payload.type === 'preview-splash'
+      || payload.type === 'plugin-active' && payload.tabId
+      || payload.type === 'plugin-tabs' && payload.activeTabId
+    )) setShellPrepaint(true)
     const command = homeInstallCommand(payload)
     if (command) this.sendCommand(this.current, command)
     if (command?.type === 'refresh' && this.preparing !== this.current) this.sendCommand(this.preparing, command)
-    // 卡片依赖最新的插件会话与打开状态。
-    if (payload.type === 'plugin-tabs' || payload.type === 'plugin-active'
+    // 只有带版本的激活事件独立生效。其余激活和关闭事件由紧随的完整会话统一同步。
+    if (payload.type === 'plugin-tabs' || payload.type === 'plugin-active' && payload.revision !== undefined
       || payload.type === 'plugin-title' || payload.type === 'plugin-icon'
-      || payload.type === 'plugin-badge' || payload.type === 'tab-closed') {
+      || payload.type === 'plugin-badge') {
       this.publishTabs()
     }
     if (payload.type === 'plugins-changed' || payload.type === 'theme-packs-changed') {

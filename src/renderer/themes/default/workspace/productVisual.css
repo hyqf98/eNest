@@ -129,26 +129,6 @@
 
 /* 大图预览用于看清完整界面：等比完整显示，不裁切。 */
 
-.product-image-loading {
-  position: absolute;
-  inset: 24% 16%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  pointer-events: none;
-}
-
-.product-image-loading span {
-  display: block;
-  height: 10px;
-  border-radius: 4px;
-  background: var(--border);
-}
-
-.product-image-loading span:first-child { width: 45%; height: 22px; margin-bottom: 12px; }
-.product-image-loading span:last-child { width: 72%; }
-
 .product-preview {
   width: min(1120px, calc(100vw - 48px));
   max-width: none;

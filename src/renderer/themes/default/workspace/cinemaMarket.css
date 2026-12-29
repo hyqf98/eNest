@@ -150,14 +150,14 @@
     padding-inline: min(20px, 6cqw * var(--density)) min(10px, 2cqw);
     text-align: left;
     border-radius: inherit;
-    gap: min(6cqw, var(--cinema-gap));
+    gap: clamp(8px, 6cqw, 14px);
     color: var(--ink);
   }
   & .shop-hit .shop-logo {
     width: min(22cqw, 60cqh, 20cqw * var(--density));
     transition: transform .26s var(--animate);
   }
-  & .shop-card:hover .shop-hit .shop-logo {
+  & .shop-card:hover:not([aria-busy='true']) .shop-hit .shop-logo {
     transform: perspective(220px) rotateY(calc(var(--mx, 0) * 17deg * var(--k, 1))) rotateX(calc(var(--my, 0) * -15deg * var(--k, 1)));
   }
   & .shop-copy { display: grid; min-width: 0; gap: min(4cqh, 5px); }

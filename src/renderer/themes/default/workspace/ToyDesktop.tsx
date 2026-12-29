@@ -10,6 +10,7 @@ import './toyDesktop.css'
 
 function signal(plugin: DesktopPlugin) {
   if (plugin.enabled === false) return 'off'
+  if (plugin.launching) return 'launching'
   if (plugin.open) return 'live'
   return plugin.update ? 'update' : 'idle'
 }
@@ -149,7 +150,7 @@ export default function ToyDesktop(props: DesktopProps) {
             {props.controls}
             <span className="toy-vents" aria-hidden="true" />
           </div>
-          <ToyMonitor items={props.animate && props.active ? items : [current]} current={current} english={english} />
+          <ToyMonitor items={props.active ? items : [current]} current={current} english={english} />
           <div className="toy-actions">
             <ToyDial english={english} name={current.name} index={index} count={count} angle={nearestAngle(index)} onSelect={select} />
             <PrimaryAction className="toy-launch" desk={props} plugin={current} />
@@ -164,12 +165,12 @@ export default function ToyDesktop(props: DesktopProps) {
               onPointerEnter={() => select(i)} onFocus={() => select(i)}
               onContextMenu={event => { select(i); props.onMenu(plugin, event) }}>
               <Button className="toy-trigger" aria-current={i === index} title={plugin.name}
-                aria-label={[plugin.name, plugin.status, pickLabel(plugin, props)].filter(Boolean).join(' · ')}
-                aria-busy={plugin.busy} disabled={plugin.busy}
+                aria-label={[plugin.name, plugin.status, !plugin.busy && !plugin.launching && pickLabel(plugin, props)].filter(Boolean).join(' · ')}
+                aria-busy={plugin.busy || plugin.launching} disabled={plugin.busy}
                 onKeyDown={event => navigateKeys(event, i)} onClick={event => props.onPick(plugin, event.currentTarget)}>
                 <span className="toy-keycap">
                   <span className="toy-light" aria-hidden="true" />
-                  <span className="toy-icon" aria-hidden="true"><DesktopIcon plugin={plugin} /></span>
+                  <span className="toy-icon" aria-hidden="true"><DesktopIcon plugin={plugin} launchTarget /></span>
                   <span className="toy-legend">{plugin.name}</span>
                 </span>
               </Button>

@@ -172,6 +172,7 @@
   justify-content: flex-end;
 }
 
+.settings-combo-actions .enest-progress { width: clamp(74px, 14vw, 130px); }
 .settings-combo.settings-combo-actions:focus-within {
   border: 0;
   box-shadow: none;

@@ -43,7 +43,7 @@ export function ShortcutProbeFeedback({ probe, checking, error, inactive = false
 }) {
   const { t } = useI18n()
   const describe = useDescribeShortcutProbe()
-  if (checking) return <p className="shortcut-probe" role="status">{t('settings.shortcutProbe.checking')}</p>
+  if (checking) return <span className="shortcut-probe pk-loading-state is-compact" role="status">{t('settings.shortcutProbe.checking')}</span>
   if (error) return <div className="shortcut-probe is-conflict" role="alert">{error}{onRetry && <button type="button" className="btn btn-ghost" onClick={onRetry}>{t('settings.shortcutProbe.recheck')}</button>}</div>
   if (!probe) return null
   if (probe.status === 'free') return <p className="shortcut-probe is-free" role="status">{probe.hint || t('settings.shortcutProbe.free')}</p>
@@ -51,7 +51,10 @@ export function ShortcutProbeFeedback({ probe, checking, error, inactive = false
   const canForce = isSystem && !!probe.forceable && !!onForce && !disabled
   return <div className="shortcut-probe is-conflict" role="alert">
     <div><strong>{formatAccelerator(probe.accelerator)} · {describe(probe)}</strong>
-      {isSystem && !ownerIdentified && !ownerChecked && <p>{t('settings.shortcutProbe.identifyingOwner')}{onRetry && <button type="button" className="btn btn-ghost" onClick={onRetry}>{t('settings.shortcutProbe.recheck')}</button>}</p>}
+      {isSystem && !ownerIdentified && !ownerChecked && <p>
+        <span className="pk-loading-state is-compact" role="status">{t('settings.shortcutProbe.identifyingOwner')}</span>
+        {onRetry && <button type="button" className="btn btn-ghost" onClick={onRetry}>{t('settings.shortcutProbe.recheck')}</button>}
+      </p>}
       {isSystem && !ownerIdentified && ownerChecked && <p>{t('settings.shortcutProbe.ownerUnknown', {
         suffix: canForce ? t('settings.shortcutProbe.ownerUnknownForceSuffix') : t('settings.shortcutProbe.ownerUnknownEnd')
       })}{onRetry && <button type="button" className="btn btn-ghost" onClick={onRetry}>{t('settings.shortcutProbe.recheck')}</button>}</p>}

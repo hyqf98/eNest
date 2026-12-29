@@ -1,5 +1,5 @@
 /** 设置页「运行日志」的通道：读取、订阅推送、清空、导出诊断包。保留天数走通用设置通道。 */
-import { getTrustedSurfaceRole, handleShellIpc, onShellIpc } from '@main/ipc/ipcSecurity'
+import { assertSurfaceSender, getTrustedSurfaceRole, handleShellIpc, onShellIpc } from '@main/ipc/ipcSecurity'
 import { IpcChannels } from '@shared/types/ipc'
 import { clearLogs, onLogRecord, readRecent } from '@main/logs/logStore'
 import { writeLog } from '@main/logs/logService'
@@ -8,12 +8,15 @@ import { saveDialogWithMemory } from '@main/settings/dialogMemory'
 import { getMainWindow } from '@main/window/createShellWindow'
 import { LOG_LEVELS, type LogClearResult, type LogExportPreview, type LogExportResult, type LogQuery, type LogRecord, type LogLevel } from '@shared/types/logging'
 
+const PUSH_DELAY_MS = 50
+const PUSH_BATCH_SIZE = 64
+
 export function registerShellLogHandlers(): void {
   // 这些通道一律要求主壳（设置页所在）。Quick、首页、插件窗口即使知道通道名也调不到。
   const requireShell = (event: { sender: { id: number } }): void => {
     if (getTrustedSurfaceRole(event.sender.id) !== 'shell') throw new Error('Log access requires the native shell settings surface')
   }
-  let subscriber: { webContentsId: number; off: () => void } | null = null
+  let subscriber: { webContentsId: number; off: () => void; clearPending: () => void } | null = null
 
   handleShellIpc(IpcChannels.ShellLogRead, (event, query: LogQuery): LogRecord[] => { requireShell(event); return readRecent(query ?? {}) })
 
@@ -22,21 +25,53 @@ export function registerShellLogHandlers(): void {
     // 同一时刻只有一个订阅者：设置页重进或热更新会重复订阅，旧的先退掉。
     subscriber?.off()
     const sender = event.sender
-    const webContentsId = sender.id
-    const off = onLogRecord(record => {
-      // 页面已销毁（关闭、崩溃、重载）就自己摘掉监听，不依赖界面主动退订。
-      if (sender.isDestroyed()) { off(); if (subscriber?.webContentsId === webContentsId) subscriber = null; return }
-      try { sender.send(IpcChannels.ShellLogEvent, record) } catch { /* 页面正在销毁 */ }
+    let pending: LogRecord[] = []
+    let timer: NodeJS.Timeout | undefined
+    const clearPending = () => {
+      clearTimeout(timer)
+      timer = undefined
+      pending = []
+    }
+    const publish = () => {
+      const batch = pending
+      clearPending()
+      if (!batch.length) return
+      try {
+        // 合批期间窗口可能已导航。发送前重新校验订阅时的主框架及其身份。
+        assertSurfaceSender(event, IpcChannels.ShellLogSubscribe)
+        requireShell(event)
+        sender.send(IpcChannels.ShellLogEvent, batch)
+      } catch { off() }
+    }
+    const unsubscribe = onLogRecord(record => {
+      pending.push(record)
+      if (pending.length >= PUSH_BATCH_SIZE) publish()
+      else timer ??= setTimeout(publish, PUSH_DELAY_MS)
     })
-    subscriber = { webContentsId, off }
+    function off() {
+      unsubscribe()
+      clearPending()
+      sender.removeListener('destroyed', off)
+      sender.removeListener('render-process-gone', off)
+      sender.removeListener('did-navigate', off)
+      if (subscriber?.off === off) subscriber = null
+    }
+    sender.once('destroyed', off)
+    sender.once('render-process-gone', off)
+    sender.once('did-navigate', off)
+    subscriber = { webContentsId: sender.id, off, clearPending }
   })
 
   handleShellIpc(IpcChannels.ShellLogUnsubscribe, event => {
     requireShell(event)
-    if (subscriber && subscriber.webContentsId === event.sender.id) { subscriber.off(); subscriber = null }
+    if (subscriber?.webContentsId === event.sender.id) subscriber.off()
   })
 
-  handleShellIpc(IpcChannels.ShellLogClear, (event): LogClearResult => { requireShell(event); return clearLogs() })
+  handleShellIpc(IpcChannels.ShellLogClear, (event): LogClearResult => {
+    requireShell(event)
+    subscriber?.clearPending()
+    return clearLogs()
+  })
 
   // 单向上报：校验后直接写，不回执。级别与长度不合法的消息丢弃，不能让它撑大日志文件。
   onShellIpc(IpcChannels.ShellLogWrite, (event, rawLevel: unknown, rawMessage: unknown) => {

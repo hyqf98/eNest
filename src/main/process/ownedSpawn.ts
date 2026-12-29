@@ -31,7 +31,7 @@ export async function spawnCommand(
   candidates: SpawnCandidate[],
   env: NodeJS.ProcessEnv,
   onWarn: (message: string) => void,
-  options: { signal?: AbortSignal; onChild?: (child: ChildProcess) => void } = {}
+  options: { signal?: AbortSignal; onChild?: (child: ChildProcess) => void; pipeInput?: boolean } = {}
 ): Promise<ChildProcess | null> {
   const isWin = process.platform === 'win32'
   return new Promise(resolve => {
@@ -60,7 +60,8 @@ export async function spawnCommand(
         child = spawn(candidate.command, candidate.args, {
           cwd,
           detached: !isWin, // 只向这里创建的 posix 进程组发送组信号
-          stdio: ['ignore', 'pipe', 'pipe'],
+          // 只有需要接收宿主命令的进程保留输入管道，普通命令仍在启动时得到 EOF。
+          stdio: [options.pipeInput ? 'pipe' : 'ignore', 'pipe', 'pipe'],
           env,
           ...(candidate.useShell || isWin ? { shell: true, windowsHide: true } : {})
         })

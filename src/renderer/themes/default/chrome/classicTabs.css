@@ -54,6 +54,9 @@
   overflow: hidden;
 }
 
+/* 启动环画在 20 像素图标外侧，保留标签高度和标题位置。 */
+.tab .ico.enest-launching { overflow: visible; }
+
 :root[data-anim="high"] .tab,
 :root[data-anim="high"] .home-tab {
   transition: transform 0.22s cubic-bezier(0.22, 1.3, 0.36, 1), background 0.18s, color 0.18s,

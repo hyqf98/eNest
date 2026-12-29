@@ -31,6 +31,27 @@ function shouldSkipSplash(): boolean {
   return new URLSearchParams(window.location.search).get('splash') === 'none'
 }
 
+/** 首页图标先反馈，插件在原生视图中并行加载。切换标签、就绪或出错时立即结束交接等待。 */
+function handOffHomeToPlugin() {
+  const { activeTabId, tabs, pluginReady, pluginError } = useShellStore.getState()
+  const status = tabs.find(tab => tab.id === activeTabId)?.status
+  const hideHome = async () => { await shellApi.setHomeVisible?.(false).catch(() => undefined) }
+  if (pluginReady || pluginError || (status !== 'queued' && status !== 'loading')) return void hideHome()
+
+  // 等待主壳绘制期间仍监听就绪。原生正文先到时，新请求会让旧的绘制等待失效。
+  const timer = window.setTimeout(() => void hideHome().finally(unsubscribe), 160)
+  const unsubscribe = useShellStore.subscribe(state => {
+    if (state.view === 'plugin' && state.activeTabId === activeTabId && !state.pluginReady && !state.pluginError) return
+    cancel()
+    if (state.view === 'plugin') void hideHome()
+  })
+  function cancel() {
+    window.clearTimeout(timer)
+    unsubscribe()
+  }
+  return cancel
+}
+
 export default function App() {
   useAppearanceSync()
   const { hydrate: hydrateI18n, t } = useI18n()
@@ -129,6 +150,7 @@ export default function App() {
     const presented = homePresented.current
     homePresented.current = false
     if (!previewSplash && (settingsLeaving || view === 'settings' && builtinHome)) return
+    if (!previewSplash && view === 'plugin') return handOffHomeToPlugin()
     if (previewSplash || view !== 'home') {
       void shellApi.setHomeVisible?.(false).catch(() => undefined)
       return
@@ -303,7 +325,7 @@ export default function App() {
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [quick, splashDone, startupStatus, hydrateSessionTabs, failStartup])
 
-  if (quick) return <Suspense fallback={<div role="status">{t('common.loading')}</div>}><QuickLauncherApp /></Suspense>
+  if (quick) return <Suspense fallback={<div className="pk-loading-state" role="status">{t('common.loading')}</div>}><QuickLauncherApp /></Suspense>
 
   return (
     <>

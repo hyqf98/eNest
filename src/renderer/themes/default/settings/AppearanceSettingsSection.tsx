@@ -10,7 +10,8 @@ import { useI18n } from '@renderer/hooks/useI18n'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import { shellApi } from '@renderer/services/shellApi'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { RotateCcwIcon, RotateCwIcon } from '@renderer/components/icons'
+import { PaletteIcon, RotateCcwIcon, RotateCwIcon } from '@renderer/components/icons'
+import { SettingsEmpty } from './SettingsFields'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { ThemeSelectionCards } from './ThemeSelectionCards'
 import { themeFieldValue, ThemeSettingsFields } from './ThemeSettingsFields'
@@ -228,15 +229,15 @@ export function AppearanceSettingsSection() {
           ]} />
         </div>
         {!appearance.hydrated
-          ? <p className="desc appearance-inline-status" role="status">{error ?? t('settings.appearance.loadingThemes')}</p>
+          ? error ? <p className="desc appearance-inline-status is-error" role="alert">{error}
+              <IconButton label={t('settings.appearance.reload')} icon={<RotateCwIcon />} onClick={reload} /></p>
+            : <div className="pk-loading-state" role="status">{t('settings.appearance.loadingThemes')}</div>
           : appearance.packs.length > 0
             ? <ThemeSelectionCards packs={appearance.packs} selected={appearance.profile.identity} mode={appearance.appearance.mode}
                 applied={appearance.appearance} pendingKey={switching} disabled={Boolean(switching) || importingFont !== null}
                 onSelect={identity => void activate(identity)} />
-            : <div className="appearance-empty" role="status">
-              <p>{t('settings.appearance.emptyThemes')}</p>
-              <IconButton label={t('settings.appearance.reload')} icon={<RotateCwIcon />} onClick={reload} />
-            </div>}
+            : <SettingsEmpty icon={<PaletteIcon />} title={t('settings.appearance.emptyThemes')}
+                action={<IconButton label={t('settings.appearance.reload')} icon={<RotateCwIcon />} onClick={reload} />} />}
       </section>
 
       <section className="s-card appearance-settings appearance-card appearance-card-tuning" aria-busy={Boolean(switching)} aria-label={t('settings.appearance.tuningCardAria')}>
@@ -246,12 +247,14 @@ export function AppearanceSettingsSection() {
             {activePack && <span>{themePackName(activePack, locale)}</span>}
           </div>
           <div className="appearance-group-tools">
-            <span className="appearance-save-status" role="status">{saving ? t('settings.appearance.saving') : t('settings.appearance.savedHint')}</span>
+            <span className="appearance-save-status" role="status">{saving
+              ? <span className="pk-loading-state is-compact">{t('settings.appearance.saving')}</span>
+              : t('settings.appearance.savedHint')}</span>
             {activePack && <IconButton label={t('settings.appearance.resetTheme')} icon={<RotateCcwIcon />} disabled={Boolean(switching)} onClick={resetTheme} />}
           </div>
         </div>
-        {error && <p className="desc appearance-inline-status is-error" role="alert">{error}</p>}
-        {appearance.appearance.diagnostics.some(item => item.code === 'home.recovery') && <div className="appearance-recovery" role="status"><p>{t('settings.appearance.recoveryNotice')}</p><IconButton label={retrying ? t('settings.appearance.retrying') : t('settings.appearance.retryTheme')} icon={<RotateCwIcon />} disabled={retrying} onClick={async () => {
+        {appearance.hydrated && error && <p className="desc appearance-inline-status is-error" role="alert">{error}</p>}
+        {appearance.appearance.diagnostics.some(item => item.code === 'home.recovery') && <div className="appearance-recovery" role="status"><p>{t('settings.appearance.recoveryNotice')}</p><IconButton label={retrying ? t('settings.appearance.retrying') : t('settings.appearance.retryTheme')} icon={<RotateCwIcon />} disabled={retrying} aria-busy={retrying} onClick={async () => {
           await flush()
           setRetrying(true)
           try {

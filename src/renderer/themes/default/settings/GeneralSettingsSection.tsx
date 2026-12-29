@@ -6,7 +6,7 @@ import { Switch } from '@renderer/components/ui/Switch'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { CircleProgressButton } from '@renderer/components/ui/CircleProgressButton'
+import { TaskProgress } from '@renderer/components/TaskProgress'
 import { ArrowRightIcon, DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlayIcon, PlugIcon, RefreshCwIcon, RotateCwIcon, XIcon } from '@renderer/components/icons'
 import { LOG_RETENTION_DAYS_OPTIONS } from '@shared/types/logging'
 import type { DropletDemoScene } from '@shared/types/droplet'
@@ -59,6 +59,7 @@ export function GeneralSettingsSection({ settings, updates }: {
   const { updateState, checkingUpdate, handleCheckUpdate, handleDownloadUpdate, handleInstallUpdate } = updates
   const version = availableUpdateVersion(updateState)
   const checking = checkingUpdate || updateState?.status === 'checking'
+  const rootPath = loadingGeneral ? <span className="pk-loading-state is-compact" role="status">{t('common.loading')}</span> : dataRoot || '—'
   return (
     <Card title={t('settings.general.title')}>
       <GpuRenderingSetting />
@@ -88,7 +89,7 @@ export function GeneralSettingsSection({ settings, updates }: {
           {pendingRoot ? (
             <>
               <code className="path-text" title={dataRoot}>
-                {loadingGeneral ? t('common.loading') : dataRoot || '—'}
+                {rootPath}
               </code>
               <code className="path-text data-root-target" title={pendingRoot}>
                 <span aria-hidden="true">→</span> {pendingRoot}
@@ -101,7 +102,7 @@ export function GeneralSettingsSection({ settings, updates }: {
           ) : (
             <div className="settings-combo">
               <code className="settings-combo-text" title={dataRoot}>
-                {loadingGeneral ? t('common.loading') : dataRoot || '—'}
+                {rootPath}
               </code>
               <IconButton label={t('settings.general.openFolder')} icon={<FolderOpenIcon />} onClick={handleOpenDataRoot} disabled={!dataRoot} />
               <IconButton label={t('settings.general.changeFolder')} icon={<FolderPlusIcon />} onClick={() => void pickNewDataRoot()} disabled={loadingGeneral || !dataRoot || !canChangeDataRoot} />
@@ -245,14 +246,11 @@ export function GeneralSettingsSection({ settings, updates }: {
         }
       >
         <div className="settings-combo settings-combo-actions">
-          {/* 一个按钮走完整个流程：检查 → 下载（环形进度）→ 重启。不再弹框。
-              未发现新版本时只保留手动检查；有更新后才换成下载，避免误点。 */}
+          {/* 任务下载完毕才显示重启入口。 */}
           {updateState?.status === 'downloading' ? (
-            <CircleProgressButton label={t('settings.general.updateDownloading', { progress: String(updateState.progress ?? 0) })}
-              progress={updateState.progress ?? 0} />
+            <TaskProgress label={t('settings.general.updates')} progress={updateState.progress} />
           ) : updateState?.status === 'downloaded' ? (
-            <CircleProgressButton label={t('settings.general.installUpdate')} progress={100}
-              doneIcon={<RefreshCwIcon />} onClick={handleInstallUpdate} />
+            <IconButton label={t('settings.general.installUpdate')} icon={<RefreshCwIcon />} onClick={handleInstallUpdate} />
           ) : version ? (
             <IconButton label={t('settings.general.updateToVersion', { version })} icon={<DownloadIcon />} onClick={handleDownloadUpdate} />
           ) : (

@@ -24,3 +24,7 @@
   --toy-bevel: color-mix(in srgb, var(--toy-resin) 53%, black);
   --toy-jade: color-mix(in oklab, #80d5b7 87%, var(--highlight));
 }
+/* 选中键和卡带在深浅模式下都使用浅绿底，外环沿用主题色并压暗。 */
+.desktop-leaf[data-view='toy'] :is(.toy-key, .shop-card)[data-current='true'] .enest-launching {
+  --accent: color-mix(in srgb, var(--highlight) 32%, #102537);
+}

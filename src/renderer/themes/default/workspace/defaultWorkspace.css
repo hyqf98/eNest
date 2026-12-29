@@ -19,21 +19,23 @@
 }
 .default-workspace-boot { display: grid; place-content: center; height: 100%; padding: 32px; text-align: center; color: var(--text); }
 .default-workspace-boot p { color: var(--text-2); }
-.default-workspace-loading { align-content: center; justify-items: center; gap: 9px; }
-.default-workspace-loading-icon {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  color: var(--accent);
-  filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--accent) 28%, transparent));
-  animation: default-workspace-loading-pulse 1.8s ease-in-out infinite;
+
+/* 切换布局、市场预览和详情时，缓存命中直接显示内容，慢加载与插件窗口同节奏淡入。 */
+#home-root .pk-loading-state:not(.is-compact) {
+  animation: workspace-loading-in 220ms ease-in-out 180ms backwards;
 }
-.default-workspace-loading strong { font-size: calc(15px * var(--appearance-font-scale, 1)); font-weight: 650; }
-.default-workspace-loading p { margin: 0; font-size: calc(12px * var(--appearance-font-scale, 1)); }
-@keyframes default-workspace-loading-pulse {
-  0%, 100% { opacity: .62; transform: translateY(0) scale(.96); }
-  50% { opacity: 1; transform: translateY(-2px) scale(1); }
+@keyframes workspace-loading-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #home-root .pk-loading-state:not(.is-compact) { animation-duration: 0s; }
 }
-:root[data-anim='low'] .default-workspace-loading-icon { animation: none; }
-@media (prefers-reduced-motion: reduce) { .default-workspace-loading-icon { animation: none; } }
+
+/* 位图自带圆角，启动环在图标外绘制，保留卡片的尺寸和点击区域。 */
+.default-workspace .plugin-icon.enest-launching {
+  overflow: visible;
+  --launch-ring-inset: clamp(-7px, -12%, -4px);
+}
+:root[data-home-visible=false] .enest-launching::after { animation-play-state: paused; }
+/* 翻屏、搜索和打开详情时，背景中保留的入口不再绘制第二个环。 */
+.desktop-leaf[inert] .enest-launching::after,
+[data-workspace-route=detail] .home-scroll .enest-launching::after,
+[data-searching] .desktop-leaf .enest-launching::after { content: none; }

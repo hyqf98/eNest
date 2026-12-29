@@ -1,21 +1,20 @@
 /** 从当前运行实例的发布包解析原生后台入口；开发缺产物时报告构建问题，不回退到壳驱动。 */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { resolveDevCommandPlan } from '@main/dev/devCommandResolver'
+import { getDevPluginSource } from '@main/dev/devPluginRuntime'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { getRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import { resolveBackendFile } from './pluginBackendPath'
-
-const DEFAULT_BUILD_COMMAND = 'npm run build'
 
 /** Missing output is a build-state problem, not a filesystem error; name the exact command. */
 function missingBackendEntry(summary: PluginSummary, entry: string, outputPath: string): Error {
   if (!summary.sourcePath) {
     return new Error(`插件「${summary.name}」缺少本机后端入口 ${entry}（${outputPath}）；请重新安装插件后再试`)
   }
-  const build = resolveDevCommandPlan(summary.sourcePath, pluginRegistry.getManifest(summary.id) ?? undefined).build?.label ?? DEFAULT_BUILD_COMMAND
-  return new Error(`插件「${summary.name}」的本机后端尚未构建：缺少 ${entry}（产物目录 ${outputPath}）。请在 ${summary.sourcePath} 运行 ${build}，然后重载插件（Ctrl+R）。`)
+  const build = getDevPluginSource(summary.id)?.source.plan.build?.label
+  const action = build ? `请在 ${summary.sourcePath} 运行 ${build}` : '请配置构建命令并生成后端入口'
+  return new Error(`插件「${summary.name}」的本机后端尚未构建：缺少 ${entry}（产物目录 ${outputPath}）。${action}，然后重载插件（Ctrl+R）。`)
 }
 
 /** Only the live caller's installed package may supply its native entry. No host driver fallback. */

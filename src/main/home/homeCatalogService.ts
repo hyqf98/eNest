@@ -97,7 +97,11 @@ function catalogItem(summary: PluginSummary, resources: CatalogResources): HomeC
 }
 
 export function catalogItems(): HomeCatalogItem[] {
-  return pluginRegistry.list().map(summary => catalogItem(summary, pluginRegistry.getCatalogResources(summary.id)))
+  // 同一标识只产生一张卡片。开发版和安装包优先提供本地资源，市场收录情况单独从索引读取。
+  return pluginRegistry.list().map(summary => ({
+    ...catalogItem(summary, pluginRegistry.getCatalogResources(summary.id)),
+    inMarket: Boolean(pluginRegistry.getRemoteEntry(summary.id))
+  }))
 }
 
 function currentMarketState(): HomeCatalog['marketState'] {

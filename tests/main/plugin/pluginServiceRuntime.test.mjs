@@ -20,7 +20,7 @@ const hollow = {
     builder.onLoad({ filter: /.*/, namespace: 'hollow' }, args => {
       if (args.path === 'electron') return { contents: 'export const utilityProcess = { fork() { throw new Error("not in tests") } }; export const session = {};' }
       if (args.path.endsWith('logService')) return { contents: 'export const logInfo = () => {}; export const logWarn = () => {};' }
-      return { contents: 'export const pluginRegistry = { getManifest: () => null }; export const pluginHost = { sendEvent() {} }; export const settingsStore = { getPluginSettings: () => ({}) }; export const allowPluginEndpoint = () => () => {}; export const registerPluginProcess = () => () => {}; export const resolveEffectiveProxyUrl = () => ""; export const ensurePluginExtensionRoot = () => ""; export const getAppPaths = () => ({}); export const retainAppPaths = () => () => {}; export const getFixedDataRoot = () => undefined; export const resolveBackendFile = () => "";' }
+      return { contents: 'export const pluginRegistry = { getManifest: () => null }; export const pluginHost = { sendEvent() {} }; export const settingsStore = { getPluginSettings: () => ({}) }; export const allowPluginEndpoint = () => () => {}; export const registerPluginProcess = () => () => {}; export const resolveEffectiveProxyUrl = () => ""; export const ensurePluginBackendPaths = () => ({ extensionRoot: "", pluginDataPath: "" }); export const getAppPaths = () => ({}); export const retainAppPaths = () => () => {}; export const getFixedDataRoot = () => undefined; export const resolveBackendFile = () => "";' }
     })
   }
 }

@@ -247,7 +247,7 @@ export function clearPrivateDocuments(pluginId: string): Promise<void> {
   const task = (async () => {
     await queues.get(pluginId)?.tail.catch(() => {})
     const dir = await existingOwnedDirectory(getAppPaths().root, DATA_SUBDIR, PRIVATE_DOCUMENTS_DIR, basename(root(pluginId)))
-    if (dir) await rm(dir, { recursive: true, force: true })
+    if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 3 })
     inventories.delete(root(pluginId))
   })().finally(() => { clearing.delete(pluginId); clearTasks.delete(pluginId) })
   clearTasks.set(pluginId, task)

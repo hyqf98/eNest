@@ -27,6 +27,7 @@ interface WatchState {
   running: boolean
   pending: boolean
   manifestChanged: boolean
+  needsInspection: boolean
 }
 
 const watchers = new Map<string, WatchState>()
@@ -53,7 +54,7 @@ function isIgnored(state: WatchState, path: string): boolean {
 }
 
 /** Re-register in place: removing first would retire the active theme and select a fallback. */
-async function refreshRegistration(state: WatchState, pluginId: string, manifestChanged: boolean): Promise<void> {
+async function refreshRegistration(state: WatchState, pluginId: string, manifestChanged: boolean, needsInspection: boolean): Promise<void> {
   const { pluginRegistry } = await import('@main/plugin/PluginRegistry')
   if (!isCurrent(state, pluginId)) return
   const previous = pluginRegistry.get(pluginId)
@@ -70,9 +71,14 @@ async function refreshRegistration(state: WatchState, pluginId: string, manifest
     if (isCurrent(state, pluginId)) {
       state.pending = true
       state.manifestChanged ||= manifestChanged
+      state.needsInspection ||= needsInspection
     }
     return
   }
+  // 普通页面交给现有 Vite 连接。后端引用的共享模块在明确重载时按构建输入核对。
+  const contributions = pluginRegistry.getManifest(pluginId)?.contributes
+  const hasTheme = !!(contributions?.homePages?.length || contributions?.themePacks?.length)
+  if (!needsInspection && !hasTheme && previous.devUrl && previous.devKind === 'vite' && pluginHost.isOpen(pluginId)) return
   // 隐藏激活（resident/command/index-sync）没有 transition task；re-register 会推进
   // buildRevision 使激活 guard 失效（dev server 冷启动写产物即可自触发）。先等激活结算。
   const { awaitPluginActivation, hasPluginActivation } = await import('@main/launcher/pluginActivation')
@@ -89,16 +95,19 @@ async function refreshRegistration(state: WatchState, pluginId: string, manifest
     // A forget/re-registration or instance transition may happen during local inspection.
     if (!pluginRegistry.isDevPlugin(pluginId)) return
     const declarationChanged = !isDeepStrictEqual(pluginRegistry.getManifest(pluginId), prepared.manifest)
-    const needsRuntimeReload = !prepared.summary.devUrl || manifestChanged || previous.devUrl !== prepared.summary.devUrl
+    const needsRuntimeReload = !prepared.summary.devUrl || manifestChanged || prepared.serverChanged || previous.devUrl !== prepared.summary.devUrl
       || previous.rootPath !== prepared.summary.rootPath || previous.devOutputPath !== prepared.summary.devOutputPath
       || declarationChanged
     if (!runtime || needsRuntimeReload) pluginRegistry.addDevPlugin(prepared.summary, prepared.manifest)
-    if (declarationChanged) {
+    if (declarationChanged || previous.devKind !== prepared.summary.devKind || previous.devCommand !== prepared.summary.devCommand) {
       const { sendShellEvent } = await import('@main/window/createShellWindow')
       if (!current()) return
       sendShellEvent({ type: 'plugins-changed' })
     }
-    state.outputRelativePath = getOutputRelativePath(state.rootPath, prepared.outputPath)
+    if (!declarationChanged && !hasTheme && !needsRuntimeReload) {
+      completed = true
+      return
+    }
     await pluginRegistry.waitForThemeContributions(pluginId)
     if (!current()) return
     const { appearanceService } = await import('@main/theme/appearanceService')
@@ -111,7 +120,8 @@ async function refreshRegistration(state: WatchState, pluginId: string, manifest
     completed = true
     // Vite owns ordinary UI edits. Manifest/static-entry changes still require a native reload.
     if (runtime && needsRuntimeReload) {
-      pluginHost.reloadPlugin(pluginId)
+      // 上面已经登记本次源码，重开时复核该登记，避免同一次保存触发二次编译。
+      pluginHost.reloadPlugin(pluginId, prepared.registration)
     }
   } finally {
     // Reclassify a save that raced an open/close; never start a now-dormant source or
@@ -131,9 +141,11 @@ async function drainReloads(state: WatchState, pluginId: string): Promise<void> 
       state.pending = false
       const manifestChanged = state.manifestChanged
       state.manifestChanged = false
+      const needsInspection = state.needsInspection
+      state.needsInspection = false
       try {
         if (state.owner === 'registration') {
-          await refreshRegistration(state, pluginId, manifestChanged)
+          await refreshRegistration(state, pluginId, manifestChanged, needsInspection)
         } else {
           const { pluginHost } = await import('@main/plugin/PluginHost')
           if (isCurrent(state, pluginId) && !registrationWatchers.has(pluginId) && pluginHost.isOpen(pluginId)) {
@@ -152,6 +164,7 @@ async function drainReloads(state: WatchState, pluginId: string): Promise<void> 
 function scheduleReload(state: WatchState, pluginId: string, filename?: string): void {
   if (!isCurrent(state, pluginId) || state.owner === 'runtime' && registrationWatchers.has(pluginId)) return
   state.pending = true
+  state.needsInspection ||= !filename || !filename.startsWith('src/') || filename.endsWith('.json')
   state.manifestChanged ||= !filename || /(^|[\\/])plugin\.json$/.test(filename)
   if (state.timer) {
     state.timer.refresh()
@@ -240,7 +253,7 @@ function startWatcher(pluginId: string, rootPath: string, owner: WatchOwner, out
   stopWatcher(owners, pluginId)
   const state: WatchState = {
     rootPath, outputRelativePath, owner, stopped: false, watcher: null, timer: null, retryTimer: null,
-    retries: 0, reattachDelay: POLL_REATTACH_MS, running: false, pending: false, manifestChanged: false
+    retries: 0, reattachDelay: POLL_REATTACH_MS, running: false, pending: false, manifestChanged: false, needsInspection: false
   }
   owners.set(pluginId, state)
   attach(state, pluginId)

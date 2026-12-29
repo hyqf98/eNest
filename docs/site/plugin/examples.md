@@ -1,14 +1,28 @@
 # 可运行示例与框架接入
 
-先按 [快速开始](getting-started.md) 创建完整的标准目录与 manifest。以下示例只替换前端入口，不改变 `main: "index.html"`、`public/assets/market` 和 `dist` 发布契约。生产环境不运行内联脚本。
+所有插件都用 `plugin.json` 声明页面入口 `index.html`，通过 `window.enest` 访问宿主。静态网页和编译后的页面都应使用外部脚本。[快速开始](getting-started.md)
 
 ## 原生 JavaScript
 
-`index.html` 引用 `<script type="module" src="./src/main.js"></script>`，页面提供 `#note`、`#save` 和 `#status`。直接执行的 JS/CSS 可静态调试，保存后在壳手动重新加载。完整业务代码见 [快速开始](getting-started.md)。
+复制插件仓的 `templates/notes/`，从「设置 → 开发者」选择该目录。`index.html` 使用 `./assets/app/main.js` 和 `./assets/app/style.css`，保存后宿主自动重载。可以跳过包管理器和编译步骤。[便笺模板](https://github.com/hyqf98/eNest_plugin/tree/main/templates/notes)
+
+## 从框架模板创建工程
+
+在空的工作目录中按需选择一条命令。以下两条都创建名为 `notes` 的目录。[Vite 官方模板](https://vite.dev/guide/)
+
+```bash
+npm create vite@latest notes -- --template react
+npm create vite@latest notes -- --template vue
+```
+
+1. 把便笺模板的 `plugin.json` 复制到工程根，将 `assets/market/` 复制到 `public/assets/market/`。在清单中添加 `"development": { "main": "http://127.0.0.1:5173/" }`。
+2. 在 `package.json` 中设置 `"name": "notes"`、`"type": "module"` 和与清单相同的 `version`。启动脚本设为 `"dev": "vite --host 127.0.0.1 --port 5173 --strictPort"`，构建脚本设为 `"build": "vite build"`。
+3. 用下面的入口替换演示页，移除框架示例中用不到的 `public/` 根文件及其引用。Vite 会把该目录原样复制进发布包。`base: './'` 让生成的资源地址相对于入口。[Vite 静态资源](https://vite.dev/guide/assets) · [Vite 构建配置](https://vite.dev/guide/build)
+4. 从开发者页加载 `notes/` 并启动调试。也可以用 pnpm、Yarn、Bun 或自己的工具准备项目。[启动命令](debug.md#入口与命令)
 
 ## Vite + React
 
-安装 React、ReactDOM、Vite 和 `@vitejs/plugin-react`；在 package.json 添加 `dev: vite --host 0.0.0.0` 与 `build: vite build`。配置：
+React 模板使用 React、ReactDOM、Vite 和 `@vitejs/plugin-react`。配置如下。
 
 ```js
 // vite.config.js
@@ -33,7 +47,14 @@ createRoot(document.querySelector('#root')).render(<App />)
 
 ## Vite + Vue
 
-安装 Vue、Vite 和 `@vitejs/plugin-vue`，上面配置中的插件替换为 `vue()`。index.html 提供 `#app` 并引用 `/src/main.js`：
+Vue 模板的 `index.html` 提供 `<div id="app"></div>`，并引用外部模块 `/src/main.js`。
+
+```js
+// vite.config.js
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+export default defineConfig({ plugins: [vue()], base: './', build: { outDir: 'dist' } })
+```
 
 ```js
 import { createApp } from 'vue'
@@ -55,7 +76,11 @@ onUnmounted(() => off?.())
 
 Vue/React 的卸载清理还不能替代插件生命周期：后台暂停动画和轮询，在 `onBeforeClose` 保存业务状态。全部网络和系统能力通过 SDK。
 
-这两种项目在开发时声明 `development.main`；开发服务可由开发者手动执行，实际运行插件时若服务未运行，壳按插件 `package.json` 解析出的命令自动拉起，宿主只连接该 origin。重启壳只恢复登记，服务按需启动。独立工程 build 后还需把去掉 development 的 manifest 写入 dist，再用插件仓库的产物验证器校验。官方 workspace 构建脚本完成该步骤。更多细节见 [开发调试](debug.md)。
+独立工程发布前，将去掉 `development` 并补齐截图的清单写到 `dist/plugin.json`。官方仓的构建器会自动写入清单。[工程与发布格式](structure.md#构建与打包)
+
+## 其他工具
+
+自己的编译器能输出网页和相对路径资源，就可以复用同一套发布格式。查看 [Make 构建与 Deno 服务示例](debug.md#独立工具)。
 
 ## 官方参考
 

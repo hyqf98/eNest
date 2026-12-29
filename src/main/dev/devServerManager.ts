@@ -7,8 +7,7 @@ import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import { net } from 'electron'
-import { sendShellEvent } from '@main/window/createShellWindow'
-import { logInfo } from '@main/logs/logService'
+import { logInfo, writeLog } from '@main/logs/logService'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { registerPluginProcess } from '@main/plugin/pluginOwnedProcesses'
 import type { DevCommandSpec, DevPackageManager, DevPluginKind } from '@shared/types/plugin/development'
@@ -16,6 +15,7 @@ import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { buildSpawnCandidates, formatPortArgs, killTree, pipeOutput, spawnCommand } from './devSpawn'
 import { detectDevWorkspace, workspaceDirectories } from './devCommandResolver'
 import { mayHaveDevServer, releaseDevPort, reserveDevPort, viteDevUrls } from './devServerPorts'
+import { openViteService, stopViteGroups } from './viteDevPool'
 
 const READY_TIMEOUT_MS = 20_000
 const POLL_INTERVAL_MS = 500
@@ -50,7 +50,8 @@ class DevServerRetirementError extends Error {
 
 interface ManagedServer {
   url: string
-  child: ChildProcess
+  getPid: () => number | undefined
+  stop: () => void
   launch: Launch
   startupHint: AbortController
   ready: boolean
@@ -109,7 +110,7 @@ export async function matchesDevelopmentServer(url: string, pluginId: string, si
 }
 
 function emitLog(pluginId: string, level: 'info' | 'warn', message: string): void {
-  sendShellEvent({ type: 'plugin-log', pluginId, level, message: message.slice(0, 2000) })
+  writeLog({ kind: 'runtime', level, source: 'dev-server', pluginId, message: message.slice(0, 2000) })
 }
 
 function requestCurrent(options: DevServerEnsureOptions): boolean {
@@ -142,7 +143,7 @@ function assertCurrent(launch: Launch): void {
 function stopLaunch(launch: Launch, cancelledByCaller = true): void {
   if (cancelledByCaller) launch.cancelRequested = true
   launch.controller.abort()
-  for (const server of launch.children) killTree(server.child)
+  for (const server of launch.children) server.stop()
 }
 
 function drainStarts(): void {
@@ -224,24 +225,25 @@ async function waitForClose(server: ManagedServer): Promise<void> {
   } finally { if (timer) clearTimeout(timer) }
 }
 
-function trackChild(pluginId: string, url: string, child: ChildProcess, launch: Launch): ManagedServer {
+/** 按服务登记归属。多个服务可共用诊断进程号，停止操作只交给本次启动的所有者。 */
+function trackServer(pluginId: string, url: string, launch: Launch, getPid: ManagedServer['getPid'], stop: () => void) {
   let resolveClose!: () => void
   const close = new Promise<void>(resolve => { resolveClose = resolve })
   const startupHint = new AbortController()
-  const origin = new URL(url).origin
-  const server: ManagedServer = { url, child, launch, close, startupHint, ready: false, exited: false, closed: false }
+  const server: ManagedServer = { url, getPid, stop, launch, close, startupHint, ready: false, exited: false, closed: false }
   launch.children.add(server)
   const servers = managed.get(pluginId) ?? new Set<ManagedServer>()
   managed.set(pluginId, servers)
   servers.add(server)
   const unregister = registerPluginProcess({
     pluginId, generation: launch.scope?.owner.generation, kind: 'development',
-    getPid: () => server.exited || server.closed ? undefined : child.pid,
+    getPid: () => server.exited || server.closed ? undefined : getPid(),
     stop: async () => { stopLaunch(launch); await waitForClose(server) }
   })
   const finished = () => {
     if (server.closed) return
     server.closed = true
+    startupHint.abort()
     unregister()
     servers.delete(server)
     launch.children.delete(server)
@@ -249,6 +251,13 @@ function trackChild(pluginId: string, url: string, child: ChildProcess, launch: 
     if (launch.finished && !launch.children.size) launch.detach()
     resolveClose()
   }
+  return { server, finished }
+}
+
+function trackChild(pluginId: string, url: string, child: ChildProcess, launch: Launch): ManagedServer {
+  const { server, finished } = trackServer(pluginId, url, launch, () => child.pid, () => killTree(child))
+  const { startupHint } = server
+  const origin = new URL(url).origin
   let spawned = false
   child.once('spawn', () => { spawned = true; spawnedTotal++; if (cancelled(launch)) killTree(child) })
   child.once('exit', () => { server.exited = true; startupHint.abort() })
@@ -278,6 +287,48 @@ function pause(signal: AbortSignal): Promise<void> {
   })
 }
 
+/** 组内服务要先确认自己的监听成功，再走原有的清单校验。失败时等端口释放后再启动独立命令。 */
+async function startPooledVite(pluginId: string, sourcePath: string, declaredUrl: string, targetUrl: string,
+  port: number, start: DevCommandSpec, launch: Launch): Promise<ManagedServer | undefined> {
+  if (launch.options.framework !== 'vite') return
+  const service = await openViteService(sourcePath, declaredUrl, port, start, launch.controller.signal,
+    (level, text) => emitLog(pluginId, level, text), () => { spawnedTotal++ })
+  if (!service) return
+  const { server, finished } = trackServer(pluginId, targetUrl, launch, service.getPid, service.stop)
+  void service.close.then(finished)
+  const guard = setInterval(() => { if (cancelled(launch)) stopLaunch(launch) }, POLL_INTERVAL_MS)
+  const timeout = AbortSignal.timeout(READY_TIMEOUT_MS)
+  timeout.addEventListener('abort', service.stop, { once: true })
+  try {
+    if (cancelled(launch)) service.stop()
+    if (await service.listening) {
+      const signal = AbortSignal.any([launch.controller.signal, timeout, server.startupHint.signal])
+      while (!signal.aborted && service.getPid() && !cancelled(launch)) {
+        const matches = await matchesDevelopmentServer(targetUrl, pluginId, signal)
+        if (matches && !signal.aborted && service.getPid() && !cancelled(launch)) {
+          emitLog(pluginId, 'info', '已连接工作区共享 Vite 进程')
+          return server
+        }
+        await pause(signal)
+      }
+    }
+    service.stop()
+    await waitForClose(server)
+    if (!cancelled(launch)) emitLog(pluginId, 'warn', '工作区 Vite 服务未能启动，正在使用插件自己的启动命令')
+  } finally {
+    clearInterval(guard)
+    timeout.removeEventListener('abort', service.stop)
+  }
+}
+
+function markReady(pluginId: string, server: ManagedServer): string {
+  server.ready = true
+  lastFailedAt.delete(pluginId)
+  logInfo('dev', `${pluginId}: dev server started pid=${server.getPid()} url=${server.url} spawnedTotal=${spawnedTotal}`)
+  emitLog(pluginId, 'info', `开发服务已就绪 ${server.url}，框架 HMR 生效`)
+  return server.url
+}
+
 async function launchAndWait(pluginId: string, sourcePath: string, declaredUrl: string, start: DevCommandSpec, launch: Launch): Promise<string | null> {
   let targetUrl = declaredUrl
   let extraArgs: string[] = []
@@ -300,10 +351,10 @@ async function launchAndWait(pluginId: string, sourcePath: string, declaredUrl: 
     }
     declared.port = String(targetPort)
     targetUrl = declared.toString()
-    extraArgs = start.kind === 'script' ? formatPortArgs(start.portArgs, targetPort) : []
-    if (start.kind === 'raw') start = { ...start, command: start.command.replaceAll('{port}', String(targetPort)) }
+    if (start.kind === 'script') extraArgs = formatPortArgs(start.portArgs, targetPort, start.manager)
     emitLog(pluginId, 'info', `声明端口 ${declaredPort} 被占用，改用 ${targetPort}`)
   }
+  if (start.kind === 'raw') start = { ...start, command: start.command.replaceAll('{port}', String(targetPort)) }
   if (cancelled(launch)) return null
   // 新检出的源码没有 node_modules：先自动安装依赖，再拉服务（10 分钟上限）。
   if (!await ensureDependenciesInstalled(pluginId, sourcePath, start, launch)) {
@@ -313,6 +364,9 @@ async function launchAndWait(pluginId: string, sourcePath: string, declaredUrl: 
   if (cancelled(launch)) return null
   emitLog(pluginId, 'info', `开发服务未运行，正在启动 ${start.label} …`)
   logInfo('dev', `${pluginId}: dev server starting reason=${launch.reason} active=${activeStarts}/${MAX_CONCURRENT_STARTS} queued=${startQueue.length} queueMs=${launch.queueMs}`)
+  const pooled = await startPooledVite(pluginId, sourcePath, declaredUrl, targetUrl, targetPort, start, launch)
+  if (cancelled(launch)) { stopLaunch(launch); return null }
+  if (pooled) return markReady(pluginId, pooled)
   const env = { ...process.env, ...start.env, ENEST_DEV_PORT: String(targetPort) }
   let server: ManagedServer | undefined
   const child = await spawnCommand(sourcePath, buildSpawnCandidates(start, extraArgs), env, warn => emitLog(pluginId, 'warn', warn), {
@@ -334,13 +388,7 @@ async function launchAndWait(pluginId: string, sourcePath: string, declaredUrl: 
     const signal = untilHint.aborted ? launch.controller.signal : untilHint
     const ready = await matchesDevelopmentServer(targetUrl, pluginId, signal)
     if (cancelled(launch)) return null
-    if (ready && !server.exited && !server.closed) {
-      server.ready = true
-      lastFailedAt.delete(pluginId)
-      logInfo('dev', `${pluginId}: dev server started pid=${child.pid} url=${targetUrl} spawnedTotal=${spawnedTotal}`)
-      emitLog(pluginId, 'info', `开发服务已就绪 ${targetUrl}，框架 HMR 生效`)
-      return targetUrl
-    }
+    if (ready && !server.exited && !server.closed) return markReady(pluginId, server)
     await pause(signal)
   }
   if (!cancelled(launch)) {
@@ -368,7 +416,7 @@ async function dependencyState(sourcePath: string, start: DevCommandSpec): Promi
 /** 同一持锁目录串行安装。发起者被取消时，仍有效的等待者在旧进程关闭后重新竞争归属。 */
 async function ensureDependenciesInstalled(pluginId: string, sourcePath: string, start: DevCommandSpec, launch: Launch): Promise<boolean> {
   const state = await dependencyState(sourcePath, start)
-  if (state !== 'missing' && !workspaceInstalls.size) return true
+  if (state === 'unmanaged' || state === 'present' && !workspaceInstalls.size) return true
   const { root: installRoot, manager: detected } = await detectDevWorkspace(sourcePath)
   const key = process.platform === 'win32' ? installRoot.toLowerCase() : installRoot
   // 切换启动目标只会使代次守卫失效，未必有中止事件。安装或等待时也要及时归还启动名额和端口。
@@ -383,7 +431,7 @@ async function ensureDependenciesInstalled(pluginId: string, sourcePath: string,
         if (result === 'cancelled') continue
         return result === 'ready'
       }
-      if (state === 'unmanaged' || state === 'present' && !existing) return true
+      if (state === 'present' && !existing) return true
       const attempt = installDependencies(pluginId, installRoot, start.manager ?? detected, launch)
       workspaceInstalls.set(key, attempt)
       let result: InstallResult = 'failed'
@@ -467,18 +515,26 @@ export function ensureDevServer(pluginId: string, sourcePath: string, url: strin
     if (options.retry) lastFailedAt.delete(pluginId)
     // A cancelled prior preparation may settle before its owned process tree closes.
     // Do not mistake that retiring server for an external service or spawn a replacement.
-    const retiring = [...managed.get(pluginId) ?? []].filter(server => cancelled(server.launch) || server.exited)
+    const retiring = [...managed.get(pluginId) ?? []].filter(server => cancelled(server.launch) || server.exited || !server.getPid())
     await Promise.all(retiring.map(waitForClose))
     assertCurrent(launch)
     const servers = managed.get(pluginId)
-    const ready = [...servers ?? []].find(server => server.ready && !server.exited && !server.closed && !cancelled(server.launch))
-    if (ready && await matchesDevelopmentServer(ready.url, pluginId, launch.controller.signal)) {
+    const ready = [...servers ?? []].find(server => server.ready && !server.exited && !server.closed && server.getPid() && !cancelled(server.launch))
+    if (ready) {
+      const healthy = await matchesDevelopmentServer(ready.url, pluginId, launch.controller.signal)
       assertCurrent(launch)
-      outcome = 'reused'
-      return ready.url
+      if (healthy && !ready.closed && !ready.exited && ready.getPid() && !cancelled(ready.launch)) {
+        outcome = 'reused'
+        return ready.url
+      }
+      // 组进程存活也可能只有这个端口已失联。显式重试只回收宿主登记的旧服务，确认关闭后再找外部服务。
+      if (options.retry) {
+        stopLaunch(ready.launch)
+        await waitForClose(ready)
+        assertCurrent(launch)
+      }
     }
-    assertCurrent(launch)
-    if (ready?.url !== url && await mayHaveDevServer(url) && await matchesDevelopmentServer(url, pluginId, launch.controller.signal)) {
+    if ((!ready || ready.closed || ready.url !== url) && await mayHaveDevServer(url) && await matchesDevelopmentServer(url, pluginId, launch.controller.signal)) {
       assertCurrent(launch)
       outcome = 'reused'
       return url
@@ -546,7 +602,7 @@ export function forgetDevServer(pluginId: string): void {
 export function stopDevServer(pluginId: string): void {
   const launch = pending.get(pluginId)
   if (launch) stopLaunch(launch)
-  for (const server of managed.get(pluginId) ?? []) { stopLaunch(server.launch); killTree(server.child) }
+  for (const server of managed.get(pluginId) ?? []) stopLaunch(server.launch)
   if (managed.has(pluginId)) logInfo('dev', `${pluginId}: dev server stopping`)
 }
 
@@ -569,4 +625,5 @@ export async function stopDevServerAndWait(pluginId: string): Promise<void> {
 
 export function stopAllDevServers(): void {
   for (const pluginId of new Set([...pending.keys(), ...managed.keys()])) stopDevServer(pluginId)
+  stopViteGroups()
 }

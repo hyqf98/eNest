@@ -16,7 +16,6 @@
 .account-footer { margin-top: 30px; padding-top: 21px; border-top: 1px solid var(--border); color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); display: flex; align-items: center; justify-content: center; gap: 7px; }
 .account-local-note { color: var(--text-2); font-size: calc(11px * var(--appearance-font-scale, 1)); text-align: center; margin-top: 20px; }
 .account-pending { padding-top: 30px; color: var(--text-2); font-size: calc(13px * var(--appearance-font-scale, 1)); }
-.account-spinner { display: inline-block; width: 28px; height: 28px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: account-spin 1.3s linear infinite; }
 .account-pending-actions { display: flex; gap: 20px; justify-content: center; margin-top: 24px; align-items: center; }
 .account-pending-actions a, .account-pending-actions button, .account-error button { color: var(--text); background: none; border: 0; font: inherit; font-size: calc(12px * var(--appearance-font-scale, 1)); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .account-device { margin: 20px 0; padding: 16px; border: var(--appearance-border-width, 1px) solid var(--border); border-radius: 12px; }
@@ -32,7 +31,5 @@
 .account-details div { display: flex; justify-content: space-between; gap: 12px; }
 .account-details dd { margin: 0; color: var(--text); }
 .account-secondary { width: 100%; padding: 12px; border-radius: 10px; border: var(--appearance-border-width, 1px) solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: calc(13px * var(--appearance-font-scale, 1)); cursor: pointer; }
-:root[data-anim="low"] .account-spinner { animation: none; }
-@keyframes account-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .account-spinner { animation: none; } .account-provider { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .account-provider { transition: none; } }
 @media (max-width: 620px) { .account-page { padding: 20px 0; } .account-card { padding: 28px 23px 22px; } }

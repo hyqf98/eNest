@@ -10,7 +10,7 @@ import { app } from 'electron'
 import { execFile } from 'node:child_process'
 import { cpus } from 'node:os'
 import process from 'node:process'
-import { readPluginMemorySnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
+import { countsTowardPlugin, measuredPluginMemory, readPluginMemorySnapshot } from '@main/plugin/diagnostics/pluginMemoryMonitor'
 import type { PluginMemorySnapshot } from '@shared/types/pluginMemory'
 import { getMetricsCollector } from '@main/sys/metrics/metricsCollectorFactory'
 import { logWarn } from '@main/logs/logService'
@@ -126,6 +126,7 @@ function pluginCpu(snapshot: Readonly<PluginMemorySnapshot>, current: Map<number
   for (const pid of previousCpu.keys()) if (!current.has(pid)) previousCpu.delete(pid)
   const byPlugin = new Map<string, number>()
   for (const item of snapshot.processes) {
+    if (!countsTowardPlugin(item)) continue
     const percent = byPid.get(item.pid)
     const startedAt = current.get(item.pid)?.startedAt
     if (percent === undefined || startedAt === undefined || !item.startedAt || Math.abs(startedAt - item.startedAt) >= IDENTITY_TOLERANCE_MS) continue
@@ -178,12 +179,17 @@ async function sample(): Promise<void> {
     const machineTotal = memory?.totalBytes ?? 0
     const appMemoryRatio = snapshot.appMemoryBytes != null && machineTotal > 0 ? Math.max(0, Math.min(1, snapshot.appMemoryBytes / machineTotal)) : null
 
-    // 最重的插件：按独占加共享算。一个都没在运行时这张卡没有数。
-    const running = snapshot.plugins.filter(plugin => plugin.status !== 'idle')
-    const weight = (plugin: PluginMemorySnapshot['plugins'][number]): number => (plugin.memoryBytes ?? 0) + (plugin.sharedMemoryBytes ?? 0)
-    const top = running.length ? running.reduce((a, b) => (weight(b) > weight(a) ? b : a)) : null
+    // 与插件行、插件告警口径一致。只有共享开发服务在运行时，无法归属到具体插件。
+    const measured = new Map(snapshot.plugins.map(plugin => [plugin.pluginId, measuredPluginMemory(plugin.processes)]))
+    let top: PerformanceFrame['detail']['topPlugin'] = null
+    for (const plugin of snapshot.plugins) {
+      const bytes = measured.get(plugin.pluginId)!
+      if (plugin.status !== 'idle' && bytes > (top?.memoryBytes ?? 0)) {
+        top = { pluginId: plugin.pluginId, name: plugin.name, memoryBytes: bytes }
+      }
+    }
     const appTotal = snapshot.appMemoryBytes ?? 0
-    const topRatio = top && appTotal > 0 ? Math.max(0, Math.min(1, weight(top) / appTotal)) : null
+    const topRatio = top?.memoryBytes && appTotal > 0 ? Math.min(1, top.memoryBytes / appTotal) : null
 
     const point: Point = { sampledAt: now, appCpu: appCpuRatio, appMemory: appMemoryRatio, machineCpu, topPlugin: topRatio }
     push(point)
@@ -193,6 +199,7 @@ async function sample(): Promise<void> {
     const rows: PerformancePluginRow[] = snapshot.plugins.map(plugin => ({
       pluginId: plugin.pluginId, name: plugin.name, status: plugin.status, canClose: plugin.canClose, alert: plugin.alert,
       memoryBytes: plugin.memoryBytes, sharedMemoryBytes: plugin.sharedMemoryBytes,
+      attributedMemoryBytes: measured.get(plugin.pluginId),
       cpuOneCorePercent: byPlugin.get(plugin.pluginId) ?? null, processCount: plugin.processCount,
       peakMemoryBytes: plugin.peakMemoryBytes, unmeasuredProcessCount: plugin.unmeasuredProcessCount,
     }))
@@ -213,7 +220,7 @@ async function sample(): Promise<void> {
         machineMemoryTotalBytes: memory?.totalBytes ?? null,
         machineMemoryUsedBytes: memory?.usedBytes ?? null,
         machineMemoryReclaimableBytes: memory?.cachedBytes ?? null,
-        topPlugin: top ? { pluginId: top.pluginId, name: top.name, memoryBytes: weight(top) || null } : null,
+        topPlugin: top,
         diskCapacity: diskCapacity?.value ?? null,
       },
       hostMemoryBytes: snapshot.hostMemoryBytes, appMemoryBytes: snapshot.appMemoryBytes, plugins: rows,

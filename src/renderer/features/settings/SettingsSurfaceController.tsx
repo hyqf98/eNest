@@ -150,7 +150,7 @@ function SettingsFrame({ config, snapshot, revision, onNative, refresh, onFailur
   }, [config.key, config.url, generation])
   const en = snapshot.locale === 'en-US'
   return <div className="settings-theme-panel" aria-busy={!ready}>
-    {!ready && <div className="settings-surface-status" role="status">{en ? 'Loading theme settings…' : '正在加载主题设置…'}</div>}
+    {!ready && <div className="pk-loading-state is-overlay" role="status">{en ? 'Loading theme settings…' : '正在加载主题设置…'}</div>}
     <iframe className="settings-theme-frame" ref={frameRef} src={`${config.url}#generation=${generation}`} sandbox="allow-scripts" referrerPolicy="no-referrer" title={en ? 'Theme settings' : '主题设置'} aria-hidden={!ready} tabIndex={ready ? 0 : -1} />
   </div>
 }
@@ -246,7 +246,7 @@ export function SettingsSurfaceController({ onPainted }: { onPainted?: () => Pro
   const openNative = useCallback((section: NativeSettingsSection) => {
     useShellStore.getState().setSettingsTab(section === 'theme' ? 'appearance' : section)
   }, [])
-  const pending = <div className="settings-surface-status" role="status" aria-busy="true">{en ? 'Loading settings…' : '正在加载设置…'}</div>
+  const pending = <div className="pk-loading-state is-overlay" role="status">{en ? 'Loading settings…' : '正在加载设置…'}</div>
   if (loading) return pending
   const retry = () => {
     useShellStore.getState().setSettingsTab(THEME_SETTINGS_TAB)

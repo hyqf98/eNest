@@ -15,7 +15,7 @@ import { applyHardwareAccelerationBeforeReady } from '@main/settings/hardwareAcc
 import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { ensureAppDirs } from '@main/paths/pathsService'
 import { migrateToDataRoot } from '@main/paths/migrate'
-import { applyLogLineLimit, applyLogRetention, initLogService, logError, logInfo, logWarn, writeLog } from '@main/logs/logService'
+import { applyLogLineLimit, applyLogRetention, flushLogs, flushLogsSync, initLogService, logError, logInfo, logWarn, writeLog } from '@main/logs/logService'
 import { markStartupPhase } from '@main/logs/startupTiming'
 import { redactText } from '@main/logs/logRedact'
 import { kvStore } from '@main/db/sqliteService'
@@ -185,6 +185,7 @@ function handleFatalSignal(sig: NodeJS.Signals | string): void {
     /* ignore */
   }
   logInfo('main', `${sig} → shortcuts released, app.exit(0)`)
+  flushLogsSync()
   app.exit(0)
 }
 
@@ -193,6 +194,7 @@ process.once('SIGTERM', () => handleFatalSignal('SIGTERM'))
 process.once('SIGHUP', () => handleFatalSignal('SIGHUP'))
 process.once('exit', () => {
   releaseAllGlobalShortcutsSync()
+  flushLogsSync()
 })
 
 // 未捕获异常：必须落盘+stderr，否则热键路径硬崩时「整包退出且无日志」
@@ -694,6 +696,7 @@ app.on('before-quit', (event) => {
     logWarn('main', 'before-quit cleanup timeout → force exit')
     try { shutdownDeadlineTasksSync() } catch { /* forced exit: best effort */ }
     releaseAllGlobalShortcutsSync()
+    flushLogsSync()
     app.exit(0)
   }, 12_000)
   forceTimer.unref?.()
@@ -731,8 +734,7 @@ app.on('before-quit', (event) => {
       // 托盘最后销毁：清理链跑完之前，用户仍能从这里看到应用还在。
       destroyTray()
     })
-    .finally(() => {
-      clearTimeout(forceTimer)
+    .finally(async () => {
       try {
         flushAll()
         settingsStore.flushNow()
@@ -745,6 +747,9 @@ app.on('before-quit', (event) => {
         /* ignore */
       }
       releaseAllGlobalShortcutsSync()
+      // 日志和其他退出任务共用强退时限，避免磁盘繁忙时无限等待。
+      try { await flushLogs() } catch { flushLogsSync() }
+      clearTimeout(forceTimer)
       quitPhase = 'complete'
       app.quit()
     })

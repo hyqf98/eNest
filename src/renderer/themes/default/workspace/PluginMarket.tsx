@@ -1,11 +1,12 @@
 // 市场复用同一套筛选、图库和安装动作，三种主题布局分别按展窗、货架、展映区的空间分页。
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { EyeIcon, PlusIcon } from '@renderer/components/icons'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { EyeIcon } from '@renderer/components/icons'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { Select } from '@renderer/components/ui/Select'
-import { useI18n } from '@renderer/hooks/useI18n'
+import { t } from '@renderer/i18n'
 import { marketPlugins, type DesktopPlugin, type DesktopProps } from './desktop'
-import { Pager } from './DesktopControls'
+import { PluginLaunchButton } from './DesktopControls'
+import { PluginPageDots } from './DesktopPageDots'
 import { DesktopIcon } from './DesktopMedia'
 import { formatPluginPackageSize } from './pluginPresentation'
 import { ProductVisual } from './ProductVisual'
@@ -16,23 +17,33 @@ type MarketActions = Pick<DesktopProps, 'english' | 'onDetail' | 'onLaunch' | 'a
 export interface MarketProps extends MarketActions {
   plugins: DesktopPlugin[]
   columns?: number
-  loading: boolean
+  empty: ReactNode
 }
 
-function MarketSpot({ plugin, active, animate, onLaunch, onDetail, english }: MarketActions & { plugin: DesktopPlugin }) {
-  const meta = [plugin.categoryLabel, plugin.version && 'v' + plugin.version, formatPluginPackageSize(plugin.packageSize), plugin.author]
-    .filter(Boolean).join('  ·  ')
-  return <article className="shop-spot" style={{ '--t': plugin.tint } as CSSProperties}>
+function installationStatus(plugin: DesktopPlugin) {
+  return plugin.status || (plugin.installed ? t('plugin.installed') : '')
+}
+
+function MarketSpot({ plugin, active, animate, onLaunch, onDetail, english, standalone = false }: MarketActions & {
+  plugin: DesktopPlugin; standalone?: boolean
+}) {
+  const meta = [
+    installationStatus(plugin), plugin.categoryLabel, plugin.version && 'v' + plugin.version,
+    formatPluginPackageSize(plugin.packageSize), plugin.author
+  ].filter(Boolean).join('  ·  ')
+  return <article className="shop-spot" aria-busy={standalone && plugin.launching} style={{ '--t': plugin.tint } as CSSProperties}>
     <div className="shop-preview">
       <ProductVisual plugin={plugin} active={active} instant={!animate} />
     </div>
     <div className="shop-info">
-      <div className="shop-title"><span className="shop-logo"><DesktopIcon plugin={plugin} /></span><h2 title={plugin.name}>{plugin.name}</h2></div>
+      <div className="shop-title">
+        <span className="shop-logo"><DesktopIcon plugin={plugin} launchTarget={standalone} /></span>
+        <h2 title={plugin.name}>{plugin.name}</h2>
+      </div>
       {plugin.summary && <p className="shop-summary" title={plugin.summary}>{plugin.summary}</p>}
       <div className="shop-meta" title={meta}>{meta}</div>
       <div className="shop-actions">
-        <IconButton className="shop-primary" label={plugin.actionLabel + ' ' + plugin.name} icon={<PlusIcon />}
-          aria-busy={plugin.busy} disabled={plugin.busy} onClick={() => onLaunch(plugin)} />
+        <PluginLaunchButton className="shop-primary" plugin={plugin} onLaunch={onLaunch} />
         <IconButton className="shop-detail" label={(english ? 'Details ' : '查看详情 ') + plugin.name} icon={<EyeIcon />}
           onClick={event => onDetail(plugin, event.currentTarget.closest('article'))} />
       </div>
@@ -40,8 +51,7 @@ function MarketSpot({ plugin, active, animate, onLaunch, onDetail, english }: Ma
   </article>
 }
 
-export default function PluginMarket({ plugins, columns, loading, ...actions }: MarketProps) {
-  const { t } = useI18n()
+export default function PluginMarket({ plugins, columns, empty, ...actions }: MarketProps) {
   const { english, onDetail, onLaunch } = actions
   const [group, setGroup] = useState('all')
   const [selected, select] = useState<string>()
@@ -56,7 +66,8 @@ export default function PluginMarket({ plugins, columns, loading, ...actions }: 
   const currentGroup = categories.has(group) ? group : 'all'
   const results = currentGroup === 'all' ? available : available.filter(plugin => 'category:' + plugin.category === group)
   const pages = Math.ceil(results.length / capacity)
-  const page = Math.max(0, Math.min(pages - 1, Math.floor(start / capacity)))
+  const pageAt = (offset: number) => Math.max(0, Math.min(pages - 1, Math.floor(offset / capacity)))
+  const page = pageAt(start)
   const cards = results.slice(page * capacity, (page + 1) * capacity)
   const current = cards.find(plugin => plugin.id === selected) ?? cards[0]
   const hasList = Boolean(current)
@@ -79,42 +90,78 @@ export default function PluginMarket({ plugins, columns, loading, ...actions }: 
     observer.observe(list)
     return () => { observer.disconnect(); cancelHover() }
   }, [hasList, actions.active, columns])
-  return <div className="plugin-market">
-    <header className="shop-head">
-      <h1>{english ? 'Marketplace' : '插件市场'}{hasList && <span>{results.length}</span>}</h1>
-      {hasList && <>
-        <Pager page={page} count={pages} english={english} onChange={next => setStart(next * capacity)} />
-        <Select value={currentGroup} ariaLabel={english ? 'Category' : '市场分类'} className="desk-select"
+
+  useLayoutEffect(() => {
+    if (!actions.active || pages < 2) return
+    const leaf = listRef.current?.closest<HTMLElement>('.desktop-leaf')
+    if (!leaf) return
+    let lastTime = 0
+    let distance = 0
+    let turned = false
+    const onWheel = (event: WheelEvent) => {
+      if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return
+      if (event.target instanceof Element && event.target.closest('dialog')) return
+      // 部分平台把 Shift + 滚轮转成横向输入。首尾和惯性期间也要拦住外层的纵向切屏。
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+      if (!delta) return
+      event.preventDefault()
+      // 同一次滑动只翻一页，停顿或反向后再累计。翻页本身不重置手势。
+      if (event.timeStamp - lastTime > 160 || distance * delta < 0) {
+        distance = 0
+        turned = false
+      }
+      lastTime = event.timeStamp
+      if (turned) return
+      const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? leaf.clientWidth : 1
+      distance += delta * unit
+      if (Math.abs(distance) < 24) return
+      turned = true
+      const direction = Math.sign(distance)
+      cancelHover()
+      setStart(previous => {
+        const next = pageAt(previous) + direction
+        return next < 0 || next >= pages ? previous : next * capacity
+      })
+    }
+    leaf.addEventListener('wheel', onWheel, { passive: false })
+    return () => leaf.removeEventListener('wheel', onWheel)
+  }, [actions.active, currentGroup, pages, capacity])
+
+  return <>
+    <div className="plugin-market">
+      <header className="shop-head">
+        <h1>{english ? 'Marketplace' : '插件市场'}{hasList && <span>{results.length}</span>}</h1>
+        {hasList && <Select value={currentGroup} ariaLabel={english ? 'Category' : '市场分类'} className="desk-select"
           options={[{ value: 'all', label: english ? 'All' : '全部分类' }, ...Array.from(categories, ([value, label]) => ({ value, label }))]}
-          onChange={value => { setGroup(value); setStart(0) }} />
-      </>}
-    </header>
-    {hasList ? <div className="shop-floor" data-showcase={showcase || undefined}>
-      {!showcase && <MarketSpot plugin={current} {...actions} />}
-      <div className="shop-list" ref={listRef}>
-        {showcase ? <div className="shop-showcase" style={{ '--count': cards.length } as CSSProperties}
-          data-stacked={cards.length > previewColumns || undefined}>
-          {cards.map(plugin => <MarketSpot key={plugin.id} plugin={plugin} {...actions} animate={actions.animate && cards.length === 1} />)}
-        </div> : cards.map(plugin => <article key={plugin.id} data-pick={plugin.id} className="shop-card" data-current={current.id === plugin.id}
-          style={{ '--t': plugin.tint } as CSSProperties} onPointerEnter={event => {
-            if (event.pointerType !== 'mouse') return
-            cancelHover()
-            hover.current = window.setTimeout(() => select(plugin.id), 110)
-          }} onPointerLeave={cancelHover} onFocus={() => { cancelHover(); select(plugin.id) }}>
-          <button type="button" className="shop-hit" title={[plugin.name, plugin.summary].filter(Boolean).join(' · ')}
-            onClick={event => onDetail(plugin, event.currentTarget.closest('article'))}>
-            <span className="shop-logo"><DesktopIcon plugin={plugin} /></span>
-            <span className="shop-copy"><strong>{plugin.name}</strong>
-              <small>{[plugin.categoryLabel, formatPluginPackageSize(plugin.packageSize) || plugin.version && 'v' + plugin.version].filter(Boolean).join(' · ')}</small>
-              {plugin.summary && <span className="shop-description">{plugin.summary}</span>}
-            </span>
-          </button>
-          <IconButton className="shop-add" icon={<PlusIcon size={16} />} disabled={plugin.busy} aria-busy={plugin.busy}
-            label={plugin.actionLabel + ' ' + plugin.name} onClick={() => onLaunch(plugin)} />
-        </article>)}
-      </div>
-    </div> : <div className="desk-empty" role="status">
-      <strong>{loading ? t('market.loading') : english ? 'No more plugins to install' : '暂无可安装的插件'}</strong>
-    </div>}
-  </div>
+          onChange={value => { cancelHover(); setGroup(value); setStart(0) }} />}
+      </header>
+      {hasList ? <div className="shop-floor" data-showcase={showcase || undefined}>
+        {!showcase && <MarketSpot plugin={current} {...actions} />}
+        <div className="shop-list" ref={listRef}>
+          {showcase ? <div className="shop-showcase" style={{ '--count': cards.length } as CSSProperties}
+            data-stacked={cards.length > previewColumns || undefined}>
+            {cards.map(plugin => <MarketSpot key={plugin.id} plugin={plugin} standalone {...actions} animate={actions.animate && cards.length === 1} />)}
+          </div> : cards.map(plugin => <article key={plugin.id} data-pick={plugin.id} className="shop-card" data-current={current.id === plugin.id}
+            aria-busy={plugin.launching} style={{ '--t': plugin.tint } as CSSProperties} onPointerEnter={event => {
+              if (event.pointerType !== 'mouse') return
+              cancelHover()
+              hover.current = window.setTimeout(() => select(plugin.id), 110)
+            }} onPointerLeave={cancelHover} onFocus={() => { cancelHover(); select(plugin.id) }}>
+            <button type="button" className="shop-hit" title={[plugin.name, plugin.summary].filter(Boolean).join(' · ')}
+              onClick={event => onDetail(plugin, event.currentTarget.closest('article'))}>
+              <span className="shop-logo"><DesktopIcon plugin={plugin} launchTarget /></span>
+              <span className="shop-copy"><strong>{plugin.name}</strong>
+                <small>{[installationStatus(plugin), plugin.categoryLabel,
+                  formatPluginPackageSize(plugin.packageSize) || plugin.version && 'v' + plugin.version].filter(Boolean).join(' · ')}</small>
+                {plugin.summary && <span className="shop-description">{plugin.summary}</span>}
+              </span>
+            </button>
+            <PluginLaunchButton className="shop-add" plugin={plugin} onLaunch={onLaunch} />
+          </article>)}
+        </div>
+      </div> : empty}
+    </div>
+    {pages > 1 && <PluginPageDots label={english ? 'Marketplace pages' : '插件市场分页'}
+      english={english} page={page} count={pages} onChange={next => { cancelHover(); setStart(next * capacity) }} />}
+  </>
 }

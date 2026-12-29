@@ -5,10 +5,12 @@ import type { HomeTabsSnapshot } from '@shared/types/home'
 import type { PluginPresentation } from './pluginPresentation'
 
 export interface DesktopPlugin extends PluginPresentation {
+  inMarket: boolean
   tint: string
   open: boolean
   update: boolean
   busy: boolean
+  launching: boolean
   status: string
   actionLabel: string
   categoryLabel: string
@@ -58,39 +60,45 @@ function pluginTint(plugin: PluginPresentation) {
   return accents[hash % accents.length]
 }
 
-export function desktopPlugins(plugins: PluginPresentation[], tabs: HomeTabsSnapshot | undefined, pending: ReadonlySet<string>, english: boolean): DesktopPlugin[] {
+export function desktopPlugins(plugins: PluginPresentation[], tabs: HomeTabsSnapshot | undefined,
+  pending: ReadonlySet<string>, english: boolean, launches?: ReadonlyMap<string, string | null>): DesktopPlugin[] {
   const opened = new Map(tabs?.tabs.map(tab => [tab.id, tab]))
   const recommendations = !plugins.some(plugin => plugin.installed)
   return plugins.map(plugin => {
     const tab = plugin.installed ? opened.get(toTabId(plugin.id)) : undefined
     const open = Boolean(tab)
+    const crashed = tab?.status === 'error' || tab?.crashed
     const disabled = plugin.installed && plugin.enabled === false
     const busy = pending.has(plugin.id)
+    const launching = plugin.installed && !disabled && !busy && Boolean(launches?.has(plugin.id))
     const update = plugin.installed && Boolean(plugin.latestVersion) && plugin.latestVersion !== plugin.version
     const categoryLabel = english ? categoryNames.get(plugin.category) ?? plugin.category : plugin.category
-    const status = busy ? (english ? 'Working…' : '处理中…')
+    const status = launching ? (english ? 'Starting…' : '启动中…')
+      : busy ? (english ? 'Working…' : '处理中…')
       : disabled ? (english ? 'Disabled' : '已停用')
-      : tab?.crashed ? (english ? 'Stopped' : '已中断')
+      : crashed ? (english ? 'Stopped' : '已中断')
       : tab?.lazy ? (english ? 'Last session' : '上次会话')
       : open ? (english ? 'Open' : '已打开')
       : update ? (english ? 'Update available' : '可更新') : ''
-    const actionLabel = busy ? status : !plugin.installed ? (english ? 'Install' : '安装')
+    const actionLabel = busy || launching ? status : !plugin.installed ? (english ? 'Install' : '安装')
       : disabled ? (english ? 'Enable' : '启用')
-      : tab?.crashed ? (english ? 'Retry' : '重试')
+      : crashed ? (english ? 'Retry' : '重试')
       : open && !tab?.lazy ? (english ? 'Switch to' : '切回') : (english ? 'Open' : '打开')
     const keywords = plugin.installed || recommendations ? [plugin.name, ...plugin.tags ?? []].join(' ') : ''
     return {
-      ...plugin, enabled: !disabled, open, update, busy, status, actionLabel, categoryLabel, tint: pluginTint(plugin),
+      ...plugin, enabled: !disabled, open, update, busy, launching, status, actionLabel, categoryLabel, tint: pluginTint(plugin),
+      // 旧宿主未标明市场来源时沿用原有筛选，避免把仅在本机加载的插件当成上架插件。
+      inMarket: plugin.inMarket ?? !plugin.installed,
       summary: plugin.description || plugin.homeCards?.[0]?.explain || plugin.tags?.slice(0, 3).join(' · ') || '',
       illustration: keywords ? illustrations.find(key => motifs[key].test(keywords)) : undefined,
     }
   })
 }
 
-/** 首次使用取市场第一页的精选顺序，相同优先级沿用宿主目录顺序。 */
+/** 上架插件始终可浏览。优先展示未安装项，各组内精选靠前，其余沿用目录顺序。 */
 export function marketPlugins(plugins: DesktopPlugin[]) {
-  return plugins.filter(plugin => !plugin.installed)
-    .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)))
+  return plugins.filter(plugin => plugin.inMarket)
+    .sort((a, b) => Number(a.installed) - Number(b.installed) || Number(Boolean(b.featured)) - Number(Boolean(a.featured)))
 }
 
 /** 点推荐卡片或管理中的卡片只打开详情，安装必须点专门的加号。 */

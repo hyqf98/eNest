@@ -7,6 +7,7 @@ import type {
   AppearanceLayout,
   AppearanceSettings,
   AppearanceSplash,
+  LoadingRunner,
   ResolvedAppearance,
   ThemeBackgroundPaletteDeclaration,
   ThemePackV2,
@@ -15,8 +16,7 @@ import type {
   ThemeSettingsField,
   ThemeVariant,
 } from '@shared/types/appearance'
-import type { AnimationLevel } from '@shared/types/appearanceRegistration'
-import { resolveAnimationLevel } from '@shared/theme/animationLevel'
+import { DEFAULT_LOADING_RUNNER, resolveAnimationLevel, resolveLoadingRunner } from '@shared/theme/animationLevel'
 import { backgroundPalette, paletteById } from '@shared/theme/defaultTheme/backgroundPalettes'
 import { glassAccent } from '@shared/theme/defaultTheme/daymist'
 import { sceneryColors } from '@shared/theme/defaultTheme/sceneryColors'
@@ -82,7 +82,10 @@ export function composeFontStacks(latin: string, cjk: string): string {
   return [...unique(latinStack.named), ...unique(cjkStack.named), ...unique(tail)].join(', ')
 }
 
-function assignSetting(target: ThemeVariant, field: ThemeSettingsField, value: ThemeSettingValue): void {
+// 主题包的 animation 仍是档位。加载角色只在合成外观时从主题设置中读取。
+type WorkingVariant = ThemeVariant & { runner: LoadingRunner }
+
+function assignSetting(target: WorkingVariant, field: ThemeSettingsField, value: ThemeSettingValue): void {
   const binding = field.binding
   if (binding.target === 'token') {
     target.tokens[binding.key] = String(value)
@@ -118,7 +121,8 @@ function assignSetting(target: ThemeVariant, field: ThemeSettingsField, value: T
     ;(target.splash[binding.key] as AppearanceSplash[typeof binding.key]) = value as never
     return
   }
-  target.animation = value as AnimationLevel
+  if (binding.key === 'runner') target.runner = resolveLoadingRunner(value)
+  else target.animation = value as ThemeVariant['animation']
 }
 
 function resolveBackgroundMedia(background: AppearanceBackground, palettes?: ReadonlyArray<ThemeBackgroundPaletteDeclaration>): void {
@@ -150,7 +154,7 @@ function diagnosticsFor(profile: ThemeProfile): Diagnostic[] {
 }
 
 function constrainAppearance(
-  appearance: Omit<ResolvedAppearance, 'animation'> & { animation: { requested: AnimationLevel; effective: AnimationLevel; continuous: boolean } },
+  appearance: ResolvedAppearance,
   reducedMotion: boolean,
   performanceLimited: boolean,
 ): void {
@@ -193,7 +197,7 @@ export function resolveAppearance(input: {
     cleanProfileShell(active, pack.schemaVersion)
   const profile = reconcileThemeProfile(pack, storedProfile)
   diagnostics.push(...diagnosticsFor(profile))
-  const resolved: ThemeVariant = plainClone(HOST_BASE[mode])
+  const resolved: WorkingVariant = { ...plainClone(HOST_BASE[mode]), runner: DEFAULT_LOADING_RUNNER }
   resolved.tokens = { ...resolved.tokens, ...pack.variants[mode].tokens }
   resolved.fonts = { ...resolved.fonts, ...pack.variants[mode].fonts }
   resolved.components = { ...resolved.components, ...pack.variants[mode].components }
@@ -247,7 +251,7 @@ export function resolveAppearance(input: {
     splash: resolved.splash,
     layout: resolved.layout,
     notifications: resolved.notifications,
-    animation: { requested: requestedAnimation, effective: requestedAnimation, continuous: requestedAnimation !== 'low' },
+    animation: { requested: requestedAnimation, effective: requestedAnimation, continuous: requestedAnimation !== 'low', runner: resolved.runner },
     home: pack.home ? plainClone(pack.home) : plainClone(THEME_HOME_LEGACY),
     ...(pack.quick ? { quick: plainClone(pack.quick) } : {}),
     ...(pack.chrome ? { chrome: plainClone(pack.chrome) } : {}),

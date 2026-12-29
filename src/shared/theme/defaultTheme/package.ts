@@ -3,7 +3,7 @@ import type { ThemePackV2, ThemeSettingsField } from '@shared/types/appearance'
 import type { PluginContributes } from '@shared/types/plugin/contributions'
 import type { PluginManifest } from '@shared/types/plugin/manifest'
 import { THEME_TOKEN_PRESETS } from '@shared/theme/presets'
-import { DEFAULT_ANIMATION_LEVEL } from '@shared/theme/animationLevel'
+import { DEFAULT_ANIMATION_LEVEL, DEFAULT_LOADING_RUNNER } from '@shared/theme/animationLevel'
 import { BUILTIN_BACKGROUND_EFFECTS, DEFAULT_BACKGROUND_EFFECT } from '@shared/theme/backgroundEffects'
 import { LAYOUT_OPACITY, type LayoutOpacityKey } from '@shared/theme/layoutOpacity'
 import { DAYMIST_PALETTE, DAYMIST_SOLID_COLOR, DAYMIST_TOKENS, MACOS_GLASS_PALETTES } from './daymist'
@@ -85,6 +85,14 @@ const pack: ThemePackV2 = {
             binding: { target: 'animation', key: 'level' },
           },
           {
+            key: 'loadingRunner', label: '加载动画', labelEn: 'Loading animation', type: 'select', presentation: 'cards',
+            default: DEFAULT_LOADING_RUNNER, binding: { target: 'animation', key: 'runner' },
+            options: [
+              { value: 'sprout', label: '小黄人', labelEn: 'Minion' },
+              { value: 'courier', label: '蓝色信使', labelEn: 'Blue Courier' },
+            ],
+          },
+          {
             key: 'tabStyle', label: '标签栏样式', labelEn: 'Tab bar', type: 'select', default: layout.tabStyle,
             options: [{ label: '经典顶栏', labelEn: 'Top tabs', value: 'classic' }, { label: '悬浮圆轨', labelEn: 'Orb rail', value: 'orb' }],
             binding: { target: 'layout', key: 'tabStyle' },
@@ -105,7 +113,7 @@ const pack: ThemePackV2 = {
       {
         id: 'background', title: '背景与配色', titleEn: 'Background and colors', fields: [
           {
-            key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select', presentation: 'dropdown',
+            key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select',
             default: background.kind, binding: { target: 'background', key: 'kind' },
             options: [
               { label: '无', labelEn: 'None', value: 'none' }, { label: '渐变氛围', labelEn: 'Gradient', value: 'gradient' },
@@ -159,7 +167,7 @@ const pack: ThemePackV2 = {
       {
         id: 'transitions', title: '过渡与启动', titleEn: 'Transitions and startup', fields: [
           {
-            key: 'detailTransition', label: '插件详情弹出', labelEn: 'Plugin details', type: 'select', presentation: 'dropdown',
+            key: 'detailTransition', label: '插件详情弹出', labelEn: 'Plugin details', type: 'select',
             default: layout.detailTransition, binding: { target: 'layout', key: 'detailTransition' },
             options: [
               { label: '轻弹', labelEn: 'Pop', value: 'pop' }, { label: '卡片展开', labelEn: 'From card', value: 'card' },

@@ -97,25 +97,6 @@
   color: var(--text-2);
 }
 
-.profile-spinner {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid var(--surface-3);
-  border-top-color: var(--accent);
-  animation: profile-spin 0.9s linear infinite;
-}
-
-@keyframes profile-spin {
-  to { transform: rotate(360deg); }
-}
-
-:root[data-anim="low"] .profile-spinner {
-  animation: none;
-  border-top-color: var(--surface-3);
-  border-color: var(--accent);
-}
-
 .profile-setup .field {
   border-top: 0;
   padding-top: 0;

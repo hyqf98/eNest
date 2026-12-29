@@ -1,13 +1,7 @@
 /* 空间市场常规页并排展示预览和网格，少量插件直接展示独立预览。 */
 .desktop-leaf[data-view='default'] .plugin-market {
-  margin-top: 0;
   gap: var(--space-gap);
-  height: min(95%, 780px);
 }
-.desktop-leaf[data-view='default'] .shop-head :is(.desktop-pager, .desk-select.ui-select-trigger) {
-  height: calc(var(--tool-size) + 6px);
-}
-.desktop-leaf[data-view='default'] .shop-head .desk-select.ui-select-trigger { width: max(9vw, 4em + 50px); max-width: 150px; }
 .desktop-leaf[data-view='default'] .shop-floor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.62fr);
@@ -111,7 +105,7 @@
     .shop-list { --shop-columns: min(3, var(--market-columns)); --shop-rows: 3; }
     & > .shop-spot { grid-template-columns: 1fr 1.05fr; grid-template-rows: 1fr; align-items: center; }
     .shop-preview { height: 100%; }
-    .shop-hit { gap: 7px; padding-left: 9px; }
+    .shop-hit { gap: 9px; padding-left: 9px; }
     .shop-logo { width: 28px; }
   }
   @container market (max-width: 735px) and (max-height: 552px) {
@@ -123,7 +117,7 @@
   }
   @container market (max-width: 530px) {
     .shop-list { --shop-columns: min(2, var(--market-columns)); }
-    .shop-title .shop-logo { display: none; }
+    & > .shop-spot .shop-title .shop-logo { display: none; }
     .shop-actions { --shop-action-size: 30px; }
   }
 

@@ -9,7 +9,7 @@ import { getFixedDataRoot } from '@main/paths/dataProfile'
 import { getAppPaths, retainAppPaths } from '@main/paths/pathsService'
 import { interactionErrorCode, runHostRpc } from '@main/plugin/pluginInteractionPolicy'
 import { resolveEffectiveProxyUrl } from '@main/proxy/proxyService'
-import { ensurePluginExtensionRoot } from '@main/plugin/pluginPrivatePaths'
+import { ensurePluginBackendPaths } from '@main/plugin/pluginPrivatePaths'
 import type { PluginBackendContext } from '@shared/types/plugin/backend'
 
 interface Pending {
@@ -136,7 +136,7 @@ function backendFor(pluginId: string): Backend {
   const context: PluginBackendContext = { protocolVersion: 1, pluginId: scope.owner.pluginId,
     allowLegacyHomeMigration: getFixedDataRoot() === undefined,
     appDataPath: getAppPaths().data, packagePath: root, appExecPath: process.execPath, pageOrigin: pageOrigin(scope),
-    extensionRoot: ensurePluginExtensionRoot(scope.owner.pluginId) }
+    ...ensurePluginBackendPaths(scope.owner.pluginId) }
   const child = utilityProcess.fork(entry, [], { serviceName: `eNest backend ${pluginId} #${scope.owner.generation}`, stdio: 'pipe', execArgv: ['--max-old-space-size=256'], env: { ...process.env, ...proxyEnv, NODE_USE_ENV_PROXY: '1' } })
   const releasePaths = retainAppPaths()
   let resolveExit!: () => void

@@ -4,14 +4,15 @@
  * 进程的启动、输出转发与终止不依赖开发语义，归 process/ownedSpawn；这里重新导出是为了让
  * 现有调用方继续从一处取齐。
  */
-import type { DevCommandSpec } from '@shared/types/plugin/development'
+import type { DevCommandSpec, DevPackageManager } from '@shared/types/plugin/development'
 import type { SpawnCandidate } from '@main/process/ownedSpawn'
 
 export { killTree, pipeOutput, spawnCommand, type SpawnCandidate } from '@main/process/ownedSpawn'
 
 /** script 型端口漂移参数模板渲染；raw 型命令中的 {port} 由调用方替换。 */
-export function formatPortArgs(template: string[] | undefined, port: number): string[] {
-  return (template ?? ['--', '--port={port}']).map(arg => arg.replaceAll('{port}', String(port)))
+export function formatPortArgs(template: string[] | undefined, port: number, manager: DevPackageManager = 'npm'): string[] {
+  const defaults = manager === 'npm' ? ['--', '--port={port}'] : ['--port={port}']
+  return (template ?? defaults).map(arg => arg.replaceAll('{port}', String(port)))
 }
 
 /**

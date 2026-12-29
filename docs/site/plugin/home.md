@@ -12,7 +12,9 @@
 
 「我的插件」中，点已启用的插件可打开或切回。点标题旁的铅笔图标可以筛选、启停和更新插件。更多菜单里可以查看详情、关闭已打开的标签或卸载插件。
 
-向下滚动进入「插件市场」，向上滚动返回首屏。右侧两个圆点指示当前页，点击可直接切换。市场支持分类浏览，悬停或用键盘聚焦卡片可预览，点加号即可安装。
+向下滚动进入「插件市场」，向上滚动返回首屏。右侧两个圆点指示当前页，点击可直接切换。市场列出全部上架插件，优先展示还没安装的插件。已安装或加载开发版的插件仍能在市场中找到，同一插件只显示一次。仅在本机加载的未上架插件显示在「我的插件」中。
+
+市场支持分类浏览，悬停或用键盘聚焦卡片可预览。点加号安装新插件，已安装的插件可以直接打开、切回或启用。
 
 在「设置 → 主题 → 主题参数 → 首页与导航 → 首页布局」选择一套布局，两屏一起切换。3 种布局共用当前主题的配色、字体、圆角、间距、卡片透明度和背景设置。切换画景或调整画景速度时，首页视差按原有节奏播放。
 
@@ -65,11 +67,11 @@ if (!result.ok) console.error(result.error)
 
 只有专用工作区页面注入 `window.enestWorkspace`，`window.enestHome` 是同一桥接的兼容别名。SDK 的 `EnestWorkspaceApi`、`EnestHomeApi` 及相关类型由真实 preload/shared 契约生成；类型存在不代表普通插件拥有该桥接。
 
-宿主在开屏期间**隐藏预热**当前主题的工作区。低档使用静态开屏，同样等待首页就绪。首次启动直接使用源码内置主题，不再等待主题选择向导；后续恢复有效的已选插件主题。请先订阅，再并发读取首屏配置/目录并完成渲染，正常发送 `ready` 和路由 ACK；不要等待可见事件才初始化，否则会造成双方等待。首次可见时复用这一实例，无需再请求同一批首屏数据。可见事件用于暂停后台动效、恢复动画及交互，不是提前跳过确认协议的依据。首屏目录已由宿主读取本地及缓存数据，不等待远程市场，也不需要另外持久化完整设置或跨代次快照。
+宿主在开屏期间**隐藏预热**当前主题的工作区。低档使用静态开屏，同样等待首页就绪。首次启动直接使用源码内置主题，后续恢复有效的已选插件主题。请先订阅，再并发读取首屏配置和目录，完成渲染，正常发送 `ready` 和路由 ACK。等待可见事件才初始化会造成双方等待。首次可见时复用这一实例，无需再请求同一批首屏数据。可见事件用于暂停后台动效、恢复动画及交互。首屏目录已由宿主读取本地及缓存数据，无需等待远程市场或另外持久化完整设置及跨代次快照。
 
 主文档就绪后，宿主即可接收首页的就绪信号与路由确认。主题应让远程图片按需加载，避免把首页初始化放在 `window.load` 事件中。内置首页的过渡截图失败时，宿主会直接显示已完成确认的原生页面。
 
-网络较慢时，默认首页会标明插件市场正在加载，已安装的插件可以直接使用。连接失败时，点右上角刷新图标重试，或点安装图标选择本地安装包。
+刷新期间或连接失败时，默认首页可以继续浏览上次获取的市场目录，已安装的插件可以直接使用。点右上角刷新图标重试，或点安装图标选择本地安装包。
 
 首页无法启动或停止响应时，主窗口会显示失败原因和本地插件目录。用户可以搜索、打开已启用的插件，进入设置，重试当前首页，恢复内置首页或退出 eNest。重试会新建首页并重新确认目录页，切换内置主题会保留原主题的配置。主窗口自身无法显示时，系统对话框提供重新加载和退出操作。这些恢复操作只由宿主提供。
 
@@ -79,6 +81,7 @@ if (!result.ok) console.error(result.error)
 | `ackNavigation({ requestId, generation, ok })` | 收到 navigate 后完成 DOM 与数据渲染，再确认路由已就绪 |
 | `getAppearance()` / `onAppearance(cb)` | 读取或订阅脱敏渲染快照，包含 `generation` 与外观 `revision` |
 | `getConfig()` | 语言、目录排序及缓存状态；不包含完整设置 |
+| `getTabs()` / `onTabs(cb)` | 读取或订阅当前会话快照。订阅返回取消函数，页面销毁时调用。两者均无需用户点击 |
 | `getCatalog()` | 立即读取本地与缓存市场目录，不发起网络请求；`marketState` 表示远程市场正处于 `loading`、`ready` 或 `error` |
 | `getDetail(pluginId)` | 公开详情、包大小及受限 README/截图引用；不返回权限列表 |
 | `search({ query, phase: 'catalog', knownRevision? })` | 读取安全启动目录与市场描述符；同 revision 返回 `unchanged: true`，不重复传目录。静态声明、用户别名与持久插件索引读取不唤醒业务 UI |
@@ -86,6 +89,8 @@ if (!result.ok) console.error(result.error)
 | `refresh({ reason })` | `boot` 仅重读本地快照和当前市场状态；显式 `manual` 才等待宿主市场刷新并返回最终状态 |
 | `action(request)` | 请求受控启动、安装、更新、启停、卸载、设置及刷新 |
 | `onCommand(cb)` | 订阅 navigate、settingsChanged、searchDirectoryChanged、可见性、刷新及安装命令 |
+
+`HomeTabsSnapshot.tabs[].status` 表示标签的运行状态。点击时立即给对应图标加启动环，启动请求尚未结束或状态为 `queued`、`loading` 时保留。请求结束后，标签就绪（`ready`）、失败（`error`）、休眠（`hibernated`）或关闭都应停止显示。旧版宿主可能省略状态，此时以启动请求的完成或失败为准。先订阅再读取快照，忽略晚于订阅事件返回的旧快照。
 
 `action` 支持 `navigate`、`activateSearchResult`、`searchInput`、`searchState`、`cancelSearch`、`openPlugin`、`openHomeCard`、`openMarket`、`openSettings`、`refreshApps`、`installPlugin`、`installSource`、`updatePlugin`、`setPluginEnabled`、`uninstallPlugin`、`refreshCatalog`、`setHomeVisible`、`tabActivate`、`tabClose`、`window`。启动搜索结果提交 `handle`，可附带最多 4096 字符的 `query` 和本表面的不透明 `input` 选择，不能提供磁盘路径、图片字节或任意启动 payload。静态句柄随目录缓存复用，仅变更/删除的条目重签或撤销；动态来源句柄只用于本查询、一次性使用、最多两分钟到期。全部句柄绑定首页 WebContents 与运行代次，销毁后全部撤销，执行前重新校验来源构建、条目版本和插件启用状态。`openPlugin` 仅打开当前已安装且启用的插件。
 
@@ -104,6 +109,8 @@ if (!result.ok) console.error(result.error)
 ### 给主题注入市场数据
 
 市场源由壳统一读取。SDK 的 `WorkspaceCatalogReader` 是 `window.enestWorkspace` 已有的三个方法：`getCatalog`、`getDetail`、`refresh`，不需要另注册服务。默认主题和「素描本」使用同一份目录与详情；主题自己决定卡片、排序、分类和已安装筛选。新增市场源也应在宿主接入，主题不依赖仓库地址、`registry.json` 格式或代理设置。
+
+目录项的 `inMarket` 表示当前市场快照是否收录该插件，`installed` 表示本地已安装或已加载开发版。两者可以同时为 `true`。市场列表用 `items.filter(item => item.inMarket ?? !item.installed)`，旧宿主省略 `inMarket` 时沿用只显示未安装项的规则。
 
 只展示插件的组件可以只依赖这个接口，不必依赖导航和安装动作：
 

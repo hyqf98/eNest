@@ -265,12 +265,19 @@ function checkKeyQuota(pluginId: string, key: string): void {
   const count = Number(stmts?.countKeys.get(pluginId)?.total ?? 0), changes = pending?.size ?? 0
   if (count + changes < MAX_KEYS_PER_PLUGIN) return
   if (count - changes >= MAX_KEYS_PER_PLUGIN) throw new Error('storage quota exceeded')
-  const keys = new Set(stmts?.selectKeys.all(pluginId).map(row => String(row.key)))
-  for (const [storageKey, item] of pending ?? []) {
+  if (listPluginStorageKeys(pluginId).size >= MAX_KEYS_PER_PLUGIN) throw new Error('storage quota exceeded')
+}
+
+/** 列举和配额检查都以当前实例可读的键为准，包含尚未刷盘的写入和删除。 */
+export function listPluginStorageKeys(pluginId: string): Set<string> {
+  const db = kvStore.getDatabase()
+  if (!db) throw new Error('storage backend unavailable')
+  const keys = new Set(statementsFor(db).selectKeys.all(pluginId).map(row => String(row.key)))
+  for (const [storageKey, item] of dirty.get(pluginId) ?? []) {
     if (item) keys.add(storageKey)
     else keys.delete(storageKey)
   }
-  if (keys.size >= MAX_KEYS_PER_PLUGIN) throw new Error('storage quota exceeded')
+  return keys
 }
 
 export function setPluginStorageValue(pluginId: string, key: string, value: unknown): void {

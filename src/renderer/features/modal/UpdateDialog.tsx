@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ReleaseNotes } from './ReleaseNotes'
+import { TaskProgress } from '@renderer/components/TaskProgress'
 import { useUpdateDialogStore } from '@renderer/features/modal/updateDialogStore'
 import { playUpdateDialogIn, playUpdateDialogOut } from '@renderer/gsap/marketMotion'
 import { shellApi } from '@renderer/services/shellApi'
@@ -173,10 +174,8 @@ export function UpdateDialog() {
 
         <div className="update-status" data-update-status>
           {status === 'downloading' && (
-            <div className="update-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-              <div className="update-progress-track">
-                <div className="update-progress-fill" style={{ width: `${progress}%` }} />
-              </div>
+            <div className="update-progress">
+              <TaskProgress label={t('update.dialog.downloading', { progress: String(progress) })} progress={progress} />
               <span className="update-progress-label">{progress}%</span>
             </div>
           )}

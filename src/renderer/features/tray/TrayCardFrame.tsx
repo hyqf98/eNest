@@ -235,7 +235,7 @@ export const TrayCardFrame = forwardRef<TrayCardFrameHandle, TrayCardFrameProps>
       {!showContent && (
         <div className="tray-card__status" role="status">
           <span className="tray-card__title">{card.title}</span>
-          {!failed && <span className="tray-card__message">{labels.loading}</span>}
+          {!failed && <span className="tray-card__message pk-loading-state is-compact">{labels.loading}</span>}
           {failed && (
             <>
               <span className="tray-card__message">{labels.unavailable}</span>

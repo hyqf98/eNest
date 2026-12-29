@@ -14,10 +14,14 @@ import database from '@renderer/themes/default/workspace/art/database.webp?url'
 
 const artwork = { clipboard, checklist, timer, note, palette, drawing, film, landscape, database }
 
-export function DesktopIcon({ plugin }: { plugin: DesktopPlugin }) {
+/** 只有操作入口显示启动环。外环和图标并排渲染，避免被图片圆角裁掉或一起倒映。 */
+export function DesktopIcon({ plugin, launchTarget = false }: { plugin: DesktopPlugin; launchTarget?: boolean }) {
   const glyph = Array.from(plugin.glyph.trim() || plugin.name)[0]
-  return <PluginIcon key={[plugin.id, plugin.version, plugin.installed].join('|')} className="desktop-icon" src={plugin.icon} glyph={glyph}
-    style={{ '--plugin-tint': plugin.tint } as CSSProperties} />
+  return <>
+    <PluginIcon key={[plugin.id, plugin.version, plugin.installed].join('|')} className="desktop-icon" src={plugin.icon} glyph={glyph}
+      style={{ '--plugin-tint': plugin.tint } as CSSProperties} />
+    {launchTarget && plugin.launching && <span className="enest-launching" aria-hidden="true" />}
+  </>
 }
 
 export function DesktopArt({ plugin }: { plugin: DesktopPlugin }) {

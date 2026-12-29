@@ -1,6 +1,7 @@
 // 把已解析外观投影为各窗口可共享的 DOM 属性和令牌；替换时清掉旧属性、媒体与字体状态。
 import type { HomeResolvedAppearance, HomeAppearanceSnapshot } from '@shared/types/home'
 import { appearanceStyleProperties, DEFAULT_NOTIFICATION_STYLE } from '@shared/theme/appearanceStyles'
+import { resolveLoadingRunner } from '@shared/theme/animationLevel'
 import { syncBackgroundAtmosphereTheme } from '@renderer/components/backgroundAtmosphere'
 
 let appliedProperties = new Set<string>()
@@ -39,6 +40,7 @@ export function applyAppearanceToDom(appearance: HomeResolvedAppearance & { reso
     notificationLayout: notifications.layout, notificationAccent: notifications.accent, notificationShadow: notifications.shadow,
     appearanceTexture: appearance.background.texture, appearanceEffect: appearance.background.effect === 'none' ? 'none' : 'enabled',
     anim: appearance.animation.effective,
+    runner: resolveLoadingRunner(appearance.animation.runner),
   }
   for (const [key, value] of Object.entries(attributes)) if (root.dataset[key] !== value) root.dataset[key] = value
   if (root.style.colorScheme !== appearance.mode) root.style.colorScheme = appearance.mode

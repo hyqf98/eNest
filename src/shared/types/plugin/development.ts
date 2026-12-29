@@ -3,18 +3,21 @@ export type DevPackageManager = 'npm' | 'yarn' | 'pnpm' | 'bun'
 
 /**
  * 宿主自动识别的开发形态，只用于展示与提示，不是可切换的开发模式。
- * static＝没有开发服务，直接按源码目录静态预览。
+ * static 直接预览源码，build 从本地构建产物预览。
  */
-export type DevPluginKind = 'vite' | 'next' | 'nuxt' | 'webpack' | 'custom' | 'static'
+export type DevPluginKind = 'vite' | 'next' | 'nuxt' | 'webpack' | 'custom' | 'static' | 'build'
+
+/** 可信开发者页以本次启动的回执计数，关闭排队项也会结束等待。 */
+export type DevDebugStartResult = 'ready' | 'cancelled'
 
 /** package.json `enest` 段的命令声明（dev / build 共用形状）；壳子只解析执行，不预设工具链。 */
 export interface EnestCommandConfig {
-  /** 原始命令逃生舱（非 node 工具链 / 特殊启动方式）；`{port}` 占位符在端口漂移时替换。 */
+  /** 独立工具命令。启动开发服务时，`{port}` 替换为本次分配的实际端口。 */
   command?: string
   manager?: DevPackageManager
   /** package.json scripts 中的脚本名；缺省按 dev→start（构建为 build→pack）回退。 */
   script?: string
-  /** script 型端口漂移参数模板；缺省 ["--","--port={port}"]。 */
+  /** 开发脚本换端口时追加的参数。默认传 --port，npm 额外使用 -- 分隔。 */
   portArgs?: string[]
   env?: Record<string, string>
 }
@@ -22,9 +25,11 @@ export interface EnestCommandConfig {
 export interface EnestDevCommandConfig extends EnestCommandConfig {
   /** dev 服务入口 URL；缺省回落 plugin.json development.main。 */
   url?: string
+  /** 无开发服务时，即使源码根有 index.html 也从构建目录预览。 */
+  preview?: 'build'
 }
 
-/** 插件 package.json 的 `enest` 段：本地开发环境声明处。 */
+/** package.json 的 enest 段，独立工具可在无包清单时用 enest.dev.json。 */
 export interface EnestPackageConfig {
   dev?: EnestDevCommandConfig
   build?: EnestCommandConfig
@@ -43,6 +48,8 @@ export interface DevCommandSpec {
   kind: 'raw' | 'script'
   /** raw：完整命令行；script：package.json scripts 脚本名。 */
   command: string
+  /** 仅用于识别框架和检测同名脚本的内容变化。执行时仍交给包管理器。 */
+  scriptSource?: string
   manager?: DevPackageManager
   portArgs?: string[]
   env?: Record<string, string>
@@ -53,6 +60,7 @@ export interface DevCommandSpec {
 /** 各维度独立回退的解析结果；解析不到 start（纯静态插件）则不拉服务。 */
 export interface DevCommandPlan {
   devUrl?: string
+  preview?: 'build'
   start?: DevCommandSpec
   build?: DevCommandSpec
   /** 只重建后端/后台入口的命令；未声明时回退到 build。 */

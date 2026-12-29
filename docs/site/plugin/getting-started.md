@@ -1,10 +1,28 @@
 # 快速开始
 
-插件是运行在 eNest 内的前端页面，通过 `window.enest` 调用宿主能力。使用 Node/Vite 开发不代表插件页面获得 Node 能力。
+插件是运行在 eNest 内的网页，通过 `window.enest` 调用宿主。npm 可以帮 Vue、React 等工程管理依赖和运行脚本。直接写网页、使用其他构建工具或连接已有服务都可以开发插件。
 
-## 工程准备
+## 直接运行便笺模板
 
-使用插件仓库的 workspace 工程，或者遵循[标准目录](structure.md)创建 `notes/`，完整插件 ID 为 `com.example.notes`。Node 版本需满足仓库 package.json 和 Vite 的要求。React、Vue、vanilla 只影响前端编译，不改变包格式。
+1. 从插件仓复制 `templates/notes/` 到自己的开发目录，保留目录名 `notes`。模板包含 `plugin.json`、`index.html` 和 `assets/`，可以直接加载。[便笺模板](https://github.com/hyqf98/eNest_plugin/tree/main/templates/notes)
+2. 打开「设置 → 开发者」，点「＋」选择 `notes/`，点「启动调试」后点「查看」。这一条路径免装依赖，免启动服务。
+3. 修改 `assets/app/main.js` 或 `assets/app/style.css` 并保存，运行中的页面会自动重载。按 F12 打开开发者工具。
+4. 改成自己的插件时，一起改目录名和 `plugin.json` 中 `id` 的末段，重新选择目录。完整标识决定数据归属。
+
+便笺用宿主私有存储保存文本，支持自动保存和手动重试。模板的 `market.screenshots` 在开发期可以留空。正式打包前要补齐实际截图。
+
+## 选择工具链
+
+| 项目 | 开发入口 |
+| --- | --- |
+| 浏览器可以直接运行的页面 | 用上面的模板，脚本、样式、图片都可以放在 `assets/` 下 |
+| Vue、React 或其他框架 | 通过 npm、pnpm、Yarn 或 Bun 运行工程脚本，见[框架接入](examples.md) |
+| 自己启动的开发服务 | 在 `plugin.json` 声明 `development.main`，服务要能返回本插件的 `plugin.json` |
+| Make、Deno 等独立工具 | 通过 `enest.dev.json` 指定服务命令或构建命令，见[自定义工具](debug.md#独立工具) |
+
+## 从 Vite 工程开始
+
+以下示例演示如何让 Vite 在保存时只更新改动的模块。使用独立的 `notes/` 工程，图标和说明放在 `public/assets/market/`。在 `plugin.json` 中声明开发服务地址。
 
 ```json
 {
@@ -20,21 +38,19 @@
 }
 ```
 
-`development.main`（或 `package.json` 的 `enest.dev.url`）端口须与启动脚本一致且全仓唯一；实际运行插件时，服务未运行则由壳按插件 `package.json` 解析出的命令（锁文件检测包管理器，缺省 npm）自动拉起（端口被占自动换用空闲端口）。重启壳只恢复源码登记，不预先启动全部插件服务。这个便笺只使用本插件私有存储。插件调用宿主能力不需要声明或授权；会弹系统窗口的操作只在用户亲手点击时可用，系统权限由宿主统一提示。详见[系统能力与系统权限](permissions.md)。
+`development.main` 的地址和启动脚本使用同一端口。也可以只配 `package.json` 中的 `enest.dev.url`。需要系统窗口的操作由用户亲手触发，系统权限由宿主统一提示。[系统能力与系统权限](permissions.md)
 
-原生 JS + Vite 示例的 `package.json`：
+Vite 工程的 `package.json` 示例
 
 ```json
 {
   "name": "notes", "private": true, "version": "0.1.0", "type": "module",
-  "scripts": { "dev": "vite --host 0.0.0.0", "build": "vite build --base ./" },
+  "scripts": { "dev": "vite --host 127.0.0.1 --port 5173 --strictPort", "build": "vite build --base ./" },
   "devDependencies": { "vite": "^8.3.4" }
 }
 ```
 
-在该插件目录执行 dev，插件仓库根不提供统一 dev 服务器。单独构建时还需把去掉 development 的 plugin.json 复制到 dist；官方仓库 `scripts/build-plugin.mjs` 会自动完成。源码 index.html、src、public/assets 均不由构建脚本回写。
-
-独立工程可以直接分发给其他用户：把仓库推到 GitHub 后，在 eNest 插件市场点「安装插件」粘贴仓库地址，宿主会克隆、安装依赖、执行 `build`，并自动补上这一步缺失的 plugin.json 后安装。构建脚本需要能在仓库内独立运行，且不依赖未发布到 npm 的 `@enest/*` 包。
+在「设置 → 开发者」加载目录后点「启动调试」，eNest 按需启动开发服务。也可以在该目录自行运行脚本。官方插件仓的工程要求见各自的 `package.json`。
 
 创建实际 SVG 图标和 README 后，根 index.html 引用外部脚本：
 
@@ -63,14 +79,12 @@ document.querySelector('#save').addEventListener('click', async () => {
 })
 ```
 
-本例是 Vite 入口。完全静态预览时把脚本路径改成 `./src/main.js`。保存使用显式 `commit`，不能把 `storage.set` 的排队成功误写为已持久保存；失败或回执不确定按[存储标准](storage.md)处理。主页面不要用内联脚本，也不要把宿主的拒绝错误改成原生浏览器 API 回退。
+保存时等待 `commit` 返回持久提交回执。`storage.set` 只表示写入已排队，失败或回执不确定时按[存储标准](storage.md)处理。页面使用外部脚本。
 
-## 开发与发布
+## 打包与安装
 
-在「设置 → 开发者」点「＋」加载源码目录，再点「启动调试」或「全部启动」。eNest 按 `package.json` 启动开发服务，点「查看」打开插件页。Vite 负责前端热更新。后端或后台页入口缺失、过期时，壳会按需构建。开发服务无法启动时，壳检查构建产物，缺失或与源码清单不一致时自动重新构建。详见[开发加载](debug.md)。
-
-验证发布行为时安装构建出的插件包。默认构建配置使用 `base: './'`、`outDir: 'dist'`，并将去掉 `development` 的 `plugin.json` 写入 `dist`。仓库构建器会完成这些步骤。
-
-发布前补真实截图（每张固定 1200×800，见[图标与截图规格](manifest.md#图标与截图规格)），执行 manifest、产物和包校验，在壳内验证 Quick 与主窗、浅深主题、后台调用被拒及重新进入。运行截图放在 `public/assets/market/screenshots/` 并声明到 manifest；不要用设计稿替代实际功能截图。
+1. 补 1–8 张 1200×800 的真实运行截图，写入 `market.screenshots`。静态模板存放在 `assets/market/screenshots/`，Vite 源码工程存放在 `public/assets/market/screenshots/`。[图标与截图规格](manifest.md#图标与截图规格)
+2. 静态模板可直接取 `plugin.json`、`index.html`、`assets/`。编译型工程用自己的工具生成同样的目录，引用相对路径，并写入去掉 `development` 的 `plugin.json`。官方仓的构建器会自动写入。
+3. 在插件市场的「安装插件」选择发布文件夹，或把上述内容压缩成根目录含 `plugin.json` 的压缩包再拖入 eNest。也可用插件仓的打包工具校验并生成 `.enestplugin`。[工程与发布格式](structure.md#构建与打包)
 
 TypeScript 工程通过插件仓库的 `@enest/plugin-sdk` 获取声明；SDK 与实际 preload 同源生成，未发布到 npm 前使用 workspace 或本地 file 依赖。见[API 类型](api-types.md)。

@@ -205,8 +205,13 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
     const abort = () => cancel(job, 'Plugin activation cancelled')
     options.signal?.addEventListener('abort', abort, { once: true })
     job.detach = () => options.signal?.removeEventListener('abort', abort)
-    job.timer = setTimeout(() => cancel(job, 'Plugin activation readiness timed out'), 15_000)
-    job.timer.unref?.()
+    // 开发服务、依赖与构建各有取消和超时。页面的 15 秒就绪计时从真正开始加载时算起。
+    const preparingDevView = kind === 'prepare-view' && pluginRegistry.isDevPlugin(pluginId)
+    const startReadinessTimer = () => {
+      job.timer = setTimeout(() => cancel(job, 'Plugin activation readiness timed out'), 15_000)
+      job.timer.unref?.()
+    }
+    if (!preparingDevView) startReadinessTimer()
     void (async () => {
       try {
         const attachShortcut = options.shortcut && prepareShortcutScreen(options.shortcut, job.controller.signal,
@@ -216,6 +221,7 @@ export function invokePluginActivation(pluginId: string, kind: PluginActivationD
         let runtime = await pluginHost.ensureRunningForActivation(pluginId, context, job.controller.signal)
         job.runtime = runtime
         if (job.cancelled || options.guard?.() === false) throw new Error('Plugin activation retired')
+        if (preparingDevView) startReadinessTimer()
         if (job.nonInteractive) {
           if (hasNativeInteraction() || (!launcherCommand && getHostRpcCount(runtime.scope))) throw new Error('Plugin has pending native requests')
           job.releaseActivation = acquireActivation(runtime.scope, job.controller.signal, true)

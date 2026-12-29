@@ -62,7 +62,7 @@
   box-shadow: 0 3px 9px var(--cinema-shadow);
   border-radius: 24%;
 }
-.cinema-meta > span, .cinema-copy h2, .cinema-byline, .cinema-label {
+.cinema-meta > span:not(.cinema-icon), .cinema-copy h2, .cinema-byline, .cinema-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -139,6 +139,7 @@
   border-color: color-mix(in srgb, var(--cinema-depth) 35%, var(--line));
 }
 .cinema-home .cinema-play, .cinema-home .cinema-play:is(:hover, :focus-visible):not(:disabled) {
+  --launch-ring-inset: -5px;
   color: var(--pane);
   background: var(--ink);
   box-shadow: 0 5px 23px color-mix(in srgb, var(--cinema-depth) 18%, transparent);
@@ -183,8 +184,13 @@
   inset: 0;
   pointer-events: none;
 }
-.cinema-outgoing { animation: cinema-recede .3s var(--animate) both; }
-.cinema-outgoing .cinema-lens, .cinema-outgoing .cinema-object > * { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .cinema-outgoing { animation: cinema-recede .32s ease-in-out both; }
+  /* 低档的位移系数为零，仅淡出上一张预览，新图在下方直接接上。 */
+  .home-scroll[data-still] .cinema-outgoing { z-index: 1; animation-duration: .2s; }
+}
+/* 连续滑过图标时从当前帧退场，避免未完成的入场动画瞬间跳到终点。 */
+.cinema-outgoing .cinema-lens, .cinema-outgoing .cinema-object > * { animation-play-state: paused; }
 .cinema-lens::before {
   content: '';
   position: absolute;

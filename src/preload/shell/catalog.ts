@@ -1,4 +1,5 @@
-import { expectOk } from '@preload/bridges/result'
+import { expectOk, unwrapOk } from '@preload/bridges/result'
+import type { DevDebugStartResult } from '@shared/types/plugin/development'
 import type { NativeShellApi } from '@shared/types/shellApi'
 import { ipcRenderer } from 'electron'
 import * as IpcChannels from '@shared/types/ipc'
@@ -28,8 +29,10 @@ export const catalogBridge = {
   stopPerformanceCapture: () => ipcRenderer.invoke(IpcChannels.ShellStopPerformanceCapture),
   exportPerformanceCapture: (en = false) => ipcRenderer.invoke(IpcChannels.ShellExportPerformanceCapture, en === true),
   restoreTabs: (ids) => ipcRenderer.invoke(IpcChannels.ShellRestoreTabs, ids).then(() => undefined),
-  openPlugin: (id, enter, intent) =>
-    expectOk(ipcRenderer.invoke(IpcChannels.ShellOpenPlugin, id, enter, intent)),
+  openPlugin: (id, enter, intent) => {
+    const request = ipcRenderer.invoke(IpcChannels.ShellOpenPlugin, id, enter, intent)
+    return intent === 'debug' ? unwrapOk<DevDebugStartResult>(request) : expectOk(request)
+  },
   stopPluginResources: pluginId => expectOk(ipcRenderer.invoke(IpcChannels.ShellStopPluginResources, pluginId)),
   hidePlugins: () => expectOk(ipcRenderer.invoke(IpcChannels.ShellHidePlugins)),
   getPluginShortcuts: () => ipcRenderer.invoke(IpcChannels.ShellGetPluginShortcuts),

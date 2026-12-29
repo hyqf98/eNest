@@ -171,7 +171,8 @@
   line-height: 1.65;
 }
 .runtime-log-view:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
-.runtime-log-empty { margin: 0; color: var(--text-3); font-family: inherit; }
+.runtime-log-view:has(> .settings-empty) { border-color: transparent; background: transparent; font-family: inherit; }
+.runtime-log-view > .settings-empty { min-height: 100%; }
 /* 一行一条：时间、级别、类别、来源固定列宽，正文吃掉剩余并允许换行。 */
 .runtime-log-row {
   display: flex;

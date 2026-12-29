@@ -1,6 +1,6 @@
 /** 构建隔离的插件原生视图和会话；导航、主题注入与就绪回调只处理当前文档。 */
 import { session, WebContentsView, type WebContents } from 'electron'
-import { resolvePreload, sendShellEvent } from '@main/window/createShellWindow'
+import { resolvePreload } from '@main/window/createShellWindow'
 import { applyProxyToPluginPartition } from '@main/proxy/proxyService'
 import { resolveThemeTokens, themeTokensToInjectScript } from '@main/theme/resolveThemeCss'
 import { writeLog } from '@main/logs/logService'
@@ -40,7 +40,8 @@ export function createPluginView({ partition, ses }: Awaited<ReturnType<typeof p
       partition,
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: !devUrl,
+      // 同一个窗口里只要有一个页面强制出帧，整个窗口都无法按可见性节流。
+      backgroundThrottling: true,
       sandbox: true
     }
   })
@@ -109,10 +110,11 @@ export function bindPluginViewNavigation(pluginId: string, contents: WebContents
   contents.on('console-message', details => {
     if (!hooks.current() || !hooks.live()) return
     const message = details.message.slice(0, 4000)
-    // 开发态把所有级别的消息推给设置页的日志卡片，开发时要能看到 console.log。
-    if (dev) sendShellEvent({ type: 'plugin-log', pluginId, level: details.level === 'error' || details.level === 'warning' ? 'warn' : 'info', message })
-    // 报错与警告不论是否开发态都落盘：正式安装的插件出错后才有迹可循。info 量太大，不落盘。
-    if (details.level !== 'error' && details.level !== 'warning') return
+    // 日志卡片已订阅统一日志。开发时额外收集普通输出，警告和错误只写一次。
+    if (details.level !== 'error' && details.level !== 'warning') {
+      if (dev) writeLog({ kind: 'plugin', level: 'info', source: 'console', pluginId, message })
+      return
+    }
     writeLog({ kind: 'plugin', level: details.level === 'error' ? 'error' : 'warn', source: 'console', pluginId,
       message: `${message} (${shortSource(details.sourceId)}:${details.lineNumber})` })
   })

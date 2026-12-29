@@ -197,9 +197,10 @@ export class ContributionRegistry {
   }
 
   /** 卸载/禁用插件：清掉其全部声明式贡献 + 运行时 quick provider */
-  unregisterBySource(pluginId: string): void {
+  unregisterBySource(pluginId: string, strict = false): void {
     const db = kvStore.getDatabase()
     const slots = new Set<string>()
+    let failure: unknown
     if (db && ensureInit()) {
       const stmts = statementsFor(db)!
       try {
@@ -208,9 +209,10 @@ export class ContributionRegistry {
         stmts.removeSource.run(pluginId)
         if (db.prepare('DELETE FROM open_with_registrations WHERE source = ?').run(pluginId).changes) slots.add('open-with')
       } catch (err) {
+        failure = err
         logWarn('contrib', `unregisterBySource failed for ${pluginId}: ${(err as Error).message}`)
       }
-    }
+    } else if (strict) failure = new Error('插件贡献存储暂不可用')
     // 运行时 provider：清掉该插件全部
     for (const key of [...this.quickProviders.keys()]) {
       if (key.startsWith(`${pluginId}:`)) this.quickProviders.delete(key)
@@ -219,6 +221,7 @@ export class ContributionRegistry {
       sendShellEvent({ type: 'contributions-changed', slot, source: pluginId })
     }
     if (slots.has('rail-entries')) refreshOrbRailContribEntries()
+    if (strict && failure) throw failure
   }
 
   registerOpenWith(pluginId: string, build: string, entry: OpenWithContribution): void {

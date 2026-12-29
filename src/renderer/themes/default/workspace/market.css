@@ -4,20 +4,26 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   width: var(--edge);
-  height: min(93%, 820px);
-  margin: auto;
+  height: 100%;
+  margin-inline: auto;
   gap: clamp(8px, var(--spacing), 4cqh);
   --rise: calc(var(--travel) * var(--k) * -1);
 }
 .shop-head, .shop-head h1, .shop-actions { display: flex; align-items: center; gap: 10px; }
 .shop-head { min-width: 0; transform: translateY(calc(var(--rise) * -9cqh)); }
 .shop-head h1 {
+  min-width: 0;
+  white-space: nowrap;
   font-size: calc(clamp(24px, min(3.4cqw, 6.6cqh), 42px) * var(--font-scale));
   margin: 0 auto 0 0;
   line-height: 1.2;
   letter-spacing: -.025em;
 }
 .shop-head h1 span { font-size: calc(14px * var(--font-scale)); font-weight: 520; color: var(--muted); }
+.shop-head .desk-select.ui-select-trigger {
+  height: calc(var(--tool-size) + 6px);
+  width: clamp(4em + 50px, 9vw, 150px);
+}
 .shop-actions .ui-icon-btn {
   width: var(--shop-action-size, 36px);
   height: var(--shop-action-size, 36px);

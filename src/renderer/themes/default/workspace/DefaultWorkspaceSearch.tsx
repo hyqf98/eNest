@@ -108,6 +108,7 @@ export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
     if (item.kind === 'market') onDetailOrigin(item.pluginId, origin ?? resultsRef.current?.querySelector<HTMLElement>(`[data-home-result-index="${selectedIndex}"]`) ?? null)
     try { await controller.openSearchResult(item) }
     catch (error) {
+      if (error instanceof Error && error.message === 'cancelled') return
       setOpenError(error instanceof Error ? error.message : english ? 'Unable to open this result.' : '暂时无法打开。')
       void controller.runSearch()
     } finally { openingRef.current = false; setOpening(undefined) }
@@ -147,6 +148,13 @@ export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
   const kindLabel = (item: HomeSearchEntry) => item.kind === 'market'
     ? english ? 'Marketplace' : '市场插件'
     : SCOPES.find(scope => scope.id === item.kind)?.[english ? 'en' : 'zh'] ?? ''
+  // 保留本次启动的结果句柄；由别的入口启动的插件只标记首条匹配结果。
+  const launchRows = new Map<string, string>()
+  for (const item of entries) {
+    const id = item.kind === 'plugin' ? item.pluginId : undefined
+    if (!id || !state.launching.has(id) || state.busy.has(id)) continue
+    if (!launchRows.has(id) || state.launching.get(id) === item.handle) launchRows.set(id, item.handle)
+  }
 
   return <>
     <header className="workspace-toolbar">
@@ -200,19 +208,34 @@ export function DefaultWorkspaceSearch({ state, controller, onDetailOrigin }: {
       <div className="home-search-scopes" role="group" aria-label={english ? 'Search scope' : '搜索范围'}>
         {SCOPES.filter(scope => scope.id !== 'files' || state.config?.fileSearchEnabled && !state.input.length).map(scope => <button key={scope.id} type="button" className={`chip${state.scope === scope.id ? ' active' : ''}`} aria-pressed={state.scope === scope.id} onClick={() => changeScope(scope.id)}>{scope[english ? 'en' : 'zh']}</button>)}
       </div>
-      <div className="home-search-status" role="status">{filesOnly && !state.query.trim() ? english ? 'Type a file or folder name.' : '输入文件或文件夹名称。' : loading ? english ? 'Searching applications and plugins…' : '正在搜索应用与插件…' : files.pending && !entries.length ? english ? 'Looking up file names…' : '正在查找文件名…' : `${entries.length + files.items.length} ${english ? 'results' : '项结果'}`}</div>
+      <div className="home-search-status" role="status">
+        {filesOnly && !state.query.trim() ? english ? 'Type a file or folder name.' : '输入文件或文件夹名称。'
+          : filesOnly && files.pending ? null
+          : loading ? <span className="pk-loading-state is-compact">{english ? 'Searching applications and plugins…' : '正在搜索应用与插件…'}</span>
+          : files.pending && !entries.length ? <span className="pk-loading-state is-compact">{english ? 'Looking up file names…' : '正在查找文件名…'}</span>
+          : `${entries.length + files.items.length} ${english ? 'results' : '项结果'}`}
+      </div>
       {(openError || state.searchError) && <div className="home-search-error" role="alert"><span>{openError || state.searchError}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => { setOpenError(''); void controller.runSearch() }}>{english ? 'Retry' : '重试'}</button></div>}
       <div ref={resultsRef} id={listId} role="listbox" aria-label={english ? 'Search results' : '搜索结果'} aria-busy={loading} className="home-search-list">
         {groups.map((group, groupIndex) => <div key={`${group.kind}:${groupIndex}`} role="group" aria-label={group.kind === 'market' ? english ? 'Plugin marketplace' : '插件市场' : english ? 'Best results' : '最佳结果'} className="home-search-group">
           <h2>{group.kind === 'market' ? english ? 'Plugin marketplace' : '插件市场' : english ? 'Best results' : '最佳结果'}</h2>
-          {group.items.map(({ item, index }) => <button key={item.handle} id={`${listId}-${index}`} type="button" role="option" aria-selected={selected?.handle === item.handle}
-            className={`home-search-result${selected?.handle === item.handle ? ' is-selected' : ''}`} data-home-result-index={index} data-home-result-id={item.handle}
-            disabled={Boolean(opening || item.disabled || loading)} onFocus={() => setSelectedHandle(item.handle)} onPointerMove={() => setSelectedHandle(item.handle)} onKeyDown={onKeyDown} onClick={event => void open(item, event.currentTarget)}>
-            <span className="home-search-icon"><PluginIcon src={item.icon || undefined} glyph={item.glyph || Array.from(item.title)[0] || ''} size={38}
-              fit={item.kind === 'app' ? 'contain' : undefined} /></span>
-            <span className="home-search-copy"><span className="home-search-title">{item.title}</span><span className="home-search-subtitle">{item.subtitle}</span></span>
-            <span className="home-search-kind">{kindLabel(item)}</span><span className="home-search-action">{opening === item.handle ? english ? 'Opening…' : '正在打开…' : item.kind === 'market' ? english ? 'View plugin' : '查看插件' : item.kind === 'action' ? english ? 'Run' : '执行' : english ? 'Open' : '打开'}</span>
-          </button>)}
+          {group.items.map(({ item, index }) => {
+            const id = item.kind === 'plugin' ? item.pluginId : undefined
+            const launching = Boolean(id && launchRows.get(id) === item.handle)
+            const pending = launching || opening === item.handle
+            return <button key={item.handle} id={`${listId}-${index}`} type="button" role="option" aria-selected={selected?.handle === item.handle}
+              className={`home-search-result${selected?.handle === item.handle ? ' is-selected' : ''}`} data-home-result-index={index} data-home-result-id={item.handle}
+              aria-busy={pending} disabled={Boolean(opening || item.disabled || loading)}
+              onFocus={() => setSelectedHandle(item.handle)} onPointerMove={() => setSelectedHandle(item.handle)} onKeyDown={onKeyDown} onClick={event => void open(item, event.currentTarget)}>
+              <span className={launching ? 'home-search-icon enest-launching' : 'home-search-icon'}><PluginIcon src={item.icon || undefined} glyph={item.glyph || Array.from(item.title)[0] || ''} size={38}
+                fit={item.kind === 'app' ? 'contain' : undefined} /></span>
+              <span className="home-search-copy"><span className="home-search-title">{item.title}</span><span className="home-search-subtitle">{item.subtitle}</span></span>
+              <span className="home-search-kind">{kindLabel(item)}</span>
+              <span className="home-search-action">{pending ? english ? 'Opening…' : '正在打开…'
+                : item.kind === 'market' ? english ? 'View plugin' : '查看插件'
+                : item.kind === 'action' ? english ? 'Run' : '执行' : english ? 'Open' : '打开'}</span>
+            </button>
+          })}
         </div>)}
         <FileSearchResults files={files} exclusive={filesOnly} selected={filesOnly ? selectedFile?.id : undefined} more={filesOnly ? undefined : () => changeScope('files')} onSelect={item => setFileIndex(files.items.indexOf(item))} />
       </div>

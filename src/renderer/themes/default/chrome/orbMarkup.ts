@@ -15,6 +15,7 @@ export interface OrbItemSpec {
   glyph?: string
   icon?: string | null
   badge?: string
+  launching?: boolean
   active?: boolean
   tabId?: string
   pluginId?: string
@@ -87,6 +88,11 @@ export function createOrbItem(item: OrbItemSpec): HTMLElement {
       image.onload = () => { const loaded = Boolean(image.getAttribute('src') && image.naturalWidth); image.hidden = !loaded; glyph.hidden = loaded }
       image.onerror = () => { image.hidden = true; glyph.hidden = false }
       glass.appendChild(image)
+      // 球面的两个伪元素已用于反光和选中高光，单独叠加启动环，随球面一起位移。
+      const ring = document.createElement('span')
+      ring.className = 'orb-launch-ring'
+      ring.setAttribute('aria-hidden', 'true')
+      glass.appendChild(ring)
       const badge = document.createElement('span')
       badge.className = 'orb-badge'
       badge.hidden = true

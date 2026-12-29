@@ -3,7 +3,7 @@
 .space-inner {
   height: min(96cqh, clamp(560px, 58cqw, 780px));
   display: grid;
-  grid-template-rows: var(--space-line) minmax(0, 1fr);
+  grid-template-rows: var(--toolbar-line) minmax(0, 1fr);
   gap: var(--space-gap);
 }
 .space-heading, .space-title {
@@ -103,7 +103,7 @@
 .space-label {
   display: flex;
   align-items: center;
-  gap: clamp(7px, 1.25cqh, 14px);
+  gap: clamp(10px, 1.6cqh, 14px);
   min-width: 0;
   pointer-events: none;
   font-size: calc(clamp(14px, 1.46cqw, 18px) * var(--font-scale));
@@ -123,6 +123,7 @@
 .space-copy small { font-size: calc(clamp(11px, 1.95cqh, 13px) * var(--font-scale)); color: var(--muted); font-weight: 480; }
 .space-copy small[data-signal] { color: var(--highlight); }
 [data-motif='landscape'] .space-copy small { color: #fff; }
+[data-motif='landscape'] .space-icon { --accent: white; }
 .space-icon {
   width: clamp(28px, 2.9cqw, 45px);
   aspect-ratio: 1;
@@ -131,6 +132,7 @@
   transition: transform .37s var(--animate);
   filter: drop-shadow(0 4px 7px color-mix(in srgb, var(--t) 17%, transparent));
 }
+.space-hit[aria-busy='true'] .space-icon { transform: none; }
 /* 下排按卡片自身尺寸分配图标、摘要和状态行，悬停与管理共用右上方热区。 */
 .space-item.small .space-glass {
   background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--t) 12%, transparent), transparent 64%), var(--film);
@@ -358,7 +360,7 @@
   .space-low { grid-template-columns: repeat(min(3, var(--low)), minmax(0, 1fr)); }
   .space-inner:has(.space-low :nth-child(4)) .space-grid { grid-template-rows: minmax(0, 1fr) minmax(0, 1.16fr); }
   .space-title { font-size: calc(26px * var(--font-scale)); }
-  .feature .space-label { left: 6%; width: 88%; gap: 6px; bottom: 10px; }
+  .feature .space-label { left: 6%; width: 88%; gap: 8px; bottom: 10px; }
   .space-clock, .space-fan { top: 34%; }
 }
 @container space (max-width: 740px) {
@@ -370,18 +372,18 @@
 }
 @container space (max-width: 540px) {
   .space-heading:has(.desk-select) .space-title span { display: none; }
-  .feature .space-icon { display: none; }
+  .feature .space-icon { width: 22px; }
   .feature .space-copy strong { font-size: 13px; }
 }
 @container tile (max-height: 9.5em) {
-  .small .space-label { font-size: calc(14px * var(--font-scale)); gap: 4px; }
+  .small .space-label { font-size: calc(14px * var(--font-scale)); gap: 6px; }
   .space-summary { font-size: calc(12px * var(--font-scale)); -webkit-line-clamp: 1; }
   .space-summary span { display: none; }
 }
-@container tile (max-height: 135px) or (min-width: 310px) {
+@container tile (max-height: 112px) or ((max-height: 135px) and (min-width: 178px)) or (min-width: 310px) {
   .small .space-label {
     grid-template: 'icon name' var(--icon-size) 'summary summary' minmax(0, 1fr) 'facts facts' auto / var(--icon-size) minmax(0, 1fr);
-    gap: 2px 9px;
+    gap: 6px 9px;
   }
   .small .space-copy { display: contents; }
   .small .space-copy strong { grid-area: name; margin-right: 40px; }

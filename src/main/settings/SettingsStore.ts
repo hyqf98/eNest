@@ -630,12 +630,19 @@ export class SettingsStore {
     for (const listener of this.pluginSettingListeners) { try { listener(pluginId, key) } catch { /* A subscriber cannot revoke a committed setting. */ } }
   }
 
-  /** 卸载时移除插件设置，重装同一 ID 从干净的设置开始。 */
-  async removePluginSettings(pluginId: string): Promise<void> {
+  /** 持久化成功后才确认重置。工具禁用策略跟随安装记录，重置插件数据时继续生效。 */
+  async removePluginSettings(pluginId: string, uninstall = false): Promise<void> {
     this.ensureLoaded()
-    if (!Object.hasOwn(this.data.plugins, pluginId)) return
-    delete this.data.plugins[pluginId]
-    this.schedulePersist()
+    const trayCardOrder = this.data.trayCardOrder.filter(key => !key.startsWith(pluginId + ':'))
+    if (!Object.hasOwn(this.data.plugins, pluginId) && !Object.hasOwn(this.data.traySwitches, pluginId)
+      && !(uninstall && Object.hasOwn(this.data.mcpToolSwitches, pluginId))
+      && trayCardOrder.length === this.data.trayCardOrder.length) return
+    const plugins = { ...this.data.plugins }, traySwitches = { ...this.data.traySwitches }
+    const mcpToolSwitches = { ...this.data.mcpToolSwitches }
+    delete plugins[pluginId]
+    delete traySwitches[pluginId]
+    if (uninstall) delete mcpToolSwitches[pluginId]
+    this.commitSettings({ ...this.data, plugins, traySwitches, trayCardOrder, mcpToolSwitches })
   }
 
   // —— 「打开方式」路由表（主进程独占；renderer 只读投影）——
@@ -668,20 +675,21 @@ export class SettingsStore {
   /** 卸载/禁用插件：清掉指向它的全部路由与声明项开关 */
   async removeOpenWithRoutesForPlugin(pluginId: string): Promise<void> {
     this.ensureLoaded()
+    const openWith = this.getOpenWithRoutes()
     let changed = false
     for (const kind of ['ext', 'scheme'] as const) {
-      for (const [value, target] of Object.entries(this.data.openWith[kind])) {
+      for (const [value, target] of Object.entries(openWith[kind])) {
         if (target === pluginId) {
-          delete this.data.openWith[kind][value]
+          delete openWith[kind][value]
           changed = true
         }
       }
     }
-    if (Object.hasOwn(this.data.openWith.disabled, pluginId)) {
-      delete this.data.openWith.disabled[pluginId]
+    if (Object.hasOwn(openWith.disabled, pluginId)) {
+      delete openWith.disabled[pluginId]
       changed = true
     }
-    if (changed) this.schedulePersist()
+    if (changed) this.commitSettings({ ...this.data, openWith })
   }
 
   /** 设置页开关：启用/停用某插件的清单声明项。只影响该插件自己的声明，不触碰路由与系统默认 */
@@ -702,14 +710,16 @@ export class SettingsStore {
     config: PluginLaunchConfig | null
   ): Promise<void> {
     this.ensureLoaded()
-    this.pluginLaunchRevision++
-    if (!this.data.pluginLaunch) this.data.pluginLaunch = {}
-    if (config === null) delete this.data.pluginLaunch[pluginId]
-    else {
+    if (config === null) {
+      const pluginLaunch = { ...this.data.pluginLaunch }
+      delete pluginLaunch[pluginId]
+      this.commitSettings({ ...this.data, pluginLaunch })
+    } else {
       const { hotkey: _legacyHotkey, ...preferences } = config
       this.data.pluginLaunch[pluginId] = preferences
+      this.schedulePersist()
     }
-    this.schedulePersist()
+    this.pluginLaunchRevision++
   }
 
   getTraySwitches(): TraySwitchSettings {
