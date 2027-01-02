@@ -11,7 +11,7 @@ import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import { shellApi } from '@renderer/services/shellApi'
 import { IconButton } from '@renderer/components/ui/IconButton'
 import { PaletteIcon, RotateCcwIcon, RotateCwIcon } from '@renderer/components/icons'
-import { SettingsEmpty } from './SettingsFields'
+import { Field, SettingsEmpty } from './SettingsFields'
 import { Segmented } from '@renderer/components/ui/Segmented'
 import { ThemeSelectionCards } from './ThemeSelectionCards'
 import { themeFieldValue, ThemeSettingsFields } from './ThemeSettingsFields'
@@ -215,19 +215,19 @@ export function AppearanceSettingsSection() {
   return (
     <div className="appearance-settings-stack">
       <section className="s-card appearance-settings appearance-card appearance-card-switch" aria-busy={Boolean(switching)} aria-label={t('settings.appearance.configCardAria')}>
-        <div className="appearance-card-head">
-          <div className="appearance-card-head-copy">
-            <h2>{t('settings.appearance.configTitle')}</h2>
-            <p className="hint">
-              {appearance.packs.length > 1
-                ? t('settings.appearance.configHintMany', { count: String(appearance.packs.length) })
-                : t('settings.appearance.configHintSingle')}
-            </p>
-          </div>
-          <Segmented ariaLabel={t('settings.appearance.modeAria')} value={appearance.appearance.requestedMode} onChange={mode => void setMode(mode)} options={[
+        <header className="appearance-card-head">
+          <h2>{t('settings.appearance.configTitle')}</h2>
+          <p className="hint">
+            {appearance.packs.length > 1
+              ? t('settings.appearance.configHintMany', { count: String(appearance.packs.length) })
+              : t('settings.appearance.configHintSingle')}
+          </p>
+        </header>
+        <Field className="appearance-field appearance-field-segmented" label={t('settings.appearance.modeAria')}>
+          <Segmented className="theme-setting-segmented" ariaLabel={t('settings.appearance.modeAria')} value={appearance.appearance.requestedMode} onChange={mode => void setMode(mode)} options={[
             { value: 'light', label: t('settings.appearance.modeLight') }, { value: 'dark', label: t('settings.appearance.modeDark') }, { value: 'system', label: t('settings.appearance.modeSystem') },
           ]} />
-        </div>
+        </Field>
         {!appearance.hydrated
           ? error ? <p className="desc appearance-inline-status is-error" role="alert">{error}
               <IconButton label={t('settings.appearance.reload')} icon={<RotateCwIcon />} onClick={reload} /></p>

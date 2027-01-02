@@ -4,7 +4,7 @@ import sky from '@renderer/themes/default/scenery/cloud-whale.webp?url'
 import whale from '@renderer/themes/default/scenery/sky-whale.webp?url'
 import { pickLabel, type DesktopPlugin, type DesktopProps } from './desktop'
 import { DesktopArt, DesktopIcon, DesktopShot } from './DesktopMedia'
-import { EmptySelection, TileTools } from './DesktopControls'
+import { EmptySelection, PluginQuickUpdate, TileTools } from './DesktopControls'
 import { formatPluginPackageSize } from './pluginPresentation'
 import './spaceDesktop.css'
 
@@ -78,6 +78,7 @@ function SpaceTile({ plugin, desk, index }: { plugin: DesktopPlugin; desk: Deskt
         </span>}
       </span>
     </button>
+    {!desk.editing && <PluginQuickUpdate plugin={plugin} english={desk.english} onUpdate={desk.onUpdate} />}
     <TileTools plugin={plugin} desk={desk} />
   </article>
 }

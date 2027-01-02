@@ -50,8 +50,9 @@
       #342e2426 var(--shelf), transparent calc(var(--shelf) + 10px)) 0 0 / 100% calc(100% / var(--shop-rows));
   }
 
-  /* 选中的卡带从层板上抬起，插件图标跟随局部视角，操作按钮留在固定位置。 */
+  /* 卡面和启动遮罩同幅度抬起，图标跟随局部视角。 */
   .shop-card {
+    --shop-play-size: min(5cqw, 7cqh);
     position: relative;
     isolation: isolate;
     min-width: 0;
@@ -75,9 +76,10 @@
     color: inherit;
     background: linear-gradient(175deg, #ffffff18, transparent 55%, #0000000c), var(--toy-key);
     box-shadow: var(--toy-edge), inset 0 2px 1px var(--toy-glint), inset 0 -3px 1px #38363228, 0 3px 0 var(--toy-skirt), 0 4px 5px #26211d50;
+    translate: 0 var(--shop-lift, 0px);
     transition: translate .24s var(--toy-tap), background-color .2s;
   }
-  .shop-card:is([data-current='true'], :focus-within) .shop-hit { translate: 0 calc(-4px * var(--k, 1)); }
+  .shop-card:is([data-current='true'], :focus-within) { --shop-lift: calc(-4px * var(--k, 1)); }
   .shop-hit::before, .shop-hit::after { content: ''; position: absolute; pointer-events: none; }
   .shop-hit::before { left: 10px; top: 10px; width: 20%; height: 4px; background: var(--t); border-radius: 1px; }
   .shop-hit::after {

@@ -39,8 +39,12 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
   const english = locale === 'en-US'
   const [readmeExpanded, setReadmeExpanded] = useState(false)
   const enabled = !disabled
-  const updateVersion = plugin.installed && plugin.latestVersion !== plugin.version ? plugin.latestVersion : undefined
+  // 宿主只在本地清单损坏时提供同版本修复入口，正常安装只收到更高版本。
+  const updateVersion = plugin.installed ? plugin.latestVersion : undefined
+  const repair = Boolean(updateVersion && updateVersion === plugin.version)
   const packageSize = formatPluginPackageSize(plugin.packageSize)
+  // 图标和截图地址按插件固定，安装或换版时让图片重新加载，保留弹窗和当前焦点。
+  const mediaKey = [plugin.id, plugin.version, plugin.installed].join('|')
   // 说明默认只露第一节（到下一个二级标题为止）；没有标题时退回前 240 字。
   const readmeLead = readmeExpanded ? readme : readmeFirstSection(readme)
   const canExpand = !readmeExpanded && readmeLead.length < readme.length
@@ -66,7 +70,7 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
             <span>{english ? 'Back' : '返回'}</span>
           </button>
           <div className="detail-icon-wrap" data-detail-icon data-detail-icon-muted={disabled || undefined} style={plugin.color ? { ['--detail-glow' as string]: plugin.color } : undefined}>
-            <PluginIcon className={launching ? 'detail-icon enest-launching' : 'detail-icon'} src={plugin.icon} glyph={plugin.glyph} alt={plugin.name} />
+            <PluginIcon key={mediaKey} className={launching ? 'detail-icon enest-launching' : 'detail-icon'} src={plugin.icon} glyph={plugin.glyph} alt={plugin.name} />
           </div>
           <div className="detail-meta" data-detail-meta>
             <h2 id="plugin-detail-title">{plugin.name}</h2>
@@ -100,7 +104,7 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
         <div className="detail-body" data-detail-body data-scroll-edge>
           {actionError && <p className="detail-action-error" role="alert">{actionError}</p>}
           {plugin.description && <p className="detail-lead">{plugin.description}</p>}
-          <PluginScreenshotGallery key={plugin.id} name={plugin.name} screenshots={plugin.screenshots} />
+          <PluginScreenshotGallery key={mediaKey} name={plugin.name} screenshots={plugin.screenshots} />
 
           {status === 'ok' && readmeLead && <section className="detail-readme" aria-label={english ? 'About this plugin' : '这是什么'}>
             <h3 className="detail-section-title">{english ? 'What it is' : '这是什么'}</h3>
@@ -131,7 +135,8 @@ export function PluginDetailView({ plugin, rootRef, requestClose, status, readme
                 <span>{enabled ? t('plugin.installed') : t('plugin.disabled')}</span>
               </button>
               {updateVersion && <button type="button" className="detail-manage-link is-update" disabled={busy} onClick={() => void handleUpdate()}>
-                <ArrowUpIcon size={14} /><span>{installing ? t('plugin.updating') : t('plugin.updateAvailable', { version: updateVersion })}</span>
+                {repair ? <DownloadCloudIcon size={14} /> : <ArrowUpIcon size={14} />}
+                <span>{installing ? t('plugin.updating') : repair ? (english ? 'Repair installation' : '修复安装') : t('plugin.updateAvailable', { version: updateVersion })}</span>
               </button>}
               <button type="button" className="detail-manage-link is-danger" disabled={busy} onClick={() => void handleUninstall()}>
                 {uninstalling ? t('plugin.uninstalling') : t('plugin.uninstall')}

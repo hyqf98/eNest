@@ -8,7 +8,7 @@ import { IpcChannels } from '@shared/types/ipc'
 import { getAppPaths, getAppPathsGeneration } from '@main/paths/pathsService'
 import { openLocalPath } from '@main/paths/openLocalPath'
 import { migrateDataRoot } from '@main/paths/dataRootMigration'
-import { collectPluginDataUsage } from '@main/plugin/pluginDataUsage'
+import { collectPluginDataUsage, pluginDataRevision } from '@main/plugin/pluginDataUsage'
 import { clearPluginDataFor, clearOrphanData } from '@main/plugin/pluginDataClear'
 import { defaultPluginDataArchiveName, exportPluginData } from '@main/plugin/pluginDataExport'
 import type { PluginDataExportResult } from '@shared/types/appData'
@@ -208,13 +208,20 @@ export function registerShellSettingsHandlers(): void {
 
   handleShellIpc(IpcChannels.ShellGetPluginDataUsage, () => collectPluginDataUsage())
 
-  /** pluginId 省略即「一键清理」全部插件 */
-  handleShellIpc(IpcChannels.ShellClearPluginData, async (_e, pluginId?: string) => {
+  // 清理全部会重新选取本机安装。确认期间若有新包落盘，不能把它算进刚才确认的范围。
+  function checkUsage(revision?: string) {
+    if (revision !== undefined && revision !== pluginDataRevision()) throw new Error('插件列表已变化，请刷新后重新确认清理范围。')
+  }
+  handleShellIpc(IpcChannels.ShellClearPluginData, async (_e, pluginId?: string, revision?: string) => {
     if (pluginId !== undefined && !isPackageId(pluginId)) throw new Error('Invalid plugin identifier')
+    checkUsage(revision)
     return clearPluginDataFor(pluginId)
   })
 
-  handleShellIpc(IpcChannels.ShellClearOrphanData, () => clearOrphanData())
+  handleShellIpc(IpcChannels.ShellClearOrphanData, (_e, revision?: string) => {
+    checkUsage(revision)
+    return clearOrphanData()
+  })
 
   /**
    * 导出选中插件的数据成 zip：宿主弹保存对话框，用户选位置后写包。

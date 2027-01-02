@@ -32,7 +32,6 @@
 .sync-plugins { list-style: none; padding: 2px; margin: 8px 0; }
 .sync-plugins .dev-plugin-item { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; }
 .sync-plugins label:has(.ui-checkbox:enabled) { cursor: pointer; }
-.sync-plugins label:has(.ui-checkbox[data-state="checked"]) { border-color: var(--accent); }
 .sync-sizes { display: grid; text-align: end; font-size: calc(13px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
 .sync-feedback { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .sync-actions { justify-content: end; flex-wrap: wrap; padding: 12px 0; }

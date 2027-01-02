@@ -55,8 +55,8 @@ export type ShellEventPayload =
   | { type: 'plugin-badge'; tabId: string; badge: string | number }
   /** 插件请求壳子 Toast（由 useShellEvents → toastStore 渲染） */
   | { type: 'plugin-toast'; pluginId: string; message?: string; toastType?: ToastKind; notification?: NotificationOptions }
-  | { type: 'install-progress'; jobId: string; name: string; progress: number; step?: string; phase?: import('./install').InstallPhase; cancellable?: boolean; log?: string[] }
-  | { type: 'install-queue'; active: InstallJobInfo[]; waiting: InstallJobInfo[] }
+  | { type: 'install-progress'; jobId: string; pluginId?: string; name: string; progress: number; step?: string; phase?: import('./install').InstallPhase; cancellable?: boolean; log?: string[] }
+  | { type: 'install-queue'; active: InstallJobInfo[]; waiting: InstallJobInfo[]; addedJobId?: string }
   | { type: 'install-result'; jobId: string; name: string; ok: boolean; error?: string; pluginId?: string; icon?: string; log?: string[] }
   /** 卸载结果：与 install-result 同级，壳子据此 toast + 刷新列表 */
   | { type: 'uninstall-result'; pluginId: string; name: string; ok: boolean; error?: string }

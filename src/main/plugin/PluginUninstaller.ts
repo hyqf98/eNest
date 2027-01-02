@@ -51,11 +51,14 @@ export async function uninstallPlugin(pluginId: string): Promise<UninstallResult
       const sources = await pluginRegistry.getDevSourcePaths()
       const tree = installed ? await ownedInstallTree(pluginId, installed.version, sources) : null
       assertSelected()
-      return withClosedPlugin(pluginId, 'uninstall', async () => {
+      const removed = await withClosedPlugin(pluginId, 'uninstall', async () => {
         assertSelected()
         if (summary.rootPath) invalidatePluginFileCache(summary.rootPath)
         return uninstallClosed(pluginId, tree)
       })
+      // 关闭窗口、清理数据时其他页面仍可能按旧目录提交升级。释放安装锁前一并作废。
+      if (removed.ok) cancelPluginInstalls(pluginId)
+      return removed
     })
   } catch (error) {
     result = { ok: false, error: error instanceof Error ? error.message : String(error) }

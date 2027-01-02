@@ -69,6 +69,9 @@
     box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--t) 50%, transparent);
   }
   .shop-hit { width: 100%; height: 100%; text-align: left; justify-content: flex-start; border-radius: inherit; padding: 0 36px 0 clamp(10px, 6cqw, 16px); }
+  @media (hover: hover) and (pointer: fine) {
+    .shop-card[data-launchable] .shop-hit, .shop-card[aria-busy='true'] .shop-hit { padding-right: clamp(10px, 6cqw, 16px); }
+  }
   .shop-copy { display: grid; gap: 4px; }
   .shop-copy strong { font-size: calc(clamp(13px, 6.5cqw, 17px) * var(--font-scale)); font-weight: 610; }
   .shop-copy small, .shop-description { font-size: calc(11px * var(--font-scale)); color: var(--muted); }

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { formatBytes } from '@shared/format/bytes'
 import { parseRemoteMarket, type MarketPluginSummary } from '@main/plugin/market/marketMetadata'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { getActiveProxy } from '@main/proxy/proxyService'
@@ -113,6 +114,12 @@ export interface DownloadProgress {
   percent: number
   received: number
   total: number | null
+}
+
+/** 面板第一行展示下载量，第二行百分比包含解压和安装。 */
+export function packageDownloadStep({ received, total }: DownloadProgress): string {
+  const amount = formatBytes(received, 'zh-CN')
+  return total ? `${amount} / ${formatBytes(total, 'zh-CN')}` : `已下载 ${amount}`
 }
 
 export interface DownloadedPackage {

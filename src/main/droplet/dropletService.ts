@@ -9,7 +9,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { DropletActivityItem, DropletDemoScene, DropletEvent, DropletLevel, DropletMessageItem, DropletRequest, DropletState } from '@shared/types/droplet'
-import { NOTIFICATION_BODY_LIMIT, NOTIFICATION_QUEUE_LIMIT, NOTIFICATION_TITLE_LIMIT, normalizeNotification, systemNotificationText } from '@shared/notifications/notification'
+import { NOTIFICATION_BODY_LIMIT, NOTIFICATION_QUEUE_LIMIT, NOTIFICATION_TITLE_LIMIT, normalizeNotification, pluginErrorText, systemNotificationText } from '@shared/notifications/notification'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { settingsStore } from '@main/settings/SettingsStore'
@@ -244,7 +244,8 @@ export function dropletNotify(pluginId: string, raw: unknown): string {
   checkQueue()
   // 全部校验通过后才计入限流；被拒绝的调用不占额度。
   checkRate(owner.scope)
-  const message = pushMessage(owner, title, body, level as DropletLevel, code, input.icon === true)
+  const display = level === 'error' ? pluginErrorText(title, body, owner.pluginName) : { title, body }
+  const message = pushMessage(owner, display.title, display.body, level as DropletLevel, code, input.icon === true)
   // 退场时只入队。若上次窗口加载失败，新消息也会唤起原队首，避免长消息一直堵住队列。
   if (showHead() || (messageShown && !port?.isVisible())) void publish()
   return message.id

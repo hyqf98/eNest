@@ -3,7 +3,7 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerE
 import { SettingsIcon } from '@renderer/components/icons'
 import { Button } from '@renderer/components/ui/Button'
 import { IconButton } from '@renderer/components/ui/IconButton'
-import { EmptySelection, PrimaryAction, TileTools } from './DesktopControls'
+import { EmptySelection, PluginQuickUpdate, PrimaryAction, TileTools } from './DesktopControls'
 import { DesktopArt, DesktopIcon } from './DesktopMedia'
 import { pickLabel, type DesktopPlugin, type DesktopProps } from './desktop'
 import './toyDesktop.css'
@@ -174,6 +174,7 @@ export default function ToyDesktop(props: DesktopProps) {
                   <span className="toy-legend">{plugin.name}</span>
                 </span>
               </Button>
+              {!props.editing && <PluginQuickUpdate plugin={plugin} english={english} onUpdate={props.onUpdate} />}
               {plugin.installed && <TileTools plugin={plugin} desk={props} />}
             </div>
           ))}

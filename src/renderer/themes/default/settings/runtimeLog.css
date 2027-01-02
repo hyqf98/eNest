@@ -129,8 +129,9 @@
 /* 当前档位：左侧一条强调色竖条，配合文字色，比只变色更好认。 */
 .runtime-log-lines-menu button[aria-selected='true'] {
   position: relative;
-  color: var(--accent) !important;
-  font-weight: 500 !important;
+  background: var(--settings-selection-fill) !important;
+  color: var(--text) !important;
+  font-weight: 600 !important;
 }
 .runtime-log-lines-menu button[aria-selected='true']::before {
   content: '';
@@ -140,7 +141,7 @@
   bottom: 6px;
   width: 2px;
   border-radius: 1px;
-  background: var(--accent);
+  background: var(--settings-selected);
 }
 /* 下拉与搜索输入框自己画聚焦环，不在这里重复加外圈。 */
 .runtime-log-filters .ui-select-trigger:focus-visible,
@@ -188,8 +189,8 @@
 .runtime-log-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
 .runtime-log-row:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 /* 选中的行：强调色底 + 左侧竖条，在长列表里一眼能看出选了哪几段。 */
-.runtime-log-row.is-selected { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
-.runtime-log-row.is-selected:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.runtime-log-row.is-selected { background: var(--settings-selected-wash); box-shadow: inset 3px 0 0 var(--settings-selected); }
+.runtime-log-row.is-selected:hover { background: color-mix(in srgb, var(--settings-selected) 22%, var(--settings-inset-raised)); }
 /* 选中计数：跟在一排图标前面，用弱一档的字，避免和卡片标题抢注意力。 */
 .runtime-log-selection-count { flex: 0 0 auto; color: var(--text-2); font-size: calc(11.5px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .runtime-log-time { flex: 0 0 auto; color: var(--text-3); font-variant-numeric: tabular-nums; }

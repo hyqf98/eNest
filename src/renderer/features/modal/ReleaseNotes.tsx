@@ -5,8 +5,9 @@ import { MarkdownView } from '@renderer/components/MarkdownView'
 
 const HTML_NOTES = /^(?:<!--[\s\S]*?-->\s*)*<(?:p|br|h[1-6]|ul|ol|li|div|a|strong|em|pre|code|blockquote|table|details|section)\b/i
 
-export function ReleaseNotes({ source, fallback }: { source?: string; fallback: ReactNode }) {
-  const content = useMemo(() => {
+/** 空说明或净化后无正文时返回空值，由所在页面决定是否显示整个详情区。 */
+export function useReleaseNotes(source?: string) {
+  return useMemo(() => {
     const notes = source?.slice(0, 256 * 1024).trim()
     if (!notes) return null
     if (!HTML_NOTES.test(notes)) return <MarkdownView source={notes} />
@@ -14,5 +15,9 @@ export function ReleaseNotes({ source, fallback }: { source?: string; fallback: 
     return safe.textContent?.trim()
       ? <div className="markdown-body release-notes-html" dangerouslySetInnerHTML={{ __html: safe.innerHTML }} /> : null
   }, [source])
+}
+
+export function ReleaseNotes({ source, fallback }: { source?: string; fallback: ReactNode }) {
+  const content = useReleaseNotes(source)
   return <>{content ?? fallback}</>
 }

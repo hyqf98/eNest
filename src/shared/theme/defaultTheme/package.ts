@@ -113,7 +113,7 @@ const pack: ThemePackV2 = {
       {
         id: 'background', title: '背景与配色', titleEn: 'Background and colors', fields: [
           {
-            key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select',
+            key: 'backgroundType', label: '背景类型', labelEn: 'Background type', type: 'select', presentation: 'dropdown',
             default: background.kind, binding: { target: 'background', key: 'kind' },
             options: [
               { label: '无', labelEn: 'None', value: 'none' }, { label: '渐变氛围', labelEn: 'Gradient', value: 'gradient' },
@@ -167,16 +167,16 @@ const pack: ThemePackV2 = {
       {
         id: 'transitions', title: '过渡与启动', titleEn: 'Transitions and startup', fields: [
           {
-            key: 'detailTransition', label: '插件详情弹出', labelEn: 'Plugin details', type: 'select',
+            key: 'detailTransition', label: '插件详情弹出', labelEn: 'Plugin details', type: 'select', presentation: 'dropdown',
             default: layout.detailTransition, binding: { target: 'layout', key: 'detailTransition' },
             options: [
               { label: '轻弹', labelEn: 'Pop', value: 'pop' }, { label: '卡片展开', labelEn: 'From card', value: 'card' },
               { label: '淡入淡出', labelEn: 'Fade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' },
             ],
           },
-          { key: 'settingsTransition', label: '设置页切换', labelEn: 'Settings page transition', type: 'select', default: layout.settingsTransition,
+          { key: 'settingsTransition', label: '设置页切换', labelEn: 'Settings page transition', type: 'select', presentation: 'dropdown', default: layout.settingsTransition,
             options: [{ label: '边缘渐入', labelEn: 'Edge reveal', value: 'slide' }, { label: '交叉淡化', labelEn: 'Crossfade', value: 'fade' }, { label: '无动画', labelEn: 'None', value: 'none' }], binding: { target: 'layout', key: 'settingsTransition' } },
-          { key: 'splashType', label: '启动画面', labelEn: 'Splash screen', type: 'select', default: splash.type, options: [
+          { key: 'splashType', label: '启动画面', labelEn: 'Splash screen', type: 'select', presentation: 'dropdown', default: splash.type, options: [
             { label: '品牌色', labelEn: 'Brand', value: 'brand' },
             { label: '主题色', labelEn: 'Theme', value: 'none' },
             { label: '自定义图片', labelEn: 'Image', value: 'image' },
@@ -220,9 +220,21 @@ const pack: ThemePackV2 = {
       },
       {
         id: 'notifications', title: '通知样式', titleEn: 'Notifications', fields: [
-          { key: 'notificationLayout', label: '通知布局', labelEn: 'Notification layout', type: 'select', default: notifications.layout, options: [{ label: '标准卡片', labelEn: 'Standard card', value: 'card' }, { label: '紧凑', labelEn: 'Compact', value: 'compact' }, { label: '横幅', labelEn: 'Banner', value: 'banner' }], binding: { target: 'notification', key: 'layout' } },
-          { key: 'notificationAccent', label: '通知强调', labelEn: 'Notification accent', type: 'select', default: notifications.accent, options: [{ label: '侧边色条', labelEn: 'Side stripe', value: 'stripe' }, { label: '级别图标', labelEn: 'Level icon', value: 'icon' }, { label: '无', labelEn: 'None', value: 'none' }], binding: { target: 'notification', key: 'accent' } },
-          { key: 'notificationShadow', label: '通知阴影', labelEn: 'Notification shadow', type: 'select', default: notifications.shadow, options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '轻阴影', labelEn: 'Soft', value: 'soft' }, { label: '浮起', labelEn: 'Raised', value: 'raised' }], binding: { target: 'notification', key: 'shadow' } },
+          {
+            key: 'notificationLayout', label: '通知布局', labelEn: 'Notification layout', type: 'select', presentation: 'dropdown',
+            default: notifications.layout, binding: { target: 'notification', key: 'layout' },
+            options: [{ label: '标准卡片', labelEn: 'Standard card', value: 'card' }, { label: '紧凑', labelEn: 'Compact', value: 'compact' }, { label: '横幅', labelEn: 'Banner', value: 'banner' }],
+          },
+          {
+            key: 'notificationAccent', label: '通知强调', labelEn: 'Notification accent', type: 'select', presentation: 'dropdown',
+            default: notifications.accent, binding: { target: 'notification', key: 'accent' },
+            options: [{ label: '侧边色条', labelEn: 'Side stripe', value: 'stripe' }, { label: '级别图标', labelEn: 'Level icon', value: 'icon' }, { label: '无', labelEn: 'None', value: 'none' }],
+          },
+          {
+            key: 'notificationShadow', label: '通知阴影', labelEn: 'Notification shadow', type: 'select', presentation: 'dropdown',
+            default: notifications.shadow, binding: { target: 'notification', key: 'shadow' },
+            options: [{ label: '无', labelEn: 'None', value: 'none' }, { label: '轻阴影', labelEn: 'Soft', value: 'soft' }, { label: '浮起', labelEn: 'Raised', value: 'raised' }],
+          },
           { key: 'notificationRadius', label: '通知圆角', labelEn: 'Notification radius', type: 'slider', default: notifications.radius, min: 0, max: 24, step: 1, binding: { target: 'notification', key: 'radius' } },
           { key: 'notificationBorderWidth', label: '通知边框', labelEn: 'Notification border', type: 'slider', default: notifications.borderWidth, min: 0, max: 6, step: 0.1, binding: { target: 'notification', key: 'borderWidth' } },
           { key: 'notificationDensity', label: '通知密度', labelEn: 'Notification density', type: 'slider', default: notifications.density, min: 0.8, max: 1.2, step: 0.01, binding: { target: 'notification', key: 'density' } },

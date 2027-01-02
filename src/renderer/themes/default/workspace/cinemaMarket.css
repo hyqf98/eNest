@@ -153,6 +153,9 @@
     gap: clamp(8px, 6cqw, 14px);
     color: var(--ink);
   }
+  @media (hover: hover) and (pointer: fine) {
+    & .shop-card:is([data-launchable], [aria-busy='true']) .shop-hit { padding-inline-end: min(20px, 6cqw * var(--density)); }
+  }
   & .shop-hit .shop-logo {
     width: min(22cqw, 60cqh, 20cqw * var(--density));
     transition: transform .26s var(--animate);

@@ -13,7 +13,7 @@ import { useGeneralSettings } from './useGeneralSettings'
 import { usePluginSettings } from './usePluginSettings'
 import { useSettingsUpdates } from './useSettingsUpdates'
 import { PluginIcon } from '@renderer/components/PluginIcon'
-import { SettingsIcon, UserIcon, PaletteIcon, KeyboardIcon, TerminalIcon, DatabaseIcon, ActivityIcon, PencilIcon } from '@renderer/components/icons'
+import { SettingsIcon, UserIcon, PaletteIcon, KeyboardIcon, TerminalIcon, PlugIcon, ActivityIcon, PencilIcon } from '@renderer/components/icons'
 import { TooltipProvider } from '@renderer/components/ui/Tooltip'
 import './pluginSettings.css'
 import './settings.css'
@@ -21,7 +21,7 @@ import './settings.css'
 const ProfileSection = lazy(() => import('./ProfileSection').then(module => ({ default: module.ProfileSection })))
 const AppearanceSettingsSection = lazy(() => import('./AppearanceSettingsSection').then(module => ({ default: module.AppearanceSettingsSection })))
 const DevConsoleSection = lazy(() => import('./DevConsoleSection').then(module => ({ default: module.DevConsoleSection })))
-const PluginDataSection = lazy(() => import('./PluginDataSection').then(module => ({ default: module.PluginDataSection })))
+const PluginManagementSection = lazy(() => import('./PluginManagementSection').then(module => ({ default: module.PluginManagementSection })))
 const McpServiceSection = lazy(() => import('./McpServiceSection').then(module => ({ default: module.McpServiceSection })))
 const QuickSettingsSection = lazy(() => import('./QuickSettingsSection').then(module => ({ default: module.QuickSettingsSection })))
 const PerformanceSection = lazy(() => import('@renderer/themes/default/settings/performance/PerformanceSection').then(module => ({ default: module.PerformanceSection })))
@@ -35,7 +35,7 @@ const systemTabs = [
   { id: 'quick', label: 'settings.tabs.quick', Icon: KeyboardIcon },
   { id: 'performance', label: 'settings.tabs.performance', Icon: ActivityIcon },
   { id: 'dev', label: 'settings.tabs.dev', Icon: TerminalIcon },
-  { id: 'plugin-data', label: 'settings.tabs.pluginData', Icon: DatabaseIcon },
+  { id: 'plugin-data', label: 'settings.tabs.pluginData', Icon: PlugIcon },
 ] as const
 
 export function DefaultSettingsPage({ themePage, onPainted, readHomeFrame }: {
@@ -110,7 +110,7 @@ export function DefaultSettingsPage({ themePage, onPainted, readHomeFrame }: {
       case 'appearance': return <AppearanceSettingsSection />
       case 'quick': return <QuickSettingsSection />
       case 'dev': return <DevConsoleSection />
-      case 'plugin-data': return <PluginDataSection />
+      case 'plugin-data': return <PluginManagementSection />
       default: {
         const plugin = settingsPlugins.find(item => `p:${item.id}` === tab)
         return plugin ? <PluginSettingsSection pluginId={plugin.id} title={plugin.name}

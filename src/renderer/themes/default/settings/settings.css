@@ -1,5 +1,6 @@
 /* 默认主题设置页的控件尺寸、标签和切换层只作用于设置，不影响插件画布或目录卡片；过渡旧画面不可交互。 */
 @import '@renderer/themes/default/scrollEdge.css';
+@import './settingsSelection.css';
 /*
  * 这组嵌套表面变量必须先在 :root 上给默认值，再由 .page-settings 覆盖。
  * 顺序不能反：两条规则特异性相同（都是单个类/伪类），后面的赢。
@@ -126,9 +127,8 @@
 .settings-release-notes-heading { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px 8px; }
 .settings-release-notes-heading h3 { margin: 0; font-size: .93rem; font-weight: 600; color: var(--text); }
 .settings-release-notes-heading span { color: var(--text-2); font: .83rem var(--mono); }
-.settings-release-notes-body { box-sizing: border-box; height: 160px; padding: 4px 16px 12px; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; scrollbar-gutter: stable; user-select: text; }
+.settings-release-notes-body { box-sizing: border-box; max-height: 160px; padding: 4px 16px 12px; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; scrollbar-gutter: stable; user-select: text; }
 .settings-release-notes-body:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
-.settings-release-notes-body > .desc { margin: 0; }
 /* 设置卡片与标签栏共用同一层玻璃材质：标签栏是导航容器，但用户看到它应当是「同一套卡片」。
  * 两者的填充、模糊、描边、投影都由这组变量按「卡片透明度」一起变化。 */
 .page-settings :is(.s-card, .account-card, .settings-tabs) {
@@ -183,25 +183,6 @@
   padding: 4px;
   border-radius: var(--radius-lg);
 }
-/*
- * 当前标签要一眼可辨。底板和卡片是同一层白色玻璃，所以不能靠「更白」来区分：
- * 选中态叠一层由文字色派生的柔和晕染（浅色主题是淡灰、深色主题是淡白，两种主题自动成立），
- * 再配一条更实的边框。晕染不随「卡片透明度」变淡——卡片调到全透明时选中标识必须还在。
- */
-.page-settings .settings-tabs button.active {
-  background: color-mix(in srgb, var(--text) 15%, transparent);
-  border-color: color-mix(in srgb, var(--text) 26%, transparent);
-  box-shadow: none;
-}
-:root[data-theme="dark"] .page-settings .settings-tabs button.active {
-  background: color-mix(in srgb, var(--text) 20%, transparent);
-  border-color: color-mix(in srgb, var(--text) 32%, transparent);
-}
-/* 自绘面板与宿主面板共用主题选中色，切换时只移动标记。 */
-:root .page-settings[data-has-theme-page] .settings-tabs button.active {
-  background: color-mix(in srgb, var(--accent) 17%, var(--settings-glass-fill));
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-}
 /* 设置页内所有会画底的控件都统一到这一组透明度变量。
    为什么要一段收口规则：这些控件的底色分散在十几个文件里，各自被
    媒体背景、氛围、主题卡、面板等规则以不同特异性覆盖过，
@@ -209,7 +190,6 @@
    这里用 !important 一次性压到同一组变量，新增控件只要落进选择器就自动跟随。
    浮层（下拉弹层、右键菜单、建议列表）不在其中：它们压在半透明背景上必须不透明。
    标签栏也不在其中：它的底色由上面 ::before 的玻璃层负责，被 !important 压成嵌套表面色就不再是卡片。 */
-.page-settings .segmented,
 .page-settings .settings-combo,
 /* 独立下拉才铺底色。合并控件里的下拉必须排除：容器已经画了圆角框和底色，
    内部再铺一层，两层半透明叠起来比容器更实，圆角框里就浮出一个直角矩形色块。
@@ -221,15 +201,13 @@
 .page-settings .shortcut-keys,
 .page-settings .shortcut-editor,
 .page-settings .shortcut-recorder-input input,
-.page-settings .dev-plugin-item,
 .page-settings .mcp-endpoint,
 .page-settings .runtime-log-view:not(:has(> .settings-empty)),
 .page-settings .runtime-log-lines,
 .page-settings .runtime-log-preview,
 .page-settings .appearance-slider-cluster,
 .page-settings .appearance-recovery,
-.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn),
-.page-settings .hotkey-card,
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn, .hotkey-card):not(.active),
 .page-settings .plugin-slider-value,
 /* 文本输入框单独列出：它是设置页里出现最多、也最容易被别的规则盖掉的一类
    （提醒阈值、代理地址、插件设置项都用它），漏掉就会留下一个白块。
@@ -241,19 +219,12 @@
 .page-settings textarea:not(.settings-combo *, .expand-search *, .runtime-log-lines *) {
   background: var(--settings-inset-surface) !important;
 }
-/* 选中态和卡片本身使用更实的背景色。
-   标签栏的选中态不在其中：它压在同色的玻璃底板上，靠 !important 的嵌套表面色分不出来，见上面的晕染规则。 */
-.page-settings .segmented button.active,
-.page-settings input[type='checkbox'],
-.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn).active,
-.page-settings .hotkey-card.active,
-.page-settings .appearance-theme-card.btn,
+/* 透明材质只覆盖未选中的卡片，避免压掉选中项自己的底色。 */
+.page-settings .appearance-theme-card.btn:not(.is-active),
 .page-settings .profile-id-input,
 .page-settings .hotkey-card-custom .shortcut-recorder-input input {
   background: var(--settings-inset-raised) !important;
 }
-/* 开关开启态与强调色控件不参与上面两条：它们表达的是「已选中」，不是材质。 */
-.page-settings .switch.on { background: var(--accent) !important; }
 .page-settings .settings-tabs :is(.settings-tab, .tabs-more-toggle) { height: 32px; min-height: 32px; min-width: 0; padding-inline: 16px; font-size: calc(13px * var(--appearance-font-scale, 1)); }
 .page-settings .settings-tabs .tabs-more-toggle { gap: 5px; }
 .page-settings .s-card { padding: calc(24px * var(--settings-density)); margin-bottom: calc(20px * var(--settings-density)); box-shadow: none; }
@@ -309,11 +280,9 @@
 /* 宽档行里的复合控件：内容需要吸收剩余宽度时才铺满整列（路径、地址这类长文本），
    纯「下拉 + 图标」没有可延展的内容，铺满只会留一大片空白。
    数据目录这类「只读文字 + 图标」的容器也按内容收窄：路径本身有省略号，
-   不需要先占满 400px 再省略。端口类（.settings-combo-port）虽然有输入框，
-   但端口是固定窄列、没有可延展内容，同样按内容收窄。 */
+   不需要先占满 400px 再省略。 */
 .page-settings .field.field-wide > :nth-child(2) { justify-self: stretch; width: 100%; }
 .page-settings .field.field-wide > .settings-combo:not(:has(input, textarea)),
-.page-settings .field.field-wide > .settings-combo-port,
 .page-settings .field.field-wide > .data-root-control:not(:has(input, textarea)) {
   justify-self: end;
   width: auto;
@@ -358,8 +327,15 @@
   background: color-mix(in srgb, var(--text) 17%, var(--settings-inset-raised));
   border-color: var(--settings-inset-edge);
 }
-.page-settings .switch.on { background: var(--accent); border-color: transparent; }
-.page-settings .segmented { box-sizing: border-box; height: var(--settings-control-h); padding: 3px; margin: 0; gap: 3px; background: var(--settings-inset-surface); border-color: var(--settings-inset-edge); }
+.page-settings .segmented {
+  box-sizing: border-box;
+  height: var(--settings-control-h);
+  padding: 3px;
+  margin: 0;
+  gap: 3px;
+  background: color-mix(in srgb, var(--text) 6%, var(--settings-inset-surface));
+  border-color: var(--settings-inset-edge);
+}
 .page-settings .segmented button { box-sizing: border-box; height: 28px; min-height: 28px; padding: 0 12px; font-size: calc(13px * var(--appearance-font-scale, 1)); display: inline-flex; align-items: center; justify-content: center; }
 .page-settings :is(.chip, .font-slot-chip) { box-sizing: border-box; min-height: var(--settings-control-h); height: var(--settings-control-h); padding: 0 12px; border-radius: var(--radius-sm); font-size: calc(13px * var(--appearance-font-scale, 1)); }
 .page-settings .ui-select-trigger,
@@ -382,27 +358,46 @@
    本规则特异性高于组件自己的 .expand-search-input，所以内边距、字号都要在这里写回组件的值，
    否则文字会贴边、字号也会大一号。 */
 .page-settings .expand-search input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { height: auto; min-height: 0; padding: 0 8px 0 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: calc(12.5px * var(--appearance-font-scale, 1)); }
-/* 端口类合并控件（.settings-combo-port）里的端口紧跟冒号：去掉上面通用规则给的左内边距，
-   字体与字号取自只读前缀，「地址 : 端口」才读作一个整体。同理必须写在这里：
-   settingsCombo.css 里的同类规则特异性压不过上面那条 (0,6,0) 的通用输入框规则。 */
-.page-settings .settings-combo-port input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file']) { padding-left: 2px; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 /* 下面两条是「独立控件」的聚焦表现。复合控件（合并控件、图标展开搜索框）的内部不参与：
    它们的边框与圆角已清掉，外框和聚焦环都由容器画。内部若再画环，会画成一个没有圆角的矩形
    叠在容器外框上——下拉选中一项后收起时尤其明显（Radix 会把焦点交还触发器并命中 :focus-visible）。
    用 :not(.容器 *) 从源头排除，比事后堆特异性压它稳。 */
-.page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):not(.settings-combo *, .expand-search *):focus { outline: none; border-color: color-mix(in srgb, var(--accent) 72%, var(--border-strong)); }
+.page-settings .ui-select-trigger:not(.settings-combo *, .expand-search *):is(:enabled:hover, [data-state='open']),
+.page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):not(.settings-combo *, .expand-search *):focus {
+  outline: none;
+  border-color: var(--settings-selection-edge);
+}
 /* 键盘聚焦：边框 + 沿圆角贴合的柔光环；outline 置透明只为 forced-colors 保留可见描边。 */
-.page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):not(.settings-combo *, .expand-search *):focus-visible { outline: 2px solid transparent; outline-offset: 0; border-color: var(--accent); box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
+.page-settings :is(.ui-select-trigger, input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='file'])):not(.settings-combo *, .expand-search *):focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  border-color: var(--settings-selected);
+  box-shadow: var(--settings-focus);
+}
 .page-settings input[type='number'] { appearance: textfield; font-variant-numeric: tabular-nums; }
 .page-settings input::-webkit-inner-spin-button,
 .page-settings input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .page-settings input[type='range'] { appearance: none; width: var(--settings-control-width); min-width: 0; max-width: 100%; height: 4px; margin: 12px 0; padding: 0; border: 0; border-radius: 4px; background: var(--surface-3); cursor: pointer; }
-.page-settings input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border-strong); }
+/* 轨道提示当前进度，圆形滑块用细边和阴影与轨道分开。 */
+.page-settings .ui-slider-range { background: color-mix(in srgb, var(--settings-selected) 70%, var(--surface-3)); }
+.page-settings .ui-slider-thumb,
+.page-settings input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgb(0 0 0 / .17);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .18);
+}
 .page-settings input[type='range']:focus-visible { outline: 2px solid transparent; outline-offset: 0; }
-.page-settings input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--border-strong), var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
+.page-settings .ui-slider-thumb:focus-visible,
+.page-settings input[type='range']:focus-visible::-webkit-slider-thumb {
+  border-color: var(--settings-selected);
+  box-shadow: var(--settings-focus);
+}
 .page-settings input[type='checkbox'] { appearance: none; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; margin: 0; border: var(--appearance-border-width, 1px) solid var(--border-strong); border-radius: 4px; background: var(--settings-inset-raised); }
-.page-settings input[type='checkbox']:checked { background: var(--accent); border-color: var(--accent); }
-.page-settings input[type='checkbox']:checked::after { content: ''; width: 7px; height: 4px; border: solid var(--surface); border-width: 0 0 2px 2px; transform: rotate(-45deg) translateY(-1px); }
+.page-settings input[type='checkbox']:checked::after { content: ''; width: 7px; height: 4px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg) translateY(-1px); }
 .page-settings input[type='checkbox']:focus-visible { outline: 2px solid transparent; outline-offset: 0; box-shadow: var(--focus-ring, 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)); }
 .page-settings .path-actions { width: 100%; max-width: 100%; gap: 8px; }
 .page-settings .path-text { box-sizing: border-box; display: block; height: var(--settings-control-h); line-height: 34px; padding: 0 10px; font-size: calc(12px * var(--appearance-font-scale, 1)); }
@@ -612,7 +607,7 @@
   background: var(--settings-inset-raised);
   flex: 0 0 auto;
 }
-.open-with-provider.is-default { border-color: color-mix(in srgb, var(--accent) 48%, var(--border-strong)); background: var(--accent-soft); }
+.open-with-provider.is-default { border-color: var(--settings-selection-edge); background: var(--settings-selected-wash); }
 .open-with-provider.is-off { opacity: 0.6; }
 .open-with-provider-name {
   max-width: 180px;
@@ -626,8 +621,8 @@
 .open-with-primary {
   padding: 0 6px;
   border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--settings-selected);
+  color: var(--settings-on-selected);
   font-size: calc(10.5px * var(--appearance-font-scale, 1));
   font-weight: 600;
   line-height: 16px;
@@ -666,6 +661,8 @@
   color: var(--text-2); font-size: calc(12.5px * var(--appearance-font-scale, 1)); cursor: pointer; text-align: left;
 }
 .open-with-suggestions button:hover { background: var(--surface-2); color: var(--text); }
+.open-with-suggestions button[aria-selected='true'] { background: var(--settings-selection-fill); color: var(--text); font-weight: 600; }
+.open-with-suggestions button[aria-selected='true'] .open-with-suggestion-note { color: inherit; }
 .open-with-suggestions .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .open-with-suggestion-note { color: var(--text-3); font-size: calc(11px * var(--appearance-font-scale, 1)); flex: none; }
 .open-with-section .open-with-default-select { max-width: 200px; }

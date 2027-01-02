@@ -5,65 +5,83 @@ import type { DesktopPlugin } from './desktop'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from '@renderer/components/icons'
 import { DesktopCover } from './DesktopMedia'
+import { galleryKey, isCatalogScreenshot, screenshotImage, MarketImages } from './marketImages'
 import '@renderer/themes/default/workspace/productVisual.css'
 
 interface Props {
   plugin: DesktopPlugin
   active: boolean
   instant?: boolean
+  covers?: MarketImages
+  multipleCards?: boolean
 }
 
 const GALLERY_ROTATE_MS = 4000
 
-function GalleryImage({ url, visible, requested, label, onReady, onFailed, onFadeEnd }: {
-  url: string; visible: boolean; requested: boolean; label: string
+function GalleryImage({ url, cache, visible, requested, label, onReady, onFailed, onFadeEnd }: {
+  url: string; cache?: MarketImages; visible: boolean; requested: boolean; label: string
   onReady: (url: string) => void; onFailed: (url: string) => void; onFadeEnd: (url: string) => void
 }) {
-  const imageRef = useRef<HTMLImageElement>(null)
-  const onReadyRef = useRef(onReady)
-  onReadyRef.current = onReady
+  const slotRef = useRef<HTMLSpanElement>(null)
+  const imageRef = useRef<HTMLImageElement>()
+  const callbacks = useRef({ onReady, onFailed })
+  callbacks.current = { onReady, onFailed }
+  // 卡片和放大预览轮流接管原图节点，避免再次请求同一地址。
+  useLayoutEffect(() => {
+    const cached = cache?.acquire(url)
+    const image = cached ?? screenshotImage(url, 'high')
+    imageRef.current = image
+    image.className = 'product-gallery-image'
+    slotRef.current!.append(image)
+    return () => {
+      image.remove()
+      if (cached) cache?.cancelPending(url, cached)
+      else image.removeAttribute('src')
+    }
+  }, [url, cache])
   useLayoutEffect(() => {
     const image = imageRef.current!
-    image.src = url
-    return () => { image.removeAttribute('src') }
-  }, [url])
+    image.classList.toggle('is-visible', visible)
+    image.alt = visible ? label : ''
+    image.setAttribute('aria-hidden', String(!visible))
+  }, [url, cache, visible, label])
   useLayoutEffect(() => {
     if (!requested) return
     const image = imageRef.current!
+    image.fetchPriority = 'high'
     let cancelled = false
-    let decoding = false
-    const decode = () => {
-      if (decoding) return
-      decoding = true
-      void image.decode().catch(() => undefined).then(() => {
-        if (!cancelled && image.naturalWidth > 0) onReadyRef.current(url)
-      })
-    }
-    image.addEventListener('load', decode)
-    if (image.complete && image.naturalWidth > 0) decode()
-    return () => { cancelled = true; image.removeEventListener('load', decode) }
-  }, [url, requested])
-  return <img ref={imageRef} className={`product-gallery-image${visible ? ' is-visible' : ''}`}
-    alt={visible ? label : ''} aria-hidden={!visible} loading={requested ? 'eager' : 'lazy'} decoding="async"
-    referrerPolicy="no-referrer" draggable={false} onError={() => onFailed(url)}
+    // decode 同时等待加载和解码。经过圆点或翻页离开时，旧请求不得更新当前图库。
+    void image.decode().catch(() => undefined).then(() => {
+      if (cancelled) return
+      if (image.naturalWidth > 0) callbacks.current.onReady(url)
+      else callbacks.current.onFailed(url)
+    })
+    return () => { cancelled = true }
+  }, [url, cache, requested])
+  return <span ref={slotRef}
     onTransitionEnd={event => { if (event.propertyName === 'opacity' && !visible) onFadeEnd(url) }} />
 }
 
 /** 真实截图图库；失效图片自动跳过，没有截图时只展示插件身份。 */
-export function ProductVisual({ plugin, active, instant }: Props) {
+export function ProductVisual({ plugin, active, ...options }: Props) {
   if (!active) return null
   const sources = [...new Set(plugin.screenshots?.map(source => source.trim()).filter(Boolean))].slice(0, 8)
   if (!sources.length) return <DesktopCover plugin={plugin} />
-  return <ProductGallery key={[plugin.id, plugin.version, ...sources].join('|')} plugin={plugin} sources={sources} instant={instant} />
+  return <ProductGallery key={galleryKey(plugin)} plugin={plugin} sources={sources} {...options} />
 }
 
-function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { sources: string[] }) {
+function ProductGallery({ plugin, instant, sources, covers, multipleCards }: Omit<Props, 'active'> & { sources: string[] }) {
   const { locale } = useI18n()
   const english = locale === 'en-US'
   const [selected, setSelected] = useState<string | undefined>(sources[0])
   const [failed, setFailed] = useState<Set<string>>(() => new Set())
-  const [frames, setFrames] = useState<{ displayed?: string; outgoing?: string; pendingReady?: string }>({})
+  const [screenshots] = useState(() => new MarketImages(sources.slice(1).filter(url => isCatalogScreenshot(plugin.id, url)), 1))
+  // 已预热的封面第一帧就显示，省掉空白帧、加载提示和从空白开始的淡入。
+  const [frames, setFrames] = useState<{ displayed?: string; outgoing?: string; pendingReady?: string }>(() => ({
+    displayed: covers?.loaded(sources[0]) ? sources[0] : undefined,
+  }))
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const figureRef = useRef<HTMLElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -76,12 +94,24 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
   const position = Math.max(0, available.indexOf(source))
   const displayed = frames.displayed && available.includes(frames.displayed) ? frames.displayed : undefined
   const ready = Boolean(source && source === displayed)
-  // 仅保留正在显示、淡出和最新请求的三张图，过期的解码结果按图片地址丢弃。
+  // 未选中的图片留在缓存，只有淡出、显示和请求中的图片进入页面。
   const slots = [...new Set([frames.outgoing, displayed, source].filter((url): url is string => Boolean(url && available.includes(url))))]
   const screenshotLabel = english ? `${plugin.name} screenshots` : `${plugin.name}功能截图`
   const viewLabel = english ? 'View screenshot' : '查看大图'
   const previousLabel = english ? 'Previous screenshot' : '上一张截图'
   const nextLabel = english ? 'Next screenshot' : '下一张截图'
+
+  // 停在同一个插件后逐张预取后续圆点。并排展示多张独立卡片时，仅在用户选图时预取。
+  const preload = Boolean(displayed && (!multipleCards || choosing || previewOpen))
+  useEffect(() => {
+    if (!preload) return
+    const timer = window.setTimeout(() => screenshots.start(), 180)
+    return () => {
+      window.clearTimeout(timer)
+      screenshots.pause()
+    }
+  }, [screenshots, preload])
+  useLayoutEffect(() => () => screenshots.clear(), [screenshots])
 
   useLayoutEffect(() => {
     setFrames(current => {
@@ -112,9 +142,9 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
     return () => clearTimeout(timer)
   }, [frames.outgoing, frames.displayed, finishFade, instant])
 
-  // 每次只渲染当前插件的预览。看大图时暂停自动切换。
+  // 加载耗时不从展示时间里扣除。预览大图、悬停选图时暂停自动切换。
   useEffect(() => {
-    if (instant || available.length < 2 || previewOpen) return
+    if (!ready || instant || available.length < 2 || previewOpen || choosing) return
     if (typeof document !== 'undefined' && document.hidden) return
     const timer = window.setTimeout(() => {
       const current = available.indexOf(sourceRef.current ?? '')
@@ -123,9 +153,9 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
       setSelected(next)
     }, GALLERY_ROTATE_MS)
     return () => window.clearTimeout(timer)
-  }, [instant, available.join('\u0000'), source, previewOpen])
+  }, [ready, instant, available.join('\u0000'), source, previewOpen, choosing])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
     if (previewOpen && source) {
@@ -185,9 +215,10 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
   }
   const markFailed = (url: string) => setFailed(current => current.has(url) ? current : new Set(current).add(url))
 
-  const renderImages = () => slots.map((url) => (
+  const images = slots.map((url) => (
     <GalleryImage
       key={url}
+      cache={url === sources[0] ? covers : screenshots}
       url={url} visible={url === displayed} requested={url === source}
       label={`${plugin.name}${english ? ' screenshot ' : '截图 '}${available.indexOf(url) + 1}`}
       onReady={markLoaded} onFailed={markFailed}
@@ -211,7 +242,7 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
         onClick={openPreview}
       >
         {renderLoading()}
-        {renderImages()}
+        {!previewOpen && images}
         <span className="product-image-expand" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" />
@@ -224,6 +255,8 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
           className="product-gallery-controls"
           role="group"
           aria-label={english ? 'Choose screenshot' : '切换功能截图'}
+          onPointerEnter={event => { if (event.pointerType === 'mouse') setChoosing(true) }}
+          onPointerLeave={() => setChoosing(false)}
           onPointerDown={(event) => event.stopPropagation()}
         >
           {available.map((url, index) => <button key={url} className="product-gallery-dot" type="button"
@@ -231,6 +264,7 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
             aria-label={english ? `Show screenshot ${index + 1} of ${available.length}` : `查看第 ${index + 1} 张截图，共 ${available.length} 张`}
             aria-current={index === position ? 'true' : undefined}
             onKeyDown={event => onDotKeyDown(event, index)}
+            onPointerEnter={event => { if (event.pointerType === 'mouse') setSelected(url) }}
             onClick={() => setSelected(url)}><span aria-hidden="true" /></button>)}
           <span className="product-gallery-position" aria-live="polite" aria-atomic="true">
             {english ? `Screenshot ${position + 1} of ${available.length}` : `第 ${position + 1} 张，共 ${available.length} 张`}
@@ -257,7 +291,7 @@ function ProductGallery({ plugin, instant, sources }: Omit<Props, 'active'> & { 
           </header>
           <div className="product-preview-image" aria-busy={!ready}>
             {renderLoading()}
-            {previewOpen && renderImages()}
+            {previewOpen && images}
           </div>
           <footer className="product-preview-footer">
             <span className="product-preview-hint">{english ? 'Esc to close' : 'Esc 关闭'}</span>

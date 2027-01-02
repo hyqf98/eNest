@@ -54,6 +54,7 @@ export function useDesktopPages(controller: DefaultWorkspaceController, page: De
   const ref = useRef<HTMLDivElement>(null)
   const [visited, setVisited] = useState<string>()
   const market = page === 'catalog'
+  const [marketInView, setMarketInView] = useState(market)
   const go = useCallback((toMarket: boolean) => {
     const book = ref.current
     if (!book) return
@@ -71,11 +72,16 @@ export function useDesktopPages(controller: DefaultWorkspaceController, page: De
     if (!book) return
     const leaves = Array.from(book.children).filter((child): child is HTMLElement => child instanceof HTMLElement)
     let height = book.clientHeight
-    let loaded = false
+    let inView: boolean | undefined
     const sync = () => {
       if (!height) return
       const progress = Math.max(0, Math.min(1, book.scrollTop / height))
-      if (progress > 0 && !loaded) { loaded = true; setVisited(variant) }
+      // 市场刚露出时就加载大图，无需等翻过整屏的一半。退回首屏后释放预热资源。
+      if (inView !== (progress > 0)) {
+        inView = progress > 0
+        setMarketInView(inView)
+        if (inView) setVisited(variant)
+      }
       const current = Math.round(progress)
       leaves.forEach((leaf, index) => {
         const inactive = index !== current
@@ -97,5 +103,5 @@ export function useDesktopPages(controller: DefaultWorkspaceController, page: De
     book.addEventListener('scroll', sync)
     return () => { observer.disconnect(); book.removeEventListener('scroll', sync) }
   }, [controller, market, animate, variant])
-  return { go, bookRef: ref, visitMarket: market || visited === variant }
+  return { go, bookRef: ref, visitMarket: market || visited === variant, marketInView: market || marketInView }
 }

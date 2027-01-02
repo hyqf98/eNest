@@ -6,6 +6,7 @@
  * 关键依赖：pathsService、PluginInstaller（manifest 解析）、
  * marketClient（远程列表与资产下载）、pluginEnabledStore（启用状态）。
  */
+import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -17,12 +18,14 @@ import type { PluginUiConfig } from '@shared/types/plugin/presentation'
 import type { ThemePack } from '@shared/types/appearanceRegistration'
 import { resolvePluginUi } from '@shared/types/plugin/presentation'
 import { pluginProtocolUrl } from '@shared/plugin/identity'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { getAppPaths, getAppPathsGeneration, retainAppPaths } from '@main/paths/pathsService'
 import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
 import { ownedPackageVersion } from './packageOwnership'
 import { installFromDirectory, installFromZip, withInstallLock, beginPluginInstall, type InstallResult } from '@main/plugin/PluginInstaller'
 import {
   downloadPluginPackage,
+  packageDownloadStep,
   type MarketPluginSummary
 } from '@main/plugin/market/marketClient'
 import {
@@ -635,6 +638,7 @@ private removeThemePackContributions(pluginId: string): void {
         ...dev,
         installed: true,
         dev: true,
+        latestVersion: undefined,
         enabled,
         rootPath: enabled ? dev.rootPath : undefined,
         ...(manifest ? {
@@ -647,7 +651,8 @@ private removeThemePackContributions(pluginId: string): void {
           contributes: normalizeContributes(manifest.contributes)
         } : {})
       }
-      return withUpdateHint(mergeMarketMetadata(summary, remote), remote)
+      // 开发目录始终负责这个入口。安装市场包不能替换正在调试的源码。
+      return mergeMarketMetadata(summary, remote)
     }
     const installed = this.installed.get(id)
     if (installed) {
@@ -658,15 +663,10 @@ private removeThemePackContributions(pluginId: string): void {
     // 否则市场会显示「安装」，用户看不出自己装过的插件为什么不见了。
     const brokenVersion = this.brokenInstalls.get(id)
     if (brokenVersion && remote) {
-      const summary = remoteToSummary(remote, isEnabledSync(id))
-      return {
-        ...summary,
-        // 报告磁盘上的真实版本，而不是市场版本；latestVersion 由远程版本提供，
-        // 前端据此显示「升级」，装完即替换掉损坏的目录。
-        version: brokenVersion,
-        installed: true,
-        latestVersion: remote.version
-      }
+      const summary = { ...remoteToSummary(remote, isEnabledSync(id)), version: brokenVersion, installed: true, broken: true }
+      // 仅损坏的安装允许用同版包修复，安装器仍须确认原目录归属。
+      if (remote.assetUrl && remote.version === brokenVersion) return { ...summary, latestVersion: brokenVersion }
+      return withUpdateHint(summary, remote)
     }
     if (remote) return remoteToSummary(remote, isEnabledSync(id))
     return null
@@ -679,6 +679,18 @@ private removeThemePackContributions(pluginId: string): void {
   }
 
   getInstalledPackage(id: string): Readonly<InstalledPlugin> | undefined { return this.installed.get(id) }
+
+  /** 下载完成和文件写入都不能证明更新已生效。以运行时实际选择的目录、版本和构建为准。 */
+  requireActiveMarketBuild(result: InstallResult): PluginSummary {
+    const { id, version } = result.manifest
+    const selected = this.installed.get(id)
+    const summary = this.get(id)
+    if (!summary?.installed || summary.dev || summary.version !== version || selected?.rootPath !== result.dest
+      || selected.buildRevision !== result.buildRevision) {
+      throw new Error(`插件 ${version} 未生效，请刷新插件列表后检查当前版本。`)
+    }
+    return summary
+  }
 
   async getDevSourcePaths(): Promise<string[]> {
     const saved = await readDevPluginRecords(true)
@@ -765,12 +777,7 @@ private removeThemePackContributions(pluginId: string): void {
       onProgress: (p) => {
         // 下载映射到 0–70
         const pct = Math.round(p.percent * 0.7)
-        onProgress?.(
-          Math.max(2, pct),
-          p.total
-            ? `下载中 ${pct}%（${Math.round(p.received / 1024)}KB / ${Math.round(p.total / 1024)}KB）`
-            : '下载中…'
-        )
+        onProgress?.(Math.max(2, pct), packageDownloadStep(p))
       }
     })
     try {
@@ -779,12 +786,16 @@ private removeThemePackContributions(pluginId: string): void {
       const result = await installFromZip(pkg.path, root, (p, step) => {
         onProgress?.(72 + Math.round(p * 0.28), step)
       }, operation, (published) => this.publishInstalledBuild(published), { id, version: remote.version }, { kind: 'market' })
-      // 安装成功后清理同 id 下更旧的版本目录（保留刚写入的）
-      await withInstallLock(result.manifest.id, async () => {
-        if (generation === getAppPathsGeneration() && this.installed.get(result.manifest.id)?.rootPath === result.dest) await this.cleanupOldVersions(result.manifest.id, result.dest)
+      await this.refreshInstalledPlugin(id)
+      // 获取安装锁后重新确认生效的构建，避免清理另一项安装仍然需要的旧目录。
+      await withInstallLock(id, async () => {
+        if (generation !== getAppPathsGeneration()) throw new Error('Plugin installation data root changed')
+        this.requireActiveMarketBuild(result)
+        await this.cleanupOldVersions(id, result.dest)
       })
+      const summary = this.requireActiveMarketBuild(result)
       onProgress?.(100, '安装完成')
-      return this.get(result.manifest.id)!
+      return summary
     } finally {
       await pkg.cleanup()
     }
@@ -861,18 +872,23 @@ private removeThemePackContributions(pluginId: string): void {
     if (inflight) return inflight
 
     const task = (async (): Promise<PluginSummary> => {
-      // 远程下载
-      if (this.getRemoteEntry(id)?.assetUrl) {
+      // 自动安装也必须终结同一条下载记录。事件只由共享任务发送一次。
+      const remote = this.getRemoteEntry(id)
+      if (remote?.assetUrl) {
         logInfo('registry', `ensureInstalled → remote download ${id}`)
-        return this.installFromRemote(id, (percent, step) => {
-          sendShellEvent({
-            type: 'install-progress',
-            jobId: `ensure-${id}`,
-            name: this.getRemoteEntry(id)?.name ?? id,
-            progress: percent,
-            step
+        const job = { jobId: randomUUID(), pluginId: id, name: remote.name || id }
+        try {
+          const installed = await this.installFromRemote(id, (progress, step) => {
+            sendShellEvent({ type: 'install-progress', ...job, progress, step })
           })
-        })
+          sendShellEvent({ type: 'install-result', ...job, ok: true, icon: installed.icon })
+          sendShellEvent({ type: 'plugins-changed' })
+          return installed
+        } catch (error) {
+          sendShellEvent({ type: 'install-result', ...job, ok: false,
+            error: pluginErrorMessage(error, '安装失败，请在下载管理中查看日志。'), log: [String(error).slice(0, 2048)] })
+          throw error
+        }
       }
       throw new Error(
         `plugin not installable: ${id}（远程市场无可用资产；本地插件请在开发者控制台加载）`

@@ -59,7 +59,7 @@ export interface InstallResult {
 export type InstallPublished = (result: InstallResult) => void
 
 export interface PluginInstallLifecycleHooks {
-  beforeReplace?: (pluginId: string, dest: string) => Promise<void | ((restorable: boolean) => void)>
+  beforeReplace?: (pluginId: string, dest: string, source?: PluginSourceInput['kind']) => Promise<void | ((restorable: boolean) => void)>
   afterReplace?: (pluginId: string, dest: string) => Promise<void>
 }
 let lifecycleHooks: PluginInstallLifecycleHooks = {}
@@ -486,7 +486,7 @@ export async function installFromFolder(
       assertInstallCurrent(manifest.id, operation)
       await existingOwnedDirectory(destRoot, manifest.id, version)
       // The old renderer must release files before Windows can replace an installed build.
-      release = await lifecycleHooks.beforeReplace?.(manifest.id, dest)
+      release = await lifecycleHooks.beforeReplace?.(manifest.id, dest, source?.kind)
       assertInstallCurrent(manifest.id, operation)
       await mkdir(join(destRoot, manifest.id), { recursive: true })
       if (await existingOwnedDirectory(destRoot, manifest.id, version)) {

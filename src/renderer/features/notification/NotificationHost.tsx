@@ -56,15 +56,16 @@ export function NotificationCard({ item, onDismiss, visible = true, onOpenLink }
     if (ref.current) void notifyOut(ref.current).then(() => onDismiss(item.id))
     else onDismiss(item.id)
   }, [item.id, onDismiss])
+  const copyLabel = copied ? '已复制' : item.errorDetail ? '复制原始错误详情' : '复制错误'
   const copy = useCallback(async () => {
     const title = item.title || LABELS[item.level]
     const text = notificationPlainText(item.body, item.format)
-    if (!await copyPlainText(text ? `${title}\n${text}` : title)) return
+    if (!await copyPlainText(item.errorDetail ?? (text ? `${title}\n${text}` : title))) return
     // Inline feedback only: pushing a new notification would recurse into this surface.
     setCopied(true)
     window.clearTimeout(copyTimer.current)
     copyTimer.current = window.setTimeout(() => setCopied(false), 1200)
-  }, [item.body, item.format, item.level, item.title])
+  }, [item.body, item.errorDetail, item.format, item.level, item.title])
 
   useEffect(() => {
     const element = ref.current
@@ -121,7 +122,7 @@ export function NotificationCard({ item, onDismiss, visible = true, onOpenLink }
     </div>
     {item.level === 'error'
       ? <div className="notify-actions">
-        <button className="notify-action" type="button" aria-label={copied ? '已复制' : '复制错误'} title={copied ? '已复制' : '复制错误'} data-copied={copied || undefined} onClick={() => void copy()}>
+        <button className="notify-action" type="button" aria-label={copyLabel} title={copyLabel} data-copied={copied || undefined} onClick={() => void copy()}>
           <span className="notify-action-icon" aria-hidden="true">
             {copied
               ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>

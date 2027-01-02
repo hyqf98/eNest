@@ -11,6 +11,7 @@ import { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { useI18n } from '@renderer/hooks/useI18n'
 import { useShellStore } from '@renderer/stores/shellStore'
 import { notify } from '@renderer/features/notification/notifyService'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { shellApi } from '@renderer/services/shellApi'
 import { normalizePluginMemoryMonitor, type PluginMemoryMonitorSettings } from '@shared/types/pluginMemory'
 import type { PerformanceFrame, PerformancePluginProcess, PerformancePluginRow } from '@shared/types/performance'
@@ -69,7 +70,7 @@ export function PerformancePluginList({ frame, previous, focusPluginId, focusReq
         return next
       })
     } catch (error) {
-      notify.error(t('settings.performanceTab.closeFailed', { name: row.name, error: error instanceof Error ? error.message : String(error) }))
+      notify.error(t('settings.performanceTab.closeFailed', { name: row.name, error: pluginErrorMessage(error, '请稍后重试。') }))
     } finally {
       setClosing(previous => { const next = new Set(previous); next.delete(row.pluginId); return next })
     }
@@ -132,8 +133,10 @@ export function PerformancePluginList({ frame, previous, focusPluginId, focusReq
             ]}
             onChange={setSort}
           />
-          <IconButton label={t('settings.performance.open')} icon={<MonitorPlayIcon />} data-active={captureActive || undefined} onClick={() => togglePanel('capture')} />
-          <IconButton label={t('settings.performanceTab.monitorSettings')} icon={<SettingsIcon />} onClick={() => togglePanel('settings')} />
+          <IconButton label={t('settings.performance.open')} icon={<MonitorPlayIcon />} aria-expanded={panel === 'capture'}
+            data-active={captureActive || undefined} onClick={() => togglePanel('capture')} />
+          <IconButton label={t('settings.performanceTab.monitorSettings')} icon={<SettingsIcon />} aria-expanded={panel === 'settings'}
+            onClick={() => togglePanel('settings')} />
         </div>
       </div>
       {frame && <p className="perf-plugins-summary">

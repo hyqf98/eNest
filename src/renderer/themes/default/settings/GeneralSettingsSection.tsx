@@ -11,7 +11,7 @@ import { ArrowRightIcon, DownloadIcon, FolderOpenIcon, FolderPlusIcon, PlayIcon,
 import { LOG_RETENTION_DAYS_OPTIONS } from '@shared/types/logging'
 import type { DropletDemoScene } from '@shared/types/droplet'
 import { Input } from '@renderer/components/ui/Input'
-import { ReleaseNotes } from '@renderer/features/modal/ReleaseNotes'
+import { useReleaseNotes } from '@renderer/features/modal/ReleaseNotes'
 import { GpuRenderingSetting } from '@renderer/features/settings/GpuRenderingSetting'
 import { shellApi } from '@renderer/services/shellApi'
 import { toastStore } from '@renderer/features/notification/useToast'
@@ -58,6 +58,7 @@ export function GeneralSettingsSection({ settings, updates }: {
   } = settings
   const { updateState, checkingUpdate, handleCheckUpdate, handleDownloadUpdate, handleInstallUpdate } = updates
   const version = availableUpdateVersion(updateState)
+  const releaseNotes = useReleaseNotes(version ? updateState?.releaseNotes : undefined)
   const checking = checkingUpdate || updateState?.status === 'checking'
   const rootPath = loadingGeneral ? <span className="pk-loading-state is-compact" role="status">{t('common.loading')}</span> : dataRoot || '—'
   return (
@@ -259,13 +260,13 @@ export function GeneralSettingsSection({ settings, updates }: {
           )}
         </div>
       </Field>
-      {version && <div key={version} className="settings-release-notes">
+      {version && releaseNotes && <div key={version} className="settings-release-notes">
         <div className="settings-release-notes-heading">
           <h3 id="settings-release-notes-title">{t('update.dialog.notesTitle')}</h3>
           <span>v{version}</span>
         </div>
         <div className="settings-release-notes-body" role="region" aria-labelledby="settings-release-notes-title" tabIndex={0}>
-          <ReleaseNotes source={updateState?.releaseNotes} fallback={<p className="desc">{t('update.dialog.notesEmpty')}</p>} />
+          {releaseNotes}
         </div>
       </div>}
     </Card>

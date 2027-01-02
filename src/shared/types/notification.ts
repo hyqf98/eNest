@@ -47,6 +47,8 @@ export interface NotificationItem {
   channel: NotificationChannel
   /** 通知来源由宿主赋值，插件不能自行冒用别的来源。 */
   source?: string
+  /** 仅供覆盖窗的「复制错误」使用，插件无法通过通知参数设置。 */
+  errorDetail?: string
 }
 
 /** 系统通知的最小结构化参数；长度上限沿用覆盖窗的标题与正文上限。 */

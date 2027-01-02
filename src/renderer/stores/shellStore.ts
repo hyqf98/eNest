@@ -16,6 +16,7 @@ import type { PluginSummary } from '@shared/types/plugin/market'
 import type { PluginTab, ShellView } from '@shared/types/plugin/tabs'
 import type { TabStyle } from '@shared/types/appearanceRegistration'
 import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/plugin/marketPresentation'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { t } from '@renderer/i18n'
 import { shellApi } from '@renderer/services/shellApi'
 import { toastStore } from '@renderer/features/notification/useToast'
@@ -257,7 +258,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
       // Tab、active 和 ready 均由宿主快照推进，IPC 返回不代表页面加载完成。
       get().appendLog('info', `[host] open ${id}`)
     } catch (error) {
-      toastStore.getState().push(`启动失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+      toastStore.getState().push(`「${plugin.name}」启动失败：${pluginErrorMessage(error, '请重新打开插件。')}`, 'error')
     }
   },
 
@@ -270,7 +271,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
       await shellApi.closePlugin(tabId)
       get().appendLog('info', `[host] close ${gone.pluginId}`)
     } catch (error) {
-      toastStore.getState().push(`关闭失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+      toastStore.getState().push(pluginErrorMessage(error, '关闭插件失败，请稍后重试。'), 'error')
     } finally {
       closingTabs.delete(tabId)
     }
@@ -282,7 +283,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
       // 宿主负责 lazy/crashed/hibernated 的唤醒，所有入口共用同一流程。
       await shellApi.activatePlugin(tabId)
     } catch (error) {
-      toastStore.getState().push(`切换失败：${error instanceof Error ? error.message : String(error)}`, 'error')
+      toastStore.getState().push(pluginErrorMessage(error, '切换插件失败，请重新打开插件。'), 'error')
     }
   },
 
@@ -326,7 +327,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
         return
       }
       get().appendLog('warn', `[dev] load failed: ${msg}`)
-      toastStore.getState().push(`加载本地插件失败：${msg}`, 'error')
+      toastStore.getState().push(pluginErrorMessage(e, '加载本地插件失败，请查看开发日志。'), 'error')
     }
   },
 
@@ -357,7 +358,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         get().appendLog('warn', `[dev] ${name} (${id}) debug start failed: ${message}`)
-        failures.push(total === 1 ? message : name)
+        failures.push(total === 1 ? pluginErrorMessage(error, '请查看开发日志。') : name)
       } finally {
         const remaining = new Set(get().debugStarts)
         remaining.delete(id)
@@ -386,8 +387,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
       get().appendLog('info', `[dev] debug stop ${pluginId}`)
       toastStore.getState().push('调试已停止')
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      toastStore.getState().push(`停止调试失败：${msg}`)
+      toastStore.getState().push(pluginErrorMessage(e, '停止调试失败，请重试。'), 'error')
     }
   },
 
@@ -399,8 +399,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
       get().appendLog('info', `[dev] removed ${pluginId}`)
       toastStore.getState().push('已从开发列表移除', 'success')
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      toastStore.getState().push(`移除失败：${msg}`)
+      toastStore.getState().push(pluginErrorMessage(e, '移除开发插件失败，请重试。'), 'error')
     }
   },
 

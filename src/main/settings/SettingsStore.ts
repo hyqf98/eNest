@@ -11,6 +11,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { nativeTheme } from 'electron'
 import type { GeneralSettings as SharedGeneralSettings } from '@shared/types/generalSettings'
+import type { FileSearchPreferences } from '@shared/types/fileSearch'
 import type { PluginLaunchConfig } from '@shared/types/plugin/presentation'
 import type { PluginLaunchSettings } from '@shared/types/plugin/launchSettings'
 import { normalizeMcpToolSwitch, normalizeMcpToolSwitchSettings } from '@shared/types/mcpToolSwitch'
@@ -113,6 +114,15 @@ function appearanceInputs(data: SettingsData): unknown[] {
   return [data.appearance, data.theme, fontFamily, fontFamilyEn, fontSizeScale, animationLevel, splashBackground, tabStyle, customFonts, dataRoot]
 }
 
+/** 旧设置仅保留开关与已选目录的偏好。目录范围由文件检索服务在使用前复核。 */
+function normalizeFileSearch(value: FileSearchPreferences): FileSearchPreferences {
+  return {
+    enabled: value?.enabled === true,
+    paused: value?.paused === true,
+    roots: Array.isArray(value?.roots) ? value.roots.filter(root => typeof root === 'string') : []
+  }
+}
+
 /** 路由表结构校验：只保留 `ext`/`scheme` 两桶的 string→string，限制规模 */
 function normalizeOpenWithRoutes(raw: unknown): OpenWithRoutes {
   const out = emptyOpenWithRoutes()
@@ -195,9 +205,10 @@ export class SettingsStore {
       this.data = this.mergeDefaults(raw)
     }
     this.appearanceInputRevision++
-    // Persist removal of legacy hotkey fields before registering the migrated bindings.
-    if (Object.values((this.fileFallback ? raw : stored)?.pluginLaunch ?? {})
-      .some(config => config && Object.hasOwn(config, 'hotkey'))) this.flushNow()
+    // 启动时一并清除已迁移的快捷键和废弃的文件检索配置。
+    const previous = this.fileFallback ? raw : stored
+    if (!isDeepStrictEqual(previous?.general?.fileSearch, this.data.general.fileSearch) ||
+      Object.values(previous?.pluginLaunch ?? {}).some(config => config && Object.hasOwn(config, 'hotkey'))) this.flushNow()
   }
 
   /** 合并默认值与存量数据（浅合并，theme.overrides 单独保底） */
@@ -211,6 +222,7 @@ export class SettingsStore {
     const general = { ...DEFAULTS.general, ...raw.general }
     if (getFixedDataRoot() !== undefined) delete general.dataRoot
     Reflect.deleteProperty(general, 'themeSetupComplete')
+    if (general.fileSearch !== undefined) general.fileSearch = normalizeFileSearch(general.fileSearch)
     general.performance = normalizePerformanceSettings(general.performance as Partial<PerformanceSettings> | undefined)
     return {
       theme: { ...DEFAULTS.theme, ...raw.theme, overrides: raw.theme?.overrides ?? {} },
@@ -420,9 +432,9 @@ export class SettingsStore {
     sendShellEvent({ type: 'settings-changed', generalKeys: ['customFonts', 'fontFamily', 'fontFamilyEn'] })
   }
 
-  commitFileSearch(fileSearch: NonNullable<GeneralSettings['fileSearch']>): void {
+  commitFileSearch(fileSearch: FileSearchPreferences): void {
     this.ensureLoaded()
-    this.commitSettings({ ...this.data, general: { ...this.data.general, fileSearch } })
+    this.commitSettings({ ...this.data, general: { ...this.data.general, fileSearch: normalizeFileSearch(fileSearch) } })
     sendShellEvent({ type: 'settings-changed', generalKeys: ['fileSearch'] })
   }
 
@@ -566,6 +578,7 @@ export class SettingsStore {
     if (partial.theme) next.theme = { ...next.theme, ...partial.theme }
     if (partial.general) {
       next.general = { ...next.general, ...partial.general }
+      if (partial.general.fileSearch !== undefined) next.general.fileSearch = normalizeFileSearch(partial.general.fileSearch)
       Reflect.deleteProperty(next.general, 'themeSetupComplete')
     }
     // plugins 按插件 id 合并 bag，避免整包覆盖丢失未提交的键

@@ -260,8 +260,10 @@ addEventListener('pagehide', () => { offAppearance(); offCommand() }, { once: tr
 
 ## 文件检索入口
 
-文件检索是通用设置中默认关闭的宿主能力，与 Anything 的安装和启用状态独立。首页与 Quick 将文件名结果与应用、插件分开；它们不参与应用排序，也不会因为稍晚返回而改变当前回车目标。文件名查询不是插件索引、MCP 工具或主题数据源。
+在「设置 → 通用」开启「文件搜索」后，首页和 Quick 就能按名称查找本机文件和文件夹。此功能默认关闭，与 Anything 插件独立。关闭时，宿主取消正在执行的查询并清空文件名缓存。
 
-混合搜索最多列出 3 个文件；打开「文件」筛选可按文件名查找、打开或定位。macOS 使用 Spotlight，Windows 使用 Windows Search（也可在通用设置显式指定本机 Everything HTTP 端口），Linux 使用可用的 LocalSearch、Tracker 或 Baloo。系统索引不可用时，只在用户选择的备用目录内按需检索名称，不扫描全盘或读取正文。
+混合搜索单独列出最多 3 个文件。文件结果不参与应用排序，稍晚返回时也不会改变当前回车目标。选择「文件」可查看更多结果、打开文件或定位到所在目录。
+
+macOS 使用 Spotlight，Windows 使用 Windows Search，Linux 使用可用的 LocalSearch、Tracker 或 Baloo。系统搜索不可用或已选过备用目录时，通用设置会显示「备用目录」。系统搜索不可用时，宿主只在用户选定的目录中按需检索名称，不扫描全盘或读取正文。插件、MCP 工具和第三方主题无法直接查询宿主的文件索引。
 
 第三方 Workspace 可检查 `getConfig().fileSearchEnabled`，从真实点击或按键调用可选的 `enestHome.openFileSearch()`；Quick 主题可根据 `snapshot.fileSearchEnabled` 提交 `{ type: "open-files" }`。宿主展示文件结果并处理打开、定位，不向主题传递路径、查询接口或文件句柄。不得在初始化、定时器或恢复时自行呼出。

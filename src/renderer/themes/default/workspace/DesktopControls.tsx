@@ -37,6 +37,17 @@ export function PluginLaunchButton({ plugin, className, onLaunch }: {
     label={plugin.actionLabel + ' ' + plugin.name} onClick={() => onLaunch(plugin)} />
 }
 
+/** 快捷更新与启动、详情按钮并列，点击箭头只提交当前插件的更新请求。 */
+export function PluginQuickUpdate({ plugin, english, onUpdate, tabIndex }: Pick<DesktopProps, 'english' | 'onUpdate'> & {
+  plugin: DesktopPlugin; tabIndex?: number
+}) {
+  if (!plugin.update || plugin.launching) return null
+  const label = english ? `Update ${plugin.name} to ${plugin.latestVersion}` : `将${plugin.name}更新到 ${plugin.latestVersion}`
+  return <IconButton className="plugin-quick-update" tabIndex={tabIndex} icon={<ArrowUpIcon strokeWidth={3} />}
+    label={plugin.busy ? plugin.name + ' · ' + plugin.status : label} disabled={plugin.busy} aria-busy={plugin.busy}
+    onClick={() => onUpdate(plugin)} />
+}
+
 /** 玩具屏和沉浸大屏共用同一组主操作，推荐插件仅通过加号安装。 */
 export function PrimaryAction({ plugin, desk, className }: PluginControl & { className: string }) {
   if (!desk.editing) return <PluginLaunchButton className={className} plugin={plugin} onLaunch={desk.onLaunch} />

@@ -76,15 +76,21 @@
       black calc(100% - var(--fade-right, 0px)), transparent calc(100% - .25 * var(--fade-right, 0px)));
   }
 }
-.cinema-entry {
+/* 每个轨道位置容纳一个主按钮和独立的更新按钮，翻页与方向键仍按插件计数。 */
+.cinema-slot {
   --cinema-scale: 0;
+  position: relative;
+  flex: 0 0 var(--cinema-unit);
+  min-width: 0;
+}
+.cinema-entry {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: center;
   gap: calc(var(--glass-landing) - var(--label-height));
-  flex: 0 0 var(--cinema-unit);
+  width: 100%;
   min-width: 0;
   padding: var(--tile-headroom) 4px 0;
   background: transparent;
@@ -114,7 +120,7 @@
 /* 焦点跟随图标，避开台面和名称。 */
 .cinema-home .cinema-entry:focus-visible { outline: none; }
 .cinema-entry:focus-visible .cinema-tile { outline: 2px solid var(--highlight); outline-offset: 2px; }
-.cinema-entry:has(+ [aria-current='true']), .cinema-entry[aria-current='true'] + .cinema-entry { --cinema-scale: .3; }
+.cinema-slot:has(+ [data-current='true']), .cinema-slot[data-current='true'] + .cinema-slot { --cinema-scale: .3; }
 .cinema-entry[aria-current='true'] { --cinema-scale: 1; color: var(--ink); }
 .cinema-tile {
   width: calc(.59 * var(--cinema-unit));
@@ -135,8 +141,8 @@
   --launch-ring-inset: min(-7px, -18%);
   --launch-ring-width: clamp(2.5px, .034 * var(--cinema-unit), 3.5px);
 }
-.cinema-entry:is(:hover, [aria-current='true'], :has(+ [aria-current='true'])) .cinema-tile,
-.cinema-entry[aria-current='true'] + .cinema-entry .cinema-tile {
+.cinema-slot:is(:hover, [data-current='true'], :has(+ [data-current='true'])) .cinema-tile,
+.cinema-slot[data-current='true'] + .cinema-slot .cinema-tile {
   transform: perspective(250px) translateY(calc(-.03 * var(--cinema-unit) * var(--cinema-scale) * var(--k, 1)))
     rotateY(calc(var(--mx, 0) * var(--k, 1) * 13deg)) rotateX(calc(var(--my, 0) * var(--k, 1) * -13deg))
     scale(calc(1 + .16 * var(--cinema-scale) * var(--k, 1)));
@@ -146,7 +152,8 @@
 .cinema-entry[aria-current='true'] .cinema-tile {
   box-shadow: 0 3px 4px #18273936, 0 7px 17px -6px color-mix(in srgb, var(--cinema-color) 56%, transparent);
 }
-.cinema-entry:is([data-opened='true'], [data-updatable='true']):not([aria-busy='true']) .cinema-tile::after {
+.cinema-entry[data-opened='true']:not([data-updatable='true'], [aria-busy='true']) .cinema-tile::after,
+[data-editing='true'] .cinema-entry[data-updatable='true']:not([aria-busy='true']) .cinema-tile::after {
   content: '';
   position: absolute;
   right: -2px;

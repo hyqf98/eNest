@@ -8,6 +8,7 @@ import { Button } from '@renderer/components/ui/Button'
 import { Input } from '@renderer/components/ui/Input'
 import { shellApi } from '@renderer/services/shellApi'
 import { notify } from '@renderer/features/notification/notifyService'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import type { SettingsSectionContributionItem as PluginSettingsItem } from '@shared/types/plugin/contributions'
 import type { ShellSettingsSection } from '@shared/types/shell'
 import { PLUGIN_CATEGORY_COLOR_DEFAULT } from '@shared/plugin/marketPresentation'
@@ -60,7 +61,7 @@ export function PluginSettingsSection({ pluginId: id, title, sections, values, o
       return (
         <Button onClick={() => {
           void shellApi.openPlugin(id, item.entry ?? { code: 'settings' }).catch((error: unknown) => {
-            notify.error(error instanceof Error ? error.message : '无法打开插件设置')
+            notify.error(pluginErrorMessage(error, '无法打开插件设置，请重新打开插件后重试。'))
           })
         }}>打开插件设置</Button>
       )

@@ -4,6 +4,7 @@
  * 通过 preload 取得文件路径后，将安装包交给宿主校验和安装。
  */
 import { useEffect, useRef, useState } from 'react'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { notify } from '@renderer/features/notification/notifyService'
 import { shellApi } from '@renderer/services/shellApi'
 
@@ -67,7 +68,7 @@ export function useInstallDrop(): UseInstallDropResult {
         if (!path) { notify.error('当前环境无法读取拖入的文件，请在 eNest 桌面应用中安装'); continue }
         if (!/\.(zip|enestplugin)$/i.test(path)) { notify.warn('请选择 .zip 或 .enestplugin 插件包'); continue }
         // 安装结果由主进程事件统一展示在安装面板中。
-        void shellApi.installPlugin(path).catch(error => { notify.error(error instanceof Error ? error.message : '安装请求失败，请重试') })
+        void shellApi.installPlugin(path).catch(error => { notify.error(pluginErrorMessage(error, '安装请求失败，请重新选择安装包。')) })
       }
     }
 

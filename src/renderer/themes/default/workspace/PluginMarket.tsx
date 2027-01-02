@@ -5,14 +5,15 @@ import { IconButton } from '@renderer/components/ui/IconButton'
 import { Select } from '@renderer/components/ui/Select'
 import { t } from '@renderer/i18n'
 import { marketPlugins, type DesktopPlugin, type DesktopProps } from './desktop'
-import { PluginLaunchButton } from './DesktopControls'
+import { PluginLaunchButton, PluginQuickUpdate } from './DesktopControls'
 import { PluginPageDots } from './DesktopPageDots'
 import { DesktopIcon } from './DesktopMedia'
+import { galleryKey, isCatalogScreenshot, MarketImages } from './marketImages'
 import { formatPluginPackageSize } from './pluginPresentation'
 import { ProductVisual } from './ProductVisual'
 import './market.css'
 
-type MarketActions = Pick<DesktopProps, 'english' | 'onDetail' | 'onLaunch' | 'active' | 'animate'>
+type MarketActions = Pick<DesktopProps, 'english' | 'onDetail' | 'onLaunch' | 'onUpdate' | 'active' | 'animate'>
 
 export interface MarketProps extends MarketActions {
   plugins: DesktopPlugin[]
@@ -24,20 +25,24 @@ function installationStatus(plugin: DesktopPlugin) {
   return plugin.status || (plugin.installed ? t('plugin.installed') : '')
 }
 
-function MarketSpot({ plugin, active, animate, onLaunch, onDetail, english, standalone = false }: MarketActions & {
-  plugin: DesktopPlugin; standalone?: boolean
+function MarketSpot({ plugin, covers, active, animate, onLaunch, onUpdate, onDetail, english, showcaseCount = 0 }: MarketActions & {
+  plugin: DesktopPlugin; covers: MarketImages; showcaseCount?: number
 }) {
+  const standalone = showcaseCount > 0
   const meta = [
     installationStatus(plugin), plugin.categoryLabel, plugin.version && 'v' + plugin.version,
     formatPluginPackageSize(plugin.packageSize), plugin.author
   ].filter(Boolean).join('  ·  ')
   return <article className="shop-spot" aria-busy={standalone && plugin.launching} style={{ '--t': plugin.tint } as CSSProperties}>
     <div className="shop-preview">
-      <ProductVisual plugin={plugin} active={active} instant={!animate} />
+      <ProductVisual plugin={plugin} covers={covers} active={active} instant={!animate} multipleCards={showcaseCount > 1} />
     </div>
     <div className="shop-info">
       <div className="shop-title">
-        <span className="shop-logo"><DesktopIcon plugin={plugin} launchTarget={standalone} /></span>
+        <span className="shop-logo">
+          <DesktopIcon plugin={plugin} launchTarget={standalone} />
+          <PluginQuickUpdate plugin={plugin} english={english} onUpdate={onUpdate} />
+        </span>
         <h2 title={plugin.name}>{plugin.name}</h2>
       </div>
       {plugin.summary && <p className="shop-summary" title={plugin.summary}>{plugin.summary}</p>}
@@ -58,6 +63,7 @@ export default function PluginMarket({ plugins, columns, empty, ...actions }: Ma
   const [start, setStart] = useState(0)
   const [capacity, setCapacity] = useState(12)
   const [previewColumns, setPreviewColumns] = useState(0)
+  const [visible, setVisible] = useState(() => typeof document === 'undefined' || !document.hidden)
   const listRef = useRef<HTMLDivElement>(null)
   const hover = useRef<number>()
   const cancelHover = () => window.clearTimeout(hover.current)
@@ -72,6 +78,30 @@ export default function PluginMarket({ plugins, columns, empty, ...actions }: Ma
   const current = cards.find(plugin => plugin.id === selected) ?? cards[0]
   const hasList = Boolean(current)
   const showcase = previewColumns > 0 && cards.length <= 3
+  const active = actions.active && visible
+  // 列表随运行状态、焦点频繁刷新。只在本页资源变化时替换封面，切换选中卡片沿用同一批图。
+  const pageKey = JSON.stringify(cards.map(galleryKey))
+  const covers = useMemo(() => new MarketImages(cards.flatMap(plugin => {
+    const url = plugin.screenshots?.[0]?.trim()
+    return url && isCatalogScreenshot(plugin.id, url) ? [url] : []
+  }), 2), [pageKey])
+  useLayoutEffect(() => {
+    const sync = () => setVisible(!document.hidden)
+    document.addEventListener('visibilitychange', sync)
+    return () => document.removeEventListener('visibilitychange', sync)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!active) return
+    // 先按实际网格测出每页容量，避免把初始占位页的额外图片也加入队列。
+    const frame = requestAnimationFrame(() => covers.start())
+    return () => {
+      cancelAnimationFrame(frame)
+      cancelHover()
+      covers.clear()
+    }
+  }, [active, covers])
+
   useLayoutEffect(() => {
     const list = listRef.current
     if (!list || !actions.active) return
@@ -136,18 +166,27 @@ export default function PluginMarket({ plugins, columns, empty, ...actions }: Ma
           onChange={value => { cancelHover(); setGroup(value); setStart(0) }} />}
       </header>
       {hasList ? <div className="shop-floor" data-showcase={showcase || undefined}>
-        {!showcase && <MarketSpot plugin={current} {...actions} />}
+        {!showcase && <MarketSpot plugin={current} {...actions} active={active} covers={covers} />}
         <div className="shop-list" ref={listRef}>
           {showcase ? <div className="shop-showcase" style={{ '--count': cards.length } as CSSProperties}
             data-stacked={cards.length > previewColumns || undefined}>
-            {cards.map(plugin => <MarketSpot key={plugin.id} plugin={plugin} standalone {...actions} animate={actions.animate && cards.length === 1} />)}
+            {cards.map(plugin => <MarketSpot key={plugin.id} plugin={plugin} showcaseCount={cards.length} {...actions}
+              active={active} covers={covers} animate={actions.animate && cards.length === 1} />)}
           </div> : cards.map(plugin => <article key={plugin.id} data-pick={plugin.id} className="shop-card" data-current={current.id === plugin.id}
+            data-launchable={plugin.installed && plugin.enabled && !plugin.busy && !plugin.launching || undefined}
             aria-busy={plugin.launching} style={{ '--t': plugin.tint } as CSSProperties} onPointerEnter={event => {
-              if (event.pointerType !== 'mouse') return
+              if (!active || event.pointerType !== 'mouse') return
               cancelHover()
+              covers.prioritize(plugin.screenshots?.[0]?.trim())
               hover.current = window.setTimeout(() => select(plugin.id), 110)
-            }} onPointerLeave={cancelHover} onFocus={() => { cancelHover(); select(plugin.id) }}>
-            <button type="button" className="shop-hit" title={[plugin.name, plugin.summary].filter(Boolean).join(' · ')}
+            }} onPointerLeave={cancelHover} onFocus={() => {
+              if (!active) return
+              cancelHover()
+              covers.prioritize(plugin.screenshots?.[0]?.trim())
+              select(plugin.id)
+            }}>
+            <button type="button" className="shop-hit" aria-label={(english ? 'Details ' : '查看详情 ') + plugin.name}
+              title={plugin.installed && plugin.enabled ? undefined : [plugin.name, plugin.summary].filter(Boolean).join(' · ')}
               onClick={event => onDetail(plugin, event.currentTarget.closest('article'))}>
               <span className="shop-logo"><DesktopIcon plugin={plugin} launchTarget /></span>
               <span className="shop-copy"><strong>{plugin.name}</strong>
@@ -156,7 +195,8 @@ export default function PluginMarket({ plugins, columns, empty, ...actions }: Ma
                 {plugin.summary && <span className="shop-description">{plugin.summary}</span>}
               </span>
             </button>
-            <PluginLaunchButton className="shop-add" plugin={plugin} onLaunch={onLaunch} />
+            <PluginQuickUpdate plugin={plugin} english={english} onUpdate={actions.onUpdate} />
+            {!plugin.launching && <PluginLaunchButton className="shop-add" plugin={plugin} onLaunch={onLaunch} />}
           </article>)}
         </div>
       </div> : empty}

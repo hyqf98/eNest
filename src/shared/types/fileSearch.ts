@@ -2,14 +2,17 @@ export interface FileSearchPreferences {
   enabled: boolean
   roots: string[]
   paused: boolean
-  everythingPort?: number
+}
+
+/** 系统索引状态来自本次运行中的实际查询，只给设置页展示，不写入偏好。 */
+export interface FileSearchSettingsSnapshot extends FileSearchPreferences {
+  systemIndexUnavailable: boolean
 }
 
 export type FileSearchPreferenceRequest =
   | { operation: 'read' | 'add-root' | 'clear' }
   | { operation: 'enable' | 'pause'; value: boolean }
   | { operation: 'remove-root'; index: number }
-  | { operation: 'everything'; port: number | null }
 
 export interface FileSearchItem {
   id: string

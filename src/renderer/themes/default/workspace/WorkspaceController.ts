@@ -1,6 +1,6 @@
 // 用受限工作区桥接协调路由、目录和可见性；请求与回执携带运行代次，旧结果不能覆盖新界面。
 import type {
-  EnestWorkspaceApi, HomeAction, HomeActionResponse, HomeAppearanceSnapshot, HomeCatalog, HomeCommand, HomeInstallSourceKind,
+  EnestWorkspaceApi, HomeAction, HomeActionResponse, HomeAppearanceSnapshot, HomeCatalog, HomeCatalogItem, HomeCommand, HomeInstallSourceKind,
   HomeDetail, HomeRuntimeConfig, HomeSearchEntry, HomeSearchResult, HomeSearchScope, HomeTabsSnapshot
 } from '@shared/types/home'
 import type { QuickCommandKind, QuickImageContext } from '@shared/types/quick'
@@ -8,6 +8,7 @@ import type { WorkspaceRoute } from '@shared/types/workspace'
 import type { WindowControl } from '@shared/window/frame'
 import { normalizeSearchText } from '@shared/input/search'
 import { toPluginId, toTabId } from '@shared/plugin/identity'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { buildQuickInputSelection } from '@renderer/features/quick/quickCatalog'
 import { loadWorkspaceReadme } from '@renderer/themes/default/workspace/workspaceReadme'
 import { asQuickNameMatch, assembleDefaultQuickResults, matchDefaultQuickMedia, quickNameRow, rankDefaultQuickHome, type DefaultQuickMatch } from '@renderer/themes/default/quick/catalogPolicy'
@@ -57,6 +58,11 @@ interface Callbacks {
   afterCommit?: (state: DefaultWorkspaceState) => Promise<void>
 }
 
+function pluginStateChanged(item: HomeCatalogItem, detail: HomeDetail | null) {
+  return !detail || item.installed !== detail.installed || item.enabled !== detail.enabled ||
+    item.version !== detail.version || item.latestVersion !== detail.latestVersion
+}
+
 function paintBarrier(): Promise<void> {
   const hasRaf = typeof requestAnimationFrame === 'function'
   return new Promise<void>(resolve => {
@@ -88,6 +94,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   // 上一次被宿主确认的路由：导航被拒绝时回到它，保持与主进程记录的已确认路由一致。
   let confirmedRoute: WorkspaceRoute = { page: 'catalog' }
   let refreshSequence = 0
+  let latestLocalRefresh: Promise<void> | undefined
   let searchTimer: ReturnType<typeof setTimeout> | undefined
   let readmeController: AbortController | undefined
   let searchController: AbortController | undefined
@@ -96,6 +103,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   let directoryRevision = '', directoryDirty = true, directorySequence = 0
   let directoryFlight: Promise<void> | undefined
   const opening = new Map<string, { handle: string | null; awaitingTab: boolean }>()
+  const managingPlugins = new Set<string>()
   const installJobs = new Map<string, string>()
   // 命中缓存时完成消息可能先到。保留本次刷新，等入队回执到达后复用。
   const completedJobs = new Map<string, Promise<void>>()
@@ -137,7 +145,8 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
       return message('首页正在切换，请稍后重试。', 'The home page is switching. Please try again.')
     }
     if (detail.includes('Plugin activation is busy')) return message('插件正在启动，请稍候。', 'The plugin is starting. Please wait.')
-    return detail || message('操作失败，请重试。', 'Action failed. Please retry.')
+    if (detail === 'cancelled') return detail
+    return pluginErrorMessage(error, message('操作失败，请重试。', 'Action failed. Please retry.'))
   }
   const usageSession = createDefaultQuickUsageSession({
     read: async () => {
@@ -189,18 +198,20 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     return true
   }
   const acceptCatalog = (catalog: HomeCatalog) => {
-    if (disposed || catalog.revision < (state.catalog?.revision ?? -1)) return
+    if (disposed || catalog.revision < (state.catalog?.revision ?? -1)) return false
     const market = catalog.marketState
     if (market && market !== 'loading') marketResolved = true
     const detail = state.detail
     const item = detail && catalog.items.find(item => item.pluginId === detail.pluginId)
+    // 打开着的详情和卡片同时切到新版本。说明文件重新读取，保留同一弹层和焦点。
+    const updatedDetail = item && detail && pluginStateChanged(item, detail) ? item : undefined
     patch({
       catalog,
+      ...(updatedDetail ? { detail: updatedDetail, detailReadme: undefined } : {}),
       ...(market && (market !== 'loading' || !marketResolved) ? { marketLoading: market === 'loading', marketError: market === 'error' } : {}),
     })
-    // 安装任务可在重新打开详情后才完成。只在状态变化时刷新当前插件，保留弹层和焦点。
-    if (item && detail && (item.installed !== detail.installed || item.enabled !== detail.enabled ||
-      item.version !== detail.version || item.latestVersion !== detail.latestVersion)) void showDetail(item.pluginId)
+    if (updatedDetail) void showDetail(updatedDetail.pluginId)
+    return true
   }
   const cancelReadme = () => { readmeController?.abort(); readmeController = undefined }
 
@@ -225,16 +236,22 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
   async function showDetail(id: string): Promise<boolean> {
     const sequence = ++detailSequence
     const generation = state.runtimeGeneration
+    const catalog = state.catalog
     cancelReadme()
     if (state.detail?.pluginId !== id) patch({ detail: null, detailReadme: undefined })
     try {
       const detail = await bridge.getDetail(id)
       if (disposed || sequence !== detailSequence || generation !== state.runtimeGeneration) return false
+      // 首次进入详情尚未有弹层数据，期间收到的目录无法直接替换它。丢弃跨版本的旧回执再读一次。
+      const current = state.catalog !== catalog && state.catalog?.items.find(item => item.pluginId === id)
+      if (current && pluginStateChanged(current, detail)) return showDetail(id)
       patch({ detail, detailReadme: { status: detail?.readmeUrl ? 'loading' : 'empty' } })
       if (detail?.readmeUrl) void readDetailReadme(detail, sequence, generation)
       return Boolean(detail)
     } catch {
-      if (!disposed && sequence === detailSequence) patch({ message: message('详情暂时无法读取。', 'Unable to load details.') })
+      if (!disposed && sequence === detailSequence && generation === state.runtimeGeneration) {
+        patch({ message: message('详情暂时无法读取。', 'Unable to load details.'), detailReadme: { status: 'error' } })
+      }
       return false
     }
   }
@@ -474,15 +491,20 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     if (item.kind === 'plugin' && contextRevision === inputReadRevision) { inputEpoch++; inputReadRevision++; pendingInputs = 0; patch({ input: [], inputBusy: false }) }
   }
 
-  async function refreshCatalog(reason: 'manual' | 'boot' = 'manual') {
+  async function readCatalog(reason: 'manual' | 'boot') {
     const sequence = ++refreshSequence
+    const generation = state.runtimeGeneration
     const wasMarketLoading = state.marketLoading
     patch({ refreshing: true })
     try {
-      const catalog = await bridge.refresh({ reason })
-      if (!disposed && sequence === refreshSequence) { acceptCatalog(catalog); invalidateSearchDirectory() }
+      const catalog = await bridge.refresh({ reason }).catch(error => {
+        if (reason !== 'boot' || disposed || generation !== state.runtimeGeneration) throw error
+        return bridge.getCatalog()
+      })
+      // 以宿主生成快照的版本为准，后发请求失败时仍能应用先到的有效更新。
+      if (generation === state.runtimeGeneration && acceptCatalog(catalog)) invalidateSearchDirectory()
     } catch {
-      if (!disposed && sequence === refreshSequence) {
+      if (!disposed && sequence === refreshSequence && generation === state.runtimeGeneration) {
         if (wasMarketLoading) marketResolved = true
         patch({
           message: message('刷新失败，本地目录仍可使用。', 'Refresh failed. Your local library is still available.'),
@@ -492,6 +514,19 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     } finally {
       if (!disposed && sequence === refreshSequence) patch({ refreshing: false })
     }
+  }
+
+  function refreshCatalog(reason: 'manual' | 'boot' = 'manual'): Promise<void> {
+    if (disposed) return Promise.resolve()
+    const read = readCatalog(reason)
+    if (reason === 'manual') return read
+    // 安装结果和目录变更可能连续到达。先完成的读取也要等后续本地刷新结束，再解锁操作。
+    const refresh: Promise<void> = read.then(() => {
+      if (latestLocalRefresh !== refresh) return latestLocalRefresh
+      latestLocalRefresh = undefined
+    })
+    latestLocalRefresh = refresh
+    return refresh
   }
 
   async function action(request: HomeAction): Promise<void> {
@@ -526,7 +561,9 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     patch({ basePage: page, scope: page === 'installed' ? 'all' : 'market' })
   }
 
-  function setPluginBusy(pluginId: string, pending: boolean) {
+  /** 确认框、入队回执和各安装任务分别占用插件，旧任务结束不能解锁另一个请求。 */
+  function syncPluginBusy(pluginId: string) {
+    const pending = managingPlugins.has(pluginId) || Array.from(installJobs.values()).includes(pluginId)
     if (disposed || state.busy.has(pluginId) === pending) return
     const busy = new Set(state.busy)
     if (pending) busy.add(pluginId)
@@ -536,8 +573,8 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
 
   async function manage(request: HomeAction, pluginId: string): Promise<void> {
     if (disposed || state.busy.has(pluginId)) return
-    setPluginBusy(pluginId, true)
-    let queued = false
+    managingPlugins.add(pluginId)
+    syncPluginBusy(pluginId)
     try {
       if (request.type === 'installPlugin' || request.type === 'updatePlugin') {
         enqueueing++
@@ -549,7 +586,6 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
             const refresh = completedJobs.get(result.job.id)
             if (refresh) { await refresh; return }
             installJobs.set(result.job.id, pluginId)
-            queued = true
             return
           }
         } finally {
@@ -557,8 +593,13 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
         }
       } else await action(request)
       await refreshCatalog('boot')
+    } catch (error) {
+      // 其他窗口可能已安装新版，宿主拒绝过期更新时也要重读当前目录。
+      if (request.type === 'updatePlugin' && !(error instanceof Error && error.message === 'cancelled')) await refreshCatalog('boot')
+      throw new Error(actionMessage(error))
     } finally {
-      if (!queued) setPluginBusy(pluginId, false)
+      managingPlugins.delete(pluginId)
+      syncPluginBusy(pluginId)
     }
   }
 
@@ -576,7 +617,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     } catch (error) {
       return actionMessage(error)
     }
-    if (!result.ok) return result.error || message('操作失败或已取消。', 'The action failed or was cancelled.')
+    if (!result.ok) return actionMessage(new Error(result.error || message('操作失败或已取消。', 'The action failed or was cancelled.')))
     // 已入队：目录稍后会随宿主的 plugins-changed 刷新，这里先清掉上一条提示避免与浮层结果并排。
     patch({ message: undefined })
     return undefined
@@ -634,7 +675,14 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
       }
       return
     }
-    if (bootstrapping) { if (pendingCommands.length < 32) pendingCommands.push(command); return }
+    if (bootstrapping) {
+      // 下载进度只留同一任务的最新状态，避免连续进度挤掉完成通知，导致首页一直显示处理中。
+      const previous = command.type === 'install' && command.jobId
+        ? pendingCommands.findIndex(item => item.type === 'install' && item.jobId === command.jobId) : -1
+      if (previous >= 0) pendingCommands[previous] = command
+      else if (pendingCommands.length < 32) pendingCommands.push(command)
+      return
+    }
     if (command.type === 'searchDirectoryChanged') { invalidateSearchDirectory(); return }
     if (command.type === 'navigate') { void navigateWorkspace(command); return }
     if (command.type === 'openMarket') {
@@ -659,18 +707,20 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
       }).catch(() => undefined)
     } else if (command.type === 'install') {
       const pluginId = (command.jobId && installJobs.get(command.jobId)) || command.pluginId
-      if (command.status === 'queued' || command.status === 'progress') {
-        if (pluginId) setPluginBusy(pluginId, true)
-        return
+      const jobId = command.jobId || pluginId
+      if (pluginId && jobId && !installJobs.has(jobId)) {
+        installJobs.set(jobId, pluginId)
+        syncPluginBusy(pluginId)
       }
+      if (command.status === 'queued' || command.status === 'progress') return
       // 目录更新前仍显示处理中，避免在已完成的旧卡片上重复安装。
       const refresh = refreshCatalog('boot')
-      if (command.jobId) {
-        installJobs.delete(command.jobId)
-        if (enqueueing) completedJobs.set(command.jobId, refresh)
-      }
-      if (pluginId) void refresh.finally(() => setPluginBusy(pluginId, false))
-      if (command.status === 'error') patch({ message: command.error || message('安装失败，请重试。', 'Installation failed. Please retry.') })
+      if (command.jobId && enqueueing) completedJobs.set(command.jobId, refresh)
+      if (pluginId && jobId) void refresh.finally(() => {
+        installJobs.delete(jobId)
+        syncPluginBusy(pluginId)
+      })
+      if (command.status === 'error') patch({ message: pluginErrorMessage(command.error, message('安装失败，请重试。', 'Installation failed. Please retry.')) })
     }
   }
 
@@ -716,6 +766,7 @@ export function createDefaultWorkspaceController(bridge: EnestWorkspaceApi, call
     // 页面销毁及重载时由主进程收回搜索句柄，旧页面不再往已撤销的通道发消息。
     cancelReadme()
     pendingCommands.length = 0
+    installJobs.clear(); completedJobs.clear(); managingPlugins.clear()
     offAppearance?.(); offCommand?.(); offTabs?.(); listeners.clear()
   }
 

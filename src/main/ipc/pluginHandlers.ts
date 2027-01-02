@@ -469,7 +469,7 @@ async function dispatch(
       const hidden = container && !container.isDestroyed() && (!container.isVisible() || container.isMinimized())
       if (hidden && dropletTakesOver() && dropletNotifyFromToast(pluginId, args[0], manifest.name)) return true
       showNotification(container, args[0], {
-        owner: scope, source: manifest.name, signal: scope.signal
+        owner: scope, source: manifest.name, signal: scope.signal, fromPlugin: true
       })
       return true
     }

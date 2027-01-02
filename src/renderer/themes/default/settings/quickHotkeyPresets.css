@@ -39,6 +39,7 @@
 }
 
 .hotkey-card {
+  --hotkey-mark: var(--settings-selected);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -56,29 +57,25 @@
   font: inherit;
   transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s, background 0.15s;
 }
-.hotkey-card:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+.hotkey-card:hover:not(:disabled, .active) {
+  border-color: color-mix(in srgb, var(--hotkey-mark) 45%, var(--border));
   transform: translateY(-1px);
 }
 .hotkey-card.active {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--settings-inset-surface)), var(--settings-inset-raised));
-  box-shadow:
-    0 0 0 1.5px color-mix(in srgb, var(--accent) 28%, transparent),
-    0 8px 20px color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: transparent;
+  background: var(--settings-selected-wash);
+  outline: 1px solid var(--settings-selection-edge);
+  outline-offset: -1px;
 }
+.hotkey-card:focus-visible { outline: 2px solid var(--hotkey-mark); outline-offset: -2px; box-shadow: var(--settings-focus); }
 /* 强制接管：警告色标识，与普通「生效中」区分。
    所有色值都从 --warning 派生，深浅两套主题各自决定可读性。 */
 .hotkey-card.is-forced {
-  border-color: color-mix(in srgb, var(--warning) 55%, var(--border));
+  --hotkey-mark: var(--warning);
+  --settings-selection-edge: color-mix(in srgb, var(--warning) 55%, var(--border));
+  --settings-selected-wash: color-mix(in srgb, var(--warning) 10%, var(--settings-inset-raised));
 }
-.hotkey-card.is-forced.active {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--warning) 9%, var(--settings-inset-surface)), var(--settings-inset-raised));
-  box-shadow:
-    0 0 0 1.5px color-mix(in srgb, var(--warning) 32%, transparent),
-    0 8px 20px color-mix(in srgb, var(--warning) 8%, transparent);
-}
-.hotkey-card.is-forced .hotkey-card-badge { background: var(--warning); color: var(--bg); }
+.hotkey-card.is-forced:not(.active) { border-color: var(--settings-selection-edge); }
 
 .hotkey-card-top {
   display: flex;
@@ -100,8 +97,9 @@
   font-weight: 700;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  color: var(--accent-contrast);
-  background: var(--accent);
+  color: var(--settings-on-selected);
+  background: var(--hotkey-mark);
+  text-shadow: none;
   white-space: nowrap;
 }
 .hotkey-card-acc {

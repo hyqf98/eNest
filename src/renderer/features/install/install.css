@@ -47,35 +47,44 @@
 .install-panel-jobs { position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 6px; }
 .install-card {
   --install-status: var(--install-accent);
-  padding: 8px 8px 9px; border-radius: 10px;
+  padding: 7px 8px; border-radius: 10px;
   background: color-mix(in srgb, var(--surface) 30%, transparent);
   transition: background-color var(--install-feedback) ease;
 }
 .install-card + .install-card { border-top: 1px solid var(--install-edge); }
 .install-card.is-active { background: color-mix(in srgb, var(--install-tint) 55%, transparent); }
-.install-card.is-queued { --install-status: var(--install-muted); }
 .install-card.is-failed { --install-status: color-mix(in srgb, var(--danger) 58%, var(--text)); }
 .install-card.is-done { --install-status: color-mix(in srgb, var(--ok) 58%, var(--text)); }
-.install-card-head { display: flex; align-items: flex-start; gap: 9px; min-height: 22px; }
+.install-card-head { display: flex; align-items: center; gap: 9px; }
 /* 插件图标：没有图标时保留同尺寸空位，卡片左缘始终对齐。 */
-.install-card-icon { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--install-inset); box-shadow: inset 0 0 0 1px var(--install-edge); color: var(--install-muted); }
+.install-card-icon { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--install-inset); box-shadow: inset 0 0 0 1px var(--install-edge); color: var(--install-muted); }
 .install-card-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.install-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.install-card-tools { display: inline-flex; align-items: center; flex-shrink: 0; gap: 6px; }
-.install-card-name { min-width: 0; font-size: calc(12.5px * var(--appearance-font-scale, 1)); font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.install-card-pct { font-size: calc(11px * var(--appearance-font-scale, 1)); color: var(--install-status); flex-shrink: 0; font-variant-numeric: tabular-nums; }
-/* 步骤文字挪进名字下面一行，卡片变矮；行高收紧、最多两行，超长省略。 */
-.install-card-step { margin: 0; font-size: calc(11.5px * var(--appearance-font-scale, 1)); line-height: 1.45; color: var(--install-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.install-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.install-card-row { display: flex; align-items: center; gap: 6px; }
+.install-card-row button { flex: none; white-space: nowrap; }
+.install-card-name { flex: 1; min-width: 0; font-size: calc(12.5px * var(--appearance-font-scale, 1)); font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 进行中的步骤放在名称右侧，给第二行的进度条留出整行。排队和结果文案可以折成两行。 */
+.install-card-step {
+  flex: 1; min-width: 0; font-size: calc(11.5px * var(--appearance-font-scale, 1)); line-height: 1.4; color: var(--install-muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.install-card.is-active .install-card-step { display: block; flex: none; max-width: 55%; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .install-card:is(.is-failed, .is-done) .install-card-step { color: var(--install-status); }
-.install-card .enest-progress { margin-top: 3px; }
-.install-dismiss { flex: 0 0 20px; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; font: 15px/1 system-ui; }
+/* 角色沿轨道移动，和百分比共用行高。数字预留三位，进度从个位变到两位时轨道宽度稳定。 */
+.install-card .enest-progress { --runner-size: 18px; flex: 1; block-size: var(--runner-size); }
+.install-card .enest-progress::before { z-index: 1; }
+.install-card .enest-progress::after { inset-block-end: 5px; }
+.install-card-pct {
+  flex: none; min-width: 3em; text-align: right; font-variant-numeric: tabular-nums;
+  font-size: calc(11.5px * var(--appearance-font-scale, 1)); font-weight: 600; color: var(--install-status);
+}
+.install-dismiss { width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; }
 
 /* 中止进行中的任务：轻量文字操作，悬停才显出边界。 */
 .install-cancel { height: 20px; padding: 0 7px; border: 1px solid transparent; border-radius: var(--radius-sm, 8px); font-size: calc(11px * var(--appearance-font-scale, 1)); }
 .install-cancel:hover:not(:disabled) { border-color: var(--install-edge); }
 
 /* 任务日志：默认收起，只留一个文字开关；展开后是有界的滚动区，不把面板撑出窗口。 */
-.install-card-logwrap { margin-top: 6px; }
 .install-card-toggle { height: 20px; padding: 0; border: 0; font-size: calc(11px * var(--appearance-font-scale, 1)); }
 .install-card-log { max-height: 150px; margin: 5px 0 0; padding: 7px 9px; overflow: auto; border: 1px solid var(--install-edge); border-radius: 8px; background: var(--install-inset); color: var(--text); font-family: var(--mono, ui-monospace, monospace); font-size: calc(10.5px * var(--appearance-font-scale, 1)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 

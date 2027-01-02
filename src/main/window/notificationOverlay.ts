@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { IpcChannels } from '@shared/types/ipc'
 import { SHELL_PARTITION } from '@shared/shell/application'
 import { TITLEBAR_HEIGHT } from '@shared/window/chrome'
-import { normalizeNotification, NOTIFICATION_QUEUE_LIMIT, safeNotificationLink, systemNotificationText } from '@shared/notifications/notification'
+import { normalizeNotification, NOTIFICATION_QUEUE_LIMIT, pluginErrorText, safeNotificationLink, systemNotificationText } from '@shared/notifications/notification'
 import { NOTIFICATION_WIDTH_RANGE, type NotificationItem, type NotificationOverlayState, type NotificationPosition } from '@shared/types/notification'
 import { handleShellIpc, onShellIpc, registerTrustedSurface, getTrustedSurfaceRole } from '@main/ipc/ipcSecurity'
 import { settingsStore } from '@main/settings/SettingsStore'
@@ -145,13 +145,22 @@ function hostFor(win: BaseWindow): Host {
 function defaultNotifyPosition(): NotificationPosition {
   return settingsStore.getGeneralPreferences().notifyPosition === 'bottom-right' ? 'bottom-right' : 'center'
 }
-export function showNotification(win: BaseWindow | null | undefined, payload: unknown, context: { owner: object; source?: string; signal?: AbortSignal }): number {
+export function showNotification(win: BaseWindow | null | undefined, payload: unknown, context: { owner: object; source?: string; signal?: AbortSignal; fromPlugin?: boolean }): number {
   if (!win || win.isDestroyed() || context.signal?.aborted) throw new Error('notification container unavailable')
   // 用户未指定位置时跟随设置里的默认位置（中间弹框 / 右下角）；显式 position 不受设置影响
   const raw = (payload && typeof payload === 'object' && !Array.isArray(payload) && (payload as { position?: unknown }).position === undefined)
     ? { ...(payload as object), position: defaultNotifyPosition() }
     : payload
   const normalized = normalizeNotification(raw)
+  // 先校验原始载荷和长度。系统通知也只显示转换后的文字，应用内复制按钮保留诊断。
+  if (context.fromPlugin && normalized.level === 'error' && normalized.format === 'text') {
+    const { title, body } = pluginErrorText(normalized.title, normalized.body, context.source)
+    if (body !== normalized.body || title !== normalized.title) {
+      normalized.errorDetail = [normalized.title, normalized.body].filter(Boolean).join('\n')
+      normalized.title = title
+      normalized.body = body
+    }
+  }
   // 限流对两条渠道都生效：系统通知不占应用内队列，但同样不能无限弹。
   const now = Date.now()
   const recent = (rates.get(context.owner) ?? []).filter(time => now - time < 10000)

@@ -8,6 +8,7 @@
 import { memo, useEffect, useState } from 'react'
 import { isDebugRunning, useShellStore } from '@renderer/stores/shellStore'
 import { notify } from '@renderer/features/notification/notifyService'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { confirmAction } from '@renderer/features/modal/confirmAction'
 import { shellApi } from '@renderer/services/shellApi'
 import type { PluginSummary } from '@shared/types/plugin/market'
@@ -65,7 +66,7 @@ export function DevConsoleSection() {
       // 不带路径：宿主打开系统目录选择器，选中后加载；取消时宿主返回 null，这里不做任何事。
       await loadDevPlugin('')
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : String(error))
+      notify.error(pluginErrorMessage(error, '无法加载开发插件，请查看开发日志。'))
     } finally {
       setLoading(false)
     }
@@ -79,7 +80,7 @@ export function DevConsoleSection() {
       await removeDevPlugin(item.id)
       await refreshMissing()
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : String(error))
+      notify.error(pluginErrorMessage(error, '移除失效插件失败，请刷新列表后重试。'))
     }
   }
 

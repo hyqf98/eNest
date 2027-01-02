@@ -10,13 +10,13 @@ export interface AppPaths {
   logs: string
 }
 
-/** 设置 → 插件数据：单个类别的占用 */
+/** 设置 → 插件管理：单个类别的占用 */
 export interface PluginDataCategory {
   bytes: number
   count: number
 }
 
-/** 设置 → 插件数据：某个已安装插件在数据根下的占用 */
+/** 设置 → 插件管理：某个已安装插件在数据根下的占用 */
 export interface PluginDataUsageItem {
   pluginId: string
   /** KV 存储 + 私有文档 */
@@ -43,6 +43,8 @@ export interface OrphanDataItem {
 
 export interface PluginDataUsage {
   dataRoot: string
+  /** 统计开始时的数据根和安装清单代次，用于复核用户确认的清理范围。 */
+  revision: string
   plugins: PluginDataUsageItem[]
   orphans: OrphanDataItem[]
   /** 统计失败、无法读取的条目（不阻断整体统计） */

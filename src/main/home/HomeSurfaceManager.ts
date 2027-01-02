@@ -90,9 +90,17 @@ function homeInstallCommand(payload: ShellEventPayload): import('@shared/types/h
   const publicName = (value: string): string => typeof value === 'string' && value.length <= 256 && !/[\\/\u0000-\u001f\u007f]/.test(value) ? value : '插件'
   // 首页只显示当前阶段文字；逐行日志留在宿主安装浮层，不经首页桥下发。
   const publicStep = (value: string | undefined): string | undefined => typeof value === 'string' && value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined
+  if (payload.type === 'install-queue' && payload.addedJobId) {
+    const job = payload.waiting.find(item => item.id === payload.addedJobId)
+    if (job?.pluginId) return {
+      type: 'install', status: 'queued', jobId: publicIdentity(job.id),
+      pluginId: publicIdentity(job.pluginId), name: publicName(job.name)
+    }
+  }
   if (payload.type === 'install-progress') {
     return {
       type: 'install', jobId: publicIdentity(payload.jobId), name: publicName(payload.name), status: 'progress',
+      pluginId: publicIdentity(payload.pluginId),
       progress: Number.isFinite(payload.progress) ? Math.max(0, Math.min(100, payload.progress)) : 0,
       step: publicStep(payload.step),
       error: '正在安装'
@@ -100,12 +108,12 @@ function homeInstallCommand(payload: ShellEventPayload): import('@shared/types/h
   }
   if (payload.type === 'install-result') {
     if (!payload.ok && payload.error) logWarn('home', `installation failed: ${payload.error}`)
-    // 失败原因原样交给首页：installQueue 已经带上了真实 message，
-    // 以前这里换成「请在宿主查看详情」，用户被迫切换界面才能看到原因。
+    // 下载任务已将技术诊断留在宿主安装日志，首页显示同一条处理建议。
     const detail = payload.ok ? undefined : ((payload.error ?? '').trim().slice(0, 500) || '安装失败')
     return {
       type: 'install',
       jobId: publicIdentity(payload.jobId),
+      pluginId: publicIdentity(payload.pluginId),
       name: publicName(payload.name),
       status: payload.ok ? 'done' : 'error',
       error: detail

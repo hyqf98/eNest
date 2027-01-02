@@ -31,7 +31,9 @@ export interface PluginSummary {
   installed: boolean
   /** 是否启用；缺省/undefined 视为 true。禁用时 openPlugin 拒绝，Quick 索引排除 */
   enabled?: boolean
-  /** 远程市场存在更高版本时的版本号（已安装插件才有） */
+  /** 清单无法读取的安装仅允许用通过校验的安装包恢复。 */
+  broken?: boolean
+  /** 市场可升级版本。仅损坏的安装可携带同版本号用于修复。 */
   latestVersion?: string
   rootPath?: string
   devUrl?: string

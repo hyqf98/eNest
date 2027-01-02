@@ -198,14 +198,9 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
 
   return <>{schema.groups.map(group => {
     const visibleFields = visibleThemeFields(group.fields, fields, appearance, values)
-    const first = visibleFields[0]
-    if (!first) return null
-    // 只有组首明确声明的下拉跟随标题，条件隐藏其他字段时不移动后面的控件。
-    const headerField = first === group.fields[0] && first.presentation === 'dropdown' ? first : undefined
-    const bodyFields = headerField ? visibleFields.slice(1) : visibleFields
-    // 纯 token/color 组渲染为横排色板网格，替代逐行 field 列表
-    const swatchGroup = bodyFields.every(field => field.type === 'token' || field.type === 'color')
-    // 组级工具按钮：收进组头右侧，不再堆在组底贴分割线
+    if (!visibleFields.length) return null
+    // 组头只放标题、说明和工具。所有参数按声明顺序放在组头下方。
+    const swatchGroup = visibleFields.every(field => field.type === 'token' || field.type === 'color')
     const resetColorsAction = onResetColors && group.fields.some(field => field.binding.target === 'token')
     const previewSplashAction = onPreviewSplash && group.fields.some(field => field.binding.target === 'splash')
     const title = themeGroupTitle(group, locale)
@@ -214,7 +209,6 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
       <div className="appearance-group-head">
         <div className="appearance-group-head-row">
           <h3 className="appearance-group-title" title={title}>{title}</h3>
-          {headerField && renderField(headerField)}
           {(resetColorsAction || previewSplashAction) && (
             <div className="appearance-group-tools">
               {resetColorsAction && <IconButton label={t('settings.themeFields.resetColors')} icon={<RotateCcwIcon />} disabled={disabled} onClick={onResetColors} />}
@@ -224,11 +218,11 @@ export function ThemeSettingsFields({ schema, appearance, values, customFonts, i
         </div>
         {description && <p className="hint">{description}</p>}
       </div>
-      {bodyFields.length > 0 && (swatchGroup
+      {swatchGroup
         ? <div className="appearance-swatch-grid">
-          {bodyFields.map(field => <ColorPickerField key={field.key} compact disabled={disabled || disabledThemeField(field, fields, appearance, values)} preserveAlpha label={themeFieldLabel(field, locale)} value={String(themeFieldValue(field, appearance, values))} onChange={next => onChange(field, next)} onCommit={onCommit} />)}
+          {visibleFields.map(field => <ColorPickerField key={field.key} compact disabled={disabled || disabledThemeField(field, fields, appearance, values)} preserveAlpha label={themeFieldLabel(field, locale)} value={String(themeFieldValue(field, appearance, values))} onChange={next => onChange(field, next)} onCommit={onCommit} />)}
         </div>
-        : <div className="appearance-group-fields">{groupFields(bodyFields)}</div>)}
+        : <div className="appearance-group-fields">{groupFields(visibleFields)}</div>}
     </section>
   })}</>
 

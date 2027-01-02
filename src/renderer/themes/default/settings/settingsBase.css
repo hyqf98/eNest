@@ -77,7 +77,7 @@
 .settings-tabs .settings-tab:has(.settings-tab-icon) { display: inline-flex; gap: 6px; justify-content: flex-start; }
 .settings-tab-icon { flex: 0 0 auto; display: inline-flex; color: var(--text-3); }
 .settings-tab .settings-tab-icon :is(svg, .plugin-icon) { display: block; }
-.settings-tabs button.active .settings-tab-icon { color: var(--text); }
+.settings-tabs button.active :is(.settings-tab-icon, .caret) { color: inherit; }
 .settings-tab-plugin-icon.plugin-icon { width: 16px; height: 16px; }
 
 .settings-tabs button.active {

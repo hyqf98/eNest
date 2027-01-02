@@ -44,8 +44,14 @@
 }
 .space-high, .space-low { display: grid; grid-template-columns: 1.68fr 1fr 1fr; gap: var(--gap); min-height: 0; }
 .space-low { grid-template-columns: repeat(var(--low), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
-.space-inner:not(:has(.space-low, .desk-empty)) { height: min(87cqh, 50cqw, 640px); }
-.space-inner:not(:has(.space-low)) .space-grid { grid-template-rows: 1fr; }
+/* 只有大卡时，标题仍与搜索栏对齐。上下留出相同间距，卡片在剩余区域内居中，分页区已由外层扣除。 */
+.space-inner:has(.space-high:only-child) { height: 100%; padding-bottom: var(--space-gap); }
+.space-grid:has(> .space-high:only-child) {
+  --space-content-height: min(87cqh, 50cqw, 640px);
+  height: min(100%, var(--space-content-height) - var(--toolbar-line) - var(--space-gap));
+  align-self: center;
+  grid-template-rows: minmax(0, 1fr);
+}
 .space-inner[data-count='1'] .space-grid { width: min(80cqw, 100cqh, 760px); justify-self: center; }
 .space-inner[data-count='1'] .space-high { grid-template-columns: 1fr; }
 .space-inner[data-count='2'] .space-high { grid-template-columns: repeat(2, 1fr); }
@@ -365,8 +371,9 @@
 }
 @container space (max-width: 740px) {
   .space-high { grid-template-columns: 1.3fr 1fr 1fr; }
-  .space-inner[data-count='3'] { height: min(64cqh, 56cqw); }
-  .space-inner[data-count='2'] { height: min(92cqh, 107cqw); }
+  .space-inner[data-count='3'] .space-grid { --space-content-height: min(64cqh, 56cqw); }
+  /* 窄窗口的两张卡上下排列，仍从标题下方开始。 */
+  .space-inner[data-count='2'] .space-grid { --space-content-height: min(92cqh, 107cqw); align-self: start; }
   .space-inner[data-count='2'] .space-high { grid-template-columns: 1fr; grid-template-rows: repeat(2, 1fr); }
   .space-title { font-size: calc(22px * var(--font-scale)); }
 }

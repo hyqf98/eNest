@@ -42,7 +42,50 @@
 .shop-title h2, .shop-summary { margin: 0; }
 .shop-meta, .shop-title h2, .shop-copy > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) and (pointer: fine) {
-  .shop-card:not(:hover, :focus-within) .shop-add:not([aria-busy=true]) { opacity: 0; }
+  .shop-card:not([data-launchable], :hover, :focus-within) .shop-add:not([aria-busy=true]) { opacity: 0; }
+
+  /* 三种布局只在可以启动时改用居中按钮。遮罩让点击穿透到详情，更新箭头在按钮上层。 */
+  .desktop-leaf[data-view] .shop-floor .shop-card[data-launchable] {
+    &::after, & > .shop-add {
+      position: absolute;
+      inset: 0;
+      translate: 0 var(--shop-lift, 0px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .16s ease, scale .2s var(--animate), translate .24s var(--toy-tap, var(--animate));
+    }
+    &::after {
+      content: '';
+      border-radius: inherit;
+      background: rgb(17 26 42 / .23);
+      backdrop-filter: blur(3px) saturate(.85);
+    }
+    & > .shop-add {
+      --launch-size: clamp(28px, var(--shop-play-size, 45cqmin), 44px);
+      z-index: 1;
+      margin: auto;
+      width: var(--launch-size);
+      height: var(--launch-size);
+      border-radius: 50%;
+      background: rgb(255 255 255 / .94);
+      color: color-mix(in srgb, var(--t) 24%, #182135);
+      box-shadow: inset 0 0 0 1px #fff, 0 2px 5px #10182a1a, 0 6px 18px #10182a38;
+      scale: calc(1 - .12 * var(--k));
+    }
+    & .shop-add .ui-icon-btn-glyph { width: 46%; height: 46%; }
+    & .shop-add svg { width: 100%; height: 100%; fill: currentColor; stroke-width: 1.2; translate: 5% 0; }
+
+    /* 键盘移到详情或更新时仍能读到卡片内容，只有启动键获得焦点才显示遮罩。 */
+    &:hover:not(:has(> .shop-hit:focus-visible, > .plugin-quick-update:focus-visible)),
+    &:has(> .shop-add:focus-visible) {
+      &::after { opacity: 1; }
+      /* 静止档关闭了背景滤镜，只模糊当前卡片的图标和文字。 */
+      .home-scroll[data-still] & .shop-hit > :is(.shop-logo, .shop-copy) { filter: blur(3px); }
+      & > .shop-add { opacity: 1; pointer-events: auto; scale: 1; }
+      & > .shop-add:hover { background: white; color: #172035; transform: none; scale: calc(1 + .06 * var(--k)); }
+      & > .shop-add:active { scale: calc(1 - .06 * var(--k)); }
+    }
+  }
 }
 .shop-preview {
   min-height: 0;

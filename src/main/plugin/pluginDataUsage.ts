@@ -14,7 +14,7 @@ import { promises as fs } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { DATA_SUBDIR, PLUGINS_DIR } from '@shared/shell/application'
 import { kvStore } from '@main/db/sqliteService'
-import { getAppPaths } from '@main/paths/pathsService'
+import { getAppPaths, getAppPathsGeneration } from '@main/paths/pathsService'
 import { existingOwnedDirectory } from '@main/paths/ownedDirectory'
 import { readDevPluginRecords } from '@main/dev/devPluginsStore'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
@@ -137,11 +137,17 @@ async function recordOrphan(path: string, root: string, budget: Budget, unreadab
   if (size.bytes > 0 || size.count > 0) into.push({ relativePath: rel, bytes: size.bytes })
 }
 
+/** 新安装、换版或迁移数据根后，旧页面确认的清理范围失效。 */
+export function pluginDataRevision(): string {
+  return `${getAppPathsGeneration()}:${pluginRegistry.getInstalledRevision()}`
+}
+
 /**
  * 统计全部已安装插件的占用。目录条目数超限或读失败的条目记入 unreadable，
  * 其余照常返回，不因单个异常目录让整页失败。
  */
 export async function collectPluginDataUsage(clearTargets?: ReadonlySet<string>): Promise<PluginDataUsage> {
+  const revision = pluginDataRevision()
   const paths = getAppPaths()
   const dataDir = paths.data
   const budget: Budget = { left: MAX_ENTRIES }
@@ -228,6 +234,7 @@ export async function collectPluginDataUsage(clearTargets?: ReadonlySet<string>)
 
   return {
     dataRoot: paths.root,
+    revision,
     plugins: [...items.values()],
     orphans: orphans.sort((a, b) => b.bytes - a.bytes),
     unreadable,

@@ -9,7 +9,7 @@ import { openDialogWithMemory } from '@main/settings/dialogMemory'
 import { settingsStore } from '@main/settings/SettingsStore'
 import { getAppPathsGeneration } from '@main/paths/pathsService'
 import { logWarn } from '@main/logs/logService'
-import type { FileSearchItem, FileSearchPreferenceRequest, FileSearchPreferences, FileSearchRequest, FileSearchResult } from '@shared/types/fileSearch'
+import type { FileSearchItem, FileSearchPreferenceRequest, FileSearchPreferences, FileSearchRequest, FileSearchResult, FileSearchSettingsSnapshot } from '@shared/types/fileSearch'
 import { getCachedApps } from './appScanner'
 import { acceptedRoot, clearFileNameCache, localPath, pathKey, searchFileNames, within } from './fileNameProviders'
 
@@ -17,11 +17,20 @@ interface Target { path: string; canonical: string; device: number; inode: numbe
 interface Flight { abort: AbortController; targets: Map<string, Target>; current(): boolean; expiry: ReturnType<typeof setTimeout> }
 const flights = new Map<number, Flight>()
 let preferenceRevision = 0
+// 只根据有效查询的结果显示备用目录入口，切换数据根后不沿用旧查询的状态。
+let unavailableIndexGeneration: number | undefined
+
 export function fileSearchPreferences(): FileSearchPreferences {
   const stored = settingsStore.getFileSearchSettings()
-  return { enabled: stored?.enabled === true, paused: stored?.paused === true,
-    ...(process.platform === 'win32' && typeof stored?.everythingPort === 'number' && Number.isInteger(stored.everythingPort) && stored.everythingPort >= 1 && stored.everythingPort <= 65535 ? { everythingPort: stored.everythingPort } : {}),
-    roots: Array.isArray(stored?.roots) ? stored.roots.filter(path => typeof path === 'string' && localPath(path)).slice(0, 8) : [] }
+  return {
+    enabled: stored?.enabled === true,
+    paused: stored?.paused === true,
+    roots: Array.isArray(stored?.roots) ? stored.roots.filter(path => typeof path === 'string' && localPath(path)).slice(0, 8) : []
+  }
+}
+
+function settingsSnapshot(preferences = fileSearchPreferences()): FileSearchSettingsSnapshot {
+  return { ...preferences, systemIndexUnavailable: preferences.enabled && unavailableIndexGeneration === getAppPathsGeneration() }
 }
 
 export function cancelFileSearch(owner: number): void {
@@ -35,18 +44,14 @@ export function resetFileSearch(): void {
   clearFileNameCache()
 }
 
-export async function configureFileSearch(request: FileSearchPreferenceRequest, current: () => boolean): Promise<FileSearchPreferences> {
+export async function configureFileSearch(request: FileSearchPreferenceRequest, current: () => boolean): Promise<FileSearchSettingsSnapshot> {
   if (!current()) throw new Error('Settings surface unavailable')
   const preferences = fileSearchPreferences(), revision = preferenceRevision, generation = getAppPathsGeneration()
-  if (request?.operation === 'read') return preferences
+  if (request?.operation === 'read') return settingsSnapshot(preferences)
   if (request?.operation === 'enable' && typeof request.value === 'boolean') preferences.enabled = request.value
-  else if (request?.operation === 'everything' && process.platform === 'win32' && preferences.enabled && (request.port === null || Number.isInteger(request.port) && request.port >= 1 && request.port <= 65535)) {
-    if (request.port === null) delete preferences.everythingPort
-    else preferences.everythingPort = request.port
-  }
   else if (request?.operation === 'add-root' && preferences.enabled && preferences.roots.length < 8) {
     const picked = await openDialogWithMemory({ title: '选择文件名检索的备用目录', properties: ['openDirectory'] })
-    if (!picked.length) return fileSearchPreferences()
+    if (!picked.length) return settingsSnapshot()
     const root = await acceptedRoot(picked[0])
     if (!root) throw new Error('请选择一个具体的文件夹，不能使用磁盘或整个用户目录')
     if (!preferences.roots.includes(root)) preferences.roots.push(root)
@@ -55,7 +60,8 @@ export async function configureFileSearch(request: FileSearchPreferenceRequest, 
   else if (request?.operation !== 'clear') throw new Error('Invalid file search preference')
   if (!current() || preferenceRevision !== revision || getAppPathsGeneration() !== generation) throw new Error('Settings changed; please retry')
   preferenceRevision++; resetFileSearch(); settingsStore.commitFileSearch(preferences)
-  return preferences
+  if (!preferences.enabled) unavailableIndexGeneration = undefined
+  return settingsSnapshot(preferences)
 }
 
 async function identify(path: string): Promise<Target | undefined> {
@@ -110,6 +116,8 @@ export async function handleFileSearch(owner: number, request: FileSearchRequest
   const valid = () => flight.current() && !abort.signal.aborted && flights.get(owner) === flight
   try {
     const { paths, provider, limited } = await searchFileNames(query, preferences, abort.signal)
+    if (!valid()) return { status: 'stale' }
+    unavailableIndexGeneration = provider === 'selected-folders' ? generation : undefined
     const seen = new Set(request.scope === 'mixed' ? getCachedApps()?.apps.map(item => pathKey(item.path)) : [])
     const limit = request.scope === 'mixed' ? 3 : 32, items: FileSearchItem[] = []
     let more = false
@@ -126,8 +134,10 @@ export async function handleFileSearch(owner: number, request: FileSearchRequest
     }
     return valid() ? { status: 'ready', provider, items, more, limited } : { status: 'stale' }
   } catch (error) {
+    if (!valid()) return { status: 'stale' }
+    unavailableIndexGeneration = generation
     // 检索失败时记下原因，界面只拿到 unavailable/stale，排查全看这条日志。
     logWarn('file-search', `query failed: ${(error as Error).message}`)
-    return valid() ? { status: 'unavailable', items: [] } : { status: 'stale' }
+    return { status: 'unavailable', items: [] }
   }
 }

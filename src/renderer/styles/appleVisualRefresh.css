@@ -344,7 +344,7 @@ textarea {
 }
 
 .page-settings .theme-card:hover,
-.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):hover:not(:disabled) {
+.page-settings :is(.bg-effect-card.btn, .theme-gradient-card.btn):hover:not(:disabled, .active) {
   border-color: color-mix(in srgb, var(--accent) 34%, var(--border-strong));
   background: color-mix(in srgb, var(--accent) 7%, var(--surface));
 }

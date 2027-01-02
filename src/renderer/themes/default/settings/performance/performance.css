@@ -65,6 +65,22 @@
 }
 .perf-plugins > .s-card-head { flex-wrap: wrap; margin-bottom: 10px; }
 .perf-plugins-actions { display: flex; align-items: center; gap: 6px; }
+.page-settings .perf-plugins-actions .ui-icon-btn[aria-expanded='true'] {
+  background: var(--settings-selection-fill);
+  color: var(--settings-selected);
+}
+/* 收起采集面板后仍能从图标看出正在录制。 */
+.perf-plugins-actions .ui-icon-btn[data-active] { position: relative; }
+.perf-plugins-actions .ui-icon-btn[data-active]::after {
+  content: '';
+  position: absolute;
+  inset: 3px 3px auto auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 1px var(--surface);
+}
 .perf-plugins-summary { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 12px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); font-variant-numeric: tabular-nums; }
 .perf-shared-note { margin: 0 0 10px; color: var(--text-2); font-size: calc(12px * var(--appearance-font-scale, 1)); }
 .perf-plugin-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }

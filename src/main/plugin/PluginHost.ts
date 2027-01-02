@@ -1708,7 +1708,8 @@ export class PluginHost {
         this.enterSent.delete(pluginId)
         this.pendingEnter.delete(pluginId)
         this.states.delete(pluginId)
-        sendShellEvent({ type: 'plugins-changed' })
+        // 更新时此处仍是旧版本，等安装器发布结果再让各个窗口读取目录。
+        if (!replacing) sendShellEvent({ type: 'plugins-changed' })
       },
       releaseSender: () => { if (entry) this.byWcId.delete(entry.scope.owner.wcId) }
     })
@@ -1730,25 +1731,61 @@ export class PluginHost {
       const previousBuild = pluginRegistry.getBuildRevision(id)
       const pathsGeneration = getAppPathsGeneration()
       const closeRevision = this.closeRevisions.get(id), quickRevision = getQuickShowRevision()
-      const wasLazy = this.lazyDetached.has(id) || this.hibernated.has(id)
+      const entry = this.entries.get(id)
+      const tab = this.logicalTabs.get(id)
+      const window = this.getContainerWindow(id)
+      const quick = placement.kind === 'quick' ? this.quickSession.capture() : null
+      // 用户已打开的后台标签也要换代。休眠、上次会话的占位页和无界面任务按原策略按需加载。
+      const wasOpen = entry ? !entry.presentationPending && !entry.scope.isClosing : this.getState(id) === 'crash'
       const close = this.closePlugin(id, 'update', true)
       const revision = this.getPlacementRevision(id)
       await close
       if (placement.kind === 'detached' && getDetachedWindow(id)) this.lazyDetached.add(id)
       return restorable => {
         const build = pluginRegistry.getBuildRevision(id)
-        if (restorable && build !== previousBuild) { clearPluginSession(id); deleteSessionSnapshot(id) }
+        // 最小化和还原独立窗也会递增位置版本。仍属于原窗口时，只需按就绪时的可见性呈现。
+        const samePlacement = () => {
+          if (placement.kind !== 'detached') return this.getPlacementRevision(id) === revision
+          const now = this.getPlacement(id)
+          return now.kind === 'detached' && now.windowId === placement.windowId
+        }
         const current = () => restorable && !this.shuttingDown && !this.barriers.has(id) && pluginRegistry.isEnabled(id) && getAppPathsGeneration() === pathsGeneration
           && !pluginRegistry.isDevPlugin(id) && pluginRegistry.getBuildRevision(id) === build && this.closeRevisions.get(id) === closeRevision
-          && this.getPlacementRevision(id) === revision
-        const presented = () => current() && (placement.kind === 'shell' ? this.isShellActive(id)
-          : placement.kind === 'quick' ? this.quickPluginId === id && isQuickVisible() && getQuickShowRevision() === quickRevision
-          : placement.kind === 'detached' && !wasLazy && !!getDetachedWindow(id)?.isVisible() && this.detachedVisible.get(id) === true)
+          && samePlacement()
+        const canResume = () => {
+          if (!wasOpen || !current() || !window || window.isDestroyed() || this.getContainerWindow(id) !== window) return false
+          if (placement.kind === 'shell') return !!tab && this.logicalTabs.get(id) === tab
+          if (placement.kind === 'quick') return quick?.pluginId === id && this.quickSession.matches(quick) && getQuickShowRevision() === quickRevision
+          return true
+        }
         const restore = () => {
-          release()
+          try {
+            if (restorable && build !== previousBuild && pluginRegistry.getBuildRevision(id) === build && getAppPathsGeneration() === pathsGeneration) {
+              clearPluginSession(id)
+              deleteSessionSnapshot(id)
+              this.tabPresentation.delete(id)
+              if (tab && this.logicalTabs.get(id) === tab) tab.title = pluginRegistry.get(id)?.name ?? id
+              closeStaleAuxiliaryWindows(id)
+              closeWebLoginWindows(id)
+            }
+          } catch (error) {
+            logWarn('install', `${id}: clear previous session: ${String(error)}`)
+          } finally {
+            release()
+          }
           if (!current()) return
-          const resume = presented() ? this.openPlugin(id, undefined, { resumePlacement: true, layoutMode, guard: presented }) : undefined
-          void resume?.catch(error => { if (current()) logWarn('install', `${id}: restore placement: ${String(error)}`) })
+          // 复用原容器。就绪时由 isPresented 判定是否显示，加载期间切走不会被抢回焦点。
+          if (canResume()) {
+            void this.openPlugin(id, undefined, { resumePlacement: true, layoutMode, guard: canResume }).then(() => {
+              if (placement.kind === 'quick' && canResume()) this.publishQuickPresentation(id)
+            }).catch(error => {
+              if (!canResume()) return
+              logWarn('install', `${id}: restore placement: ${String(error)}`)
+              this.states.set(id, 'crash')
+              this.publishTabs()
+              sendShellEvent({ type: 'plugin-error', pluginId: id, message: '插件重新加载失败，请重新打开插件。' })
+            })
+          }
           this.publishTabs()
         }
         void withInstallLock(id, async () => restore()).catch(error => logWarn('install', `${id}: ${String(error)}`))

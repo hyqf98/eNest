@@ -141,7 +141,7 @@ export function DefaultWorkspace({ controller, onCommit }: {
   const { Market } = layout
   const market = state.basePage === 'catalog'
   const active = state.visible && !detailOpen && !searching
-  const { go, bookRef, visitMarket } = useDesktopPages(controller, state.basePage, active, animateEntrance, layout.id)
+  const { go, bookRef, visitMarket, marketInView } = useDesktopPages(controller, state.basePage, active, animateEntrance, layout.id)
   const { actions, menu } = useDesktopActions(controller, plugins, english, handleDetail, active && !market)
   const installed = useInstalledDesktop(plugins, layout, { ...actions, active: active && !market, animate: animateEntrance }, controller)
   const { title: homeTitle, hasInstalled } = installed
@@ -236,7 +236,7 @@ export function DefaultWorkspace({ controller, onCommit }: {
           </section>
           <section className="desktop-leaf" {...skin} aria-label={marketTitle}>
             {visitMarket && <Suspense fallback={marketLoading}>
-              <Market {...actions} plugins={plugins} active={active && market} columns={appearance?.layout.columns}
+              <Market {...actions} plugins={plugins} active={active && marketInView} columns={appearance?.layout.columns}
                 empty={emptyMarket} animate={animateEntrance} />
             </Suspense>}
             {state.marketError && hasMarket && !searching && <div className="desk-network" role="status">{networkStatus}</div>}

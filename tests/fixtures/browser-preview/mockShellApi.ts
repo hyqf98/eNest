@@ -72,7 +72,7 @@ export function createMockApi(): ShellApi {
   const gpuEnabledAtStartup = settings.general?.hardwareAcceleration !== false
   const previewFilePreferences = (): FileSearchPreferences => {
     const stored = readMockSettings().general?.fileSearch as Partial<FileSearchPreferences> | undefined
-    return { enabled: stored?.enabled === true, roots: [], paused: false, ...(stored?.everythingPort ? { everythingPort: stored.everythingPort } : {}) }
+    return { enabled: stored?.enabled === true, roots: [], paused: false }
   }
   const openTabs = new Map<string, PluginTab & { status: 'ready' | 'hibernated' }>()
   let activeTabId: string | null = null
@@ -647,15 +647,13 @@ export function createMockApi(): ShellApi {
     },
     async fileSearchPreferences(request) {
       const preferences = previewFilePreferences()
-      if (request.operation === 'read' || request.operation === 'clear') return preferences
+      if (request.operation === 'read' || request.operation === 'clear') return { ...preferences, systemIndexUnavailable: false }
       if (request.operation === 'enable') preferences.enabled = request.value
-      else if (request.operation === 'everything' && request.port === null) delete preferences.everythingPort
-      else if (request.operation === 'everything' && Number.isInteger(request.port) && request.port !== null && request.port >= 1 && request.port <= 65535) preferences.everythingPort = request.port
       else throw new Error('Directory selection requires the desktop application')
       settings = readMockSettings()
       settings.general = { ...settings.general, fileSearch: preferences }; writeMockSettings(settings)
       emit({ type: 'settings-changed', generalKeys: ['fileSearch'] })
-      return preferences
+      return { ...preferences, systemIndexUnavailable: false }
     },
     async searchFiles(request) {
       if (!previewFilePreferences().enabled) return { status: 'off' }

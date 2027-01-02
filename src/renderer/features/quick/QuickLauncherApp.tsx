@@ -5,6 +5,7 @@ import type { QuickThemeAction, QuickThemeActionResult, QuickThemeConfig, QuickT
 import { QUICK_BAR_AREA_H } from '@shared/quick/geometry'
 import { DEFAULT_THEME_IDENTITY } from '@shared/theme/builtinThemes'
 import { isPublishedIconDataUrl } from '@shared/plugin/iconSource'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
 import { shellApi } from '@renderer/services/shellApi'
 import { bindPluginDragSource, bindPluginDropTarget } from '@renderer/features/plugin-window/pluginWindowDrag'
@@ -325,11 +326,7 @@ export function QuickLauncherApp() {
     try {
       const result = await shellApi.quickOpen?.(request)
       if (!result?.ok) {
-        // 后端的 error 是唯一能定位失败原因的信息（启动目标失效、布局未适配、
-        // 插件未启用…），之前一律吞掉只留一句"请稍后重试"，用户和日志都无从下手。
-        // 只有 cancelled（用户中途关掉了 Quick）才用泛化文案——那不是故障。
-        const detail = typeof result?.error === 'string' && result.error && !/cancelled/i.test(result.error) ? result.error : ''
-        failure = detail ? `无法打开：${detail}` : '无法打开，请稍后重试。'
+        if (!/cancelled/i.test(result?.error || '')) failure = pluginErrorMessage(result?.error, '无法打开，请稍后重试。')
         return false
       }
       if (request.kind === 'plugin' && request.input && isContextCurrent()) {
@@ -343,8 +340,7 @@ export function QuickLauncherApp() {
       if (request.kind === 'action' && request.action === 'refresh-apps') refreshSources()
       return true
     } catch (error) {
-      const detail = error instanceof Error ? error.message : ''
-      failure = detail ? `无法打开：${detail}` : '无法打开，请稍后重试。'
+      failure = pluginErrorMessage(error, '无法打开，请稍后重试。')
       return false
     } finally {
       openingRef.current = null
@@ -426,7 +422,8 @@ export function QuickLauncherApp() {
       } else if (event.type === 'plugin-ready' && modeRef.current?.pluginId === event.pluginId) {
         setPluginMode(mode => mode ? { ...mode, loading: false } : mode)
       } else if (event.type === 'plugin-error' && modeRef.current?.pluginId === event.pluginId) {
-        setPluginMode(mode => mode ? { ...mode, loading: false } : mode); setError('插件暂时无法启动，请重试。')
+        setPluginMode(mode => mode ? { ...mode, loading: false } : mode)
+        setError(pluginErrorMessage(event.message, '插件暂时无法启动，请重新打开。'))
       } else if (event.type === 'quick-focus-search') focus(true)
       else if (event.type === 'quick-file-search' && !modeRef.current && !contextRef.current.length && !composingRef.current) setFileMode('')
       else if (event.type === 'plugins-changed' || event.type === 'plugin-launch-changed' || event.type === 'launch-directory-changed') {

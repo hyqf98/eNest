@@ -6,6 +6,7 @@ import { resolveQuickOpenCommand } from './commandIndex'
 import { commandOutcome, invokePluginActivation } from './pluginActivation'
 import { resolvePluginLaunchPresentation } from '@shared/plugin/presentation'
 import { buildPluginTextInput } from '@shared/plugin/textInput'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { capturePasteTarget } from '@main/clipboard/nativeClipboard'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { getRuntimeScope, type PluginRuntimeScope } from '@main/plugin/PluginRuntimeScope'
@@ -255,7 +256,7 @@ export function launchPlugin(request: PluginLaunchRequest): Promise<PluginLaunch
         || /preparation was cancelled/.test(message) && getQuickShowRevision() !== quickRevision) return { ok: false, cancelled: true }
       logWarn('plugin-launch', `${pluginId}: ${message}`)
       // A blocked launch does not mean the already-running plugin crashed.
-      if (request.source === 'shortcut') sendShellEvent({ type: 'plugin-toast', pluginId, message, toastType: 'warn' })
+      if (request.source === 'shortcut') sendShellEvent({ type: 'plugin-toast', pluginId, message: pluginErrorMessage(error), toastType: 'warn' })
       return { ok: false, error: message }
     } finally {
       operation.pending = false

@@ -1,7 +1,7 @@
 /*
  * 设置页里「一行多个控件」的统一外观：容器画一个边框和一个聚焦环，
  * 内部的下拉、输入、图标按钮都去掉自己的边框与底色，视觉上是一个整体控件，
- * 动作图标贴在尾部。数据目录、代理、MCP 地址、Everything 端口等行共用这一套。
+ * 动作图标贴在尾部。数据目录、代理、MCP 地址等行共用这一套。
  *
  * 为什么统一：此前每一行各写一套（有的给每个控件画边框、有的用网格排两行），
  * 同一页里出现三种观感，窄屏下还会折行。合并成一个容器后，整行只有一道边框，
@@ -23,10 +23,10 @@
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-/* 聚焦环画在容器上，内部控件自己不再画环；键盘操作时整行只有一道高亮。 */
-.settings-combo:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+/* 弹层打开后焦点会移出容器，整行仍保留同一道聚焦环。 */
+.page-settings .settings-combo:not(.settings-combo-actions):is(:focus-within, :has(.ui-select-trigger[data-state='open'])) {
+  border-color: var(--settings-selection-edge);
+  box-shadow: var(--settings-focus);
 }
 
 /* 容器内右侧的一段内容（下拉、按钮组）不吃掉剩余宽度；其余交给主输入区。 */
@@ -136,16 +136,6 @@
   font-size: calc(12.5px * var(--appearance-font-scale, 1));
 }
 
-/* 只读的地址前缀（例如本机回环地址）：不比输入框更显眼。 */
-.settings-combo > .settings-combo-prefix {
-  flex: 0 0 auto;
-  padding: 0 0 0 10px;
-  color: var(--text-2);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: calc(12px * var(--appearance-font-scale, 1));
-  white-space: nowrap;
-}
-
 /* 数字类窄字段：只占固定宽度，不参与拉伸（5 位端口号够用）。
    用像素而不是 ch：ch 依赖字体，等宽字体下 6ch 会宽到 130px+。
    选择器带上 input[type] 是为了压过上面那条更具体的输入框规则。 */
@@ -223,21 +213,6 @@
 .settings-combo.settings-combo-font > .ui-select > .ui-select-trigger {
   min-width: 0;
 }
-
-/* 只读前缀 + 固定窄列 + 图标（本机端口类设置，如 Everything 端口）：
-   没有可延展的内容，整行按内容取宽。这一类里虽然有输入框，但不需要吸收剩余宽度，
-   所以 settings.css 里「含输入框才铺满右列」的规则要靠这个类单独排除。
-   端口紧跟在冒号之后，窄列继承来的左内边距要去掉；字体与字号取自只读前缀，
-   同一行里「地址 : 端口」才读作一个整体。这两条写在 settings.css（设置页作用域）里才能压过
-   那里的通用输入框规则，见 settings.css 的 .settings-combo-port。 */
-.settings-combo.settings-combo-port {
-  width: auto;
-  padding-right: 3px;
-}
-
-/* 动作图标之间留一点间隔，地址、端口本身仍用基础间距。 */
-.settings-combo.settings-combo-port > .ui-icon-btn { margin-left: 6px; }
-.settings-combo.settings-combo-port > .ui-icon-btn + .ui-icon-btn { margin-left: 0; }
 
 /* 窄屏：容器仍占满可用宽度，单行不折行。 */
 @media (max-width: 580px) {

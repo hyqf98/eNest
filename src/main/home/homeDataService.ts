@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import type { HomeAction, HomeActionResponse, HomeCatalogItem, HomeSearchEntry, HomeSearchResult } from '@shared/types/home'
 import type { WorkspaceRoute } from '@shared/types/workspace'
 import { publicLaunchAliases } from '@shared/input/search'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { enqueueInstallFromUrl, enqueueInstallSource } from '@main/plugin/installQueue'
 import { executePluginCommand, launchPlugin } from '@main/launcher/pluginLauncher'
@@ -267,18 +268,11 @@ export async function searchHome(
 function publicHostResult(result: { ok: boolean; error?: string; cancelled?: boolean }): { ok: boolean; error?: string } {
   if (result.ok) return { ok: true }
   if (result.cancelled) return { ok: false, error: 'cancelled' }
-  /*
-   * 宿主操作的失败原因要原样带回界面：以前统一替换成「home operation failed」，
-   * 用户只看到一句空话，日志里才有真实原因。这里保留细节，只去掉可能暴露内部路径的
-   * 绝对路径前缀，其余交给界面展示。
-   */
+  // 技术异常保留在宿主日志，主题只接收可展示的原因。取消仍是调用方识别的回执。
   const detail = (result.error ?? '').trim()
-  if (!detail) {
-    logWarn('home', 'host operation failed without a reason')
-    return { ok: false, error: 'home operation failed' }
-  }
+  if (detail === 'cancelled') return { ok: false, error: detail }
   logWarn('home', `host operation failed: ${detail}`)
-  return { ok: false, error: detail.slice(0, 500) }
+  return { ok: false, error: pluginErrorMessage(detail, '操作失败，请重试。') }
 }
 
 function focusMainWindow(): void {
@@ -480,8 +474,7 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
       try {
         job = await enqueueInstallSource(kind, action.source)
       } catch (error) {
-        // 来源无法解析（地址格式不对、路径不合法）是用户可修正的输入错误，把原因原样带回首页。
-        return { ok: false, error: (error as Error).message }
+        return { ok: false, error: pluginErrorMessage(error, '无法读取安装来源，请检查地址或重新选择文件。') }
       }
       if (!job) return { ok: false, error: 'cancelled' }
       if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
@@ -491,18 +484,32 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
       if (!pluginId) return { ok: false, error: 'plugin id required' }
       const summary = pluginRegistry.get(pluginId)
       if (!summary?.installed) return { ok: false, error: 'plugin is not installed' }
+      const updating = action.type === 'updatePlugin'
+      if (updating && summary.dev) return { ok: false, error: '当前使用开发版，请在开发目录更新插件。' }
+      if (updating && !summary.latestVersion) return { ok: false, error: '当前没有可用的新版本。' }
+      const originalBuild = updating ? pluginRegistry.getBuildRevision(pluginId) : undefined
+      const target = updating ? pluginRegistry.getRemoteEntry(pluginId) : undefined
+      const repairing = updating && summary.latestVersion === summary.version
       if (action.type === 'setPluginEnabled' && typeof action.enabled !== 'boolean') return { ok: false, error: 'enabled must be a boolean' }
-      const label = action.type === 'updatePlugin' ? '更新' : action.type === 'uninstallPlugin' ? '卸载' : action.enabled ? '启用' : '停用'
+      const label = repairing ? '修复' : updating ? '更新' : action.type === 'uninstallPlugin' ? '卸载' : action.enabled ? '启用' : '停用'
       const uninstall = action.type === 'uninstallPlugin'
-      const detail = uninstall ? '\n将关闭插件及其服务，删除安装包、私有文件、密钥、设置、快捷键和网页登录数据。此操作无法撤销。' : ''
+      const detail = repairing ? `\n本机插件文件损坏，将重新下载并安装 ${summary.version}。`
+        : updating ? `\n${summary.version} → ${summary.latestVersion}\n已打开的插件会自动重新加载，请先保存内容。`
+        : uninstall ? '\n将关闭插件及其服务，删除安装包、私有文件、密钥、设置、快捷键和网页登录数据。此操作无法撤销。' : ''
       if (!await confirmHomeAction(context, `${label}插件 ${summary.name}？`, `ID：${pluginId}${detail}`, uninstall)) {
         return { ok: false, error: 'cancelled' }
       }
       if (!context.isCurrent()) return { ok: false, error: 'home surface retired' }
-      if (!pluginRegistry.get(pluginId)?.installed) return { ok: false, error: 'plugin is not installed' }
-      if (action.type === 'updatePlugin') {
+      const current = pluginRegistry.get(pluginId)
+      if (!current?.installed) return { ok: false, error: 'plugin is not installed' }
+      if (updating) {
+        // 原生确认期间本机或市场都可能换版，只下载用户刚才确认的目标。
         const remote = pluginRegistry.getRemoteEntry(pluginId)
-        if (!remote?.assetUrl) return { ok: false, error: 'no verified remote update is available' }
+        if (!remote?.assetUrl || current.dev || current.latestVersion !== remote.version || remote.version !== summary.latestVersion
+          || remote.assetSha256 !== target?.assetSha256 || remote.assetUrl !== target?.assetUrl
+          || pluginRegistry.getBuildRevision(pluginId) !== originalBuild) {
+          return { ok: false, error: '插件版本已变化，请查看最新版本后再更新。' }
+        }
         const job = enqueueInstallFromUrl(remote.assetUrl, {
           name: remote.name || pluginId,
           sha256: remote.assetSha256,
@@ -589,12 +596,7 @@ export async function runHomeAction(action: HomeAction, context: HomeActionConte
     return { ok: false, error: 'unsupported action' }
   }
   catch (error) {
-    // 与 publicHostResult 保持一致：真实原因原样带回界面。
-    // 以前这里统一压成「home operation failed」，用户只看到一句空话——
-    // 而这条 catch 覆盖了卸载、安装、启停等所有首页动作，是失败信息丢失的主要出口。
-    const detail = error instanceof Error ? error.message : String(error)
-    logWarn('home', `action failed: ${detail}`)
-    return { ok: false, error: detail.trim() ? detail.slice(0, 500) : 'home operation failed' }
+    return publicHostResult({ ok: false, error: error instanceof Error ? error.message : String(error) })
   }
 }
 

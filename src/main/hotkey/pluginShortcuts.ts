@@ -1,6 +1,7 @@
 /** 管理用户配置的插件快捷键；注册不预启插件，只有热键被触发或用户显式启动才进入启动流程。 */
 import { randomUUID } from 'node:crypto'
 import { normalizeAccelerator, normalizeUserShortcut } from '@shared/input/accelerator'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import type {
   PluginShortcutBinding, PluginShortcutInput, PluginShortcutLaunchResult,
   PluginShortcutMutationResult, PluginShortcutsSnapshot, PluginShortcutState, ShortcutProbeResult
@@ -338,7 +339,7 @@ async function runBoundCommand(binding: PluginShortcutBinding): Promise<PluginSh
   } catch (error) {
     if (!current()) return { ok: false, cancelled: true }
     const message = error instanceof Error ? error.message : String(error)
-    sendShellEvent({ type: 'plugin-toast', pluginId, message: `${item?.label ?? '快捷键'}：${message}`, toastType: 'warn' })
+    sendShellEvent({ type: 'plugin-toast', pluginId, message: `${item?.label ?? '快捷键'}：${pluginErrorMessage(error)}`, toastType: 'warn' })
     return { ok: false, error: message }
   }
 }

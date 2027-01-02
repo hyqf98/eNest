@@ -53,7 +53,7 @@ function lines(command: string, args: string[], separator: string, accept: (valu
 
 const windowsQuery = `$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$conn=New-Object -ComObject ADODB.Connection;try {$conn.Open('Provider=Search.CollatorDSO.1;Extended Properties="Application=Windows";');$text=$env:ENEST_FILE_NAME.Replace("'","''").Replace('[','[[]').Replace('%','[%]').Replace('_','[_]');$sql="SELECT TOP 96 System.ItemPathDisplay FROM SystemIndex WHERE System.ItemUrl LIKE 'file:%' AND System.FileName LIKE '%$text%'";$rows=$conn.Execute($sql);while(!$rows.EOF){[Console]::WriteLine($rows.Fields.Item(0).Value);$rows.MoveNext()};$rows.Close()}finally{if($conn.State -eq 1){$conn.Close()}}`
 
-async function nativeNames(query: string, signal: AbortSignal, everythingPort?: number): Promise<Matches> {
+async function nativeNames(query: string, signal: AbortSignal): Promise<Matches> {
   const filename = fold(query), literal = (path: string) => fold(basename(path)).includes(filename) ? path : undefined
   if (process.platform === 'darwin') {
     const escaped = query.replace(/[\\"*?]/gu, character => `\\${character}`)
@@ -71,12 +71,6 @@ async function nativeNames(query: string, signal: AbortSignal, everythingPort?: 
     return { provider: 'Spotlight', paths }
   }
   if (process.platform === 'win32') {
-    if (everythingPort !== undefined) {
-      try {
-        const { everythingFileNames } = await import('./everythingFileNames')
-        return { paths: await everythingFileNames(query, everythingPort, MAX_CANDIDATES, signal), provider: 'Everything' }
-      } catch { if (signal.aborted) throw new Error('cancelled') }
-    }
     const powershell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
     return { provider: 'Windows Search', paths: await lines(powershell, ['-NoProfile', '-NonInteractive', '-Command', windowsQuery], '\n', path => literal(path.replace(/\r$/, '')), signal, { ...process.env, ENEST_FILE_NAME: query }) }
   }
@@ -146,7 +140,7 @@ async function selectedNames(query: string, preferences: FileSearchPreferences, 
 }
 
 export async function searchFileNames(query: string, preferences: FileSearchPreferences, signal: AbortSignal): Promise<Matches> {
-  const nativeSignal = AbortSignal.any([signal, AbortSignal.timeout(preferences.everythingPort ? 3800 : 3000)])
-  try { return await nativeNames(query, nativeSignal, preferences.everythingPort) }
+  const nativeSignal = AbortSignal.any([signal, AbortSignal.timeout(3000)])
+  try { return await nativeNames(query, nativeSignal) }
   catch { if (signal.aborted) throw new Error('cancelled'); return selectedNames(query, preferences, signal) }
 }

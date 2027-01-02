@@ -4,6 +4,7 @@
  */
 import { useEffect } from 'react'
 import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { shellApi } from '@renderer/services/shellApi'
 import { THEME_SETTINGS_TAB, useShellStore } from '@renderer/stores/shellStore'
 import { useAppearanceStore } from '@renderer/hooks/useAppearance'
@@ -43,11 +44,14 @@ function handleEvent(payload: ShellEventPayload): void {
     case 'tab-closed':
       // 主进程紧接着发布 plugin-tabs；不使用旧事件猜测接班项。
       break
-    case 'plugin-error':
-      if (store.activeTabId === `t-${payload.pluginId}`) store.setPluginError(payload.message)
+    case 'plugin-error': {
+      const message = pluginErrorMessage(payload.message, '插件暂时无法启动，请重新打开。')
+      if (store.activeTabId === `t-${payload.pluginId}`) store.setPluginError(message)
       store.appendLog('warn', `[plugin] ${payload.pluginId}: ${payload.message}`)
-      toastStore.getState().push(`插件错误：${payload.message}`)
+      const name = store.plugins.find(item => item.id === payload.pluginId)?.name
+      notify.error(message, { title: name || '插件运行出错' })
       break
+    }
     case 'plugin-toast':
       notify.custom(payload.notification ?? { body: payload.message ?? '', level: payload.toastType ?? 'info' })
       break
@@ -70,7 +74,7 @@ function handleEvent(payload: ShellEventPayload): void {
         toastStore.getState().push(`插件「${payload.name}」已卸载`, 'success')
       } else {
         toastStore.getState().push(
-          `插件「${payload.name}」卸载失败：${payload.error ?? '未知错误'}`,
+          `插件「${payload.name}」卸载失败：${pluginErrorMessage(payload.error, '请关闭插件后重试。')}`,
           'error'
         )
       }

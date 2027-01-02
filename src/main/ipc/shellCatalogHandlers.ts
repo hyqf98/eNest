@@ -3,6 +3,7 @@ import { handleShellIpc } from '@main/ipc/ipcSecurity'
 import { readFile } from 'node:fs/promises'
 import { IpcChannels } from '@shared/types/ipc'
 import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
+import type { MarketInstallOptions } from '@shared/types/plugin/marketInstall'
 import { logInfo, logWarn } from '@main/logs/logService'
 import { pluginHost } from '@main/plugin/PluginHost'
 import { resolvePluginFile } from '@main/plugin/pluginPaths'
@@ -35,10 +36,16 @@ export function registerShellCatalogHandlers(): void {
   handleShellIpc(IpcChannels.ShellGetMarketStatus, (_event, refresh?: boolean) => pluginRegistry.getMarketStatus(refresh === true))
 
   /** 由卸载器统一回收快捷键和后台订阅，页面调用和首页调用接收同一结果。 */
-  handleShellIpc(IpcChannels.ShellUninstallPlugin, async (_e, pluginId: string) => {
+  handleShellIpc(IpcChannels.ShellUninstallPlugin, async (_e, pluginId: string, expectedVersion?: string) => {
     try {
       const id = String(pluginId ?? '').trim()
       if (!id) return { ok: false, error: 'plugin id required' }
+      if (expectedVersion !== undefined) {
+        const current = pluginRegistry.get(id)
+        if (!current?.installed || current.dev || current.broken || current.version !== expectedVersion) {
+          return { ok: false, error: '插件安装信息已变化，请刷新列表后重新确认卸载。' }
+        }
+      }
       logInfo('ipc', `shell:uninstall-plugin ${id}`)
       return await uninstallPlugin(id)
     } catch (err) {
@@ -103,25 +110,34 @@ export function registerShellCatalogHandlers(): void {
   /**
    * shell:install-market-plugin — 从市场安装/更新插件。
    * 策略：远程 assetUrl 入队下载（进度经 install-progress）；本地源码插件走开发者控制台，不在此安装。
-   * force=true 时已安装也会走远程更新（需 latestVersion 更高）。
+   * force=true 时只更新现有安装（损坏时可同版修复）。每个请求都按确认时的版本核对。
    */
   handleShellIpc(
     IpcChannels.ShellInstallMarketPlugin,
-    async (_e, pluginId: string, opts?: { force?: boolean }) => {
+    async (_e, pluginId: string, opts?: MarketInstallOptions) => {
       try {
         const id = String(pluginId ?? '').trim()
         if (!id) return { ok: false, error: 'plugin id required' }
         const force = opts?.force === true
         const existing = pluginRegistry.get(id)
         if (!existing) return { ok: false, error: `plugin not found: ${id}` }
+        const expected = opts?.expected
+        if (force && !existing.installed) return { ok: false, error: '插件已卸载，请刷新列表。' }
+        if (expected !== undefined && (!force || !expected || existing.version !== expected.installedVersion
+          || !existing.latestVersion || existing.latestVersion !== expected.targetVersion)) {
+          return { ok: false, error: '插件版本已变化，请刷新列表后重新确认升级。' }
+        }
 
         // 已安装且非强制 → 直接返回（幂等）
         if (existing.installed && !force) {
           return { ok: true, data: { ok: true, mode: 'already', name: existing.name } }
         }
+        if (existing.dev) return { ok: false, error: '当前使用开发版，请在开发目录更新插件。' }
+        if (existing.installed && !existing.latestVersion) return { ok: false, error: '当前没有可用的新版本。' }
 
         // 远程下载入队
         const remote = pluginRegistry.getRemoteEntry(id)
+        if (force && remote?.version !== existing.latestVersion) return { ok: false, error: '市场版本已变化，请重新检查更新。' }
         if (!remote?.assetUrl) {
           return {
             ok: false,

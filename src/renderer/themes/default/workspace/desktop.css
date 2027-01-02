@@ -203,6 +203,38 @@
   inset: 0;
   pointer-events: none;
 }
+
+/* 每张卡片单独定位箭头。图标在启动按钮里时用锚点跟随它，两个按钮仍各自接收点击和键盘焦点。 */
+[data-pick] { anchor-scope: --desktop-plugin-icon; }
+:is(.space-icon, .toy-icon, .cinema-tile, .shop-hit .shop-logo) { anchor-name: --desktop-plugin-icon; }
+.home-scroll .plugin-quick-update {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 100%;
+  translate: -65% -35%;
+  width: var(--update-size, 17px);
+  height: var(--update-size, 17px);
+  border-radius: 50%;
+  background: var(--highlight);
+  color: var(--accent-contrast);
+  box-shadow: 0 0 0 1.5px var(--pane), 0 2px 5px #14213b40;
+}
+[data-pick] > .plugin-quick-update {
+  position-anchor: --desktop-plugin-icon;
+  top: anchor(top);
+  left: anchor(right);
+  --update-size: clamp(17px, .46 * anchor-size(width), 22px);
+}
+.plugin-quick-update::before { content: ''; position: absolute; inset: -3px; border-radius: inherit; }
+.plugin-quick-update .ui-icon-btn-glyph { width: 76%; height: 76%; }
+.plugin-quick-update .ui-icon-btn-glyph svg { width: 100%; height: 100%; }
+.home-scroll .plugin-quick-update:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--pane);
+  background: var(--ink);
+}
+.home-scroll .plugin-quick-update[aria-busy='true'] { opacity: 1; background: var(--pane); --runner-size: 100%; }
+
 .desktop-icon:has(.plugin-icon-glyph) { background: color-mix(in srgb, var(--plugin-tint) 84%, #263452); }
 .desktop-icon .plugin-icon-glyph { font-size: 54cqw; color: white; font-weight: 630; }
 .desktop-art, .desktop-shot { object-fit: contain; }

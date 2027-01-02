@@ -4,7 +4,7 @@ import type { GithubSyncState, SyncReport, SyncTransfer } from '@shared/types/gi
 import type { AppPaths } from '@shared/types/appData'
 import type { DevDebugStartResult, DevPluginLoadOptions } from '@shared/types/plugin/development'
 import type { GeneralSettings } from '@shared/types/generalSettings'
-import type { MarketInstallResult } from '@shared/types/plugin/marketInstall'
+import type { MarketInstallOptions, MarketInstallResult } from '@shared/types/plugin/marketInstall'
 import type { PluginMarketStatus, PluginSummary } from '@shared/types/plugin/market'
 import type { PluginLaunchPatch } from '@shared/types/plugin/launchSettings'
 import type { ProxyConfig } from '@shared/types/proxy'
@@ -104,7 +104,7 @@ export interface ShellApi {
   /** Resolve a host-issued contribution id; unavailable in browser-only previews. */
   activateRailContribution?(id: string): Promise<void>
   /** 卸载插件：关 Tab → 清 storage → 删文件 → 重扫；结果经 uninstall-result 事件 */
-  uninstallPlugin?(pluginId: string): Promise<void>
+  uninstallPlugin?(pluginId: string, expectedVersion?: string): Promise<void>
   /** 启用/禁用已安装插件（持久化）；成功返回更新后的 summary */
   setPluginEnabled?(pluginId: string, enabled: boolean): Promise<PluginSummary>
   getPluginShortcuts(): Promise<PluginShortcutsSnapshot>
@@ -130,7 +130,7 @@ export interface ShellApi {
   /** 从市场安装/更新：远程 assetUrl 入队下载；force 强制走远程更新 */
   installMarketPlugin?(
     pluginId: string,
-    opts?: { force?: boolean }
+    opts?: MarketInstallOptions
   ): Promise<MarketInstallResult>
   getTheme(): Promise<ShellThemeResult>
   getAppearance(): Promise<AppearanceSnapshot>
@@ -172,7 +172,7 @@ export interface ShellApi {
   setThemeSettingsActive(input: { key?: string; active: boolean; bounds?: { x: number; y: number; width: number; height: number } }): Promise<boolean>
   dispatchThemeSettingsAction(key: string, action: ThemeSettingsAction): Promise<ThemeSettingsActionResult>
   getSettings(scope?: 'startup' | 'general' | 'plugins'): Promise<ShellSettingsData>
-  fileSearchPreferences?(request: import('./fileSearch').FileSearchPreferenceRequest): Promise<import('./fileSearch').FileSearchPreferences>
+  fileSearchPreferences?(request: import('./fileSearch').FileSearchPreferenceRequest): Promise<import('./fileSearch').FileSearchSettingsSnapshot>
   searchFiles?: import('./fileSearch').SearchFiles
   setSettings(settings: Partial<ShellSettingsData>): Promise<void>
   /** 拉取插件已注册的设置 section 列表（Electron）；mock 返回空数组 */
@@ -186,8 +186,8 @@ export interface ShellApi {
   migrateDataRoot?(targetRoot: string): Promise<import('@shared/types/appData').DataRootMigrationResult>
   getPluginDataUsage?(): Promise<import('@shared/types/appData').PluginDataUsage>
   /** 全部重置：清掉插件的存储、图片、文件、密钥、设置与授权；pluginId 省略时清理全部插件。 */
-  clearPluginData?(pluginId?: string): Promise<import('@shared/types/appData').PluginDataClearResult>
-  clearOrphanData?(): Promise<import('@shared/types/appData').OrphanDataClearResult>
+  clearPluginData?(pluginId?: string, revision?: string): Promise<import('@shared/types/appData').PluginDataClearResult>
+  clearOrphanData?(revision?: string): Promise<import('@shared/types/appData').OrphanDataClearResult>
   /**
    * 把选中插件的数据导出成 zip。宿主弹保存对话框，用户选位置后写包。
    * 单个插件失败不影响其它插件，结果里逐条给出成功与失败清单。

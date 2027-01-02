@@ -21,7 +21,7 @@
 }
 
 .notify-pos-seg button.active .notify-pos-icon i {
-  background: var(--text);
+  background: currentColor;
 }
 
 /* 顶部居中：卡片（标题条 + 正文条）贴住视口顶部水平居中 */

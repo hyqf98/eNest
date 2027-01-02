@@ -1,8 +1,21 @@
 import type { NotificationItem, PluginToastOptions } from '@shared/types/notification'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 
 export const NOTIFICATION_TITLE_LIMIT = 120
 export const NOTIFICATION_BODY_LIMIT = 16000
 export const NOTIFICATION_QUEUE_LIMIT = 8
+
+/** 插件也可以只发标题。保留可读的业务标题，把单独的技术异常放进能换行的正文。 */
+export function pluginErrorText(title: string, body: string, source?: string): { title: string; body: string } {
+  if (!body.trim()) {
+    const message = pluginErrorMessage(title)
+    return message === title ? { title, body } : { title: '', body: message }
+  }
+  return {
+    title: title && title !== source ? pluginErrorMessage(title, '操作失败') : title,
+    body: pluginErrorMessage(body)
+  }
+}
 
 /** 仅规范化传输字段与显示预算，富文本仍须在渲染边界清理。 */
 export function normalizeNotification(raw: unknown): Omit<NotificationItem, 'id' | 'source'> {

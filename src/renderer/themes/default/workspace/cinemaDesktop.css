@@ -56,6 +56,7 @@
   color: color-mix(in srgb, var(--ink) 70%, var(--muted));
 }
 .cinema-icon {
+  position: relative;
   width: clamp(23px, 2.35cqw, 35px);
   flex: none;
   aspect-ratio: 1;
@@ -337,6 +338,14 @@
 @container leaf (max-width: 655px) and (max-height: 370px) {
   .cinema-lens { width: min(60%, 38cqh); }
   .cinema-copy p { display: none; }
+}
+/* 单个插件没有底部轨道，紧凑窗口保留带更新入口的图标。 */
+@container leaf (max-width: 655px) or (max-height: 450px) {
+  .cinema-home[data-single='true'] .cinema-meta:has(.plugin-quick-update) {
+    display: flex;
+    justify-content: center;
+    margin-block: 10px 6px;
+  }
 }
 
 /* 低档保留静态透视和焦点环，省去磨砂合成、叠影与逐项三维变换。 */

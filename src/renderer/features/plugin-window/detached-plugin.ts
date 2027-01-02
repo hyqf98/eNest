@@ -1,6 +1,7 @@
 // 独立窗口文档只驱动边框、操作条和背景；插件内容、输入权限和跨窗安置仍由宿主控制。
 import type { DetachedPluginState, PluginWindowCommand } from '@shared/types/plugin-window'
 import type { QuickInputState } from '@shared/types/plugin-tools'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { renderWindowControls } from '@renderer/components/windowControlButtons'
 import { applyAppearanceToDom } from '@renderer/services/appearanceDom'
 import { startBackgroundEffect } from '@renderer/background/backgroundEffect'
@@ -140,8 +141,8 @@ function showNotice(message: string): void {
 async function command(value: PluginWindowCommand): Promise<void> {
   try {
     const result = await api?.command(value)
-    if (result && !result.ok) showNotice(result.error || '操作未完成，请重试')
-  } catch (error) { showNotice(error instanceof Error ? error.message : '操作未完成，请重试') }
+    if (result && !result.ok) showNotice(pluginErrorMessage(result.error, '窗口操作未完成，请重试。'))
+  } catch (error) { showNotice(pluginErrorMessage(error, '窗口操作未完成，请重试。')) }
 }
 function syncWindowControls(): void {
   if (controls.lang !== root.lang) {

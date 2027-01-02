@@ -5,19 +5,19 @@ import * as IpcChannels from '@shared/types/ipc'
 import type { InstallJobInfo } from '@shared/types/ipc/install'
 import type { ShellEventPayload } from '@shared/types/ipc/shellEvents'
 import type { UpdateStatePayload } from '@shared/types/ipc/update'
-import type { MarketInstallResult } from '@shared/types/plugin/marketInstall'
+import type { MarketInstallOptions, MarketInstallResult } from '@shared/types/plugin/marketInstall'
 import type { PluginSummary } from '@shared/types/plugin/market'
 import type { Unsubscribe } from '@shared/types/pluginApi/system'
 
 /** 主壳管理安装、卸载与更新；独立安装浮层不加载这些管理操作。 */
 export const installationBridge = {
-  uninstallPlugin: (pluginId: string) =>
-    expectOk(ipcRenderer.invoke(IpcChannels.ShellUninstallPlugin, pluginId)),
+  uninstallPlugin: (pluginId: string, expectedVersion?: string) =>
+    expectOk(ipcRenderer.invoke(IpcChannels.ShellUninstallPlugin, pluginId, expectedVersion)),
   setPluginEnabled: (pluginId: string, enabled: boolean) =>
     unwrapOk<PluginSummary>(
       ipcRenderer.invoke(IpcChannels.ShellSetPluginEnabled, pluginId, enabled)
     ),
-  installMarketPlugin: (pluginId: string, opts?: { force?: boolean }) =>
+  installMarketPlugin: (pluginId: string, opts?: MarketInstallOptions) =>
     unwrapOk<MarketInstallResult>(
       ipcRenderer.invoke(IpcChannels.ShellInstallMarketPlugin, pluginId, opts)
     ),

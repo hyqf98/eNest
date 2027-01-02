@@ -16,12 +16,13 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import type { InstallJobInfo, InstallPhase } from '@shared/types/ipc/install'
+import { pluginErrorMessage } from '@shared/plugin/pluginErrorMessage'
 import { logError, logInfo } from '@main/logs/logService'
 import { getAppPaths } from '@main/paths/pathsService'
 import { openDialogWithMemory } from '@main/settings/dialogMemory'
-import { beginPluginInstall, installFromZip, installPluginFromPath, type InstallOperation } from '@main/plugin/PluginInstaller'
+import { beginPluginInstall, installFromZip, installPluginFromPath, type InstallOperation, type InstallResult } from '@main/plugin/PluginInstaller'
 import { parseInstallSource, runRepositoryInstall, type InstallSource, type InstallSourceKind } from '@main/plugin/installSource'
-import { downloadPluginPackage } from '@main/plugin/market/marketClient'
+import { downloadPluginPackage, packageDownloadStep } from '@main/plugin/market/marketClient'
 import { pluginRegistry } from '@main/plugin/PluginRegistry'
 import { refreshPluginBackgrounds } from '@main/plugin/pluginBackgroundRuntime'
 import { getMainWindow, sendShellEvent } from '@main/window/createShellWindow'
@@ -74,14 +75,14 @@ function publicView(job: InstallJob): InstallJobInfo {
   return view
 }
 
-function emitQueue(): void {
+function emitQueue(addedJobId?: string): void {
   const active: InstallJobInfo[] = []
   const waiting: InstallJobInfo[] = []
   for (const job of queue) {
     if (job.status === 'active') active.push(publicView(job))
     else if (job.status === 'queued') waiting.push(publicView(job))
   }
-  sendShellEvent({ type: 'install-queue', active, waiting })
+  sendShellEvent({ type: 'install-queue', active, waiting, ...(addedJobId ? { addedJobId } : {}) })
 }
 
 function reportProgress(job: InstallJob, progress: number, step?: string, phase?: InstallPhase): void {
@@ -91,6 +92,7 @@ function reportProgress(job: InstallJob, progress: number, step?: string, phase?
   sendShellEvent({
     type: 'install-progress',
     jobId: job.id,
+    pluginId: job.expectedIdentity?.id,
     name: job.name,
     progress: job.progress,
     step,
@@ -118,7 +120,7 @@ function pump(): void {
   }
 }
 
-async function runLocalJob(job: InstallJob): Promise<{ manifest: { id: string; version: string; name: string } }> {
+async function runLocalJob(job: InstallJob): Promise<InstallResult> {
   const destRoot = getAppPaths().plugins
   const sourcePath = job.sourcePath!
   logInfo('install-queue', `start ${job.name} ← ${sourcePath}`)
@@ -131,7 +133,7 @@ async function runLocalJob(job: InstallJob): Promise<{ manifest: { id: string; v
  * 仓库来源：克隆 → 安装依赖 → 构建 → 安装，全部在宿主自己的临时目录内完成。
  * 取消、退出与超时都经 signal 传达；清理与失败收尾由 installSource 负责。
  */
-async function runRepositoryJob(job: InstallJob): Promise<{ manifest: { id: string; version: string; name: string } }> {
+async function runRepositoryJob(job: InstallJob): Promise<InstallResult> {
   const repository = job.repository!
   logInfo('install-queue', `start repository ${job.name} ← ${repository.url}${repository.ref ? `#${repository.ref}` : ''}`)
   return runRepositoryInstall(repository, getAppPaths().plugins, {
@@ -151,7 +153,7 @@ function repositoryPhase(progress: number): InstallPhase {
   return 'install'
 }
 
-async function runRemoteJob(job: InstallJob): Promise<{ manifest: { id: string; version: string; name: string } }> {
+async function runRemoteJob(job: InstallJob): Promise<InstallResult> {
   const destRoot = getAppPaths().plugins
   const url = job.sourceUrl!
   logInfo('install-queue', `start remote ${job.name} ← ${url}`)
@@ -162,7 +164,7 @@ async function runRemoteJob(job: InstallJob): Promise<{ manifest: { id: string; 
     fileName: job.expectedIdentity ? `${job.expectedIdentity.id}@${job.expectedIdentity.version}.enestplugin` : `${job.name}.enestplugin`,
     onProgress: (p) => {
       const pct = Math.round(p.percent * 0.7)
-      reportProgress(job, Math.max(2, pct), p.total ? `下载中 ${pct}%` : '下载中…')
+      reportProgress(job, Math.max(2, pct), packageDownloadStep(p))
     }
   })
   try {
@@ -184,10 +186,10 @@ async function runJob(job: InstallJob): Promise<void> {
   emitQueue()
   try {
     const result = job.repository ? await runRepositoryJob(job) : job.sourceUrl ? await runRemoteJob(job) : await runLocalJob(job)
-    // The installer has released its same-id lock; reconcile retained versions without scanning other plugins.
-    await pluginRegistry.refreshInstalledPlugin(result.manifest.id)
-    // 记下真实插件 ID：本地来源入队时不知道，结果事件与后续队列快照都靠它补图标。
     job.pluginId = result.manifest.id
+    // 安装锁释放后重选本地版本，目标构建真正生效后才能报告市场任务成功。
+    await pluginRegistry.refreshInstalledPlugin(job.pluginId)
+    if (job.sourceUrl) pluginRegistry.requireActiveMarketBuild(result)
     job.status = 'done'
     job.progress = 100
     job.phase = undefined
@@ -211,22 +213,24 @@ async function runJob(job: InstallJob): Promise<void> {
     refreshPluginBackgrounds()
   } catch (err) {
     job.status = 'failed'
-    const message = (err as Error).message || String(err)
-    // 失败前把原因补进日志，浮层展开日志时能看到与结果行一致的结论。
+    const message = err instanceof Error ? err.message : String(err)
+    // 卡片给出处理办法，展开日志时仍能核对原始诊断。
     appendLog(job, 'warn', message)
     logError('install-queue', `fail ${job.name}: ${message}`)
     // 失败任务同样补图标：历史卡片按同一张脸显示，不能只有成功的有封面。
-    const icon = job.pluginId ? pluginRegistry.get(job.pluginId)?.icon : undefined
+    const pluginId = job.pluginId ?? job.expectedIdentity?.id
+    const icon = pluginId ? pluginRegistry.get(pluginId)?.icon : undefined
     sendShellEvent({
       type: 'install-result',
       jobId: job.id,
       name: job.name,
       ok: false,
-      error: message,
-      ...(job.pluginId ? { pluginId: job.pluginId } : {}),
+      error: pluginErrorMessage(err, '安装失败，请在下载管理中查看日志。'),
+      ...(pluginId ? { pluginId } : {}),
       ...(icon ? { icon } : {}),
       log: job.log ? [...job.log] : []
     })
+    if (job.pluginId) sendShellEvent({ type: 'plugins-changed' })
   } finally {
     if (job.repository) activeRepositoryCount = Math.max(0, activeRepositoryCount - 1)
     activeCount = Math.max(0, activeCount - 1)
@@ -268,6 +272,17 @@ export function enqueueInstallFromUrl(
   url: string,
   opts: { name: string; sha256?: string | null; identity?: { id: string; version: string } }
 ): InstallJobInfo {
+  // 多个窗口同时点更新时共用任务。版本不同的请求不能拿另一份安装包的成功回执。
+  const identity = opts.identity
+  if (identity) {
+    const existing = queue.find(job => (job.status === 'queued' || job.status === 'active') && job.expectedIdentity?.id === identity.id)
+    if (existing) {
+      if (existing.expectedIdentity?.version !== identity.version || existing.expectedSha256 !== (opts.sha256 ?? null)) {
+        throw new Error('这个插件正在安装其他版本，请等安装结束后重试。')
+      }
+      return publicView(existing)
+    }
+  }
   const job: InstallJob = {
     operation: beginPluginInstall(),
     id: randomUUID(),
@@ -281,7 +296,8 @@ export function enqueueInstallFromUrl(
   queue.push(job)
   logInfo('install-queue', `enqueue remote ${job.name} ← ${url}`)
   pump()
-  emitQueue()
+  // 同批超过并发上限的任务尚未发出进度，首页也需要立即锁定对应的更新入口。
+  if (job.status === 'queued') emitQueue(job.id)
   return publicView(job)
 }
 
@@ -369,7 +385,7 @@ export function cancelInstallJob(jobId: string): boolean {
     if (idx >= 0) queue.splice(idx, 1)
     job.status = 'failed'
     logInfo('install-queue', `cancel queued ${job.name}`)
-    sendShellEvent({ type: 'install-result', jobId: job.id, name: job.name, ok: false, error: '已取消安装' })
+    sendShellEvent({ type: 'install-result', jobId: job.id, pluginId: job.expectedIdentity?.id, name: job.name, ok: false, error: '已取消安装' })
     emitQueue()
     pump()
   }

@@ -1,0 +1,91 @@
+/* 菜单挂到 body，和设置页共用同一套选中色。只给勾选、开关等小标记用实色，
+   沿用主题色相并限制彩度。文字所在的底板独立于卡片透明度。 */
+:root {
+  --settings-selected: oklch(from var(--accent) min(l, .50) min(c, .085) h / 1);
+  --settings-on-selected: #fff;
+  --settings-selection-fill: color-mix(in srgb, var(--settings-selected) 12%, var(--surface));
+  --settings-selection-edge: color-mix(in srgb, var(--settings-selected) 48%, var(--border));
+  --settings-segment-fill: var(--surface);
+  --settings-selected-rim: color-mix(in srgb, var(--settings-on-selected) 65%, transparent);
+}
+:root[data-theme='dark'] {
+  --settings-selected: oklch(from var(--accent) max(l, .76) min(c, .085) h / 1);
+  --settings-on-selected: #202328;
+  --settings-selection-fill: color-mix(in srgb, var(--settings-selected) 16%, var(--surface));
+  --settings-segment-fill: color-mix(in srgb, var(--settings-selected) 23%, var(--surface));
+}
+.page-settings {
+  --settings-selected-wash: color-mix(in srgb, var(--settings-selected) 10%, var(--settings-inset-raised));
+  --settings-focus: 0 0 0 3px color-mix(in srgb, var(--settings-selected) 20%, transparent);
+}
+.page-settings ::selection {
+  background-color: color-mix(in srgb, var(--settings-selected) 27%, var(--surface));
+  color: var(--text);
+  text-shadow: none;
+}
+
+/* 页签轻染色，分段按钮在轨道上微微抬起。独立内边线让透明卡片上也能看见选中范围。 */
+:root .page.page-settings :is(.settings-tabs, .segmented) button.active {
+  background: var(--settings-selection-fill);
+  color: var(--text);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--settings-selected) 21%, transparent),
+    0 1px 3px rgb(0 0 0 / .12);
+  text-shadow: none;
+}
+:root .page.page-settings .segmented button.active {
+  background: var(--settings-segment-fill);
+  font-weight: 600;
+}
+.page-settings :is(.settings-tabs, .segmented) button:focus-visible {
+  outline: 2px solid var(--settings-selected);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .page-settings :is(.settings-tabs, .segmented) button.active {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+.page-settings .switch.on,
+.page-settings .ui-checkbox:is([data-state='checked'], [data-state='indeterminate']),
+.page-settings input[type='checkbox']:checked {
+  background: var(--settings-selected);
+  border-color: var(--settings-selected);
+  color: var(--settings-on-selected);
+}
+.page-settings .switch.on::after { background: currentColor; }
+.page-settings .ui-checkbox-indicator { color: inherit; }
+/* 同步列表只勾选了一部分插件时，“全选”显示短横线。 */
+.page-settings .ui-checkbox[data-state='indeterminate'] .ui-checkbox-indicator svg { display: none; }
+.page-settings .ui-checkbox[data-state='indeterminate'] .ui-checkbox-indicator::before {
+  content: '';
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+/* 插件管理和同步共用插件行。内描边不依赖主题的边框宽度，也不占用布局空间。 */
+.page-settings .dev-plugin-item:has(> .ui-checkbox[data-state='checked']) {
+  background: var(--settings-selected-wash);
+  border-color: transparent;
+  outline: 1px solid var(--settings-selection-edge);
+  outline-offset: -1px;
+}
+
+/* 已选项以浅底与勾号标识；悬停在别处只改变导航项。 */
+body:has(.page-settings .ui-select-trigger[data-state='open']) .ui-select-portal .ui-select-option[data-state='checked'] {
+  background: var(--settings-selection-fill);
+  color: var(--text);
+  font-weight: 550;
+  outline-color: transparent;
+  text-shadow: none;
+  &:focus-visible { outline-color: var(--settings-selection-edge); }
+}
+body:has(.page-settings .ui-select-trigger[data-state='open']) .ui-select-portal .ui-select-check {
+  color: var(--settings-selected);
+  opacity: 1;
+  font-size: calc(13px * var(--appearance-font-scale, 1));
+  font-weight: 700;
+}

@@ -29,7 +29,7 @@
 
 `src/shared/theme/defaultTheme/package.ts` 使用标准 `contributes.themePacks / homePages` 同时声明默认主题与配套 Workspace，并受公共 manifest 类型和 canonical schema 约束；`builtinThemes.ts` 只把该声明提供给注册表。内置包由宿主编译和加载，不在插件仓发布，也不从可写的 `themes/registry.json` 读取；该文件只保存第三方主题注册数据。随宿主编译的 UI 位于 `src/renderer/themes/default/`：Workspace 通过独立 `home.html` 和受限 `enestWorkspace` 运行，Quick 通过同一可切换提供者契约接入，设置呈现位于 `settings/` 并使用可信默认适配器。这个源码内置适配器不向第三方页面开放主壳 `shellApi`。内置包是安装包内的保底主题贡献，不是需要用户安装或授权的业务插件，也不需要改动现有业务插件。
 
-「设置 → 主题 → 主题参数」中，默认主题依次显示「首页与导航」「背景与配色」「背景透明度」「过渡与启动」「字体与字号」「尺寸与间距」「通知样式」。「背景类型」和「插件详情弹出」在各自的分组标题下单独成行，使用分段按钮选择。
+「设置 → 主题 → 主题参数」中，默认主题依次显示「首页与导航」「背景与配色」「背景透明度」「过渡与启动」「字体与字号」「尺寸与间距」「通知样式」。所有参数都排在分组标题下方。「背景类型」「插件详情弹出」「通知布局」各占一行，使用下拉框选择。
 
 - 「首页与导航 → 首页布局」提供空间悬浮桌面（`default`，默认）、立体玩具桌面（`toy`）和沉浸大屏（`cinema`）。还没安装插件时，首屏展示「推荐插件」。安装后在「我的插件」中管理。上下滚动或点右侧圆点可以在首屏和插件市场之间切换。切换背景动效时，首页沿用当前布局及其视差效果。见[默认首页布局](home.md#默认首页布局)。
 - 默认配色为「暖色玻璃」（`macos-warm`）。默认主题通过 `palettes` 声明自己的配色，所有主题均可使用宿主的 `theme / dawn / mint / linen / peach / ocean / forest / ink` 共 8 种色板。见[自定义氛围配色](#自定义氛围配色)。
@@ -417,7 +417,7 @@ const fields = [
 | 值 | 适用条件 | 呈现 |
 | --- | --- | --- |
 | `segmented` | `select`，选项 1–5 个 | 横向分段按钮 |
-| `dropdown` | `select`，选项至少 1 个 | 分组首个字段显式声明时，字段名和下拉框紧跟在分组标题后。其他位置使用普通下拉框 |
+| `dropdown` | `select`，选项至少 1 个 | 字段名和下拉框组成独立的设置行 |
 | `cards` | `select`，选项至少 1 个 | 带缩略图的卡片网格 |
 | `slider-cluster` | `slider`，且 binding 有数值语义范围 | 与相邻同类滑杆合并成一个紧凑调节块 |
 | `transparency` | `slider`，仅限 `layout` 下的 `marketCardOpacity`、`cardOpacity`、`tabOpacity`、`downloadOpacity` | 将不透明度换算为[透明度百分比](#背景透明度) |

@@ -146,7 +146,7 @@ export function TerminalIcon(props: IconProps) {
   )
 }
 
-/** Lucide database（插件数据 tab） */
+/** 插件管理中的数据占用。 */
 export function DatabaseIcon(props: IconProps) {
   return (
     <svg {...baseProps(props)}>

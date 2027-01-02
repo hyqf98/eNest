@@ -239,10 +239,8 @@ function receive(payload: ShellEventPayload): void {
       if (!surface.jobs.has(job.id)) { surface.open = true; surface.manual = false }
       surface.jobs.set(job.id, { ...surface.jobs.get(job.id), ...job })
     }
-    for (const surface of surfaces.values()) {
-      for (const job of surface.jobs.values()) if (['queued', 'active'].includes(job.status) && !running.some(current => current.id === job.id)) surface.jobs.delete(job.id)
-      publish(surface)
-    }
+    // 启动插件触发的自动下载不在队列快照中。各任务都由自己的完成或取消事件收尾。
+    for (const surface of surfaces.values()) publish(surface)
   } else if (payload.type === 'install-progress' || payload.type === 'install-result') {
     const win = BaseWindow.getAllWindows().find(win => win.id === owners.get(payload.jobId)) ?? getMainWindow()
     if (!win || win.isDestroyed()) return

@@ -32,8 +32,9 @@ function useLogFollow<T extends HTMLElement>(active: boolean) {
 }
 
 function InstallCard({ job, text, onDismiss, onCancel }: {
-  job: InstallProgressItem; text: InstallText; onDismiss: (id: string) => void; onCancel: (id: string) => void
+  job: InstallProgressItem; text: InstallText; onDismiss: (id: string) => void; onCancel?: (id: string) => void
 }) {
+  const active = job.status === 'active'
   const terminal = job.status === 'done' || job.status === 'failed'
   const progress = Math.max(0, Math.min(100, job.progress))
   const log = job.log ?? []
@@ -49,32 +50,34 @@ function InstallCard({ job, text, onDismiss, onCancel }: {
       : job.error || text('安装失败，请查看日志', 'Installation failed. Check the log.')
     : job.status === 'queued' ? text('等待前面的任务完成', 'Waiting for earlier tasks')
       : job.step || phase
+  const status = <span className="install-card-step" title={step} role={job.status === 'failed' ? 'alert' : 'status'}>{step}</span>
   return <article key={job.id} className={`install-card is-${job.status}`}>
     <div className="install-card-head">
       {/* 有图标就显示图标，没有就留出同样大小的空位，卡片左侧始终对齐。 */}
       <span className="install-card-icon" aria-hidden="true">
         {job.icon ? <img src={job.icon} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} /> : null}
       </span>
-      <span className="install-card-body">
-        <span className="install-card-name" title={job.name}>{job.name}</span>
-        <span className="install-card-step" role={job.status === 'failed' ? 'alert' : 'status'}>{step}</span>
-      </span>
-      <span className="install-card-tools">
-        {terminal
-          ? <button className="install-dismiss" type="button" aria-label={dismissLabel} title={dismissLabel} onClick={() => onDismiss(job.id)}>×</button>
-          : <><span className="install-card-pct">{job.status === 'queued' ? text('等待中', 'Queued') : `${progress}%`}</span>
-            {/* 只有宿主声明可中止的任务才显示取消：拖入的安装包一旦开始解压无法中止，给了按钮只会误导。 */}
-            {job.cancellable && onCancel && <button className="install-cancel" type="button" onClick={() => onCancel(job.id)}>{text('取消', 'Cancel')}</button>}</>}
-      </span>
+      <div className="install-card-body">
+        <div className="install-card-row">
+          <span className="install-card-name" title={job.name}>{job.name}</span>
+          {active && status}
+          {terminal && <button className="install-dismiss" type="button" aria-label={dismissLabel} title={dismissLabel} onClick={() => onDismiss(job.id)}>
+            <XIcon size={13} />
+          </button>}
+          {!terminal && job.cancellable && onCancel && <button className="install-cancel" type="button" onClick={() => onCancel(job.id)}>{text('取消', 'Cancel')}</button>}
+        </div>
+        <div className="install-card-row">
+          {active ? <>
+            <TaskProgress progress={progress} label={text(`${job.name} 下载与安装进度`, `${job.name} download and install progress`)} />
+            <span className="install-card-pct" aria-hidden="true">{progress}%</span>
+          </> : status}
+          {log.length > 0 && <button className="install-card-toggle" type="button" aria-expanded={showLog} onClick={() => setExpanded(value => !value)}>
+            {showLog ? text('收起日志', 'Hide log') : text('查看日志', 'Show log')}
+          </button>}
+        </div>
+      </div>
     </div>
-    {job.status === 'active' && <TaskProgress progress={progress}
-      label={text(`${job.name} 下载与安装进度`, `${job.name} download and install progress`)} />}
-    {log.length > 0 && <div className="install-card-logwrap">
-      <button className="install-card-toggle" type="button" aria-expanded={showLog} onClick={() => setExpanded(value => !value)}>
-        {showLog ? text('收起日志', 'Hide log') : text('查看日志', 'Show log')}
-      </button>
-      {showLog && <pre className="install-card-log" ref={logRef} aria-label={text('下载与安装日志', 'Download and install log')}>{log.join('\n')}</pre>}
-    </div>}
+    {showLog && <pre className="install-card-log" ref={logRef} aria-label={text('下载与安装日志', 'Download and install log')}>{log.join('\n')}</pre>}
   </article>
 }
 
@@ -113,8 +116,7 @@ export function InstallProgressList({ jobs, text, onDismiss, onCancel, onClear, 
     <div className="install-panel-jobs">
       {jobs.length === 0
         ? <p className="install-empty">{text('暂无下载或安装记录。', 'No downloads or installs yet.')}</p>
-        : jobs.map(job => <InstallCard key={job.id} job={job} text={text} onDismiss={onDismiss}
-          onCancel={id => onCancel?.(id)} />)}
+        : jobs.map(job => <InstallCard key={job.id} job={job} text={text} onDismiss={onDismiss} onCancel={onCancel} />)}
     </div>
   </section>
 }
